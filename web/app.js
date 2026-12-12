@@ -202,7 +202,12 @@ async function send(){
     waiting.textContent=data.answer||'Пустой ответ';
     if(data.message_id)addFeedbackActions(waiting,data.message_id);
   }catch(error){
-    waiting.textContent=error.message||'Не удалось подключиться. Проверь сервер и токен.';
+    const detail=error.message||'';
+    if(detail==='Failed to fetch'||detail==='Load failed'||detail==='NetworkError when attempting to fetch resource.'){
+      waiting.textContent='Backend недоступен. Проверь HTTPS-адрес в ⚙ и убедись, что сервис запущен на Render. Если backend ещё не создан, сначала разверни его.';
+    }else{
+      waiting.textContent=detail||'Не удалось получить ответ от backend.';
+    }
   }finally{
     sendBtn.disabled=false;
     input.focus();
