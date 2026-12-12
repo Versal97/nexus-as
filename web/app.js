@@ -42,33 +42,15 @@ function addFeedbackActions(message,messageId,submitted=false){
     };
     ratingButtons.append(button);
   }
-  const preference=document.createElement('select');
-  preference.className='feedback-select';
-  preference.setAttribute('aria-label','Предпочтение для будущих ответов');
-  preference.disabled=submitted;
-  for(const [value,label] of [
-    ['','Что улучшить?'],
-    ['concise','Отвечай короче'],
-    ['detailed','Добавляй подробности'],
-    ['examples','Приводи больше примеров'],
-    ['steps','Объясняй пошагово'],
-    ['verify','Тщательнее проверяй факты']
-  ]){
-    const option=document.createElement('option');
-    option.value=value;
-    option.textContent=label;
-    preference.append(option);
-  }
   const submit=document.createElement('button');
   submit.type='button';
   submit.className='feedback-submit';
   submit.textContent='Учесть';
-  submit.disabled=submitted||(!rating&&!preference.value);
+  submit.disabled=submitted||!rating;
   const status=document.createElement('span');
   status.className='feedback-status';
   status.textContent=submitted?'Учтено':'';
-  const updateSubmitState=()=>{submit.disabled=submitted||(!rating&&!preference.value)};
-  preference.addEventListener('change',updateSubmitState);
+  const updateSubmitState=()=>{submit.disabled=submitted||!rating};
   submit.onclick=async()=>{
     const {server,token}=config();
     if(!server||!token){status.textContent='Сначала настрой подключение';return}
@@ -80,20 +62,19 @@ function addFeedbackActions(message,messageId,submitted=false){
         body:JSON.stringify({
           session_id:sessionId,
           message_id:messageId,
-          rating:rating||3,
-          preference:preference.value||null
+          rating,
+          preference:null
         })
       });
       await responseJson(response);
       status.textContent='Учтено';
       ratingButtons.querySelectorAll('button').forEach(button=>button.disabled=true);
-      preference.disabled=true;
     }catch(error){
       status.textContent=error.message||'Не удалось сохранить оценку';
       submit.disabled=false;
     }
   };
-  controls.append(ratingButtons,preference,submit,status);
+  controls.append(ratingButtons,submit,status);
   message.append(controls);
 }
 function config(){return {server:getServer().replace(/\/+$/,''),token:getToken()}}
