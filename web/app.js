@@ -13,70 +13,13 @@ function createSessionId(){
 let sessionId=localStorage.getItem(sessionKey);
 if(!sessionId){sessionId=createSessionId();localStorage.setItem(sessionKey,sessionId)}
 
-function bubble(text,who,messageId=null,feedbackSubmitted=false){
+function bubble(text,who){
   const element=document.createElement('div');
   element.className='bubble '+who;
   element.textContent=text;
   chat.append(element);
-  if(who==='assistant'&&messageId)addFeedbackActions(element,messageId,feedbackSubmitted);
   chat.scrollTop=chat.scrollHeight;
   return element;
-}
-function addFeedbackActions(message,messageId,submitted=false){
-  const controls=document.createElement('div');
-  controls.className='feedback-tools';
-  const ratingButtons=document.createElement('div');
-  ratingButtons.className='feedback-ratings';
-  let rating=0;
-  for(const [value,label] of [[5,'👍'],[1,'👎']]){
-    const button=document.createElement('button');
-    button.type='button';
-    button.className='feedback-button';
-    button.textContent=label;
-    button.setAttribute('aria-label',value===5?'Полезный ответ':'Неполезный ответ');
-    button.setAttribute('aria-pressed','false');
-    button.disabled=submitted;
-    button.onclick=()=>{
-      rating=value;
-      ratingButtons.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));
-      updateSubmitState();
-    };
-    ratingButtons.append(button);
-  }
-  const submit=document.createElement('button');
-  submit.type='button';
-  submit.className='feedback-submit';
-  submit.textContent='Учесть';
-  submit.disabled=submitted||!rating;
-  const status=document.createElement('span');
-  status.className='feedback-status';
-  status.textContent=submitted?'Учтено':'';
-  const updateSubmitState=()=>{submit.disabled=submitted||!rating};
-  submit.onclick=async()=>{
-    const {server,token}=config();
-    if(!server||!token){status.textContent='Сначала настрой подключение';return}
-    submit.disabled=true;
-    try{
-      const response=await fetch(server+'/v1/feedback',{
-        method:'POST',
-        headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
-        body:JSON.stringify({
-          session_id:sessionId,
-          message_id:messageId,
-          rating,
-          preference:null
-        })
-      });
-      await responseJson(response);
-      status.textContent='Учтено';
-      ratingButtons.querySelectorAll('button').forEach(button=>button.disabled=true);
-    }catch(error){
-      status.textContent=error.message||'Не удалось сохранить оценку';
-      submit.disabled=false;
-    }
-  };
-  controls.append(ratingButtons,submit,status);
-  message.append(controls);
 }
 function config(){return {server:getServer().replace(/\/+$/,''),token:getToken()}}
 function showWelcome(){
@@ -106,9 +49,7 @@ async function loadHistory(){
       chat.replaceChildren();
       for(const item of data.items)bubble(
         item.content,
-        item.role==='user'?'user':'assistant',
-        item.message_id,
-        item.feedback_submitted
+        item.role==='user'?'user':'assistant'
       );
     }
   }catch(error){
@@ -204,9 +145,6 @@ async function send(){
           if(!started){waiting.textContent='';started=true}
           waiting.textContent+=data.delta;
           chat.scrollTop=chat.scrollHeight;
-        }
-        if(data.done&&data.message_id){
-          addFeedbackActions(waiting,data.message_id);
         }
       }
     }
@@ -308,4 +246,4 @@ const warmServer=config().server;
 if(warmServer){
   fetch(warmServer+'/health',{cache:'no-store'}).catch(()=>{});
 }
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=13',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=15',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
