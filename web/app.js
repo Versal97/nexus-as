@@ -12,13 +12,89 @@ function createSessionId(){
 let sessionId=localStorage.getItem(sessionKey);
 if(!sessionId){sessionId=createSessionId();localStorage.setItem(sessionKey,sessionId)}
 
-function bubble(text,who){
+function bubble(text,who,messageId=null,feedbackSubmitted=false){
   const element=document.createElement('div');
   element.className='bubble '+who;
   element.textContent=text;
   chat.append(element);
+  if(who==='assistant'&&messageId)addFeedbackActions(element,messageId,feedbackSubmitted);
   chat.scrollTop=chat.scrollHeight;
   return element;
+}
+function addFeedbackActions(message,messageId,submitted=false){
+  const controls=document.createElement('div');
+  controls.className='feedback-tools';
+  const ratingButtons=document.createElement('div');
+  ratingButtons.className='feedback-ratings';
+  let rating=0;
+  for(const [value,label] of [[5,'👍'],[1,'👎']]){
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='feedback-button';
+    button.textContent=label;
+    button.setAttribute('aria-label',value===5?'Полезный ответ':'Неполезный ответ');
+    button.setAttribute('aria-pressed','false');
+    button.disabled=submitted;
+    button.onclick=()=>{
+      rating=value;
+      ratingButtons.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));
+      updateSubmitState();
+    };
+    ratingButtons.append(button);
+  }
+  const preference=document.createElement('select');
+  preference.className='feedback-select';
+  preference.setAttribute('aria-label','Предпочтение для будущих ответов');
+  preference.disabled=submitted;
+  for(const [value,label] of [
+    ['','Что улучшить?'],
+    ['concise','Отвечай короче'],
+    ['detailed','Добавляй подробности'],
+    ['examples','Приводи больше примеров'],
+    ['steps','Объясняй пошагово'],
+    ['verify','Тщательнее проверяй факты']
+  ]){
+    const option=document.createElement('option');
+    option.value=value;
+    option.textContent=label;
+    preference.append(option);
+  }
+  const submit=document.createElement('button');
+  submit.type='button';
+  submit.className='feedback-submit';
+  submit.textContent='Учесть';
+  submit.disabled=submitted||(!rating&&!preference.value);
+  const status=document.createElement('span');
+  status.className='feedback-status';
+  status.textContent=submitted?'Учтено':'';
+  const updateSubmitState=()=>{submit.disabled=submitted||(!rating&&!preference.value)};
+  preference.addEventListener('change',updateSubmitState);
+  submit.onclick=async()=>{
+    const {server,token}=config();
+    if(!server||!token){status.textContent='Сначала настрой подключение';return}
+    submit.disabled=true;
+    try{
+      const response=await fetch(server+'/v1/feedback',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+        body:JSON.stringify({
+          session_id:sessionId,
+          message_id:messageId,
+          rating:rating||3,
+          preference:preference.value||null
+        })
+      });
+      await responseJson(response);
+      status.textContent='Учтено';
+      ratingButtons.querySelectorAll('button').forEach(button=>button.disabled=true);
+      preference.disabled=true;
+    }catch(error){
+      status.textContent=error.message||'Не удалось сохранить оценку';
+      submit.disabled=false;
+    }
+  };
+  controls.append(ratingButtons,preference,submit,status);
+  message.append(controls);
 }
 function config(){return {server:getServer().replace(/\/+$/,''),token:getToken()}}
 function showWelcome(){
@@ -46,7 +122,12 @@ async function loadHistory(){
     const data=await responseJson(response);
     if(data.items?.length){
       chat.replaceChildren();
-      for(const item of data.items)bubble(item.content,item.role==='user'?'user':'assistant');
+      for(const item of data.items)bubble(
+        item.content,
+        item.role==='user'?'user':'assistant',
+        item.message_id,
+        item.feedback_submitted
+      );
     }
   }catch(error){
     console.error('Не удалось восстановить историю:',error);
@@ -119,6 +200,7 @@ async function send(){
     });
     const data=await responseJson(response);
     waiting.textContent=data.answer||'Пустой ответ';
+    if(data.message_id)addFeedbackActions(waiting,data.message_id);
   }catch(error){
     waiting.textContent=error.message||'Не удалось подключиться. Проверь сервер и токен.';
   }finally{
