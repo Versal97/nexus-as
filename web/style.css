@@ -32,3 +32,19 @@ input{border:3px solid #71825a;border-radius:0;background:#12170f}
 .file-picker input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .document-name{max-width:100%;overflow-wrap:anywhere;color:#b6c79a;font-size:11px}
 .document-note{text-align:center;color:#9cac82;font-size:10px;margin:4px 0}
+
+/* Chat library */
+.history-panel{position:fixed;z-index:20;top:82px;left:max(14px,calc((100vw - 760px)/2 - 270px));width:min(250px,calc(100vw - 28px));max-height:calc(100dvh - 100px);overflow:auto;padding:14px;border:1px solid #ffffff20;border-radius:18px;background:#101a2cF5;backdrop-filter:blur(20px);box-shadow:0 20px 70px #0009}
+.history-panel[hidden]{display:none}
+.history-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;color:#eef3ff}
+.history-heading .ghost{padding:5px 9px}
+.history-list{display:grid;gap:6px}
+.history-item{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:11px;border:1px solid transparent;border-radius:11px;background:#ffffff08;color:#dce5ff;text-align:left;font:inherit;cursor:pointer}
+.history-item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.history-item small{flex:none;color:#8492ae;font-size:10px}
+.history-item:hover,.history-item.active{border-color:#7775ff88;background:#7775ff20}
+.history-empty{color:#8492ae;font-size:12px;text-align:center;padding:12px}
+button,.media-button{cursor:pointer;transition:filter .18s ease,transform .18s ease}
+button:hover,.media-button:hover{filter:brightness(1.13)}
+button:focus-visible,.media-button:focus-visible,.history-item:focus-visible{outline:2px solid #75dfe2;outline-offset:3px}
+@media(max-width:600px){.history-panel{left:10px;top:76px;width:min(290px,calc(100vw - 20px))}}
