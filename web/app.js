@@ -1,6 +1,6 @@
 const $=selector=>document.querySelector(selector);
 const chat=$('#chat'), input=$('#message'), sendBtn=$('#send'), imageBtn=$('#generateImage');
-const documentInput=$('#documentFile'), analyzeDocumentBtn=$('#analyzeDocument'), dlg=$('#settings');
+const documentInput=$('#documentFile'), imageInput=$('#imageInput'), analyzeDocumentBtn=$('#analyzeDocument'), dlg=$('#settings');
 const modelSelect=$('#modelSelect'), reasoningSelect=$('#reasoningSelect');
 const modelKey='nexus_model', reasoningKey='nexus_reasoning';
 modelSelect.value=localStorage.getItem(modelKey)||'gpt-6.2-sol';
@@ -204,24 +204,46 @@ async function send(){
 }
 async function generateImage(){
   const prompt=input.value.trim();
-  if(!prompt||imageBtn.disabled)return;
+  if(imageBtn.disabled)return;
+  if(!prompt){
+    bubble('Напиши, какое изображение создать или что изменить на фото.','assistant');
+    input.focus();
+    return;
+  }
+  const imageFile=imageInput.files?.[0];
+  if(imageFile&&imageFile.size>10*1024*1024){
+    bubble('Фото больше 10 МБ. Выбери файл поменьше.','assistant');
+    return;
+  }
   const {server,token}=config();
   if(!server||!token){
     dlg.showModal();
     setSettingsStatus('Сначала укажи адрес backend и токен.');
     return;
   }
-  bubble(prompt,'user');
+  bubble(imageFile?`${prompt}\nФото: ${imageFile.name}`:prompt,'user');
   rememberChat(prompt.slice(0,42)+(prompt.length>42?'…':''));
   input.value='';
   imageBtn.disabled=true;
-  const waiting=bubble('Создаю изображение…','assistant');
+  const waiting=bubble(imageFile?'Изменяю фото…':'Создаю изображение…','assistant');
   try{
-    const response=await fetch(server+'/v1/images',{
-      method:'POST',
-      headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
-      body:JSON.stringify({prompt})
-    });
+    let response;
+    if(imageFile){
+      const form=new FormData();
+      form.append('file',imageFile);
+      form.append('prompt',prompt);
+      response=await fetch(server+'/v1/images/edit',{
+        method:'POST',
+        headers:{'Authorization':'Bearer '+token},
+        body:form
+      });
+    }else{
+      response=await fetch(server+'/v1/images',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+        body:JSON.stringify({prompt})
+      });
+    }
     const data=await responseJson(response);
     const image=document.createElement('img');
     image.className='generated-image';
@@ -229,6 +251,10 @@ async function generateImage(){
     image.src=data.image_url;
     waiting.textContent='';
     waiting.append(image);
+    if(imageFile){
+      imageInput.value='';
+      $('#selectedImage').textContent='';
+    }
   }catch(error){
     waiting.textContent=error.message||'Не удалось создать изображение.';
   }finally{
@@ -275,6 +301,10 @@ async function analyzeDocument(){
 }
 sendBtn.onclick=send;
 imageBtn.onclick=generateImage;
+imageInput.addEventListener('change',()=>{
+  const file=imageInput.files?.[0];
+  $('#selectedImage').textContent=file?file.name:'';
+});
 input.addEventListener('input',()=>{
   input.style.height='auto';
   input.style.height=Math.min(input.scrollHeight,130)+'px';
@@ -295,4 +325,4 @@ const warmServer=config().server;
 if(warmServer){
   fetch(warmServer+'/health',{cache:'no-store'}).catch(()=>{});
 }
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=22',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=23',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));

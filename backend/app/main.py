@@ -52,6 +52,7 @@ class FeedbackIn(BaseModel):
     preference: Optional[Literal["concise", "detailed", "examples", "steps", "verify"]] = None
 
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_DOCUMENT_TEXT_CHARS = 100_000
 DOCX_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
@@ -203,6 +204,55 @@ def generate_image(body: ImageIn):
         raise HTTPException(429, detail)
     except Exception as exc:
         raise HTTPException(502, "Ошибка генерации изображения: " + type(exc).__name__)
+    if not result.data or not result.data[0].b64_json:
+        raise HTTPException(502, "Модель не вернула изображение")
+    return {"image_url": "data:image/jpeg;base64," + result.data[0].b64_json}
+
+@app.post("/v1/images/edit", dependencies=[Depends(auth)])
+def edit_image(
+    file: UploadFile = File(...),
+    prompt: str = Form(min_length=1, max_length=4000),
+):
+    if not client:
+        raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
+    filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+    content = file.file.read(MAX_IMAGE_BYTES + 1)
+    if len(content) > MAX_IMAGE_BYTES:
+        raise HTTPException(413, "Изображение больше 10 МБ.")
+    if not content:
+        raise HTTPException(400, "Изображение пустое.")
+
+    image_types = (
+        (content.startswith(b"\x89PNG\r\n\x1a\n"), "image/png", ".png"),
+        (content.startswith(b"\xff\xd8\xff"), "image/jpeg", ".jpg"),
+        (len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP", "image/webp", ".webp"),
+    )
+    detected = next(((mime, extension) for valid, mime, extension in image_types if valid), None)
+    if not detected:
+        raise HTTPException(415, "Поддерживаются изображения PNG, JPG и WEBP.")
+    mime_type, extension = detected
+    try:
+        result = client.images.edit(
+            model="gpt-image-1-mini",
+            image=(filename or "reference" + extension, BytesIO(content), mime_type),
+            prompt=prompt,
+            size="1024x1024",
+            quality="low",
+            output_format="jpeg",
+        )
+    except RateLimitError as exc:
+        error_code = None
+        if isinstance(exc.body, dict):
+            error = exc.body.get("error")
+            if isinstance(error, dict):
+                error_code = error.get("code")
+        if error_code == "insufficient_quota":
+            detail = "Квота OpenAI API исчерпана. Проверьте оплату, бюджет проекта и лимиты организации."
+        else:
+            detail = "Превышен лимит запросов OpenAI. Проверьте квоту и повторите попытку позже."
+        raise HTTPException(429, detail)
+    except Exception as exc:
+        raise HTTPException(502, "Ошибка обработки изображения: " + type(exc).__name__)
     if not result.data or not result.data[0].b64_json:
         raise HTTPException(502, "Модель не вернула изображение")
     return {"image_url": "data:image/jpeg;base64," + result.data[0].b64_json}
