@@ -38,6 +38,8 @@ def auth(authorization: Optional[str] = Header(default=None)):
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=12000)
     session_id: str = Field(default="default", max_length=128)
+    model: Literal["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-luna"] = "gpt-6.2-sol"
+    reasoning_effort: Literal["medium", "high"] = "medium"
 class ImageIn(BaseModel):
     prompt: str = Field(min_length=1, max_length=4000)
 class MemoryIn(BaseModel):
@@ -122,7 +124,8 @@ def chat(body: ChatIn):
         message_id = str(uuid.uuid4())
         try:
             stream = client.responses.create(
-                model=MODEL,
+                model=body.model,
+                reasoning={"effort": body.reasoning_effort},
                 instructions=instructions,
                 input=input_messages,
                 stream=True,
