@@ -124,6 +124,7 @@ $('#newChatBtn').onclick=()=>{
   if(chat.querySelector('.bubble')&&!window.confirm('Начать новый диалог? Текущая история останется на сервере.'))return;
   sessionId=createSessionId();
   localStorage.setItem(sessionKey,sessionId);
+  rememberChat();
   showWelcome();
   input.focus();
 };
@@ -138,6 +139,7 @@ async function send(){
     return;
   }
   bubble(message,'user');
+  rememberChat(message.slice(0,42)+(message.length>42?'…':''));
   input.value='';
   sendBtn.disabled=true;
   const waiting=bubble('VERSAL думает…','assistant');
@@ -197,6 +199,7 @@ async function generateImage(){
     return;
   }
   bubble(prompt,'user');
+  rememberChat(prompt.slice(0,42)+(prompt.length>42?'…'));
   input.value='';
   imageBtn.disabled=true;
   const waiting=bubble('Создаю изображение…','assistant');
@@ -235,6 +238,7 @@ async function analyzeDocument(){
   }
   const prompt=input.value.trim()||'Кратко проанализируй документ и выдели ключевые выводы.';
   bubble(`Файл: ${file.name}\n${prompt}`,'user');
+  rememberChat('Документ: '+file.name);
   input.value='';
   analyzeDocumentBtn.disabled=true;
   const waiting=bubble('Анализирую документ…','assistant');
@@ -267,6 +271,8 @@ analyzeDocumentBtn.onclick=analyzeDocument;
 input.addEventListener('keydown',event=>{
   if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send()}
 });
+rememberChat();
+renderChatList();
 loadHistory();
 const warmServer=config().server;
 if(warmServer){
