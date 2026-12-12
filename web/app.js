@@ -195,12 +195,40 @@ async function send(){
   try{
     const response=await fetch(server+'/v1/chat',{
       method:'POST',
-      headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'text/event-stream'},
       body:JSON.stringify({message,session_id:sessionId})
     });
-    const data=await responseJson(response);
-    waiting.textContent=data.answer||'Пустой ответ';
-    if(data.message_id)addFeedbackActions(waiting,data.message_id);
+    if(!response.ok){
+      throw new Error((await responseJson(response)).detail||`Ошибка сервера: HTTP ${response.status}`);
+    }
+    if(!response.body){
+      throw new Error('Backend не поддерживает потоковый ответ');
+    }
+    const reader=response.body.getReader();
+    const decoder=new TextDecoder();
+    let buffer='',started=false;
+    while(true){
+      const {value,done}=await reader.read();
+      if(done)break;
+      buffer+=decoder.decode(value,{stream:true});
+      const blocks=buffer.split('\n\n');
+      buffer=blocks.pop()||'';
+      for(const block of blocks){
+        const line=block.split('\n').find(item=>item.startsWith('data:'));
+        if(!line)continue;
+        const data=JSON.parse(line.slice(5).trim());
+        if(data.error)throw new Error(data.error);
+        if(data.delta){
+          if(!started){waiting.textContent='';started=true}
+          waiting.textContent+=data.delta;
+          chat.scrollTop=chat.scrollHeight;
+        }
+        if(data.done&&data.message_id){
+          addFeedbackActions(waiting,data.message_id);
+        }
+      }
+    }
+    if(!started)throw new Error('Пустой ответ модели');
   }catch(error){
     const detail=error.message||'';
     if(detail==='Failed to fetch'||detail==='Load failed'||detail==='NetworkError when attempting to fetch resource.'){
@@ -218,4 +246,8 @@ input.addEventListener('keydown',event=>{
   if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send()}
 });
 loadHistory();
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=9',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
+const warmServer=config().server;
+if(warmServer){
+  fetch(warmServer+'/health',{cache:'no-store'}).catch(()=>{});
+}
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=11',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));

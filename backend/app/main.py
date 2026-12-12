@@ -1,7 +1,10 @@
-import secrets, uuid
+import json
+import secrets
+import uuid
 from typing import Literal, Optional
 from fastapi import FastAPI, Header, HTTPException, Depends, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from openai import OpenAI, RateLimitError
 from .config import OPENAI_API_KEY, API_TOKEN, MODEL, ALLOWED_ORIGINS
@@ -94,57 +97,69 @@ def chat(body: ChatIn):
             "(учитывай как предпочтение, но следуй текущему запросу в первую очередь):\n"
             + "\n".join("- " + style for style in preferred_styles)
         )
-    try:
-        input_messages = [
-            {"role": row["role"], "content": row["content"]}
-            for row in reversed(history)
-        ]
-        input_messages.append({"role": "user", "content": body.message})
-        result = client.responses.create(
-            model=MODEL,
-            instructions=instructions,
-            input=input_messages,
-        )
-        answer = result.output_text
-    except RateLimitError as exc:
-        error_code = None
-        if isinstance(exc.body, dict):
-            error = exc.body.get("error")
-            if isinstance(error, dict):
-                error_code = error.get("code")
-        if error_code == "insufficient_quota":
-            detail = (
-                "Квота OpenAI API исчерпана. Проверьте оплату, бюджет проекта "
-                "и лимиты организации."
+    input_messages = [
+        {"role": row["role"], "content": row["content"]}
+        for row in reversed(history)
+    ]
+    input_messages.append({"role": "user", "content": body.message})
+
+    def events():
+        answer_parts = []
+        message_id = str(uuid.uuid4())
+        try:
+            stream = client.responses.create(
+                model=MODEL,
+                instructions=instructions,
+                input=input_messages,
+                stream=True,
             )
-        elif error_code == "rate_limit_exceeded":
-            detail = (
-                "Превышен лимит частоты запросов OpenAI. Подождите и повторите "
-                "попытку позже."
-            )
-        else:
-            detail = (
-                "OpenAI отклонил запрос по лимиту. Проверьте квоту и лимиты API; "
-                "если это временный лимит частоты, подождите и повторите попытку."
-            )
-        raise HTTPException(429, detail)
-    except Exception as exc:
-        raise HTTPException(502, "Ошибка облачной модели: " + type(exc).__name__)
-    message_id = str(uuid.uuid4())
-    with connect() as db:
-        db.executemany(
-            "INSERT INTO chat_messages(session_id, role, content, message_id) VALUES (?, ?, ?, ?)",
-            [
-                (body.session_id, "user", body.message, None),
-                (body.session_id, "assistant", answer, message_id),
-            ],
-        )
-        db.execute(
-            "DELETE FROM chat_messages WHERE session_id = ? AND id NOT IN "
-            "(SELECT id FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 40)",
-            (body.session_id, body.session_id),
-        )
-    return {"message_id": message_id, "session_id": body.session_id, "answer": answer}
+            for event in stream:
+                if getattr(event, "type", None) == "response.output_text.delta":
+                    delta = getattr(event, "delta", "")
+                    if delta:
+                        answer_parts.append(delta)
+                        yield "data: " + json.dumps({"delta": delta}, ensure_ascii=False) + "\n\n"
+        except RateLimitError as exc:
+            error_code = None
+            if isinstance(exc.body, dict):
+                error = exc.body.get("error")
+                if isinstance(error, dict):
+                    error_code = error.get("code")
+            if error_code == "insufficient_quota":
+                detail = "Квота OpenAI API исчерпана. Проверьте оплату, бюджет проекта и лимиты организации."
+            elif error_code == "rate_limit_exceeded":
+                detail = "Превышен лимит частоты запросов OpenAI. Подождите и повторите попытку позже."
+            else:
+                detail = "OpenAI отклонил запрос по лимиту. Проверьте квоту и лимиты API."
+            yield "data: " + json.dumps({"error": detail}, ensure_ascii=False) + "\n\n"
+            return
+        except Exception as exc:
+            detail = "Ошибка облачной модели: " + type(exc).__name__
+            yield "data: " + json.dumps({"error": detail}, ensure_ascii=False) + "\n\n"
+            return
+
+        answer = "".join(answer_parts).strip()
+        if answer:
+            with connect() as db:
+                db.executemany(
+                    "INSERT INTO chat_messages(session_id, role, content, message_id) VALUES (?, ?, ?, ?)",
+                    [
+                        (body.session_id, "user", body.message, None),
+                        (body.session_id, "assistant", answer, message_id),
+                    ],
+                )
+                db.execute(
+                    "DELETE FROM chat_messages WHERE session_id = ? AND id NOT IN "
+                    "(SELECT id FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 40)",
+                    (body.session_id, body.session_id),
+                )
+        yield "data: " + json.dumps({"done": True, "message_id": message_id, "session_id": body.session_id}, ensure_ascii=False) + "\n\n"
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 @app.get("/v1/history", dependencies=[Depends(auth)])
 def list_history(session_id: str = Query(min_length=1, max_length=128)):

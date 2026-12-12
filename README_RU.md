@@ -19,7 +19,7 @@
 
 - `OPENAI_API_KEY` — ваш личный ключ OpenAI; хранить только в секретах backend.
 - `NEXUS_API_TOKEN` — секрет доступа к API; Render генерирует его автоматически.
-- `NEXUS_MODEL` — модель OpenAI, по умолчанию `gpt-4.1`.
+- `NEXUS_MODEL` — модель OpenAI, по умолчанию быстрая `gpt-4.1-mini`.
 - `NEXUS_ALLOWED_ORIGINS` — список разрешённых origin через запятую. В `render.yaml` разрешены только адреса PWA на GitHub Pages и Render.
 
 ## Проверка и безопасность
