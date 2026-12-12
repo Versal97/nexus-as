@@ -98,7 +98,7 @@ function addFeedbackActions(message,messageId,submitted=false){
 }
 function config(){return {server:getServer().replace(/\/+$/,''),token:getToken()}}
 function showWelcome(){
-  chat.innerHTML='<div class="welcome"><div class="orb">✦</div><h1>Привет. Я NEXUS.</h1><p>Задай вопрос — начнём.</p></div>';
+  chat.innerHTML='<div class="welcome"><div class="orb">✦</div><h1>Привет. Я VERSAL.</h1><p>Задай вопрос — начнём.</p></div>';
 }
 function setSettingsStatus(text){$('#status').textContent=text}
 function validServerAddress(value){
@@ -191,7 +191,7 @@ async function send(){
   bubble(message,'user');
   input.value='';
   sendBtn.disabled=true;
-  const waiting=bubble('NEXUS думает…','assistant');
+  const waiting=bubble('VERSAL думает…','assistant');
   try{
     const response=await fetch(server+'/v1/chat',{
       method:'POST',
@@ -218,4 +218,4 @@ input.addEventListener('keydown',event=>{
   if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send()}
 });
 loadHistory();
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=7',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=9',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));

@@ -7,7 +7,7 @@ from openai import OpenAI
 from .config import OPENAI_API_KEY, API_TOKEN, MODEL, ALLOWED_ORIGINS
 from .db import init_db, connect
 
-app = FastAPI(title="NEXUS AI API", version="1.1.0")
+app = FastAPI(title="VERSAL AI API", version="1.1.0")
 # PWA front-end calls this API from a different origin.
 app.add_middleware(
     CORSMiddleware,
@@ -42,7 +42,7 @@ class FeedbackIn(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "NEXUS AI"}
+    return {"status": "ok", "service": "VERSAL AI"}
 
 @app.post("/v1/chat", dependencies=[Depends(auth)])
 def chat(body: ChatIn):
@@ -77,7 +77,7 @@ def chat(body: ChatIn):
         if row["preference"] in preference_labels
     ]
     instructions = (
-        "Ты NEXUS AI, полезный русскоязычный помощник. Отвечай на языке пользователя. "
+        "Ты VERSAL AI, полезный русскоязычный помощник. Отвечай на языке пользователя. "
         "Используй контекст диалога, отвечай ясно и по делу. "
         "Если важной информации не хватает, задай один конкретный уточняющий вопрос. "
         "Отделяй проверенные факты от предположений и прямо обозначай неопределённость. "
