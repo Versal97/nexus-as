@@ -6,4 +6,11 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 API_TOKEN = os.getenv("NEXUS_API_TOKEN", "").strip()
 MODEL = os.getenv("NEXUS_MODEL", "gpt-4.1").strip()
 DB_PATH = os.getenv("NEXUS_DB_PATH", "./nexus_memory.sqlite3")
-ALLOWED_ORIGINS = [x.strip() for x in os.getenv("NEXUS_ALLOWED_ORIGINS", "*").split(",") if x.strip()]
+ALLOWED_ORIGINS = [
+    x.strip()
+    for x in os.getenv(
+        "NEXUS_ALLOWED_ORIGINS",
+        "https://versal97.github.io,https://nexus-ai-iphone.onrender.com",
+    ).split(",")
+    if x.strip()
+]

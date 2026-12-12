@@ -32,6 +32,7 @@ class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=12000)
     session_id: str = Field(default="default", max_length=128)
 class MemoryIn(BaseModel):
+    session_id: str = Field(default="default", max_length=128)
     content: str = Field(min_length=1, max_length=2000)
 class FeedbackIn(BaseModel):
     message_id: str = Field(min_length=1, max_length=128)
@@ -47,7 +48,14 @@ def chat(body: ChatIn):
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     with connect() as db:
-        rows = db.execute("SELECT content FROM memories ORDER BY id DESC LIMIT 20").fetchall()
+        rows = db.execute(
+            "SELECT content FROM memories WHERE session_id = ? ORDER BY id DESC LIMIT 20",
+            (body.session_id,),
+        ).fetchall()
+        history = db.execute(
+            "SELECT role, content FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 20",
+            (body.session_id,),
+        ).fetchall()
     memory = "\n".join("- " + r["content"] for r in rows) or "Память пока пуста."
     instructions = (
         "Ты NEXUS AI, полезный русскоязычный помощник. Отвечай честно. "
@@ -57,22 +65,50 @@ def chat(body: ChatIn):
         "Память пользователя:\n" + memory
     )
     try:
-        result = client.responses.create(model=MODEL, instructions=instructions, input=body.message)
+        input_messages = [
+            {"role": row["role"], "content": row["content"]}
+            for row in reversed(history)
+        ]
+        input_messages.append({"role": "user", "content": body.message})
+        result = client.responses.create(
+            model=MODEL,
+            instructions=instructions,
+            input=input_messages,
+        )
         answer = result.output_text
     except Exception as exc:
         raise HTTPException(502, "Ошибка облачной модели: " + type(exc).__name__)
+    with connect() as db:
+        db.executemany(
+            "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
+            [
+                (body.session_id, "user", body.message),
+                (body.session_id, "assistant", answer),
+            ],
+        )
+        db.execute(
+            "DELETE FROM chat_messages WHERE session_id = ? AND id NOT IN "
+            "(SELECT id FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 40)",
+            (body.session_id, body.session_id),
+        )
     return {"message_id": str(uuid.uuid4()), "session_id": body.session_id, "answer": answer}
 
 @app.post("/v1/memory", dependencies=[Depends(auth)])
 def add_memory(body: MemoryIn):
     with connect() as db:
-        db.execute("INSERT INTO memories(content) VALUES (?)", (body.content.strip(),))
+        db.execute(
+            "INSERT INTO memories(session_id, content) VALUES (?, ?)",
+            (body.session_id, body.content.strip()),
+        )
     return {"saved": True}
 
 @app.get("/v1/memory", dependencies=[Depends(auth)])
-def list_memory():
+def list_memory(session_id: str = "default"):
     with connect() as db:
-        rows = db.execute("SELECT id, content, created_at FROM memories ORDER BY id DESC LIMIT 100").fetchall()
+        rows = db.execute(
+            "SELECT id, content, created_at FROM memories WHERE session_id = ? ORDER BY id DESC LIMIT 100",
+            (session_id,),
+        ).fetchall()
     return {"items": [dict(row) for row in rows]}
 
 @app.post("/v1/feedback", dependencies=[Depends(auth)])

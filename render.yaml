@@ -13,7 +13,7 @@ services:
       - key: NEXUS_MODEL
         value: gpt-4.1
       - key: NEXUS_ALLOWED_ORIGINS
-        value: "*"
+        value: "https://versal97.github.io,https://nexus-ai-iphone.onrender.com"
   - type: web
     name: nexus-ai-iphone
     runtime: static
