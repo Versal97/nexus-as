@@ -1,50 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1200" role="img" aria-label="Earth in space">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1200">
   <defs>
-    <radialGradient id="space" cx="50%" cy="42%" r="70%">
-      <stop offset="0" stop-color="#18284e"/>
-      <stop offset=".48" stop-color="#0b1328"/>
+    <radialGradient id="space" cx="50%" cy="42%" r="75%">
+      <stop stop-color="#152a50"/>
+      <stop offset=".58" stop-color="#09142b"/>
       <stop offset="1" stop-color="#030714"/>
     </radialGradient>
-    <radialGradient id="earth" cx="38%" cy="32%" r="68%">
-      <stop offset="0" stop-color="#72b9d8"/>
-      <stop offset=".38" stop-color="#247dad"/>
-      <stop offset=".74" stop-color="#174a73"/>
-      <stop offset="1" stop-color="#091b37"/>
+    <radialGradient id="ocean" cx="36%" cy="28%" r="72%">
+      <stop stop-color="#82d0ef"/>
+      <stop offset=".38" stop-color="#328dbd"/>
+      <stop offset=".78" stop-color="#164b7b"/>
+      <stop offset="1" stop-color="#071832"/>
     </radialGradient>
-    <radialGradient id="cloud" cx="45%" cy="45%" r="58%">
-      <stop offset=".65" stop-color="#edf8ff" stop-opacity=".08"/>
-      <stop offset=".78" stop-color="#edf8ff" stop-opacity=".42"/>
-      <stop offset=".82" stop-color="#edf8ff" stop-opacity=".08"/>
-      <stop offset="1" stop-color="#edf8ff" stop-opacity="0"/>
+    <radialGradient id="atmosphere">
+      <stop offset=".82" stop-color="#7dcaff" stop-opacity="0"/>
+      <stop offset=".94" stop-color="#7dcaff" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#5a8dff" stop-opacity=".04"/>
     </radialGradient>
-    <filter id="blur"><feGaussianBlur stdDeviation="12"/></filter>
+    <clipPath id="globe"><circle cx="450" cy="650" r="340"/></clipPath>
+    <filter id="glow"><feGaussianBlur stdDeviation="30"/></filter>
   </defs>
-  <rect width="1600" height="1200" fill="url(#space)"/>
-  <g fill="#fff">
-    <circle cx="140" cy="180" r="1.2" opacity=".7"/>
-    <circle cx="310" cy="95" r=".8" opacity=".55"/>
-    <circle cx="520" cy="160" r="1.4" opacity=".65"/>
-    <circle cx="750" cy="80" r=".9" opacity=".6"/>
-    <circle cx="1030" cy="140" r="1.2" opacity=".7"/>
-    <circle cx="1320" cy="210" r=".9" opacity=".55"/>
-    <circle cx="1450" cy="90" r="1.4" opacity=".75"/>
-    <circle cx="115" cy="710" r=".9" opacity=".5"/>
-    <circle cx="1490" cy="620" r=".8" opacity=".6"/>
+  <rect width="900" height="1200" fill="url(#space)"/>
+  <g fill="#eaf7ff">
+    <circle cx="96" cy="140" r="2" opacity=".8"/><circle cx="250" cy="280" r="1.5" opacity=".7"/>
+    <circle cx="752" cy="155" r="2" opacity=".8"/><circle cx="820" cy="390" r="1.5" opacity=".6"/>
+    <circle cx="120" cy="500" r="1.5" opacity=".65"/><circle cx="710" cy="800" r="2" opacity=".7"/>
+    <circle cx="145" cy="1010" r="1.5" opacity=".7"/><circle cx="790" cy="1050" r="1.5" opacity=".8"/>
+    <circle cx="340" cy="100" r="1" opacity=".7"/><circle cx="580" cy="230" r="1" opacity=".65"/>
   </g>
-  <circle cx="1080" cy="735" r="430" fill="#1b74a8" opacity=".12" filter="url(#blur)"/>
-  <circle cx="1080" cy="735" r="390" fill="url(#earth)"/>
-  <g fill="#5aa06b" opacity=".92">
-    <path d="M790 610c65-90 152-130 230-82 36 22 20 68 65 96 51 32 61 82 29 113-58 57-182 23-245-29-47-39-104-51-79-98z"/>
-    <path d="M1140 470c70-55 150-50 192-10 29 28-4 64-43 84-51 27-119 22-149-74z"/>
-    <path d="M1255 720c86-42 158-7 182 50 19 45-30 83-82 80-64-3-98-81-100-130z"/>
+  <circle cx="450" cy="650" r="390" fill="#4a9fff" opacity=".2" filter="url(#glow)"/>
+  <circle cx="450" cy="650" r="340" fill="url(#ocean)"/>
+  <g clip-path="url(#globe)">
+    <path d="M235 428c42-62 116-90 171-51 26 19 14 51 51 65 34 14 46 48 24 68-32 31-87 5-114 34-28 31-81 17-92-15-9-26-63-53-40-101z" fill="#77b978"/>
+    <path d="M505 442c39-43 110-54 157-22 34 24 9 52-24 65-42 17-87 12-133-43z" fill="#83bd7e"/>
+    <path d="M410 568c49-41 95-30 111 2 14 27-9 58-26 80-24 31-41 72-68 108-23 30-58 18-61-18-4-48 18-70 11-105-6-27 4-50 33-67z" fill="#76b779"/>
+    <path d="M565 626c49-38 104-31 125 6 20 35-8 63-48 61-39-2-75-22-77-67z" fill="#83bd7e"/>
+    <path d="M260 732c45-26 89-8 91 23 2 23-25 43-59 40-35-3-60-42-32-63z" fill="#c6a86a"/>
+    <path d="M180 526c128-36 254-17 365 31" fill="none" stroke="#fff" stroke-width="16" opacity=".42"/>
+    <path d="M224 755c120 35 267 15 406-52" fill="none" stroke="#e8f7ff" stroke-width="12" opacity=".35"/>
+    <path d="M300 360c-32 167-27 359 14 567" fill="none" stroke="#d8f1ff" stroke-width="8" opacity=".16"/>
   </g>
-  <g fill="#d9a85e" opacity=".55">
-    <path d="M910 820c48-58 120-57 157-15 25 29-10 73-73 91-54 16-114-32-84-76z"/>
-  </g>
-  <circle cx="1080" cy="735" r="390" fill="url(#cloud)"/>
-  <g fill="none" stroke="#dff5ff" stroke-linecap="round" opacity=".22">
-    <path d="M820 610c125-25 235 7 318 76" stroke-width="18"/>
-    <path d="M930 870c115 15 242-12 351-92" stroke-width="12"/>
-  </g>
-  <ellipse cx="990" cy="1160" rx="500" ry="28" fill="#4c82c9" opacity=".08" filter="url(#blur)"/>
+  <circle cx="450" cy="650" r="340" fill="url(#atmosphere)"/>
+  <path d="M90 1100c190-90 530-100 720 0" fill="none" stroke="#76aaff" stroke-width="3" opacity=".12"/>
 </svg>

@@ -1,0 +1,3 @@
+html{min-height:100%;background:#030714}
+body{position:relative;isolation:isolate;background:transparent}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:#030714 url("./earth.svg?v=7") center center/cover no-repeat}
