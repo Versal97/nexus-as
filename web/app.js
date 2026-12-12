@@ -212,7 +212,7 @@ async function generateImage(){
     return;
   }
   bubble(prompt,'user');
-  rememberChat(prompt.slice(0,42)+(prompt.length>42?'…'));
+  rememberChat(prompt.slice(0,42)+(prompt.length>42?'…':''));
   input.value='';
   imageBtn.disabled=true;
   const waiting=bubble('Создаю изображение…','assistant');
@@ -275,6 +275,10 @@ async function analyzeDocument(){
 }
 sendBtn.onclick=send;
 imageBtn.onclick=generateImage;
+input.addEventListener('input',()=>{
+  input.style.height='auto';
+  input.style.height=Math.min(input.scrollHeight,130)+'px';
+});
 documentInput.addEventListener('change',()=>{
   const file=documentInput.files?.[0];
   $('#selectedDocument').textContent=file?file.name:'';
@@ -291,4 +295,4 @@ const warmServer=config().server;
 if(warmServer){
   fetch(warmServer+'/health',{cache:'no-store'}).catch(()=>{});
 }
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=16',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=22',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
