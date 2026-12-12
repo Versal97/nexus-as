@@ -3,7 +3,7 @@ from typing import Literal, Optional
 from fastapi import FastAPI, Header, HTTPException, Depends, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from openai import OpenAI
+from openai import OpenAI, RateLimitError
 from .config import OPENAI_API_KEY, API_TOKEN, MODEL, ALLOWED_ORIGINS
 from .db import init_db, connect
 
@@ -106,6 +106,28 @@ def chat(body: ChatIn):
             input=input_messages,
         )
         answer = result.output_text
+    except RateLimitError as exc:
+        error_code = None
+        if isinstance(exc.body, dict):
+            error = exc.body.get("error")
+            if isinstance(error, dict):
+                error_code = error.get("code")
+        if error_code == "insufficient_quota":
+            detail = (
+                "Квота OpenAI API исчерпана. Проверьте оплату, бюджет проекта "
+                "и лимиты организации."
+            )
+        elif error_code == "rate_limit_exceeded":
+            detail = (
+                "Превышен лимит частоты запросов OpenAI. Подождите и повторите "
+                "попытку позже."
+            )
+        else:
+            detail = (
+                "OpenAI отклонил запрос по лимиту. Проверьте квоту и лимиты API; "
+                "если это временный лимит частоты, подождите и повторите попытку."
+            )
+        raise HTTPException(429, detail)
     except Exception as exc:
         raise HTTPException(502, "Ошибка облачной модели: " + type(exc).__name__)
     message_id = str(uuid.uuid4())
