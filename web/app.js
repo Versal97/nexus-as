@@ -10,7 +10,14 @@ reasoningSelect.addEventListener('change',()=>localStorage.setItem(reasoningKey,
 const sessionKey='nexus_session_id';
 const chatsKey='nexus_recent_chats';
 const historyPanel=$('#historyPanel'), historyList=$('#historyList');
-let recentChats=JSON.parse(localStorage.getItem(chatsKey)||'[]');
+let recentChats=[];
+try{
+  const savedChats=JSON.parse(localStorage.getItem(chatsKey)||'[]');
+  if(Array.isArray(savedChats))recentChats=savedChats.filter(item=>item&&typeof item.id==='string');
+}catch(error){
+  console.warn('Повреждённая локальная история очищена:',error);
+  localStorage.removeItem(chatsKey);
+}
 function saveChats(){localStorage.setItem(chatsKey,JSON.stringify(recentChats.slice(0,30)))}
 function rememberChat(title='Новый диалог'){
   const found=recentChats.find(item=>item.id===sessionId);
