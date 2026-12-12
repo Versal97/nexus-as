@@ -1,6 +1,12 @@
 const $=selector=>document.querySelector(selector);
 const chat=$('#chat'), input=$('#message'), sendBtn=$('#send'), imageBtn=$('#generateImage');
 const documentInput=$('#documentFile'), analyzeDocumentBtn=$('#analyzeDocument'), dlg=$('#settings');
+const modelSelect=$('#modelSelect'), reasoningSelect=$('#reasoningSelect');
+const modelKey='nexus_model', reasoningKey='nexus_reasoning';
+modelSelect.value=localStorage.getItem(modelKey)||'gpt-6.2-sol';
+reasoningSelect.value=localStorage.getItem(reasoningKey)||'medium';
+modelSelect.addEventListener('change',()=>localStorage.setItem(modelKey,modelSelect.value));
+reasoningSelect.addEventListener('change',()=>localStorage.setItem(reasoningKey,reasoningSelect.value));
 const sessionKey='nexus_session_id';
 const chatsKey='nexus_recent_chats';
 const historyPanel=$('#historyPanel'), historyList=$('#historyList');
@@ -147,7 +153,7 @@ async function send(){
     const response=await fetch(server+'/v1/chat',{
       method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'text/event-stream'},
-      body:JSON.stringify({message,session_id:sessionId})
+      body:JSON.stringify({message,session_id:sessionId,model:modelSelect.value,reasoning_effort:reasoningSelect.value})
     });
     if(!response.ok){
       throw new Error((await responseJson(response)).detail||`Ошибка сервера: HTTP ${response.status}`);
