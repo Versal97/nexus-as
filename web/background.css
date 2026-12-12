@@ -1,3 +1,4 @@
-html{min-height:100%;background:#030714}
+html{min-height:100%;background:#080c16}
 body{position:relative;isolation:isolate;background:transparent}
-body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:#030714 url("./earth.svg?v=7") center center/cover no-repeat}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 16% 18%,#6258c733 0,transparent 36%),radial-gradient(ellipse at 84% 26%,#25b7bd20 0,transparent 32%),radial-gradient(ellipse at 52% 100%,#263d7733 0,transparent 50%),linear-gradient(155deg,#080c16 0%,#101a30 52%,#080c16 100%)}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.24;background-image:radial-gradient(1px 1px at 20px 30px,#dce5ff 99%,transparent),radial-gradient(1px 1px at 90px 80px,#8aa8ff 99%,transparent),radial-gradient(1px 1px at 150px 20px,#e6f4ff 99%,transparent);background-size:190px 150px}
