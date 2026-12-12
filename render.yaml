@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: nexus-ai-api
+    runtime: docker
+    rootDir: backend
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: NEXUS_API_TOKEN
+        generateValue: true
+      - key: NEXUS_MODEL
+        value: gpt-4.1
+      - key: NEXUS_ALLOWED_ORIGINS
+        value: "*"
+  - type: web
+    name: nexus-ai-iphone
+    runtime: static
+    rootDir: web
+    buildCommand: ""
+    staticPublishPath: .

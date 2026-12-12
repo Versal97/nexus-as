@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090d18"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.svg">
+<title>NEXUS AI</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="brand"><div class="logo">N</div><div><b>NEXUS AI</b><small>ТВОЙ ИИ-ПОМОЩНИК</small></div></div><button id="settingsBtn" class="ghost" aria-label="Настройки">⚙</button></header>
+<main><section id="chat" class="chat"><div class="welcome"><div class="orb">✦</div><h1>Привет. Я NEXUS.</h1><p>Задай вопрос — начнём.</p></div></section>
+<div class="composer"><textarea id="message" rows="1" placeholder="Напиши сообщение…"></textarea><button id="send" class="send">↑</button></div><p class="hint">Ответы создаются облачной моделью ИИ.</p></main>
+<dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Подключение</h2><button class="ghost" value="cancel">✕</button></div><label>HTTPS-адрес backend<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><label>Токен NEXUS<input id="token" type="password" placeholder="Секретный токен"></label><p class="warning">Токен хранится в этом браузере. Не используйте общий или публичный токен.</p><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" value="save" class="send">Сохранить</button></div><p id="status" class="status"></p></form></dialog>
+<script src="app.js"></script>
+</body></html>
