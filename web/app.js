@@ -1,5 +1,5 @@
 const $=selector=>document.querySelector(selector);
-const chat=$('#chat'), input=$('#message'), sendBtn=$('#send'), dlg=$('#settings');
+const chat=$('#chat'), input=$('#message'), sendBtn=$('#send'), imageBtn=$('#generateImage'), dlg=$('#settings');
 const sessionKey='nexus_session_id';
 const getServer=()=>localStorage.getItem('nexus_server')||'';
 const getToken=()=>localStorage.getItem('nexus_token')||'';
@@ -222,7 +222,41 @@ async function send(){
     input.focus();
   }
 }
+async function generateImage(){
+  const prompt=input.value.trim();
+  if(!prompt||imageBtn.disabled)return;
+  const {server,token}=config();
+  if(!server||!token){
+    dlg.showModal();
+    setSettingsStatus('Сначала укажи адрес backend и токен.');
+    return;
+  }
+  bubble(prompt,'user');
+  input.value='';
+  imageBtn.disabled=true;
+  const waiting=bubble('Создаю изображение…','assistant');
+  try{
+    const response=await fetch(server+'/v1/images',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+      body:JSON.stringify({prompt})
+    });
+    const data=await responseJson(response);
+    const image=document.createElement('img');
+    image.className='generated-image';
+    image.alt='Изображение по запросу: '+prompt;
+    image.src=data.image_url;
+    waiting.textContent='';
+    waiting.append(image);
+  }catch(error){
+    waiting.textContent=error.message||'Не удалось создать изображение.';
+  }finally{
+    imageBtn.disabled=false;
+    input.focus();
+  }
+}
 sendBtn.onclick=send;
+imageBtn.onclick=generateImage;
 input.addEventListener('keydown',event=>{
   if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send()}
 });
@@ -231,4 +265,4 @@ const warmServer=config().server;
 if(warmServer){
   fetch(warmServer+'/health',{cache:'no-store'}).catch(()=>{});
 }
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=11',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=12',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));

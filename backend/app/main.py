@@ -34,6 +34,8 @@ def auth(authorization: Optional[str] = Header(default=None)):
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=12000)
     session_id: str = Field(default="default", max_length=128)
+class ImageIn(BaseModel):
+    prompt: str = Field(min_length=1, max_length=4000)
 class MemoryIn(BaseModel):
     session_id: str = Field(default="default", max_length=128)
     content: str = Field(min_length=1, max_length=2000)
@@ -82,6 +84,10 @@ def chat(body: ChatIn):
     instructions = (
         "Ты VERSAL AI, полезный русскоязычный помощник. Отвечай на языке пользователя. "
         "Используй контекст диалога, отвечай ясно и по делу. "
+        "В неформальном общении допускай чёрный юмор, сарказм и уместный мат, "
+        "если пользователь не просит другой стиль. Не шути о кризисе, утрате, "
+        "травме, самоповреждении, здоровье или угрозе безопасности; не используй "
+        "юмор и мат для травли, унижения или разжигания ненависти. "
         "Если важной информации не хватает, задай один конкретный уточняющий вопрос. "
         "Отделяй проверенные факты от предположений и прямо обозначай неопределённость. "
         "Для сложной задачи предлагай пошаговый план. "
@@ -160,6 +166,35 @@ def chat(body: ChatIn):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+@app.post("/v1/images", dependencies=[Depends(auth)])
+def generate_image(body: ImageIn):
+    if not client:
+        raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
+    try:
+        result = client.images.generate(
+            model="gpt-image-1-mini",
+            prompt=body.prompt,
+            size="1024x1024",
+            quality="low",
+            output_format="jpeg",
+        )
+    except RateLimitError as exc:
+        error_code = None
+        if isinstance(exc.body, dict):
+            error = exc.body.get("error")
+            if isinstance(error, dict):
+                error_code = error.get("code")
+        if error_code == "insufficient_quota":
+            detail = "Квота OpenAI API исчерпана. Проверьте оплату, бюджет проекта и лимиты организации."
+        else:
+            detail = "Превышен лимит запросов OpenAI. Проверьте квоту и повторите попытку позже."
+        raise HTTPException(429, detail)
+    except Exception as exc:
+        raise HTTPException(502, "Ошибка генерации изображения: " + type(exc).__name__)
+    if not result.data or not result.data[0].b64_json:
+        raise HTTPException(502, "Модель не вернула изображение")
+    return {"image_url": "data:image/jpeg;base64," + result.data[0].b64_json}
 
 @app.get("/v1/history", dependencies=[Depends(auth)])
 def list_history(session_id: str = Query(min_length=1, max_length=128)):
