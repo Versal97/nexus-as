@@ -1,5 +1,6 @@
 const $=selector=>document.querySelector(selector);
-const chat=$('#chat'), input=$('#message'), sendBtn=$('#send'), imageBtn=$('#generateImage'), dlg=$('#settings');
+const chat=$('#chat'), input=$('#message'), sendBtn=$('#send'), imageBtn=$('#generateImage');
+const documentInput=$('#documentFile'), analyzeDocumentBtn=$('#analyzeDocument'), dlg=$('#settings');
 const sessionKey='nexus_session_id';
 const getServer=()=>localStorage.getItem('nexus_server')||'';
 const getToken=()=>localStorage.getItem('nexus_token')||'';
@@ -255,8 +256,50 @@ async function generateImage(){
     input.focus();
   }
 }
+async function analyzeDocument(){
+  const file=documentInput.files?.[0];
+  if(!file||analyzeDocumentBtn.disabled)return;
+  if(file.size>10*1024*1024){
+    bubble('Файл больше 10 МБ. Выбери файл поменьше.','assistant');
+    return;
+  }
+  const {server,token}=config();
+  if(!server||!token){
+    dlg.showModal();
+    setSettingsStatus('Сначала укажи адрес backend и токен.');
+    return;
+  }
+  const prompt=input.value.trim()||'Кратко проанализируй документ и выдели ключевые выводы.';
+  bubble(`Файл: ${file.name}\n${prompt}`,'user');
+  input.value='';
+  analyzeDocumentBtn.disabled=true;
+  const waiting=bubble('Анализирую документ…','assistant');
+  const form=new FormData();
+  form.append('file',file);
+  form.append('prompt',prompt);
+  try{
+    const response=await fetch(server+'/v1/documents/analyze',{
+      method:'POST',
+      headers:{'Authorization':'Bearer '+token},
+      body:form
+    });
+    const data=await responseJson(response);
+    waiting.textContent=data.answer||'Модель не вернула результат анализа.';
+  }catch(error){
+    waiting.textContent=error.message||'Не удалось проанализировать документ.';
+  }finally{
+    analyzeDocumentBtn.disabled=!documentInput.files.length;
+    input.focus();
+  }
+}
 sendBtn.onclick=send;
 imageBtn.onclick=generateImage;
+documentInput.addEventListener('change',()=>{
+  const file=documentInput.files?.[0];
+  $('#selectedDocument').textContent=file?file.name:'';
+  analyzeDocumentBtn.disabled=!file;
+});
+analyzeDocumentBtn.onclick=analyzeDocument;
 input.addEventListener('keydown',event=>{
   if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send()}
 });
@@ -265,4 +308,4 @@ const warmServer=config().server;
 if(warmServer){
   fetch(warmServer+'/health',{cache:'no-store'}).catch(()=>{});
 }
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=12',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=13',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
