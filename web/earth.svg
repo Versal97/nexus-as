@@ -1,20 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1200" shape-rendering="crispEdges">
-  <rect width="900" height="1200" fill="#24271b"/>
-  <g fill="#70764f">
+  <rect width="900" height="1200" fill="#252f1e"/>
+  <g fill="#667b4d">
     <rect x="0" y="0" width="300" height="180"/><rect x="450" y="0" width="300" height="180"/>
     <rect x="150" y="180" width="300" height="180"/><rect x="600" y="180" width="300" height="180"/>
     <rect x="0" y="360" width="300" height="180"/><rect x="450" y="360" width="300" height="180"/>
   </g>
-  <g fill="#383b27">
+  <g fill="#38482d">
     <rect x="300" y="0" width="150" height="180"/><rect x="750" y="0" width="150" height="180"/>
     <rect x="0" y="180" width="150" height="180"/><rect x="450" y="180" width="150" height="180"/>
     <rect x="300" y="360" width="150" height="180"/><rect x="750" y="360" width="150" height="180"/>
   </g>
-  <g fill="#9a9664" opacity=".72">
+  <g fill="#91a56e" opacity=".72">
     <rect x="150" y="70" width="150" height="110"/><rect x="600" y="250" width="150" height="110"/>
     <rect x="250" y="540" width="150" height="110"/><rect x="700" y="760" width="150" height="110"/>
   </g>
-  <g transform="translate(450 620)" fill="#111309" opacity=".78">
+  <g transform="translate(450 620)" fill="#0d1309" opacity=".78">
     <rect x="-70" y="-250" width="140" height="80"/>
     <rect x="-100" y="-170" width="200" height="150"/>
     <rect x="-150" y="-110" width="70" height="220"/>
@@ -24,9 +24,9 @@
     <rect x="13" y="110" width="65" height="220"/>
     <rect x="-40" y="-270" width="80" height="30"/>
   </g>
-  <g fill="#d8d19a" opacity=".55">
+  <g fill="#c4d59a" opacity=".55">
     <rect x="430" y="350" width="40" height="40"/><rect x="430" y="390" width="40" height="40"/>
     <rect x="390" y="390" width="40" height="40"/><rect x="470" y="390" width="40" height="40"/>
   </g>
-  <rect width="900" height="1200" fill="#17180f" opacity=".18"/>
+  <rect width="900" height="1200" fill="#12170f" opacity=".18"/>
 </svg>
