@@ -18,3 +18,23 @@
 /* Microphone shortcut in the bottom navigation */
 .versal-bottom-nav .nav-voice-mic{width:38px;height:38px;min-width:38px;flex:0 0 38px;align-self:center;margin:auto;border:1px solid rgba(112,190,255,.55);border-radius:50%;background:linear-gradient(145deg,rgba(60,145,220,.34),rgba(92,75,190,.28));color:#fff;font-size:19px;line-height:1;box-shadow:0 0 12px rgba(90,170,255,.16)}
 .versal-bottom-nav .nav-voice-mic.listening{background:rgba(225,65,100,.32);border-color:#ff7394;box-shadow:0 0 0 4px rgba(255,90,130,.12);animation:voiceBeat 1.15s infinite}
+
+/* Persistent memory panel */
+.memory-card{padding:12px;border:1px solid rgba(151,190,255,.2);border-radius:16px;background:rgba(9,17,34,.64);color:#f4f7ff}
+.memory-hint{margin:0 0 10px;color:rgba(220,232,255,.7);font-size:11px;line-height:1.45}
+.memory-entry{display:flex;gap:7px;align-items:center}
+.memory-entry input{min-width:0;flex:1;height:38px;padding:0 10px;border:1px solid rgba(165,195,255,.22);border-radius:10px;background:rgba(255,255,255,.07);color:#fff;font-size:12px;outline:none}
+.memory-entry input::placeholder{color:#8e9db5}
+.memory-entry button{height:38px;padding:0 12px;border:1px solid rgba(112,190,255,.45);border-radius:10px;background:rgba(60,145,220,.2);color:#fff;font-size:11px;font-weight:600}
+.memory-entry button:disabled,.memory-delete:disabled{opacity:.5}
+.memory-status{min-height:14px;margin:7px 0;color:#8fd7ff;font-size:10px}
+.memory-list{display:flex;flex-direction:column;gap:7px;max-height:180px;overflow:auto}
+.memory-item{display:flex;align-items:center;gap:8px;padding:8px 9px;border-radius:10px;background:rgba(255,255,255,.055);font-size:11px;line-height:1.4}
+.memory-item span{min-width:0;flex:1;overflow-wrap:anywhere}
+.memory-delete{border:0;background:transparent;color:#ff9eae;font-size:10px;white-space:nowrap}
+.memory-empty{margin:0;color:rgba(220,232,255,.52);font-size:11px}
+.feedback-panel{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px;padding-top:9px;border-top:1px solid rgba(151,190,255,.14)}
+.feedback-panel>span{width:100%;color:rgba(220,232,255,.65);font-size:10px}
+.feedback-panel button{padding:5px 8px;border:1px solid rgba(112,190,255,.22);border-radius:9px;background:rgba(60,145,220,.1);color:#dcecff;font-size:10px}
+.feedback-panel button:disabled{opacity:.55}
+.feedback-panel small{color:#ffb5c3;font-size:10px}
