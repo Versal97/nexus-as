@@ -1,18 +1,22 @@
-"""Read-only Render API integration for VERSAL AI.
+"""Render API integration for VERSAL AI.
 
-Only bounded metadata is exposed. This module never returns environment
-variables, secret files, arbitrary upstream response bodies, or mutates services.
+Read operations use a read-only credential. Mutating operations require a
+separate write credential and an explicit, action-specific confirmation.
+Only bounded metadata is returned; secrets and arbitrary upstream payloads
+are never exposed.
 """
 import json
 import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 
 from .security import auth
-from .config import RENDER_API_KEY
+from .config import RENDER_API_KEY, RENDER_WRITE_API_KEY
 
 router = APIRouter(
     prefix="/v1/server-control/render",
@@ -23,29 +27,44 @@ router = APIRouter(
 _SERVICE_ID = re.compile(r"^srv-[a-z0-9]{20}$")
 
 
+class RestartRequest(BaseModel):
+    confirm: Literal["RESTART"]
+
+
+class DeployRequest(BaseModel):
+    confirm: Literal["DEPLOY"]
+    clear_cache: bool = False
+
+
 def _service_path(service_id: str) -> str:
     if not _SERVICE_ID.fullmatch(service_id):
         raise HTTPException(400, "Некорректный ID сервиса Render.")
     return urllib.parse.quote(service_id, safe="")
 
 
-def _render_get(path: str):
-    if not RENDER_API_KEY:
-        raise HTTPException(503, "На Render не настроен RENDER_API_KEY.")
+def _render_request(method: str, path: str, api_key: str, payload=None):
+    if not api_key:
+        raise HTTPException(503, "Для этой операции не настроен соответствующий ключ Render.")
+    body = None if payload is None else json.dumps(payload).encode("utf-8")
+    headers = {
+        "Accept": "application/json",
+        "Authorization": "Bearer " + api_key,
+    }
+    if body is not None:
+        headers["Content-Type"] = "application/json"
     request = urllib.request.Request(
         "https://api.render.com" + path,
-        method="GET",
-        headers={
-            "Accept": "application/json",
-            "Authorization": "Bearer " + RENDER_API_KEY,
-        },
+        data=body,
+        method=method,
+        headers=headers,
     )
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
-            return json.loads(response.read().decode("utf-8"))
+        with urllib.request.urlopen(request, timeout=20) as response:
+            raw = response.read()
+            return json.loads(raw.decode("utf-8")) if raw else {}
     except urllib.error.HTTPError as exc:
         if exc.code in (401, 403):
-            raise HTTPException(502, "Render API отклонил ключ или у ключа недостаточно прав.")
+            raise HTTPException(502, "Render API отклонил ключ или у него недостаточно прав.")
         if exc.code == 404:
             raise HTTPException(404, "Сервис или ресурс Render не найден.")
         if exc.code == 429:
@@ -57,6 +76,14 @@ def _render_get(path: str):
         raise HTTPException(502, "Render API вернул некорректный ответ.")
 
 
+def _render_get(path: str):
+    return _render_request("GET", path, RENDER_API_KEY)
+
+
+def _render_post(path: str, payload=None):
+    return _render_request("POST", path, RENDER_WRITE_API_KEY, payload)
+
+
 def _list_payload(payload, key=None):
     if not isinstance(payload, list):
         raise HTTPException(502, "Неожиданный формат ответа Render API.")
@@ -66,6 +93,18 @@ def _list_payload(payload, key=None):
         if isinstance(item, dict):
             items.append(item)
     return items
+
+
+def _action_summary(payload, key=None):
+    item = payload.get(key, payload) if isinstance(payload, dict) and key else payload
+    if not isinstance(item, dict):
+        item = {}
+    return {
+        "id": item.get("id"),
+        "status": item.get("status"),
+        "created_at": item.get("createdAt"),
+        "updated_at": item.get("updatedAt"),
+    }
 
 
 @router.get("/services")
@@ -145,3 +184,34 @@ def list_service_instances(service_id: str):
             "updated_at": instance.get("updatedAt"),
         })
     return {"provider": "render", "read_only": True, "service_id": service_id, "count": len(items), "items": items}
+
+
+@router.post("/services/{service_id}/restart")
+def restart_service(service_id: str, request: RestartRequest):
+    """Restart one service. Requires a separate write key and explicit confirmation."""
+    sid = _service_path(service_id)
+    payload = _render_post(f"/v1/services/{sid}/restart")
+    return {
+        "provider": "render",
+        "action": "restart",
+        "service_id": service_id,
+        "accepted": True,
+        "result": _action_summary(payload, "deploy"),
+    }
+
+
+@router.post("/services/{service_id}/deploy")
+def trigger_service_deploy(service_id: str, request: DeployRequest):
+    """Trigger the latest connected commit. Cache clearing is opt-in."""
+    sid = _service_path(service_id)
+    payload = _render_post(
+        f"/v1/services/{sid}/deploys",
+        {"clearCache": "clear" if request.clear_cache else "do_not_clear"},
+    )
+    return {
+        "provider": "render",
+        "action": "deploy",
+        "service_id": service_id,
+        "accepted": True,
+        "result": _action_summary(payload, "deploy"),
+    }

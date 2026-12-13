@@ -16,4 +16,6 @@ ALLOWED_ORIGINS = [
 ]
 
 RUNWAY_API_KEY = os.getenv("RUNWAY_API_KEY", "").strip()
+# Keep read-only and write-capable Render credentials separate.
 RENDER_API_KEY = os.getenv("RENDER_API_KEY", "").strip()
+RENDER_WRITE_API_KEY = os.getenv("RENDER_WRITE_API_KEY", "").strip()
