@@ -3,6 +3,8 @@ import json
 import secrets
 import uuid
 import zipfile
+import urllib.request
+import urllib.error
 from io import BytesIO
 from xml.etree import ElementTree
 from typing import Literal, Optional
@@ -12,7 +14,7 @@ from fastapi.responses import StreamingResponse, Response
 from pydantic import BaseModel, Field
 from openai import OpenAI, RateLimitError
 from PIL import Image, ImageOps
-from .config import OPENAI_API_KEY, API_TOKEN, MODEL, ALLOWED_ORIGINS
+from .config import OPENAI_API_KEY, API_TOKEN, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY
 from .db import init_db, connect
 
 app = FastAPI(title="VERSAL AI API", version="1.1.0")
@@ -49,6 +51,16 @@ class SpeechIn(BaseModel):
 
 class ImageIn(BaseModel):
     prompt: str = Field(min_length=1, max_length=4000)
+
+class MusicIn(BaseModel):
+    prompt: str = Field(min_length=5, max_length=4100)
+    duration: int = Field(default=60, ge=3, le=180)
+    instrumental: bool = False
+
+class MusicVideoIn(BaseModel):
+    prompt: str = Field(min_length=5, max_length=1000)
+    duration: int = Field(default=5, ge=2, le=10)
+    ratio: Literal["1280:720", "720:1280"] = "1280:720"
 class MemoryIn(BaseModel):
     session_id: str = Field(default="default", max_length=128)
     content: str = Field(min_length=1, max_length=2000)
@@ -74,7 +86,7 @@ def service_status():
         "service": "VERSAL AI",
         "model": MODEL,
         "openai_configured": bool(OPENAI_API_KEY),
-        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis"],
+        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis", "music_generation", "music_video_generation"],
     }
 
 @app.post("/v1/chat", dependencies=[Depends(auth)])
@@ -207,6 +219,42 @@ def chat(body: ChatIn):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+def runway_request(path: str, method: str = "GET", payload: Optional[dict] = None):
+    if not RUNWAY_API_KEY:
+        raise HTTPException(503, "На Render не настроен RUNWAY_API_KEY. Добавь его в Environment.")
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    request = urllib.request.Request(
+        "https://api.dev.runway.com" + path, data=data, method=method,
+        headers={"Authorization": "Bearer " + RUNWAY_API_KEY, "X-Runway-Version": "2024-11-06", "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=35) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        try:
+            detail = json.loads(exc.read().decode("utf-8"))
+            message = detail.get("error") or detail.get("message") or "Runway API отклонил запрос."
+        except Exception:
+            message = "Runway API вернул HTTP " + str(exc.code)
+        raise HTTPException(exc.code if exc.code in (400, 401, 403, 404, 429) else 502, str(message)[:500])
+    except urllib.error.URLError:
+        raise HTTPException(502, "Не удалось связаться с Runway API.")
+
+@app.post("/v1/music/generate", dependencies=[Depends(auth)])
+def generate_music(body: MusicIn):
+    return runway_request("/v1/text_to_music", "POST", {"model": "eleven_music_v2_5", "promptText": body.prompt, "duration": body.duration, "instrumental": body.instrumental})
+
+@app.post("/v1/music-video/generate", dependencies=[Depends(auth)])
+def generate_music_video(body: MusicVideoIn):
+    return runway_request("/v1/text_to_video", "POST", {"model": "seedance2_5", "promptText": body.prompt, "ratio": body.ratio, "duration": body.duration})
+
+@app.get("/v1/media/tasks/{task_id}", dependencies=[Depends(auth)])
+def get_media_task(task_id: str):
+    if not task_id or len(task_id) > 100 or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for ch in task_id):
+        raise HTTPException(400, "Некорректный ID задачи.")
+    return runway_request("/v1/tasks/" + task_id)
 
 @app.post("/v1/audio/transcribe", dependencies=[Depends(auth)])
 def transcribe_audio(file: UploadFile = File(...)):
