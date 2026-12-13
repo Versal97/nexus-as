@@ -370,7 +370,10 @@ def edit_image(
             detail = "Превышен лимит запросов OpenAI. Проверьте квоту и повторите попытку позже."
         raise HTTPException(429, detail)
     except Exception as exc:
-        raise HTTPException(502, "Ошибка обработки изображения: " + type(exc).__name__)
+        # Return the upstream validation message so the UI can show the real cause
+        # (for example unsupported image dimensions/format or invalid model options).
+        detail = str(exc).strip() or type(exc).__name__
+        raise HTTPException(502, "OpenAI отклонил запрос на обработку фото: " + detail[:900])
     if not result.data or not result.data[0].b64_json:
         raise HTTPException(502, "Модель не вернула изображение")
     return {"image_url": "data:image/jpeg;base64," + result.data[0].b64_json}
