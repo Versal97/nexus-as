@@ -15,7 +15,7 @@ window.addEventListener('error',event=>{
 });
 const chat=$('#chat'), input=$('#message'), sendBtn=$('#send'), imageBtn=$('#generateImage'), animateBtn=$('#animateImage');
 const documentInput=$('#documentFile'), imageInput=$('#imageInput'), analyzeDocumentBtn=$('#analyzeDocument'), dlg=$('#settings');
-let lastReferenceImageFile=null;
+
 const modelSelect=$('#modelSelect'), reasoningSelect=$('#reasoningSelect');
 const voiceMic=$('#voiceMic'), voiceStatus=$('#voiceStatus'), voiceSelect=$('#voiceSelect'), voiceAutoSpeak=$('#voiceAutoSpeak');
 const voiceAutoKey='versal_voice_auto', voiceChoiceKey='versal_voice_choice';
@@ -185,12 +185,19 @@ voiceMic?.addEventListener('click',async()=>{
  }catch(error){voiceStarting=false;voiceSessionActive=false;stopVoiceCapture();setVoiceStatus(error.message||'Не удалось запустить микрофон')}
 });
 const modelKey='nexus_model', reasoningKey='nexus_reasoning';
-modelSelect.value=storageGet(modelKey)||'gpt-6.2-sol';
+modelSelect.value=storageGet(modelKey)||'gpt-6.3-astra';
 if(!modelSelect.value)modelSelect.value='gpt-6.2-sol';
-reasoningSelect.value=storageGet(reasoningKey)||'medium';
-if(!reasoningSelect.value)reasoningSelect.value='medium';
-modelSelect.addEventListener('change',()=>storageSet(modelKey,modelSelect.value));
+reasoningSelect.value=storageGet(reasoningKey)||'xhigh';
+if(!reasoningSelect.value)reasoningSelect.value='xhigh';
+function syncReasoningOptions(){
+ const maxOption=[...reasoningSelect.options].find(option=>option.value==='xhigh');
+ if(maxOption)maxOption.disabled=modelSelect.value!=='gpt-6.3-astra';
+ if(maxOption?.disabled&&reasoningSelect.value==='xhigh')reasoningSelect.value='high';
+ storageSet(reasoningKey,reasoningSelect.value);
+}
+modelSelect.addEventListener('change',()=>{storageSet(modelKey,modelSelect.value);syncReasoningOptions()});
 reasoningSelect.addEventListener('change',()=>storageSet(reasoningKey,reasoningSelect.value));
+syncReasoningOptions();
 const sessionKey='nexus_session_id';
 const chatsKey='nexus_recent_chats';
 const historyPanel=$('#historyPanel'), historyList=$('#historyList');
@@ -491,7 +498,7 @@ async function send(){
     return;
   }
   const attachedImage=imageInput.files?.[0]||null;
-  if(attachedImage)lastReferenceImageFile=attachedImage;
+  
   const message=input.value.trim();
   if(/(?:покажи|показать|изобрази|нарисуй)\\s+(?:мне\\s+)?(?:это\\s+)?картинк(?:ой|у)|картинк(?:ой|у)\\s+(?:покажи|изобрази)|чем\\s+(?:ты|он|версал)\\s+занят/i.test(message)){
     const recentContext=[...chat.querySelectorAll('.bubble')].slice(-8).map(node=>node.textContent.trim()).filter(Boolean).join('\\n').slice(-3500);
@@ -502,7 +509,7 @@ async function send(){
   // Прикреплённое фото + явная просьба изменить/создать изображение
   // должны идти в редактор изображений, а не в текстовый чат.
   const imageEditIntent=/(?:сделай|делай|создай|сгенерируй|нарисуй|измени|отредактируй|обработай|улучши|замени|убери|удали|добавь|перенеси|переодень|преврати|поменяй|постер|обложк|стил|русск|советск|киношн|аниме|мультяш|реалистич|фон|цвет|одежд|причёск|прическ|макияж|логотип|надпис|текст|свет|неон|оформи|стилизуй)/i.test(message);
-  const referenceImage=attachedImage||lastReferenceImageFile;
+  const referenceImage=attachedImage;
   if(referenceImage&&message&&imageEditIntent){
     await generateImage(referenceImage,message);
     return;
@@ -850,10 +857,10 @@ function clearAttachedPhoto(){
  const status=$('#attachedPhotoStatus');if(status)status.textContent='';
 }
 $('#attachPhoto')?.addEventListener('click',()=>imageInput.click());
-$('#removePhoto')?.addEventListener('click',()=>{lastReferenceImageFile=null;clearAttachedPhoto();});
+$('#removePhoto')?.addEventListener('click',()=>{clearAttachedPhoto();});
 imageInput.addEventListener('change',()=>{
  const file=imageInput.files?.[0];
- if(file)lastReferenceImageFile=file;
+ 
  $('#selectedImage').textContent=file?file.name:'';
  const preview=$('#photoPreview'),image=$('#photoPreviewImage'),attach=$('#attachPhoto');
  if(photoPreviewUrl){URL.revokeObjectURL(photoPreviewUrl);photoPreviewUrl='';}

@@ -25,6 +25,8 @@ jobs:
           node-version: "22"
       - name: Check Python syntax
         run: python -m compileall -q backend/app
+      - name: Run brain context tests
+        run: python -m unittest discover -s backend/tests -v
       - name: Check frontend JavaScript
         run: |
           node --check web/app.js

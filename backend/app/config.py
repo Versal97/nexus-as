@@ -4,7 +4,7 @@ from dotenv import load_dotenv
 load_dotenv()
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 API_TOKEN = os.getenv("NEXUS_API_TOKEN", "").strip()
-MODEL = os.getenv("NEXUS_MODEL", "gpt-6.2-sol").strip()
+MODEL = os.getenv("NEXUS_MODEL", "gpt-6.3-astra").strip()
 DB_PATH = os.getenv("NEXUS_DB_PATH", "./nexus_memory.sqlite3")
 ALLOWED_ORIGINS = [
     x.strip()
