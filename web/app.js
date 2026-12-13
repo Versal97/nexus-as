@@ -57,7 +57,7 @@ function switchChat(id){
   if(activeChatController){activeChatController.abort();activeChatController=null;}
   sessionId=id;storageSet(sessionKey,id);historyPanel.hidden=true;showWelcome();loadHistory();renderChatList();
 }
-$('#historyBtn').onclick=()=>{historyPanel.hidden=!historyPanel.hidden;renderChatList()};
+$('#historyBtn')?.addEventListener('click',()=>{historyPanel.hidden=!historyPanel.hidden;renderChatList()});
 $('#closeHistory').onclick=()=>historyPanel.hidden=true;
 
 const getServer=()=>storageGet('nexus_server')||'';
@@ -172,14 +172,14 @@ $('#test').addEventListener('click',async()=>{
     setSettingsStatus(error.message||'Не удалось проверить сервер. Проверь адрес, токен и настройки Render.');
   }
 });
-$('#newChatBtn').onclick=()=>{
+$('#newChatBtn')?.addEventListener('click',()=>{
   if(chat.querySelector('.bubble')&&!window.confirm('Начать новый диалог? Текущая история останется на сервере.'))return;
   sessionId=createSessionId();
   storageSet(sessionKey,sessionId);
   rememberChat();
   showWelcome();
   input.focus();
-};
+});
 
 async function send(){
   const message=input.value.trim();
