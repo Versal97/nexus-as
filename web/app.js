@@ -492,6 +492,12 @@ async function send(){
   const attachedImage=imageInput.files?.[0]||null;
   if(attachedImage){await generateImage(attachedImage);return;}
   const message=input.value.trim();
+  if(/(?:покажи|показать|изобрази|нарисуй)\\s+(?:мне\\s+)?(?:это\\s+)?картинк(?:ой|у)|картинк(?:ой|у)\\s+(?:покажи|изобрази)|чем\\s+(?:ты|он|версал)\\s+занят/i.test(message)){
+    const recentContext=[...chat.querySelectorAll('.bubble')].slice(-8).map(node=>node.textContent.trim()).filter(Boolean).join('\\n').slice(-3500);
+    const visualPrompt='Создай качественную кинематографичную иллюстрацию, которая наглядно показывает, чем сейчас занимается ИИ-помощник VERSAL, исходя из контекста разговора ниже. Изобрази рабочую сцену и визуальные символы текущей задачи: анализ информации, поиск решения, создание или обработку материала — выбери только то, что соответствует контексту. Покажи дружелюбный футуристичный ИИ-центр управления, реалистичный свет, детализированную композицию. Не добавляй надписи, текст, логотипы и не утверждай, что изображение показывает реальные внутренние процессы ИИ. Если контекста недостаточно, покажи VERSAL как цифрового помощника, который анализирует запрос и готовит ответ.\\nКонтекст диалога:\\n'+(recentContext||message);
+    await generateImage(null,visualPrompt);
+    return;
+  }
   if(!message||sendBtn.disabled)return;
   const {server,token}=config();
   if(!server||!token){
@@ -589,7 +595,7 @@ async function generateImage(imageFile=imageInput.files?.[0]||null){
     setSettingsStatus('Сначала укажи адрес backend и токен.');
     return;
   }
-  const userMessage=bubble(prompt,'user');
+  const userMessage=bubble(displayPrompt||prompt,'user');
   if(imageFile){
     const sentPhoto=document.createElement('img');
     sentPhoto.className='sent-photo';
@@ -599,7 +605,7 @@ async function generateImage(imageFile=imageInput.files?.[0]||null){
     userMessage.append(document.createElement('br'),sentPhoto);
     clearAttachedPhoto();
   }
-  rememberChat(prompt.slice(0,42)+(prompt.length>42?'…':''));
+  rememberChat((displayPrompt||prompt).slice(0,42)+((displayPrompt||prompt).length>42?'…':''));
   input.value='';
   imageBtn.disabled=true;
   sendBtn.disabled=true;
