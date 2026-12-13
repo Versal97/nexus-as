@@ -14,3 +14,5 @@ ALLOWED_ORIGINS = [
     ).split(",")
     if x.strip()
 ]
+
+RUNWAY_API_KEY = os.getenv("RUNWAY_API_KEY", "").strip()
