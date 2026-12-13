@@ -51,6 +51,7 @@ class SpeechIn(BaseModel):
 
 class ImageIn(BaseModel):
     prompt: str = Field(min_length=1, max_length=4000)
+    size: Literal["1024x1024", "1536x1024", "1024x1536"] = "1024x1024"
 
 class MusicIn(BaseModel):
     prompt: str = Field(min_length=5, max_length=4100)
@@ -304,8 +305,8 @@ def generate_image(body: ImageIn):
         result = client.images.generate(
             model="gpt-image-2.6-flare",
             prompt=body.prompt,
-            size="1024x1024",
-            quality="low",
+            size=body.size,
+            quality="medium",
             output_format="jpeg",
         )
     except RateLimitError as exc:
