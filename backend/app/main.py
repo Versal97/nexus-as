@@ -67,7 +67,7 @@ def service_status():
         "service": "VERSAL AI",
         "model": MODEL,
         "openai_configured": bool(OPENAI_API_KEY),
-        "features": ["chat", "streaming", "history", "image_generation", "image_editing", "document_analysis"],
+        "features": ["chat", "streaming", "history", "image_generation", "image_editing", "photo_animation", "document_analysis"],
     }
 
 @app.post("/v1/chat", dependencies=[Depends(auth)])
@@ -266,6 +266,57 @@ def edit_image(
     if not result.data or not result.data[0].b64_json:
         raise HTTPException(502, "Модель не вернула изображение")
     return {"image_url": "data:image/jpeg;base64," + result.data[0].b64_json}
+
+@app.post("/v1/images/animate", dependencies=[Depends(auth)])
+def animate_image(
+    file: UploadFile = File(...),
+    prompt: str = Form(default="Оживи это фото естественным движением: лёгкое движение человека и фона, плавная камера, сохрани внешность и композицию.", max_length=4000),
+):
+    """Create a short looping animated GIF from a still photo."""
+    if not client:
+        raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
+    filename = (file.filename or "").replace("\\\\", "/").rsplit("/", 1)[-1]
+    content = file.file.read(MAX_IMAGE_BYTES + 1)
+    if len(content) > MAX_IMAGE_BYTES:
+        raise HTTPException(413, "Изображение больше 10 МБ.")
+    if not content:
+        raise HTTPException(400, "Изображение пустое.")
+
+    image_types = (
+        (content.startswith(b"\\x89PNG\\r\\n\\x1a\\n"), "image/png"),
+        (content.startswith(b"\\xff\\xd8\\xff"), "image/jpeg"),
+        (len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP", "image/webp"),
+    )
+    mime_type = next((mime for valid, mime in image_types if valid), None)
+    if not mime_type:
+        raise HTTPException(415, "Поддерживаются изображения PNG, JPG и WEBP.")
+    try:
+        result = client.images.edit(
+            model="gpt-image-2.6-flare",
+            image=(filename or "photo", BytesIO(content), mime_type),
+            prompt=prompt.strip() or "Оживи это фото естественным плавным движением, сохрани внешность и композицию.",
+            size="1024x1024",
+            quality="medium",
+            output_format="gif",
+            frame_count=9,
+            frame_duration_ms=200,
+        )
+    except RateLimitError as exc:
+        error_code = None
+        if isinstance(exc.body, dict):
+            error = exc.body.get("error")
+            if isinstance(error, dict):
+                error_code = error.get("code")
+        if error_code == "insufficient_quota":
+            detail = "Квота OpenAI API исчерпана. Проверьте оплату, бюджет проекта и лимиты организации."
+        else:
+            detail = "Превышен лимит запросов OpenAI. Проверьте квоту и повторите попытку позже."
+        raise HTTPException(429, detail)
+    except Exception as exc:
+        raise HTTPException(502, "Не удалось оживить фото. Проверьте доступ API к GIF-генерации и модели GPT Image: " + type(exc).__name__)
+    if not result.data or not result.data[0].b64_json:
+        raise HTTPException(502, "Модель не вернула анимированное изображение.")
+    return {"image_url": "data:image/gif;base64," + result.data[0].b64_json, "format": "gif", "frames": 9}
 
 @app.post("/v1/documents/analyze", dependencies=[Depends(auth)])
 def analyze_document(
