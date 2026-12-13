@@ -210,6 +210,46 @@ async function loadHistory(){
   }
 }
 
+async function loadMemory(){
+  const {server,token}=config();
+  const list=$('#memoryList');
+  if(!list)return;
+  if(!server||!token){list.textContent='Подключи сервер и токен в профиле.';return;}
+  try{
+    const response=await fetch(server+'/v1/memory?session_id=profile',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+    const data=await responseJson(response);
+    list.replaceChildren();
+    if(!data.items?.length){const empty=document.createElement('p');empty.className='memory-empty';empty.textContent='Пока нет сохранённых фактов.';list.append(empty);return;}
+    for(const item of data.items){
+      const row=document.createElement('div');row.className='memory-item';
+      const content=document.createElement('span');content.textContent=item.content;
+      const remove=document.createElement('button');remove.type='button';remove.className='memory-delete';remove.textContent='Удалить';remove.setAttribute('aria-label','Удалить запись памяти');
+      remove.addEventListener('click',async()=>{
+        remove.disabled=true;
+        try{
+          const result=await fetch(server+'/v1/memory/'+encodeURIComponent(item.id),{method:'DELETE',headers:{Authorization:'Bearer '+token}});
+          await responseJson(result);row.remove();
+          if(!list.children.length){const empty=document.createElement('p');empty.className='memory-empty';empty.textContent='Пока нет сохранённых фактов.';list.append(empty);}
+          $('#memoryStatus').textContent='Запись удалена.';
+        }catch(error){remove.disabled=false;$('#memoryStatus').textContent=error.message||'Не удалось удалить запись.';}
+      });
+      row.append(content,remove);list.append(row);
+    }
+  }catch(error){list.textContent=error.message||'Не удалось загрузить память.';}
+}
+$('#saveMemory')?.addEventListener('click',async()=>{
+  const content=$('#memoryInput').value.trim();
+  if(!content){$('#memoryStatus').textContent='Напиши, что нужно запомнить.';return;}
+  const {server,token}=config();
+  if(!server||!token){openSettings();setSettingsStatus('Сначала укажи адрес backend и токен.');return;}
+  const button=$('#saveMemory');button.disabled=true;$('#memoryStatus').textContent='Сохраняю…';
+  try{
+    const response=await fetch(server+'/v1/memory',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({session_id:'profile',content})});
+    await responseJson(response);$('#memoryInput').value='';$('#memoryStatus').textContent='Сохранено. VERSAL сможет учитывать это в новых диалогах.';await loadMemory();
+  }catch(error){$('#memoryStatus').textContent=error.message||'Не удалось сохранить память.';}
+  finally{button.disabled=false;}
+});
+$('#memoryInput')?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();$('#saveMemory').click();}});
 $('#settingsBtn').addEventListener('click',()=>{
   $('#profileName').value=storageGet('nexus_profile_name')||'';
   $('#server').value=getServer();
@@ -525,6 +565,7 @@ input.addEventListener('keydown',event=>{
 rememberChat();
 renderChatList();
 loadHistory();
+loadMemory();
 const warmServer=config().server;
 if(warmServer){
   fetch(warmServer+'/health',{cache:'no-store'}).catch(()=>{});
