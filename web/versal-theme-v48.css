@@ -1,0 +1,16 @@
+/* VERSAL AI v48 — show the complete original wallpaper without cropping */
+html,body{background-color:#020611!important}
+body{
+ background-color:#020611!important;
+ background-image:url("./IMG_3535.png?v=48")!important;
+ background-position:center center!important;
+ background-size:contain!important;
+ background-repeat:no-repeat!important;
+ background-attachment:fixed!important;
+}
+body::before,body::after{display:none!important;content:none!important}
+header{background:rgba(3,8,24,.34)!important;border-bottom-color:rgba(103,206,255,.18)!important}
+main{background:linear-gradient(180deg,rgba(3,10,26,.02),rgba(3,10,26,.08))!important}
+.chat{background:transparent!important}
+.welcome{background:linear-gradient(145deg,rgba(4,16,40,.16),rgba(4,12,30,.06))!important;backdrop-filter:blur(1px)}
+.composer,.assistant,.tool-menu-panel{backdrop-filter:blur(12px)}
