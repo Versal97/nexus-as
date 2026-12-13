@@ -375,3 +375,5 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 .composer .photo-preview button{position:absolute;right:-7px;top:-7px;width:19px;height:19px;padding:0;border:1px solid rgba(255,255,255,.6);border-radius:50%;background:#17263d;color:#fff;font-size:15px;line-height:16px;box-shadow:0 2px 8px #0008}
 .composer textarea{min-width:0}
 @media(max-width:600px){.composer .photo-preview{width:40px;height:40px}}
+
+.sent-photo{display:block;width:min(100%,320px);max-height:360px;object-fit:contain;margin-top:9px;border-radius:12px;border:1px solid rgba(255,255,255,.28)}
