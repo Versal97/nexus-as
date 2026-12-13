@@ -81,7 +81,8 @@ def chat(body: ChatIn):
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     with connect() as db:
         rows = db.execute(
-            "SELECT content FROM memories WHERE session_id = ? ORDER BY id DESC LIMIT 20",
+            "SELECT content FROM memories WHERE session_id IN (?, 'profile') "
+            "ORDER BY id DESC LIMIT 30",
             (body.session_id,),
         ).fetchall()
         history = db.execute(
@@ -494,6 +495,18 @@ def list_memory(session_id: str = "default"):
             (session_id,),
         ).fetchall()
     return {"items": [dict(row) for row in rows]}
+
+@app.delete("/v1/memory/{memory_id}", dependencies=[Depends(auth)])
+def delete_memory(memory_id: int):
+    with connect() as db:
+        result = db.execute(
+            "DELETE FROM memories WHERE id = ? AND session_id = 'profile'",
+            (memory_id,),
+        )
+        if result.rowcount == 0:
+            raise HTTPException(404, "Запись памяти не найдена")
+    return {"deleted": True}
+
 
 @app.post("/v1/feedback", dependencies=[Depends(auth)])
 def feedback(body: FeedbackIn):
