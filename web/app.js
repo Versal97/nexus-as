@@ -497,6 +497,14 @@ async function send(){
     await generateImage(null,visualPrompt);
     return;
   }
+  // Прикреплённое фото + явная просьба изменить/создать изображение
+  // должны идти в редактор изображений, а не в текстовый чат.
+  const imageEditIntent=/(?:сделай|создай|сгенерируй|нарисуй|измени|отредактируй|обработай|улучши|замени|убери|удали|добавь|перенеси|переодень|преврати|сделай\s+так|поменяй|измени\s+фон|замени\s+фон)/i.test(message)
+    && /(?:фото|фотограф|картин|изображ|фон|одежд|волос|цвет|стиль|человек|лицо|машин|предмет|сцен|его|её|это|так)/i.test(message);
+  if(attachedImage&&message&&imageEditIntent){
+    await generateImage(attachedImage,message);
+    return;
+  }
   if(!message||sendBtn.disabled)return;
   const {server,token}=config();
   if(!server||!token){
@@ -588,8 +596,8 @@ async function send(){
     if(requestSession===sessionId)input.focus();
   }
 }
-async function generateImage(imageFile=imageInput.files?.[0]||null){
-  const prompt=input.value.trim();
+async function generateImage(imageFile=imageInput.files?.[0]||null,promptOverride=null){
+  const prompt=String(promptOverride??input.value).trim();
   if(imageBtn.disabled)return;
   if(!prompt){
     bubble('Напиши, какое изображение создать или что изменить на фото.','assistant');
@@ -606,7 +614,7 @@ async function generateImage(imageFile=imageInput.files?.[0]||null){
     setSettingsStatus('Сначала укажи адрес backend и токен.');
     return;
   }
-  const userMessage=bubble(displayPrompt||prompt,'user');
+  const userMessage=bubble(prompt,'user');
   if(imageFile){
     const sentPhoto=document.createElement('img');
     sentPhoto.className='sent-photo';
@@ -616,7 +624,7 @@ async function generateImage(imageFile=imageInput.files?.[0]||null){
     userMessage.append(document.createElement('br'),sentPhoto);
     clearAttachedPhoto();
   }
-  rememberChat((displayPrompt||prompt).slice(0,42)+((displayPrompt||prompt).length>42?'…':''));
+  rememberChat(prompt.slice(0,42)+(prompt.length>42?'…':''));
   input.value='';
   imageBtn.disabled=true;
   sendBtn.disabled=true;
