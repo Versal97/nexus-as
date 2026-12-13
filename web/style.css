@@ -382,8 +382,3 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 
 
 /* Message feedback controls */
-.feedback-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08)}
-.feedback-label{font-size:11px;color:var(--muted);margin-right:2px}
-.feedback-rating{min-width:28px;height:27px;border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.06);color:var(--text);font-size:11px}
-.feedback-rating:disabled{opacity:.55}
-.feedback-preference{max-width:145px;min-width:0;height:27px;border:1px solid var(--line);border-radius:8px;background:#171d2b;color:var(--text);font-size:11px;padding:0 5px}
