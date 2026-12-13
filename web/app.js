@@ -109,6 +109,7 @@ const chatsKey='nexus_recent_chats';
 const historyPanel=$('#historyPanel'), historyList=$('#historyList');
 let recentChats=[];
 let historyLoadSeq=0;
+let remoteHistorySeq=0;
 let activeChatController=null;
 try{
   const savedChats=JSON.parse(storageGet(chatsKey)||'[]');
@@ -128,10 +129,10 @@ function renderChatList(){
   historyList.replaceChildren();
   const query=($('#historySearch')?.value||'').trim().toLocaleLowerCase('ru-RU');
   const matches=recentChats.filter(item=>item.title.toLocaleLowerCase('ru-RU').includes(query));
-  if(!recentChats.length||!matches.length){
+  if(!matches.length){
     const empty=document.createElement('p');empty.className='history-empty';
-    empty.textContent=recentChats.length?'По этому запросу ничего не найдено.':'Здесь появятся твои диалоги.';
-    historyList.append(empty);return;
+    empty.textContent=query.length>=2?'Ищу совпадения в сохранённых диалогах…':(recentChats.length?'По этому запросу ничего не найдено.':'Здесь появятся твои диалоги.');
+    historyList.append(empty);
   }
   for(const item of matches){
     const button=document.createElement('button');button.type='button';button.className='history-item'+(item.id===sessionId?' active':'');
@@ -139,6 +140,28 @@ function renderChatList(){
     const date=document.createElement('small');date.textContent=new Date(item.updated).toLocaleDateString('ru-RU');
     button.append(name,date);button.onclick=()=>switchChat(item.id);historyList.append(button);
   }
+  if(query.length>=2)searchRemoteHistory(query);
+}
+async function searchRemoteHistory(query){
+  const seq=++remoteHistorySeq;
+  const {server,token}=config();
+  if(!server||!token)return;
+  try{
+    const response=await fetch(server+'/v1/history/search?q='+encodeURIComponent(query),{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+    const data=await responseJson(response);
+    if(seq!==remoteHistorySeq||($('#historySearch')?.value||'').trim().toLocaleLowerCase('ru-RU')!==query)return;
+    const heading=document.createElement('p');heading.className='history-search-results-label';heading.textContent='НАЙДЕНО В СООБЩЕНИЯХ';historyList.append(heading);
+    for(const item of data.items||[]){
+      const button=document.createElement('button');button.type='button';button.className='history-item';
+      const name=document.createElement('span');const excerpt=(item.content||'').replace(/\\s+/g,' ').trim();
+      name.textContent=excerpt.length>72?excerpt.slice(0,72)+'…':excerpt||'Найденный диалог';
+      const meta=document.createElement('small');meta.textContent=item.role==='user'?'Ваше сообщение':'Ответ VERSAL';
+      button.append(name,meta);button.onclick=()=>switchChat(item.session_id);historyList.append(button);
+    }
+    if(!data.items?.length&& !historyList.querySelector('.history-item')){
+      const empty=document.createElement('p');empty.className='history-empty';empty.textContent='В прошлых разговорах совпадений нет.';historyList.append(empty);
+    }
+  }catch(error){console.warn('Поиск по истории недоступен:',error);}
 }
 window.renderHistoryList=renderChatList;
 function switchChat(id){
