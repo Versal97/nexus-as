@@ -17,8 +17,10 @@ from PIL import Image, ImageOps
 from .config import OPENAI_API_KEY, API_TOKEN, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY
 from .db import init_db, connect
 from .brain import build_instructions, select_relevant_memories
+from .render_control import router as render_control_router
 
 app = FastAPI(title="VERSAL AI API", version="1.1.0")
+app.include_router(render_control_router, dependencies=[Depends(auth)])
 # PWA front-end calls this API from a different origin.
 app.add_middleware(
     CORSMiddleware,
