@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
 <title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=48"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
-<link rel="stylesheet" href="bottom-nav-v60.css?v=64"><link rel="stylesheet" href="voice-mode.css?v=5"></head>
+<link rel="stylesheet" href="bottom-nav-v60.css?v=64"><link rel="stylesheet" href="voice-mode.css?v=6"></head>
 <body>
 <aside id="historyPanel" class="history-panel" aria-label="История чатов" hidden><div class="history-heading"><b>История</b><button id="closeHistory" class="ghost" type="button" aria-label="Закрыть">✕</button></div><label class="history-search-wrap"><span aria-hidden="true">⌕</span><input id="historySearch" type="search" autocomplete="off" placeholder="Поиск запросов и диалогов" aria-label="Поиск запросов и диалогов"></label><div id="historyList" class="history-list"></div></aside>
 <main><section id="chat" class="chat"><div class="welcome"><div class="orb">✦</div><h1>Привет. Я VERSAL.</h1><p>Задай вопрос — начнём.</p></div></section>
@@ -33,7 +33,7 @@
 </section>
   <div class="tools-section-label">ПОСТОЯННАЯ ПАМЯТЬ</div>
   <section class="memory-card" aria-label="Постоянная память">
-   <p class="memory-hint">Сохраняй важные факты и предпочтения — VERSAL сможет учитывать их в новых диалогах.</p>
+   <p class="memory-hint">Факты хранятся в Safari на этом iPhone и учитываются в новых диалогах. Напиши «Запомни: …» или добавь запись ниже.</p>
    <div class="memory-entry"><input id="memoryInput" type="text" maxlength="2000" placeholder="Например: предпочитаю короткие ответы" aria-label="Факт для памяти"><button id="saveMemory" type="button">Сохранить</button></div>
    <p id="memoryStatus" class="memory-status" role="status" aria-live="polite"></p>
    <div id="memoryList" class="memory-list"><p class="memory-empty">Загружаю память…</p></div>
@@ -70,5 +70,5 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
 <button id="settingsBtn" type="button" hidden aria-hidden="true"></button>
 <dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Профиль</h2><button class="ghost" value="cancel">✕</button></div><label>Имя<input id="profileName" type="text" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться"></label><label>HTTPS-адрес сервера<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><label>Ключ API / токен<input id="token" type="password" autocomplete="off" placeholder="Вставь секретный токен"></label><p class="warning">Токен хранится в этом браузере. Не используйте общий или публичный токен.</p><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget||event.target.closest("button"))document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
-<script src="app.js?v=72"></script>
+<script src="app.js?v=73"></script>
 </body></html>
