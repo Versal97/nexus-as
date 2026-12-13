@@ -453,7 +453,8 @@ async function submitFeedback(button,messageId,rating,preference,panel){
 }
 async function send(){
   unlockVoiceAudio();
-  if(imageInput.files?.[0]){await generateImage();return;}
+  const attachedImage=imageInput.files?.[0]||null;
+  if(attachedImage){await generateImage(attachedImage);return;}
   const message=input.value.trim();
   if(!message||sendBtn.disabled)return;
   const {server,token}=config();
@@ -535,7 +536,7 @@ async function send(){
     if(requestSession===sessionId)input.focus();
   }
 }
-async function generateImage(){
+async function generateImage(imageFile=imageInput.files?.[0]||null){
   const prompt=input.value.trim();
   if(imageBtn.disabled)return;
   if(!prompt){
@@ -543,7 +544,6 @@ async function generateImage(){
     input.focus();
     return;
   }
-  const imageFile=imageInput.files?.[0];
   if(imageFile&&imageFile.size>10*1024*1024){
     bubble('Фото больше 10 МБ. Выбери файл поменьше.','assistant');
     return;
@@ -558,12 +558,13 @@ async function generateImage(){
   rememberChat(prompt.slice(0,42)+(prompt.length>42?'…':''));
   input.value='';
   imageBtn.disabled=true;
-  const waiting=bubble(imageFile?'Изменяю фото…':'Создаю изображение…','assistant');
+  sendBtn.disabled=true;
+  const waiting=bubble(imageFile?`Отправляю фото (${(imageFile.size/1024/1024).toFixed(2)} МБ) и инструкцию…`:'Создаю изображение…','assistant');
   try{
     let response;
     if(imageFile){
       const form=new FormData();
-      form.append('file',imageFile);
+      form.append('file',imageFile,imageFile.name||'photo.jpg');
       form.append('prompt',prompt);
       response=await fetch(server+'/v1/images/edit',{
         method:'POST',
@@ -578,6 +579,7 @@ async function generateImage(){
       });
     }
     const data=await responseJson(response);
+    if(!data.image_url)throw new Error('Сервер не получил фото или не вернул результат обработки.');
     const image=document.createElement('img');
     image.className='generated-image';
     image.alt='Изображение по запросу: '+prompt;
@@ -589,6 +591,7 @@ async function generateImage(){
     waiting.textContent=error.message||'Не удалось создать изображение.';
   }finally{
     imageBtn.disabled=false;
+    sendBtn.disabled=false;
     input.focus();
   }
 }
