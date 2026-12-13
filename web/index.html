@@ -96,7 +96,7 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
 <button id="settingsBtn" type="button" hidden aria-hidden="true"></button>
 <dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Профиль</h2><button class="ghost" value="cancel">✕</button></div><label>Имя<input id="profileName" type="text" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться"></label><label>HTTPS-адрес сервера<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><label>Ключ API / токен<input id="token" type="password" autocomplete="off" placeholder="Вставь секретный токен"></label><p class="warning">Токен хранится в этом браузере. Не используйте общий или публичный токен.</p><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget||event.target.closest("button"))document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
-<script src="app.js?v=88"></script>
+<script src="app.js?v=89"></script>
 <script>
 (()=> {
  const save=document.getElementById('save');
@@ -153,76 +153,40 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
 })();
 </script>
 <script>
-/* Independent chat-send fallback for Safari if the main app script fails. */
+/* Independent chat-send fallback: send an attached photo and its prompt together. */
 (()=>{
- const sendButton=document.getElementById('send');
- const input=document.getElementById('message');
- const chat=document.getElementById('chat');
+ const sendButton=document.getElementById('send'),input=document.getElementById('message'),chat=document.getElementById('chat'),imageInput=document.getElementById('imageInput'),preview=document.getElementById('photoPreview'),previewImage=document.getElementById('photoPreviewImage'),status=document.getElementById('attachedPhotoStatus'),attach=document.getElementById('attachPhoto');
  if(!sendButton||!input||!chat)return;
  let busy=false;
- const addBubble=(text,role)=>{
-  const node=document.createElement('div');
-  node.className='bubble '+role;
-  node.textContent=text;
-  chat.append(node);
-  chat.scrollTop=chat.scrollHeight;
-  return node;
- };
+ const addBubble=(text,role)=>{const node=document.createElement('div');node.className='bubble '+role;node.textContent=text;chat.append(node);chat.scrollTop=chat.scrollHeight;return node;};
+ const clearPhoto=()=>{if(imageInput)imageInput.value='';if(preview)preview.hidden=true;if(previewImage)previewImage.removeAttribute('src');if(attach){attach.classList.remove('has-attachment');attach.title='Прикрепить фотографию';}if(status)status.textContent='';const selected=document.getElementById('selectedImage');if(selected)selected.textContent='';};
  const submit=async()=>{
-  const message=input.value.trim();
-  if(!message||busy)return;
-  const server=(localStorage.getItem('nexus_server')||'').trim().replace(/\/+$/,'');
-  const token=(localStorage.getItem('nexus_token')||'').trim();
-  if(!server||!token){
-   addBubble('Сначала открой Профиль и сохрани адрес сервера и API-токен.','assistant');
-   return;
-  }
+  const message=input.value.trim(),file=imageInput?.files?.[0]||null;
+  if((!message&&!file)||busy)return;
+  const server=(localStorage.getItem('nexus_server')||'').trim().replace(/\/+$/,''),token=(localStorage.getItem('nexus_token')||'').trim();
+  if(!server||!token){addBubble('Сначала открой Профиль и сохрани адрес сервера и API-токен.','assistant');return;}
+  if(file&&file.size>10*1024*1024){addBubble('Фото больше 10 МБ. Выбери файл поменьше.','assistant');return;}
   busy=true;sendButton.disabled=true;
-  addBubble(message,'user');input.value='';
-  const answer=addBubble('Подключаюсь к VERSAL…','assistant');
+  const prompt=message||'Создай обработанную версию этого фото.';
+  addBubble(file?prompt+'\nФото: '+file.name:prompt,'user');input.value='';
+  const answer=addBubble(file?'Отправляю фото вместе с твоей инструкцией и обрабатываю…':'Подключаюсь к VERSAL…','assistant');
   try{
-   const response=await fetch(server+'/v1/chat',{
-    method:'POST',
-    headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'text/event-stream'},
-    body:JSON.stringify({
-     message,
-     session_id:localStorage.getItem('nexus_session_id')||'default',
-     model:document.getElementById('modelSelect')?.value||'gpt-6.2-sol',
-     reasoning_effort:document.getElementById('reasoningSelect')?.value||'medium'
-    })
-   });
-   if(!response.ok){
-    let detail='Ошибка сервера HTTP '+response.status;
-    try{const data=await response.json();detail=data.detail||detail;}catch{}
-    throw new Error(detail);
+   let response;
+   if(file){const form=new FormData();form.append('file',file,file.name);form.append('prompt',prompt);response=await fetch(server+'/v1/images/edit',{method:'POST',headers:{Authorization:'Bearer '+token},body:form});}
+   else{response=await fetch(server+'/v1/chat',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,Accept:'text/event-stream'},body:JSON.stringify({message:prompt,session_id:localStorage.getItem('nexus_session_id')||'default',model:document.getElementById('modelSelect')?.value||'gpt-6.2-sol',reasoning_effort:document.getElementById('reasoningSelect')?.value||'medium'})});}
+   if(!response.ok){let detail='Ошибка сервера HTTP '+response.status;try{const data=await response.json();detail=data.detail||detail;}catch{}throw new Error(detail);}
+   if(file){const data=await response.json();if(!data.image_url)throw new Error('Сервер не вернул обработанное изображение.');const image=document.createElement('img');image.className='generated-image';image.alt='Результат обработки фото: '+prompt;image.src=data.image_url;answer.textContent='';answer.append(image);clearPhoto();}
+   else{
+    if(!response.body)throw new Error('Сервер не вернул поток ответа.');
+    const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',received='';
+    while(true){const part=await reader.read();if(part.done)break;buffer+=decoder.decode(part.value,{stream:true}).replace(/\r\n/g,'\n');const blocks=buffer.split('\n\n');buffer=blocks.pop()||'';for(const block of blocks){const line=block.split('\n').find(item=>item.startsWith('data:'));if(!line)continue;let data;try{data=JSON.parse(line.slice(5).trim());}catch{continue;}if(data.error)throw new Error(data.error);if(data.delta){received+=data.delta;answer.textContent=received;chat.scrollTop=chat.scrollHeight;}}}
+    if(!received)throw new Error('Модель не прислала ответ. Проверь API и выбранную модель.');
    }
-   if(!response.body)throw new Error('Сервер не вернул поток ответа.');
-   const reader=response.body.getReader(),decoder=new TextDecoder();
-   let buffer='',received='';
-   while(true){
-    const part=await reader.read();
-    if(part.done)break;
-    buffer+=decoder.decode(part.value,{stream:true}).replace(/\r\n/g,'\n');
-    const blocks=buffer.split('\n\n');buffer=blocks.pop()||'';
-    for(const block of blocks){
-     const dataLine=block.split('\n').find(line=>line.startsWith('data:'));
-     if(!dataLine)continue;
-     let data;try{data=JSON.parse(dataLine.slice(5).trim());}catch{continue;}
-     if(data.error)throw new Error(data.error);
-     if(data.delta){received+=data.delta;answer.textContent=received;chat.scrollTop=chat.scrollHeight;}
-    }
-   }
-   if(!received)throw new Error('Сервер подключён, но модель не прислала ответ. Проверь модель и API на Render.');
-  }catch(error){
-   answer.textContent=error.message==='Failed to fetch'
-    ?'Не удалось соединиться с сервером. Проверь адрес Render и CORS.'
-    :(error.message||'Ошибка отправки сообщения.');
-  }finally{busy=false;sendButton.disabled=false;input.focus();}
+  }catch(error){answer.textContent=error.message||'Ошибка отправки сообщения.';}
+  finally{busy=false;sendButton.disabled=false;input.focus();}
  };
  sendButton.addEventListener('click',event=>{event.preventDefault();event.stopImmediatePropagation();submit();},true);
- input.addEventListener('keydown',event=>{
-  if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();event.stopImmediatePropagation();submit();}
- },true);
+ input.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();event.stopImmediatePropagation();submit();}},true);
 })();
 </script>
 
