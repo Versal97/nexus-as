@@ -1,0 +1,21 @@
+/* VERSAL AI v54 — keep glass transparency while restoring readable top bar */
+html,body{width:100%!important;height:100%!important;min-height:100%!important;margin:0!important;background-color:#020611!important}
+body{min-height:100vh!important;min-height:100dvh!important;min-height:100svh!important;background-image:url("./IMG_3535.png?v=54")!important;background-position:center center!important;background-size:100% 100%!important;background-repeat:no-repeat!important;background-attachment:scroll!important}
+body::before,body::after{display:none!important;content:none!important}
+header{background:rgba(3,8,24,.34)!important;backdrop-filter:blur(8px)!important;-webkit-backdrop-filter:blur(8px)!important;box-shadow:0 4px 18px rgba(0,0,0,.12)!important;border-bottom:1px solid rgba(140,210,255,.22)!important;color:#fff!important}
+header .brand b,header .brand small,header .header-actions button{color:#fff!important;text-shadow:0 1px 5px rgba(0,0,0,.85)!important}
+header .brand small{color:rgba(230,241,255,.88)!important}
+header .ghost,header .new-chat{background:rgba(3,12,30,.30)!important;border-color:rgba(190,225,255,.24)!important}
+main{background:transparent!important;border-left-color:transparent!important;border-right-color:transparent!important}
+.chat,.document-actions{background:transparent!important}
+.welcome{background:rgba(4,16,40,.018)!important;border-color:rgba(122,202,255,.045)!important;box-shadow:none!important;backdrop-filter:none!important}
+.welcome p{background:rgba(4,16,36,.035)!important}
+.bubble,.assistant{background:rgba(8,22,44,.075)!important;backdrop-filter:blur(2px)!important;box-shadow:none!important}
+.user{background:rgba(28,94,174,.13)!important}
+.tool-menu-trigger{background:rgba(12,65,123,.085)!important;box-shadow:none!important;backdrop-filter:blur(1px)!important}
+.tool-menu-panel{background:rgba(4,13,31,.24)!important;backdrop-filter:blur(4px)!important;box-shadow:none!important}
+.tool-menu-item{background:transparent!important}
+.tool-setting select{background:rgba(7,22,45,.11)!important}
+.composer{background:rgba(4,15,34,.065)!important;backdrop-filter:blur(2px)!important;box-shadow:none!important}
+.ghost,.new-chat{background:rgba(8,23,48,.065)!important;backdrop-filter:blur(1px)!important}
+.history-panel,dialog{background:rgba(4,14,32,.58)!important;backdrop-filter:blur(8px)!important}
