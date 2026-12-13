@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from openai import OpenAI, RateLimitError
+from PIL import Image, ImageOps
 from .config import OPENAI_API_KEY, API_TOKEN, MODEL, ALLOWED_ORIGINS
 from .db import init_db, connect
 
@@ -274,53 +275,54 @@ def edit_image(
 @app.post("/v1/images/animate", dependencies=[Depends(auth)])
 def animate_image(
     file: UploadFile = File(...),
-    prompt: str = Form(default="Оживи это фото естественным движением: лёгкое движение человека и фона, плавная камера, сохрани внешность и композицию.", max_length=4000),
+    prompt: str = Form(default="Плавно оживи кадр движением камеры.", max_length=4000),
 ):
-    """Create a short looping animated GIF from a still photo."""
-    if not client:
-        raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
-    filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+    """Create a lightweight looping camera-motion GIF from a still photo."""
     content = file.file.read(MAX_IMAGE_BYTES + 1)
     if len(content) > MAX_IMAGE_BYTES:
         raise HTTPException(413, "Изображение больше 10 МБ.")
     if not content:
         raise HTTPException(400, "Изображение пустое.")
 
-    image_types = (
-        (content.startswith(b"\x89PNG\r\n\x1a\n"), "image/png"),
-        (content.startswith(b"\xff\xd8\xff"), "image/jpeg"),
-        (len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP", "image/webp"),
-    )
-    mime_type = next((mime for valid, mime in image_types if valid), None)
-    if not mime_type:
-        raise HTTPException(415, "Поддерживаются изображения PNG, JPG и WEBP.")
     try:
-        result = client.images.edit(
-            model="gpt-image-2.6-flare",
-            image=(filename or "photo", BytesIO(content), mime_type),
-            prompt=prompt.strip() or "Оживи это фото естественным плавным движением, сохрани внешность и композицию.",
-            size="1024x1024",
-            quality="medium",
-            output_format="gif",
-            frame_count=9,
-            frame_duration_ms=200,
-        )
-    except RateLimitError as exc:
-        error_code = None
-        if isinstance(exc.body, dict):
-            error = exc.body.get("error")
-            if isinstance(error, dict):
-                error_code = error.get("code")
-        if error_code == "insufficient_quota":
-            detail = "Квота OpenAI API исчерпана. Проверьте оплату, бюджет проекта и лимиты организации."
-        else:
-            detail = "Превышен лимит запросов OpenAI. Проверьте квоту и повторите попытку позже."
-        raise HTTPException(429, detail)
-    except Exception as exc:
-        raise HTTPException(502, "Не удалось оживить фото. Проверьте доступ API к GIF-генерации и модели GPT Image: " + type(exc).__name__)
-    if not result.data or not result.data[0].b64_json:
-        raise HTTPException(502, "Модель не вернула анимированное изображение.")
-    return {"image_url": "data:image/gif;base64," + result.data[0].b64_json, "format": "gif", "frames": 9}
+        source = ImageOps.exif_transpose(Image.open(BytesIO(content))).convert("RGB")
+        source.thumbnail((640, 640), Image.Resampling.LANCZOS)
+    except Exception:
+        raise HTTPException(415, "Не удалось прочитать фото. Поддерживаются PNG, JPG и WEBP.")
+
+    width, height = source.size
+    frames = []
+    frame_count = 12
+    for index in range(frame_count):
+        phase = 2 * 3.141592653589793 * index / frame_count
+        zoom = 1.0 + 0.035 * (0.5 - 0.5 * __import__("math").cos(phase))
+        crop_w = max(1, int(width / zoom))
+        crop_h = max(1, int(height / zoom))
+        shift_x = int(width * 0.012 * __import__("math").sin(phase))
+        shift_y = int(height * 0.008 * __import__("math").sin(phase * 2))
+        left = max(0, min(width - crop_w, (width - crop_w) // 2 + shift_x))
+        top = max(0, min(height - crop_h, (height - crop_h) // 2 + shift_y))
+        frame = source.crop((left, top, left + crop_w, top + crop_h))
+        frame = frame.resize((width, height), Image.Resampling.LANCZOS)
+        frames.append(frame.convert("P", palette=Image.Palette.ADAPTIVE, colors=128))
+
+    output = BytesIO()
+    frames[0].save(
+        output,
+        format="GIF",
+        save_all=True,
+        append_images=frames[1:],
+        duration=110,
+        loop=0,
+        optimize=True,
+        disposal=2,
+    )
+    return {
+        "image_url": "data:image/gif;base64," + base64.b64encode(output.getvalue()).decode("ascii"),
+        "format": "gif",
+        "frames": frame_count,
+        "animation_type": "camera_motion",
+    }
 
 @app.post("/v1/documents/analyze", dependencies=[Depends(auth)])
 def analyze_document(
