@@ -419,6 +419,14 @@ documentInput.addEventListener('change',()=>{
   analyzeDocumentBtn.disabled=!file;
 });
 analyzeDocumentBtn.addEventListener('click',analyzeDocument);
+const toolsMenu=document.querySelector('.tool-menu');
+if(toolsMenu){
+  toolsMenu.querySelector('.tool-menu-panel').addEventListener('click',event=>{
+    if(event.target.closest('button:not(:disabled)'))toolsMenu.open=false;
+  });
+  imageInput.addEventListener('change',()=>{if(imageInput.files?.length)toolsMenu.open=false});
+  documentInput.addEventListener('change',()=>{if(documentInput.files?.length)toolsMenu.open=false});
+}
 input.addEventListener('keydown',event=>{
   if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send()}
 });
