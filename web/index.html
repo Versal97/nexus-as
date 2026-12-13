@@ -44,8 +44,8 @@
 <button type="button" class="nav-active" data-nav="home"><span class="nav-icon crown-icon">♛</span><span>Главная</span></button>
 <button type="button" data-nav="tools"><span class="nav-icon">◇</span><span>Инструменты</span></button>
 <button type="button" data-nav="history"><span class="nav-icon">◷</span><span>История</span></button>
-<button id="voiceMic" class="voice-mic nav-voice-mic" type="button" aria-label="Начать голосовой режим" title="Голосовой режим">🎙</button>
 <button type="button" data-nav="profile"><span class="nav-icon">♙</span><span>Профиль</span></button>
+<button id="voiceMic" class="voice-mic nav-voice-mic" type="button" aria-label="Начать голосовой режим" title="Голосовой режим">🎙</button>
 </nav></main>
 <script>
 document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>button.addEventListener('click',()=>{
@@ -63,5 +63,5 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
 <button id="settingsBtn" type="button" hidden aria-hidden="true"></button>
 <dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Профиль</h2><button class="ghost" value="cancel">✕</button></div><label>Имя<input id="profileName" type="text" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться"></label><label>HTTPS-адрес сервера<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><label>Ключ API / токен<input id="token" type="password" autocomplete="off" placeholder="Вставь секретный токен"></label><p class="warning">Токен хранится в этом браузере. Не используйте общий или публичный токен.</p><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget||event.target.closest("button"))document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
-<script src="app.js?v=68"></script>
+<script src="app.js?v=69"></script>
 </body></html>
