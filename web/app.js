@@ -36,7 +36,6 @@ function bindDashboard(root){
   }));
   root.querySelector('#premiumOpen')?.addEventListener('click',()=>$('#settingsBtn').click());
 }
-const documentInput=$('#documentFile');
 const documentInput=$('#documentFile'), imageInput=$('#imageInput'), analyzeDocumentBtn=$('#analyzeDocument'), dlg=$('#settings');
 const modelSelect=$('#modelSelect'), reasoningSelect=$('#reasoningSelect');
 const modelKey='nexus_model', reasoningKey='nexus_reasoning';
