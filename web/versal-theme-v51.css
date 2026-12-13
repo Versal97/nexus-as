@@ -1,0 +1,17 @@
+/* VERSAL AI v51 — transparent interface rows, wallpaper remains visible */
+html,body{background-color:#020611!important}
+header{background:rgba(3,8,24,.10)!important;backdrop-filter:blur(3px)!important;box-shadow:none!important}
+main{background:transparent!important;border-left-color:transparent!important;border-right-color:transparent!important}
+.chat{background:transparent!important}
+.welcome{background:rgba(4,16,40,.07)!important;border-color:rgba(122,202,255,.12)!important;box-shadow:none!important;backdrop-filter:blur(1px)!important}
+.welcome p{background:rgba(4,16,36,.12)!important}
+.bubble,.assistant{background:rgba(8,22,44,.20)!important;backdrop-filter:blur(5px)!important;box-shadow:none!important}
+.user{background:rgba(28,94,174,.30)!important}
+.document-actions{background:transparent!important}
+.tool-menu-trigger{background:rgba(12,65,123,.24)!important;box-shadow:none!important;backdrop-filter:blur(4px)!important}
+.tool-menu-panel{background:rgba(4,13,31,.48)!important;backdrop-filter:blur(8px)!important;box-shadow:none!important}
+.tool-menu-item{background:transparent!important}
+.tool-setting select{background:rgba(7,22,45,.28)!important}
+.composer{background:rgba(4,15,34,.18)!important;backdrop-filter:blur(5px)!important;box-shadow:none!important}
+.ghost,.new-chat{background:rgba(8,23,48,.18)!important;backdrop-filter:blur(4px)!important}
+.history-panel,dialog{background:rgba(4,14,32,.82)!important;backdrop-filter:blur(12px)!important}
