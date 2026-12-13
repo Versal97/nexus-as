@@ -132,12 +132,19 @@ async function loadHistory(){
     const data=await responseJson(response);
     if(requestSeq!==historyLoadSeq||requestedSession!==sessionId)return;
     chat.replaceChildren();
+    // Keep the home dashboard mounted on app startup even when the server
+    // restores an older conversation for this session.
+    if(dashboardTemplate){
+      const dashboard=dashboardTemplate.cloneNode(true);
+      chat.append(dashboard);
+      bindDashboard(dashboard);
+    }
     if(data.items?.length){
       for(const item of data.items)bubble(
         item.content,
         item.role==='user'?'user':'assistant'
       );
-    }else{
+    }else if(!dashboardTemplate){
       showWelcome();
     }
   }catch(error){
