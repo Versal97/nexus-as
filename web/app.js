@@ -453,6 +453,7 @@ async function submitFeedback(button,messageId,rating,preference,panel){
 }
 async function send(){
   unlockVoiceAudio();
+  if(imageInput.files?.[0]){await generateImage();return;}
   const message=input.value.trim();
   if(!message||sendBtn.disabled)return;
   const {server,token}=config();
@@ -766,9 +767,14 @@ animateBtn.addEventListener('click',animateImage);
 $('#createImageStudio')?.addEventListener('click',generateStudioImage);
 $('#createSong')?.addEventListener('click',()=>createStudioAsset('song'));
 $('#createClip')?.addEventListener('click',()=>createStudioAsset('clip'));
+$('#attachPhoto')?.addEventListener('click',()=>imageInput.click());
 imageInput.addEventListener('change',()=>{
   const file=imageInput.files?.[0];
   $('#selectedImage').textContent=file?file.name:'';
+  const status=$('#attachedPhotoStatus');
+  if(status)status.textContent=file?'📎 Прикреплено: '+file.name:'';
+  const attach=$('#attachPhoto');
+  if(attach){attach.classList.toggle('has-attachment',!!file);attach.title=file?'Выбрано фото: '+file.name:'Прикрепить фотографию';}
 });
 input.addEventListener('input',()=>{
   input.style.height='auto';
@@ -799,4 +805,4 @@ const warmServer=config().server;
 if(warmServer){
   fetch(warmServer+'/health',{cache:'no-store'}).catch(()=>{});
 }
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=42',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=43',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
