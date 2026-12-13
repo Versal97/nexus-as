@@ -424,7 +424,7 @@ async function send(){
       loadMemory();
     }catch(error){bubble('Не удалось сохранить факт в постоянную память: '+(error.message||'ошибка сервера'),'assistant');}
   }
-  rememberChat(message.slice(0,42)+(message.length>42?'…'));
+  rememberChat(message.slice(0,42)+(message.length>42?'…':''));
   input.value='';
   sendBtn.disabled=true;
   const waiting=bubble('VERSAL думает…','assistant');
