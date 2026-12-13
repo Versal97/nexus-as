@@ -207,4 +207,62 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
  },true);
 })();
 </script>
+
+<script>
+/* Voice-mode fallback: independent of app.js initialization. */
+(()=>{
+ const mic=document.getElementById('voiceMic');
+ const status=document.getElementById('voiceStatus');
+ const send=document.getElementById('send');
+ const input=document.getElementById('message');
+ if(!mic||!status||!send||!input)return;
+ let recorder=null,stream=null,chunks=[],working=false;
+ const say=text=>{status.textContent=text;};
+ const stopTracks=()=>{if(stream){stream.getTracks().forEach(track=>track.stop());stream=null;}};
+ mic.addEventListener('click',async event=>{
+  event.preventDefault();event.stopImmediatePropagation();
+  if(working)return;
+  if(recorder&&recorder.state==='recording'){
+   say('Обрабатываю запись…');mic.classList.remove('listening');recorder.stop();return;
+  }
+  try{
+   const server=(localStorage.getItem('nexus_server')||'').trim().replace(/\/+$/,'');
+   const token=(localStorage.getItem('nexus_token')||'').trim();
+   if(!server||!token)throw new Error('Сначала сохрани сервер и токен в Профиле.');
+   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw new Error('Запись микрофона не поддерживается. Открой сайт в Safari по HTTPS.');
+   say('Запрашиваю доступ к микрофону…');
+   stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+   const mime=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(type=>MediaRecorder.isTypeSupported?.(type));
+   recorder=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream);
+   chunks=[];
+   recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data);};
+   recorder.onerror=()=>{stopTracks();mic.classList.remove('listening');say('Ошибка записи микрофона.');recorder=null;};
+   recorder.onstop=async()=>{
+    const type=recorder?.mimeType||chunks[0]?.type||'audio/mp4';
+    const ext=type.includes('webm')?'webm':'m4a';
+    const blob=new Blob(chunks,{type});stopTracks();recorder=null;mic.classList.remove('listening');
+    if(!blob.size){say('Запись пустая. Попробуй ещё раз.');return;}
+    working=true;
+    try{
+     say('Распознаю речь…');
+     const form=new FormData();form.append('file',blob,'voice.'+ext);
+     const response=await fetch(server+'/v1/audio/transcribe',{method:'POST',headers:{Authorization:'Bearer '+token},body:form});
+     let data={};try{data=await response.json();}catch{}
+     if(!response.ok)throw new Error(data.detail||('Ошибка распознавания: HTTP '+response.status));
+     if(!data.text?.trim())throw new Error('Не удалось распознать речь. Скажи ещё раз.');
+     input.value=data.text.trim();input.dispatchEvent(new Event('input',{bubbles:true}));
+     say('Речь распознана. Отправляю…');
+     send.click();
+     setTimeout(()=>say('Готов к разговору'),1800);
+    }catch(error){say(error.message||'Ошибка голосового режима.');}
+    finally{working=false;}
+   };
+   recorder.start();mic.classList.add('listening');say('Слушаю… Нажми микрофон ещё раз, чтобы отправить.');
+  }catch(error){
+   stopTracks();mic.classList.remove('listening');say(error.name==='NotAllowedError'?'Нет доступа к микрофону. Разреши микрофон для Safari в настройках iPhone.':(error.message||'Не удалось запустить микрофон.'));
+  }
+ },true);
+})();
+</script>
+
 </body></html>
