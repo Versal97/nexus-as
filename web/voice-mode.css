@@ -14,3 +14,7 @@
 @keyframes voiceBeat{50%{transform:scale(1.06);opacity:.78}}
 @media(prefers-reduced-motion:reduce){.voice-mic.listening{animation:none}}
 @media(max-width:420px){.voice-dock{margin-left:10px;margin-right:10px}.voice-dock-title{gap:6px}.voice-dock-title small{width:100%;margin-left:15px}.voice-choice select{max-width:125px}}
+
+/* Microphone shortcut in the bottom navigation */
+.versal-bottom-nav .nav-voice-mic{width:38px;height:38px;min-width:38px;flex:0 0 38px;align-self:center;margin:auto;border:1px solid rgba(112,190,255,.55);border-radius:50%;background:linear-gradient(145deg,rgba(60,145,220,.34),rgba(92,75,190,.28));color:#fff;font-size:19px;line-height:1;box-shadow:0 0 12px rgba(90,170,255,.16)}
+.versal-bottom-nav .nav-voice-mic.listening{background:rgba(225,65,100,.32);border-color:#ff7394;box-shadow:0 0 0 4px rgba(255,90,130,.12);animation:voiceBeat 1.15s infinite}
