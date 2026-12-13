@@ -37,7 +37,7 @@ def auth(authorization: Optional[str] = Header(default=None)):
         raise HTTPException(401, "Неверный токен")
 
 class ChatIn(BaseModel):
-    message: str = Field(min_length=1, max_length=12000)
+    message: str = Field(min_length=1, max_length=30000)
     session_id: str = Field(default="default", max_length=128)
     model: Literal["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-luna"] = "gpt-6.2-sol"
     reasoning_effort: Literal["medium", "high"] = "medium"
@@ -72,7 +72,7 @@ def service_status():
         "service": "VERSAL AI",
         "model": MODEL,
         "openai_configured": bool(OPENAI_API_KEY),
-        "features": ["chat", "streaming", "history", "image_generation", "image_editing", "photo_animation", "document_analysis"],
+        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis"],
     }
 
 @app.post("/v1/chat", dependencies=[Depends(auth)])
