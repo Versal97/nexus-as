@@ -122,6 +122,7 @@ async function loadHistory(){
 }
 
 $('#settingsBtn').addEventListener('click',()=>{
+  $('#profileName').value=storageGet('nexus_profile_name')||'';
   $('#server').value=getServer();
   $('#token').value=getToken();
   setSettingsStatus('');
@@ -138,6 +139,7 @@ $('#save').addEventListener('click',()=>{
     setSettingsStatus('Введи NEXUS_API_TOKEN из настроек backend.');
     return;
   }
+  storageSet('nexus_profile_name',$('#profileName').value.trim());
   storageSet('nexus_server',server);
   storageSet('nexus_token',token);
   dlg.close();
