@@ -17,6 +17,7 @@ from PIL import Image, ImageOps
 from .config import OPENAI_API_KEY, API_TOKEN, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY
 from .db import init_db, connect
 from .brain import build_instructions, select_relevant_memories
+from .render_control import router as render_control_router
 
 app = FastAPI(title="VERSAL AI API", version="1.1.0")
 # PWA front-end calls this API from a different origin.
@@ -38,6 +39,8 @@ def auth(authorization: Optional[str] = Header(default=None)):
         raise HTTPException(503, "NEXUS_API_TOKEN не настроен")
     if not authorization or not secrets.compare_digest(authorization, "Bearer " + API_TOKEN):
         raise HTTPException(401, "Неверный токен")
+
+app.include_router(render_control_router, dependencies=[Depends(auth)])
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
