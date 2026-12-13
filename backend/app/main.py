@@ -8,7 +8,8 @@ import urllib.error
 from io import BytesIO
 from xml.etree import ElementTree
 from typing import Literal, Optional
-from fastapi import FastAPI, Header, HTTPException, Depends, Query, File, Form, UploadFile
+from fastapi import FastAPI, HTTPException, Depends, Query, File, Form, UploadFile
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, Response
 from pydantic import BaseModel, Field
@@ -34,10 +35,17 @@ client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 def startup():
     init_db()
 
-def auth(authorization: Optional[str] = Header(default=None)):
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def auth(credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme)):
     if not API_TOKEN:
         raise HTTPException(503, "NEXUS_API_TOKEN не настроен")
-    if not authorization or not secrets.compare_digest(authorization, "Bearer " + API_TOKEN):
+    if (
+        credentials is None
+        or credentials.scheme.lower() != "bearer"
+        or not secrets.compare_digest(credentials.credentials, API_TOKEN)
+    ):
         raise HTTPException(401, "Неверный токен")
 
 app.include_router(render_control_router, dependencies=[Depends(auth)])
