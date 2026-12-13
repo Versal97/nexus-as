@@ -368,7 +368,7 @@ async function send(){
   const controller=new AbortController();
   activeChatController=controller;
   bubble(message,'user');
-  const rememberMatch=message.match(/^(?:запомни|сохрани в память)\\s*[:—-]?\\s*(.{3,2000})$/i);
+  const rememberMatch=message.match(/^(?:запомни|сохрани в память)\s*[:—-]?\s*(.{3,2000})$/i);
   if(rememberMatch){
     try{
       const saved=await fetch(server+'/v1/memory',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({session_id:'profile',content:rememberMatch[1].trim()})});
