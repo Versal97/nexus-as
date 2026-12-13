@@ -137,7 +137,7 @@ async function startVoiceCapture(){
  setVoiceStatus('Слушаю… Говори — отправлю фразу автоматически после паузы');
 }
 async function speakAnswer(text){
- if(!voiceAutoSpeak?.checked||!text.trim())return;
+ if((!voiceAutoSpeak?.checked&&!voiceSessionActive)||!text.trim())return;
  try{
   const {server,token}=voiceConfig();
   setVoiceStatus('Готовлю голосовой ответ…');
@@ -167,7 +167,7 @@ voiceMic?.addEventListener('click',async()=>{
  unlockVoiceAudio();
  if(voiceBusy)return;
  if(voiceRecorder&&voiceRecorder.state==='recording'){
-  voiceSessionActive=false;setVoiceStatus('Обрабатываю запись…');
+  setVoiceStatus('Обрабатываю запись…');
   try{voiceRecorder.stop()}catch(error){setVoiceStatus('Не удалось остановить запись: '+error.message)}
   return;
  }
