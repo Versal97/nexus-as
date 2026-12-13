@@ -1,0 +1,34 @@
+/* VERSAL AI bottom navigation — option 4: premium gold */
+main{grid-template-rows:minmax(0,1fr) auto auto auto auto!important}
+.versal-bottom-nav{
+ width:100%;min-height:76px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;
+ padding:6px 8px;border:1.5px solid rgba(255,190,92,.88);border-radius:42px;
+ background:linear-gradient(110deg,rgba(8,15,32,.88),rgba(22,23,39,.78) 50%,rgba(7,15,32,.88));
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 9px rgba(255,179,66,.85),0 0 24px rgba(255,145,35,.30),0 10px 28px rgba(0,0,0,.32);
+ backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);margin-top:1px;
+}
+.versal-bottom-nav button{
+ min-width:0;height:62px;border:0;border-radius:28px;background:transparent;color:#f3f5ff;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+ font-size:12px;font-weight:550;cursor:pointer;transition:background .18s,color .18s,text-shadow .18s;
+}
+.versal-bottom-nav .nav-icon{font-size:29px;line-height:1;color:#e8edff;text-shadow:0 1px 5px rgba(0,0,0,.5)}
+.versal-bottom-nav button.nav-active{
+ color:#ffd15f;background:linear-gradient(180deg,rgba(255,192,77,.12),rgba(255,166,35,.04));
+ text-shadow:0 0 12px rgba(255,185,55,.8);
+}
+.versal-bottom-nav button.nav-active .nav-icon{color:#ffd05c;font-size:33px;text-shadow:0 0 9px #ffae24,0 0 20px rgba(255,174,36,.9)}
+.versal-bottom-nav button:active{transform:scale(.97)}
+@media(max-width:600px){
+ main{grid-template-rows:minmax(0,1fr) auto auto auto auto!important;gap:5px!important;padding-bottom:max(7px,env(safe-area-inset-bottom))!important}
+ .versal-bottom-nav{min-height:66px;padding:4px 5px;border-radius:36px}
+ .versal-bottom-nav button{height:56px;font-size:10px;gap:3px}
+ .versal-bottom-nav .nav-icon{font-size:25px}
+ .versal-bottom-nav button.nav-active .nav-icon{font-size:29px}
+}
+@media(max-height:700px) and (max-width:600px){
+ .versal-bottom-nav{min-height:55px}
+ .versal-bottom-nav button{height:47px;font-size:9px}
+ .versal-bottom-nav .nav-icon{font-size:22px}
+ .versal-bottom-nav button.nav-active .nav-icon{font-size:25px}
+}
