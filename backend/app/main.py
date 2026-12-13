@@ -60,6 +60,16 @@ DOCX_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 def health():
     return {"status": "ok", "service": "VERSAL AI"}
 
+@app.get("/v1/status", dependencies=[Depends(auth)])
+def service_status():
+    return {
+        "status": "ok",
+        "service": "VERSAL AI",
+        "model": MODEL,
+        "openai_configured": bool(OPENAI_API_KEY),
+        "features": ["chat", "streaming", "history", "image_generation", "image_editing", "document_analysis"],
+    }
+
 @app.post("/v1/chat", dependencies=[Depends(auth)])
 def chat(body: ChatIn):
     if not client:
