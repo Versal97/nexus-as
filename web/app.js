@@ -59,6 +59,7 @@ function renderChatList(){
     button.append(name,date);button.onclick=()=>switchChat(item.id);historyList.append(button);
   }
 }
+window.renderHistoryList=renderChatList;
 function switchChat(id){
   if(activeChatController){activeChatController.abort();activeChatController=null;}
   sessionId=id;storageSet(sessionKey,id);historyPanel.hidden=true;showWelcome();loadHistory();renderChatList();
