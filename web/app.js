@@ -16,6 +16,55 @@ window.addEventListener('error',event=>{
 const chat=$('#chat'), input=$('#message'), sendBtn=$('#send'), imageBtn=$('#generateImage'), animateBtn=$('#animateImage');
 const documentInput=$('#documentFile'), imageInput=$('#imageInput'), analyzeDocumentBtn=$('#analyzeDocument'), dlg=$('#settings');
 const modelSelect=$('#modelSelect'), reasoningSelect=$('#reasoningSelect');
+const voiceMic=$('#voiceMic'), voiceStatus=$('#voiceStatus'), voiceSelect=$('#voiceSelect'), voiceAutoSpeak=$('#voiceAutoSpeak');
+const SpeechRecognitionAPI=window.SpeechRecognition||window.webkitSpeechRecognition;
+let recognition=null, voiceListening=false;
+const voiceAutoKey='versal_voice_auto', voiceChoiceKey='versal_voice_choice';
+if(voiceAutoSpeak)voiceAutoSpeak.checked=storageGet(voiceAutoKey)!=='false';
+function setVoiceStatus(text){if(voiceStatus)voiceStatus.textContent=text}
+function loadVoiceChoices(){
+ if(!window.speechSynthesis||!voiceSelect)return;
+ const selected=storageGet(voiceChoiceKey)||'', voices=window.speechSynthesis.getVoices();
+ voiceSelect.replaceChildren(new Option('Автоматический',''));
+ voices.forEach((v,i)=>voiceSelect.add(new Option(v.name+' · '+v.lang,v.voiceURI||String(i))));
+ voiceSelect.value=selected;
+ if(selected&&!voiceSelect.value)voiceSelect.value='';
+}
+if(window.speechSynthesis){loadVoiceChoices();window.speechSynthesis.onvoiceschanged=loadVoiceChoices;}
+voiceSelect?.addEventListener('change',()=>storageSet(voiceChoiceKey,voiceSelect.value));
+voiceAutoSpeak?.addEventListener('change',()=>storageSet(voiceAutoKey,String(voiceAutoSpeak.checked)));
+function speakAnswer(text){
+ if(!voiceAutoSpeak?.checked||!window.speechSynthesis||!text.trim())return;
+ window.speechSynthesis.cancel();
+ const utterance=new SpeechSynthesisUtterance(text.trim()), voices=window.speechSynthesis.getVoices();
+ const selected=voiceSelect?.value;
+ utterance.voice=voices.find(v=>(v.voiceURI||'')===selected)||voices.find(v=>v.lang.toLowerCase().startsWith('ru'))||null;
+ utterance.lang=utterance.voice?.lang||'ru-RU';
+ utterance.onstart=()=>setVoiceStatus('Озвучиваю ответ…');
+ utterance.onend=()=>setVoiceStatus('Готов к разговору');
+ utterance.onerror=()=>setVoiceStatus('Не удалось озвучить ответ');
+ window.speechSynthesis.speak(utterance);
+}
+if(SpeechRecognitionAPI&&voiceMic){
+ recognition=new SpeechRecognitionAPI();recognition.lang='ru-RU';recognition.continuous=false;recognition.interimResults=true;
+ let finalTranscript='';
+ recognition.onstart=()=>{voiceListening=true;voiceMic.classList.add('listening');voiceMic.setAttribute('aria-label','Остановить запись');setVoiceStatus('Слушаю… Говори')};
+ recognition.onresult=event=>{
+  let interim='';
+  for(let i=event.resultIndex;i<event.results.length;i++){const part=event.results[i][0].transcript;if(event.results[i].isFinal)finalTranscript+=part+' ';else interim+=part;}
+  input.value=(finalTranscript+interim).trim();input.dispatchEvent(new Event('input',{bubbles:true}));
+ };
+ recognition.onerror=event=>setVoiceStatus(event.error==='not-allowed'?'Разреши доступ к микрофону':'Ошибка распознавания: '+event.error);
+ recognition.onend=()=>{
+  voiceListening=false;voiceMic.classList.remove('listening');voiceMic.setAttribute('aria-label','Начать распознавание речи');
+  if(finalTranscript.trim()){input.value=finalTranscript.trim();input.dispatchEvent(new Event('input',{bubbles:true}));setVoiceStatus('Речь распознана — отправляю…');send();}
+  else if(!voiceStatus.textContent.includes('Разреши'))setVoiceStatus('Готов к разговору');
+ };
+ voiceMic.addEventListener('click',()=>{if(voiceListening){recognition.stop();return;}finalTranscript='';try{recognition.start()}catch(error){setVoiceStatus('Микрофон уже используется')}});
+}else if(voiceMic){
+ voiceMic.addEventListener('click',()=>setVoiceStatus('Этот браузер не поддерживает голосовой ввод. На iPhone используй диктовку клавиатуры.'));
+ setVoiceStatus('Голосовой ввод зависит от поддержки браузера');
+}
 const modelKey='nexus_model', reasoningKey='nexus_reasoning';
 modelSelect.value=storageGet(modelKey)||'gpt-6.2-sol';
 if(!modelSelect.value)modelSelect.value='gpt-6.2-sol';
@@ -218,7 +267,7 @@ async function send(){
 
     const reader=response.body.getReader();
     const decoder=new TextDecoder();
-    let buffer='',started=false,completed=false;
+    let buffer='',started=false,completed=false,assistantAnswer='';
     const consumeBlock=block=>{
       const dataLines=block.split('\n').filter(line=>line.startsWith('data:'));
       if(!dataLines.length)return;
@@ -228,7 +277,7 @@ async function send(){
       if(data.error)throw new Error(data.error);
       if(data.delta){
         if(!started){waiting.textContent='';started=true}
-        waiting.textContent+=data.delta;
+        waiting.textContent+=data.delta;assistantAnswer+=data.delta;
         chat.scrollTop=chat.scrollHeight;
       }
       if(data.done)completed=true;
@@ -245,6 +294,7 @@ async function send(){
     if(buffer.trim())consumeBlock(buffer);
     if(!started)throw new Error('Модель не вернула текст. Проверь доступность модели и лимиты API.');
     if(!completed)console.warn('Поток завершился без маркера done; текст ответа сохранён.');
+    speakAnswer(assistantAnswer);
   }catch(error){
     if(error.name==='AbortError'){
       waiting.remove();
