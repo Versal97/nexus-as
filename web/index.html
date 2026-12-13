@@ -26,6 +26,11 @@
    <button id="analyzeDocument" class="tool-menu-item" type="button" disabled><span>⌕</span><b>Анализировать</b><small>Разобрать содержимое</small></button>
   </div>
   <div class="tool-menu-files"><span id="selectedImage" class="document-name"></span><span id="selectedDocument" class="document-name"></span></div>
+  <div class="tools-section-label">ГОЛОСОВОЙ РЕЖИМ</div>
+  <section class="voice-dock" aria-label="Голосовой режим">
+ <div class="voice-dock-top"><div class="voice-dock-title"><span class="voice-pulse" aria-hidden="true"></span><b>Голосовой режим</b><small id="voiceStatus" role="status">Готов к разговору</small></div><button id="voiceMic" class="voice-mic" type="button" aria-label="Начать распознавание речи" title="Говорить">🎙</button></div>
+ <div class="voice-dock-options"><label class="voice-auto"><input id="voiceAutoSpeak" type="checkbox" checked><span>Озвучивать ответы</span></label><label class="voice-choice">Голос<select id="voiceSelect" aria-label="Выбор голоса"><option value="">Автоматический</option></select></label></div>
+</section>
   <div class="tools-section-label">ПАРАМЕТРЫ ИИ</div>
   <div class="tool-settings">
    <label class="tool-setting"><span>Модель</span><select id="modelSelect" aria-label="Модель ИИ"><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-6.3-astra">GPT-6.3 Astra</option><option value="gpt-6.1-terra">GPT-6.1 Terra</option><option value="gpt-6-luna">GPT-6 Luna</option></select></label>
@@ -33,10 +38,7 @@
   </div>
  </section>
 </div>
-<section class="voice-dock" aria-label="Голосовой режим">
- <div class="voice-dock-top"><div class="voice-dock-title"><span class="voice-pulse" aria-hidden="true"></span><b>Голосовой режим</b><small id="voiceStatus" role="status">Готов к разговору</small></div><button id="voiceMic" class="voice-mic" type="button" aria-label="Начать распознавание речи" title="Говорить">🎙</button></div>
- <div class="voice-dock-options"><label class="voice-auto"><input id="voiceAutoSpeak" type="checkbox" checked><span>Озвучивать ответы</span></label><label class="voice-choice">Голос<select id="voiceSelect" aria-label="Выбор голоса"><option value="">Автоматический</option></select></label></div>
-</section>
+
 <div class="composer"><textarea id="message" rows="1" placeholder="Опиши изображение или изменение фото..." aria-label="Сообщение"></textarea><button id="send" class="send" aria-label="Отправить">↑</button></div><p class="media-note">Фото PNG/JPG/WEBP до 10 МБ: редактирование, генерация и короткая GIF-анимация. Напиши, что изменить или как оживить фото.</p>
 <nav class="versal-bottom-nav" aria-label="Основная навигация">
 <button type="button" class="nav-active" data-nav="home"><span class="nav-icon crown-icon">♛</span><span>Главная</span></button>
@@ -60,5 +62,5 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
 <button id="settingsBtn" type="button" hidden aria-hidden="true"></button>
 <dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Профиль</h2><button class="ghost" value="cancel">✕</button></div><label>Имя<input id="profileName" type="text" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться"></label><label>HTTPS-адрес сервера<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><label>Ключ API / токен<input id="token" type="password" autocomplete="off" placeholder="Вставь секретный токен"></label><p class="warning">Токен хранится в этом браузере. Не используйте общий или публичный токен.</p><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget||event.target.closest("button"))document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
-<script src="app.js?v=65"></script>
+<script src="app.js?v=66"></script>
 </body></html>
