@@ -1,0 +1,11 @@
+/* VERSAL AI v43 — uploaded iPhone wallpaper */
+body{
+ background-color:#02091d;
+ background-image:linear-gradient(180deg,rgba(2,7,18,.08),rgba(2,7,18,.16) 58%,rgba(2,7,18,.30)),url("./versal-ai-site-bg.jpg?v=43");
+ background-position:center center;background-size:cover;background-repeat:no-repeat;background-attachment:fixed;
+}
+@media(max-width:600px){body{background-position:center center;background-size:100% 100svh;background-attachment:fixed}}
+header{background:rgba(3,8,24,.50);border-bottom-color:rgba(103,206,255,.25)}
+main{background:linear-gradient(180deg,rgba(3,10,26,.06),rgba(3,10,26,.17))}
+.welcome{background:linear-gradient(145deg,rgba(4,16,40,.28),rgba(4,12,30,.12));border-color:rgba(112,211,255,.20);backdrop-filter:blur(3px)}
+.composer,.assistant,.tool-menu-panel{backdrop-filter:blur(16px)}
