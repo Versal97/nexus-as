@@ -45,6 +45,7 @@ class ChatIn(BaseModel):
     reasoning_effort: Literal["medium", "high"] = "medium"
     memory: list[str] = Field(default_factory=list, max_length=50)
     feedback_preferences: list[Literal["concise", "detailed", "examples", "steps", "verify"]] = Field(default_factory=list, max_length=10)
+    image_data: Optional[str] = Field(default=None, max_length=15_000_000)
 class SpeechIn(BaseModel):
     text: str = Field(min_length=1, max_length=12000)
     voice: Literal["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse"] = "coral"
@@ -164,7 +165,16 @@ def chat(body: ChatIn):
         {"role": row["role"], "content": row["content"]}
         for row in reversed(history)
     ]
-    input_messages.append({"role": "user", "content": body.message})
+    if body.image_data:
+        input_messages.append({
+            "role": "user",
+            "content": [
+                {"type": "input_text", "text": body.message},
+                {"type": "input_image", "image_url": body.image_data},
+            ],
+        })
+    else:
+        input_messages.append({"role": "user", "content": body.message})
 
     def events():
         answer_parts = []
