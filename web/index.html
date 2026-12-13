@@ -5,10 +5,10 @@
 <meta name="theme-color" content="#090c14"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
-<title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=46"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
+<title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=47"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
 <link rel="stylesheet" href="bottom-nav-v60.css?v=62"></head>
 <body>
-<aside id="historyPanel" class="history-panel" aria-label="История чатов" hidden><div class="history-heading"><b>История</b><button id="closeHistory" class="ghost" type="button" aria-label="Закрыть">✕</button></div><div id="historyList" class="history-list"></div></aside>
+<aside id="historyPanel" class="history-panel" aria-label="История чатов" hidden><div class="history-heading"><b>История</b><button type="button" class="section-tools-launcher" data-open-tools>◇ Инструменты</button><button id="closeHistory" class="ghost" type="button" aria-label="Закрыть">✕</button></div><div id="historyList" class="history-list"></div></aside>
 <main><section id="chat" class="chat"><div class="welcome"><div class="orb">✦</div><h1>Привет. Я VERSAL.</h1><p>Задай вопрос — начнём.</p></div></section>
 <div class="document-actions" id="toolsPanel" hidden>
  <section class="tools-sheet" aria-label="Инструменты VERSAL">
@@ -33,7 +33,7 @@
   </div>
  </section>
 </div>
-<div class="composer"><textarea id="message" rows="1" placeholder="Опиши изображение или изменение фото..." aria-label="Сообщение"></textarea><button id="send" class="send" aria-label="Отправить">↑</button></div><p class="media-note">Фото PNG/JPG/WEBP до 10 МБ: редактирование, генерация и короткая GIF-анимация. Напиши, что изменить или как оживить фото.</p>
+<div class="home-tools-row"><button type="button" class="section-tools-launcher" data-open-tools>◇ Открыть инструменты</button></div><div class="composer"><textarea id="message" rows="1" placeholder="Опиши изображение или изменение фото..." aria-label="Сообщение"></textarea><button id="send" class="send" aria-label="Отправить">↑</button></div><p class="media-note">Фото PNG/JPG/WEBP до 10 МБ: редактирование, генерация и короткая GIF-анимация. Напиши, что изменить или как оживить фото.</p>
 <nav class="versal-bottom-nav" aria-label="Основная навигация">
 <button type="button" class="nav-active" data-nav="home"><span class="nav-icon crown-icon">♛</span><span>Главная</span></button>
 <button type="button" data-nav="tools"><span class="nav-icon">◇</span><span>Инструменты</span></button>
@@ -53,7 +53,7 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
  if(nav==='profile')document.getElementById('settingsBtn').click();
 }));
 </script>
-<dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Подключение</h2><button class="ghost" value="cancel">✕</button></div><label>HTTPS-адрес backend<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><label>Токен NEXUS<input id="token" type="password" placeholder="Секретный токен"></label><p class="warning">Токен хранится в этом браузере. Не используйте общий или публичный токен.</p><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
-<script>document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget||event.target.closest("button"))document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
+<dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Профиль</h2><button type="button" class="section-tools-launcher" data-open-tools>◇ Инструменты</button><button class="ghost" value="cancel">✕</button></div><label>HTTPS-адрес backend<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><label>Токен NEXUS<input id="token" type="password" placeholder="Секретный токен"></label><p class="warning">Токен хранится в этом браузере. Не используйте общий или публичный токен.</p><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
+<script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget||event.target.closest("button"))document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
 <script src="app.js?v=57"></script>
 </body></html>
