@@ -451,8 +451,68 @@ async function submitFeedback(button,messageId,rating,preference,panel){
     else{panel.querySelectorAll('button').forEach(item=>item.disabled=false);const note=document.createElement('small');note.textContent=error.message||'Не удалось сохранить оценку.';panel.append(note);}
   }
 }
+
+const featureStateKey='versal_feature_state_v1';
+const featureCatalog=[
+ {key:'voice',names:['голосовой режим','голос','микрофон'],label:'Голосовой режим',nodes:['#voiceMic']},
+ {key:'speech',names:['озвучивание ответов','озвучку','голосовые ответы'],label:'Озвучивание ответов',nodes:['#voiceAutoSpeak']},
+ {key:'image',names:['генерацию изображений','генерация изображений','создание изображений','фото','редактирование фото'],label:'Генерация и редактирование фото',nodes:['#generateImage','#createImageStudio','#attachPhoto']},
+ {key:'animate',names:['оживление фото','анимацию фото','гиф'],label:'Оживление фото',nodes:['#animateImage']},
+ {key:'music',names:['создание музыки','генерацию музыки','музыку','песни'],label:'Создание музыки',nodes:['#createSong']},
+ {key:'video',names:['создание видео','генерацию видео','видео','клипы'],label:'Создание видео',nodes:['#createClip']},
+ {key:'documents',names:['анализ документов','документы','работу с документами'],label:'Работа с документами',nodes:['#documentFile','#analyzeDocument']}
+];
+let pendingFeatureChange=null;
+function readFeatureState(){try{return JSON.parse(storageGet(featureStateKey)||'{}')}catch{return {}}}
+function applyFeatureState(){
+ const state=readFeatureState();
+ for(const feature of featureCatalog){
+  const enabled=state[feature.key]!==false;
+  for(const selector of feature.nodes){
+   const node=$(selector);if(!node)continue;
+   if(selector==='#voiceAutoSpeak'){node.checked=enabled;storageSet(voiceAutoKey,String(enabled));}
+   else {node.disabled=!enabled;node.setAttribute('aria-disabled',String(!enabled));}
+  }
+ }
+}
+function parseFeatureCommand(message){
+ const text=message.toLowerCase().replace(/[.!?]/g,' ').trim();
+ const action=/^(?:пожалуйста\s+)?(включи|включить|активируй|активировать|выключи|выключить|отключи|отключить)\s+(.+)$/.exec(text);
+ if(!action)return null;
+ const enable=['включи','включить','активируй','активировать'].includes(action[1]);
+ const target=action[2].replace(/^(?:мне\s+)?/,'').trim();
+ const feature=featureCatalog.find(item=>item.names.some(name=>target===name||target.includes(name)));
+ return feature?{key:feature.key,label:feature.label,enable}:null;
+}
+function askFeatureConfirmation(change){
+ pendingFeatureChange=change;
+ const dialog=$('#featureConfirm'),question=$('#featureConfirmText');
+ if(question)question.textContent=(change.enable?'Включить':'Выключить')+' функцию «'+change.label+'»?';
+ if(dialog?.showModal)dialog.showModal();else if(dialog)dialog.setAttribute('open','');
+}
+function finishFeatureConfirmation(accepted){
+ const dialog=$('#featureConfirm');
+ if(dialog?.open)dialog.close();else dialog?.removeAttribute('open');
+ const change=pendingFeatureChange;pendingFeatureChange=null;
+ if(!change)return;
+ if(!accepted){bubble('Хорошо, настройки не изменены.','assistant');return;}
+ const state=readFeatureState();state[change.key]=change.enable;
+ storageSet(featureStateKey,JSON.stringify(state));applyFeatureState();
+ if(change.key==='voice'&&!change.enable){
+  voiceSessionActive=false;stopVoiceCapture();
+  if(voiceAudio){voiceAudio.pause();voiceAudio=null;}
+  setVoiceStatus('Голосовой режим отключён');
+ }
+ bubble('Готово. Функция «'+change.label+'» '+(change.enable?'включена':'выключена')+'.','assistant');
+}
+$('#featureConfirmYes')?.addEventListener('click',()=>finishFeatureConfirmation(true));
+$('#featureConfirmNo')?.addEventListener('click',()=>finishFeatureConfirmation(false));
+
+applyFeatureState();
 async function send(){
   unlockVoiceAudio();
+  const featureCommand=parseFeatureCommand(input.value);
+  if(featureCommand){askFeatureConfirmation(featureCommand);return;}
   const attachedImage=imageInput.files?.[0]||null;
   if(attachedImage){await generateImage(attachedImage);return;}
   const message=input.value.trim();
