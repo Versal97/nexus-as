@@ -584,10 +584,7 @@ async function generateImage(){
     image.src=data.image_url;
     waiting.textContent='';
     waiting.append(image);
-    if(imageFile){
-      imageInput.value='';
-      $('#selectedImage').textContent='';
-    }
+    if(imageFile)clearAttachedPhoto();
   }catch(error){
     waiting.textContent=error.message||'Не удалось создать изображение.';
   }finally{
