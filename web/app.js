@@ -74,7 +74,7 @@ async function speakAnswer(text){
   if(!response.ok){let detail='Ошибка озвучивания: HTTP '+response.status;try{detail=(await response.json()).detail||detail}catch{}throw new Error(detail)}
   const audioUrl=URL.createObjectURL(await response.blob());
   voiceAudio=new Audio(audioUrl);
-  voiceAudio.onended=()=>{URL.revokeObjectURL(audioUrl);voiceAudio=null;setVoiceStatus('Готов к разговору');if(voiceSessionActive)startVoiceCapture().catch(error=>setVoiceStatus(error.message))};
+  voiceAudio.onended=()=>{URL.revokeObjectURL(audioUrl);voiceAudio=null;setVoiceStatus('Готов к разговору')};
   voiceAudio.onerror=()=>{URL.revokeObjectURL(audioUrl);voiceAudio=null;setVoiceStatus('Не удалось воспроизвести голос');};
   await voiceAudio.play();
   setVoiceStatus('VERSAL отвечает голосом…');
@@ -326,7 +326,7 @@ async function send(){
     if(buffer.trim())consumeBlock(buffer);
     if(!started)throw new Error('Модель не вернула текст. Проверь доступность модели и лимиты API.');
     if(!completed)console.warn('Поток завершился без маркера done; текст ответа сохранён.');
-    speakAnswer(assistantAnswer);
+    await speakAnswer(assistantAnswer);
   }catch(error){
     if(error.name==='AbortError'){
       waiting.remove();
