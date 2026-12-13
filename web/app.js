@@ -684,9 +684,53 @@ async function analyzeDocument(){
     input.focus();
   }
 }
+
+async function pollRunwayTask(taskId,statusNode,label){
+ const {server,token}=config();
+ for(let attempt=0;attempt<90;attempt++){
+  await new Promise(resolve=>setTimeout(resolve,4000));
+  const response=await fetch(server+'/v1/media/tasks/'+encodeURIComponent(taskId),{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
+  const data=await responseJson(response),state=String(data.status||'').toUpperCase();
+  statusNode.textContent=label+': '+(state==='SUCCEEDED'?'готово':state==='FAILED'?'ошибка':'в процессе…');
+  if(state==='SUCCEEDED')return data;
+  if(state==='FAILED')throw new Error(data.failure||data.error||'Runway не смог завершить генерацию.');
+ }
+ throw new Error('Генерация ещё выполняется. Проверь результат позже.');
+}
+async function createStudioAsset(kind){
+ const isSong=kind==='song',promptNode=$(isSong?'#musicPrompt':'#clipPrompt'),resultNode=$(isSong?'#musicResult':'#clipResult'),button=$(isSong?'#createSong':'#createClip'),prompt=promptNode?.value.trim();
+ if(!prompt||prompt.length<5){resultNode.textContent='Добавь описание — хотя бы несколько слов.';return;}
+ const {server,token}=config();
+ if(!server||!token){openSettings();setSettingsStatus('Сначала сохрани адрес сервера и токен в профиле.');return;}
+ if(button.disabled)return;
+ button.disabled=true;resultNode.textContent='Отправляю запрос в Runway…';
+ try{
+  const payload=isSong?{prompt,duration:Number($('#musicDuration').value),instrumental:$('#musicInstrumental').checked}:{prompt,duration:Number($('#clipDuration').value),ratio:$('#clipRatio').value};
+  const response=await fetch(server+(isSong?'/v1/music/generate':'/v1/music-video/generate'),{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(payload)});
+  const task=await responseJson(response),taskId=task.id||task.task_id;
+  if(!taskId)throw new Error('Runway не вернул ID задачи.');
+  const ready=await pollRunwayTask(taskId,resultNode,isSong?'Создание песни':'Создание видео');
+  const output=Array.isArray(ready.output)?ready.output[0]:ready.output;
+  if(!output||typeof output!=='string')throw new Error('Задача завершилась, но ссылка на файл не найдена.');
+  resultNode.textContent='';
+  if(isSong){
+   const audio=document.createElement('audio');audio.controls=true;audio.preload='metadata';audio.src=output;audio.style.width='100%';
+   const link=document.createElement('a');link.href=output;link.target='_blank';link.rel='noopener';link.textContent='Открыть / скачать песню';
+   resultNode.append(audio,link);
+  }else{
+   const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='metadata';video.src=output;video.style.width='100%';video.style.borderRadius='14px';
+   const link=document.createElement('a');link.href=output;link.target='_blank';link.rel='noopener';link.textContent='Открыть / сохранить MP4';
+   resultNode.append(video,link);
+  }
+ }catch(error){resultNode.textContent=error.message||'Ошибка генерации.';}
+ finally{button.disabled=false;}
+}
+
 sendBtn.addEventListener('click',send);
 imageBtn.addEventListener('click',generateImage);
 animateBtn.addEventListener('click',animateImage);
+$('#createSong')?.addEventListener('click',()=>createStudioAsset('song'));
+$('#createClip')?.addEventListener('click',()=>createStudioAsset('clip'));
 imageInput.addEventListener('change',()=>{
   const file=imageInput.files?.[0];
   $('#selectedImage').textContent=file?file.name:'';
