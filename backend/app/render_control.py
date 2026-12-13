@@ -7,11 +7,17 @@ import json
 import urllib.error
 import urllib.request
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.security import HTTPBearer
 
 from .config import RENDER_API_KEY
 
 router = APIRouter(prefix="/v1/server-control/render", tags=["server-control"])
+
+# Declare the Bearer scheme on this operation itself so Swagger UI attaches
+# Authorization: Bearer <token> when executing the request. The router-level
+# auth dependency in main.py remains responsible for validating the token.
+swagger_bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def _render_get(path: str):
@@ -40,7 +46,7 @@ def _render_get(path: str):
         raise HTTPException(502, "Render API вернул некорректный ответ.")
 
 
-@router.get("/services")
+@router.get("/services", dependencies=[Depends(swagger_bearer_scheme)])
 def list_render_services():
     """List basic service metadata; no mutations or secrets are exposed."""
     payload = _render_get("/v1/services?limit=100")
