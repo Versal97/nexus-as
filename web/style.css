@@ -236,3 +236,24 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
   .welcome:before{left:0!important}
   .welcome:after{right:0!important}
 }
+
+
+/* Bottom navigation Tools drawer */
+#toolsPanel[hidden]{display:none!important}
+#toolsPanel:not([hidden]){
+ position:fixed!important;
+ z-index:80!important;
+ left:10px!important;
+ right:10px!important;
+ bottom:calc(76px + env(safe-area-inset-bottom))!important;
+ display:block!important;
+ padding:10px!important;
+ border:1px solid rgba(112,211,255,.28)!important;
+ border-radius:18px!important;
+ background:rgba(4,13,31,.94)!important;
+ backdrop-filter:blur(18px)!important;
+ box-shadow:0 18px 55px rgba(0,0,0,.45)!important;
+}
+#toolsPanel .tool-menu{width:100%}
+#toolsPanel .tool-menu-trigger{display:none}
+#toolsPanel .tool-menu-panel{position:static!important;width:100%!important;max-height:min(58dvh,480px)!important;overflow-y:auto!important;box-shadow:none!important;border:0!important;background:transparent!important;padding:0!important}
