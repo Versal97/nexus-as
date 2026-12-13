@@ -19,7 +19,17 @@
    <button id="generateImage" class="tool-menu-item" type="button"><span>✦</span><b>Создать изображение</b><small>Генерация по описанию</small></button>
    <label class="tool-menu-item file-picker"><span>＋</span><b>Добавить фото</b><small>Выбрать изображение</small><input id="imageInput" type="file" accept="image/png,image/jpeg,image/webp"></label>
    <button id="animateImage" class="tool-menu-item" type="button"><span>▶</span><b>Оживить фото</b><small>Создать короткую анимацию</small></button>
-  </div>
+   <section class="versal-media-studio" aria-label="Создание музыки и клипов">
+    <div class="tools-section-label">МУЗЫКА И ВИДЕО</div>
+    <label class="studio-field"><span>Опиши песню</span><textarea id="musicPrompt" rows="3" maxlength="4100" placeholder="Например: эмоциональная поп-рок песня на русском о любви и надежде, мощный мужской вокал, гитары и ударные"></textarea></label>
+    <div class="studio-controls"><label>Длительность песни<select id="musicDuration"><option value="30">30 секунд</option><option value="60" selected>1 минута</option><option value="90">1,5 минуты</option><option value="120">2 минуты</option><option value="180">3 минуты</option></select></label><label class="studio-check"><input id="musicInstrumental" type="checkbox"> Без вокала</label></div>
+    <button id="createSong" class="studio-primary" type="button">♫ Создать песню</button><div id="musicResult" class="studio-result" aria-live="polite"></div>
+    <div class="studio-divider"></div>
+    <label class="studio-field"><span>Опиши видеоклип</span><textarea id="clipPrompt" rows="3" maxlength="1000" placeholder="Например: кинематографичный клип, ночной мегаполис, дождь, неоновые огни, пара идёт по пустой улице, плавные смены планов"></textarea></label>
+    <div class="studio-controls"><label>Формат<select id="clipRatio"><option value="1280:720">Горизонтальный 16:9</option><option value="720:1280">Вертикальный 9:16</option></select></label><label>Длина сцены<select id="clipDuration"><option value="5">5 секунд</option><option value="10">10 секунд</option></select></label></div>
+    <button id="createClip" class="studio-primary" type="button">▶ Создать видеосцену MP4</button><div id="clipResult" class="studio-result" aria-live="polite"></div>
+    <p class="studio-note">Песня и видеосцена пока создаются отдельными файлами. Автоматическая сборка полного клипа с музыкальной дорожкой — следующий этап.</p>
+   </section>  </div>
   <div class="tools-section-label">ДОКУМЕНТЫ</div>
   <div class="tools-doc-row">
    <label class="tool-menu-item file-picker"><span>▤</span><b>Выбрать документ</b><small>PDF, DOCX, TXT, MD</small><input id="documentFile" type="file" accept=".pdf,.docx,.txt,.md,application/pdf,text/plain"></label>
@@ -78,7 +88,7 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
 <button id="settingsBtn" type="button" hidden aria-hidden="true"></button>
 <dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Профиль</h2><button class="ghost" value="cancel">✕</button></div><label>Имя<input id="profileName" type="text" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться"></label><label>HTTPS-адрес сервера<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><label>Ключ API / токен<input id="token" type="password" autocomplete="off" placeholder="Вставь секретный токен"></label><p class="warning">Токен хранится в этом браузере. Не используйте общий или публичный токен.</p><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget||event.target.closest("button"))document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
-<script src="app.js?v=84"></script>
+<script src="app.js?v=85"></script>
 <script>
 (()=> {
  const save=document.getElementById('save');
