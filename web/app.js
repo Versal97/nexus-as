@@ -131,17 +131,29 @@ $('#save').onclick=()=>{
 };
 $('#test').onclick=async()=>{
   const server=$('#server').value.trim().replace(/\/+$/,'');
+  const token=$('#token').value.trim();
   if(!validServerAddress(server)){
     setSettingsStatus('Укажи корректный HTTPS-адрес backend.');
     return;
   }
-  setSettingsStatus('Проверяю сервер…');
+  if(!token){
+    setSettingsStatus('Введи NEXUS_API_TOKEN, чтобы проверить не только сервер, но и авторизацию.');
+    return;
+  }
+  setSettingsStatus('Проверяю сервер и токен…');
   try{
-    const response=await fetch(server+'/health');
+    const response=await fetch(server+'/v1/status',{
+      headers:{'Authorization':'Bearer '+token},
+      cache:'no-store'
+    });
     const data=await responseJson(response);
-    setSettingsStatus(`Сервер отвечает: ${data.status}`);
+    if(!data.openai_configured){
+      setSettingsStatus('Сервер доступен, токен верный, но на Render не задан OPENAI_API_KEY.');
+      return;
+    }
+    setSettingsStatus('Подключение исправно. Модель: '+(data.model||'настроена')+'.');
   }catch(error){
-    setSettingsStatus(error.message||'Не удалось подключиться к серверу.');
+    setSettingsStatus(error.message||'Не удалось проверить сервер. Проверь адрес, токен и настройки Render.');
   }
 };
 $('#newChatBtn').onclick=()=>{
