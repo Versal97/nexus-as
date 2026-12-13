@@ -504,14 +504,20 @@ async function send(){
     setSettingsStatus('Сначала укажи адрес backend и токен.');
     return;
   }
+  if(attachedImage&&attachedImage.size>10*1024*1024){bubble('Фото больше 10 МБ. Выбери файл поменьше.','assistant');return;}
   const requestSession=sessionId;
   const controller=new AbortController();
   activeChatController=controller;
+  sendBtn.disabled=true;
   const userBubble=bubble(message,'user');
   let imageData=null;
   if(attachedImage){
-    if(attachedImage.size>10*1024*1024){bubble('Фото больше 10 МБ. Выбери файл поменьше.','assistant');return;}
-    imageData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Не удалось прочитать прикреплённое фото.'));reader.readAsDataURL(attachedImage);});
+    try{
+      imageData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Не удалось прочитать прикреплённое фото.'));reader.readAsDataURL(attachedImage);});
+    }catch(error){
+      bubble(error.message||'Не удалось прочитать фото.','assistant');
+      sendBtn.disabled=false;activeChatController=null;return;
+    }
     const preview=document.createElement('img');preview.className='sent-photo';preview.alt='Прикреплённое фото';preview.src=imageData;userBubble.append(document.createElement('br'),preview);
     clearAttachedPhoto();
   }
@@ -524,7 +530,6 @@ async function send(){
   }
   rememberChat(message.slice(0,42)+(message.length>42?'…':''));
   input.value='';
-  sendBtn.disabled=true;
   const waiting=bubble('VERSAL думает…','assistant');
   try{
     const response=await fetch(server+'/v1/chat',{
