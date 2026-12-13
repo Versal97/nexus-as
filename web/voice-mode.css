@@ -38,3 +38,5 @@
 .feedback-panel button{padding:5px 8px;border:1px solid rgba(112,190,255,.22);border-radius:9px;background:rgba(60,145,220,.1);color:#dcecff;font-size:10px}
 .feedback-panel button:disabled{opacity:.55}
 .feedback-panel small{color:#ffb5c3;font-size:10px}
+
+.history-search-results-label{margin:12px 4px 5px;color:rgba(143,215,255,.72);font-size:9px;font-weight:700;letter-spacing:.12em}
