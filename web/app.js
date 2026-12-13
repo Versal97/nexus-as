@@ -18,35 +18,53 @@ const documentInput=$('#documentFile'), imageInput=$('#imageInput'), analyzeDocu
 const modelSelect=$('#modelSelect'), reasoningSelect=$('#reasoningSelect');
 const voiceMic=$('#voiceMic'), voiceStatus=$('#voiceStatus'), voiceSelect=$('#voiceSelect'), voiceAutoSpeak=$('#voiceAutoSpeak');
 const voiceAutoKey='versal_voice_auto', voiceChoiceKey='versal_voice_choice';
-let voiceSessionActive=false, voiceRecorder=null, voiceStream=null, voiceChunks=[], voiceAudio=null, voiceBusy=false;
+let voiceSessionActive=false, voiceRecorder=null, voiceStream=null, voiceChunks=[], voiceAudio=null, voiceBusy=false, voiceAudioContext=null, voiceAudioSource=null;
 if(voiceAutoSpeak)voiceAutoSpeak.checked=storageGet(voiceAutoKey)!=='false';
 const voiceOptions=[['coral','Coral — мягкий'],['alloy','Alloy — нейтральный'],['ash','Ash — низкий'],['ballad','Ballad — выразительный'],['echo','Echo'],['fable','Fable'],['onyx','Onyx — глубокий'],['nova','Nova'],['sage','Sage'],['shimmer','Shimmer'],['verse','Verse']];
 if(voiceSelect){
- voiceSelect.replaceChildren(...voiceOptions.map(([value,label])=>new Option(label,value)));
+ for(const [value,label] of voiceOptions){
+  if(![...voiceSelect.options].some(option=>option.value===value))voiceSelect.add(new Option(label,value));
+ }
  voiceSelect.value=storageGet(voiceChoiceKey)||'coral';
 }
 function setVoiceStatus(text){if(voiceStatus)voiceStatus.textContent=text}
+function unlockVoiceAudio(){
+ try{
+  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContextClass)return;
+  if(!voiceAudioContext)voiceAudioContext=new AudioContextClass();
+  if(voiceAudioContext.state==='suspended')voiceAudioContext.resume().catch(()=>{});
+ }catch(error){console.warn('Не удалось подготовить аудиовывод:',error)}
+}
 voiceSelect?.addEventListener('change',()=>storageSet(voiceChoiceKey,voiceSelect.value));
 voiceAutoSpeak?.addEventListener('change',()=>storageSet(voiceAutoKey,String(voiceAutoSpeak.checked)));
 function voiceConfig(){const {server,token}=config();if(!server||!token)throw new Error('Сначала укажи сервер и API-токен в профиле.');return {server,token}}
 function stopVoiceCapture(){
- if(voiceRecorder&&voiceRecorder.state!=='inactive')voiceRecorder.stop();
- if(voiceStream){voiceStream.getTracks().forEach(track=>track.stop());voiceStream=null;}
+ const recorder=voiceRecorder;
  voiceRecorder=null;
+ if(recorder&&recorder.state!=='inactive'){try{recorder.stop()}catch{}}
+ if(voiceStream){voiceStream.getTracks().forEach(track=>track.stop());voiceStream=null;}
+ voiceMic?.classList.remove('listening');
 }
 async function startVoiceCapture(){
- if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw new Error('Запись аудио не поддерживается этим браузером. Обнови iOS и Safari.');
+ if(!navigator.mediaDevices?.getUserMedia)throw new Error('Safari не предоставил доступ к микрофону. Разреши микрофон для этого сайта в настройках iPhone.');
+ if(!window.MediaRecorder)throw new Error('Запись аудио не поддерживается этой версией Safari. Обнови iOS.');
  voiceStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
- const preferred=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(type=>MediaRecorder.isTypeSupported?.(type));
- voiceRecorder=preferred?new MediaRecorder(voiceStream,{mimeType:preferred}):new MediaRecorder(voiceStream);
- voiceChunks=[];
- voiceRecorder.ondataavailable=event=>{if(event.data?.size)voiceChunks.push(event.data)};
- voiceRecorder.onstop=async()=>{
-  const mime=voiceRecorder?.mimeType||voiceChunks[0]?.type||'audio/mp4';
+ const supported=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(type=>window.MediaRecorder.isTypeSupported?.(type));
+ let recorder;
+ try{recorder=supported?new MediaRecorder(voiceStream,{mimeType:supported}):new MediaRecorder(voiceStream)}
+ catch{recorder=new MediaRecorder(voiceStream)}
+ voiceRecorder=recorder;voiceChunks=[];
+ recorder.ondataavailable=event=>{if(event.data?.size)voiceChunks.push(event.data)};
+ recorder.onerror=event=>{voiceSessionActive=false;stopVoiceCapture();setVoiceStatus(event.error?.message||'Ошибка записи микрофона')};
+ recorder.onstop=async()=>{
+  const mime=recorder.mimeType||voiceChunks[0]?.type||'audio/mp4';
   const extension=mime.includes('webm')?'webm':mime.includes('wav')?'wav':'m4a';
   const audioBlob=new Blob(voiceChunks,{type:mime});
-  stopVoiceCapture();
-  if(!audioBlob.size){setVoiceStatus('Не удалось записать голос');return}
+  if(voiceRecorder===recorder)voiceRecorder=null;
+  if(voiceStream){voiceStream.getTracks().forEach(track=>track.stop());voiceStream=null;}
+  voiceMic?.classList.remove('listening');
+  if(!audioBlob.size){setVoiceStatus('Запись пустая. Нажми микрофон и попробуй ещё раз.');return}
   try{
    voiceBusy=true;setVoiceStatus('Распознаю речь…');
    const {server,token}=voiceConfig(),form=new FormData();
@@ -54,16 +72,21 @@ async function startVoiceCapture(){
    const response=await fetch(server+'/v1/audio/transcribe',{method:'POST',headers:{Authorization:'Bearer '+token},body:form});
    if(!response.ok){let detail='Ошибка распознавания: HTTP '+response.status;try{detail=(await response.json()).detail||detail}catch{}throw new Error(detail)}
    const data=await response.json();
-   if(!data.text?.trim())throw new Error('Не удалось распознать слова. Попробуй ещё раз.');
+   if(!data.text?.trim())throw new Error('Не удалось распознать слова. Попробуй говорить громче и повторить.');
    input.value=data.text.trim();input.dispatchEvent(new Event('input',{bubbles:true}));
    setVoiceStatus('Речь распознана — отправляю запрос…');
    await send();
   }catch(error){setVoiceStatus(error.message||'Ошибка голосового ввода')}
-  finally{voiceBusy=false;if(voiceSessionActive&&!voiceAudio)startVoiceCapture().catch(error=>setVoiceStatus(error.message))}
+  finally{
+   voiceBusy=false;
+   if(voiceSessionActive&&!voiceRecorder&&!voiceAudio){
+    try{await startVoiceCapture()}catch(error){voiceSessionActive=false;setVoiceStatus(error.message||'Не удалось снова включить микрофон')}
+   }
+  }
  };
- voiceRecorder.start();
+ try{recorder.start()}catch(error){stopVoiceCapture();throw new Error('Не удалось начать запись: '+(error.message||'ошибка Safari'))}
  voiceMic?.classList.add('listening');
- setVoiceStatus('Слушаю… Говори');
+ setVoiceStatus('Слушаю… Нажми микрофон ещё раз, чтобы отправить');
 }
 async function speakAnswer(text){
  if(!voiceAutoSpeak?.checked||!text.trim())return;
@@ -72,30 +95,45 @@ async function speakAnswer(text){
   setVoiceStatus('Готовлю голосовой ответ…');
   const response=await fetch(server+'/v1/audio/speech',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({text:text.trim(),voice:voiceSelect?.value||'coral'})});
   if(!response.ok){let detail='Ошибка озвучивания: HTTP '+response.status;try{detail=(await response.json()).detail||detail}catch{}throw new Error(detail)}
-  const audioUrl=URL.createObjectURL(await response.blob());
-  voiceAudio=new Audio(audioUrl);
-  voiceAudio.onended=()=>{URL.revokeObjectURL(audioUrl);voiceAudio=null;setVoiceStatus('Готов к разговору')};
-  voiceAudio.onerror=()=>{URL.revokeObjectURL(audioUrl);voiceAudio=null;setVoiceStatus('Не удалось воспроизвести голос');};
-  await voiceAudio.play();
-  setVoiceStatus('VERSAL отвечает голосом…');
+  const audioData=await response.arrayBuffer();
+  if(voiceAudioSource){try{voiceAudioSource.stop()}catch{}voiceAudioSource=null}
+  if(voiceAudioContext){
+   if(voiceAudioContext.state==='suspended')await voiceAudioContext.resume();
+   const decoded=await voiceAudioContext.decodeAudioData(audioData.slice(0));
+   voiceAudioSource=voiceAudioContext.createBufferSource();
+   voiceAudioSource.buffer=decoded;voiceAudioSource.connect(voiceAudioContext.destination);
+   voiceAudioSource.onended=()=>{voiceAudioSource=null;setVoiceStatus('Готов к разговору');if(voiceSessionActive&&!voiceRecorder)startVoiceCapture().catch(error=>{voiceSessionActive=false;setVoiceStatus(error.message)})};
+   voiceAudioSource.start();
+   setVoiceStatus('VERSAL отвечает голосом…');
+  }else{
+   const audioUrl=URL.createObjectURL(new Blob([audioData],{type:'audio/mpeg'}));
+   voiceAudio=new Audio(audioUrl);
+   voiceAudio.onended=()=>{URL.revokeObjectURL(audioUrl);voiceAudio=null;setVoiceStatus('Готов к разговору')};
+   voiceAudio.onerror=()=>{URL.revokeObjectURL(audioUrl);voiceAudio=null;setVoiceStatus('Safari не смог воспроизвести аудио')};
+   await voiceAudio.play();
+   setVoiceStatus('VERSAL отвечает голосом…');
+  }
  }catch(error){setVoiceStatus(error.message||'Не удалось озвучить ответ')}
 }
 voiceMic?.addEventListener('click',async()=>{
+ unlockVoiceAudio();
  if(voiceBusy)return;
  if(voiceRecorder&&voiceRecorder.state==='recording'){
-  voiceSessionActive=false;voiceMic.classList.remove('listening');setVoiceStatus('Обрабатываю запись…');voiceRecorder.stop();return;
+  voiceSessionActive=false;setVoiceStatus('Обрабатываю запись…');
+  try{voiceRecorder.stop()}catch(error){setVoiceStatus('Не удалось остановить запись: '+error.message)}
+  return;
  }
  if(voiceSessionActive){
   voiceSessionActive=false;
-  if(voiceAudio){voiceAudio.pause();voiceAudio=null;}
-  stopVoiceCapture();voiceMic.classList.remove('listening');setVoiceStatus('Голосовой режим остановлен');return;
+  if(voiceAudioSource){try{voiceAudioSource.stop()}catch{}voiceAudioSource=null}
+  if(voiceAudio){voiceAudio.pause();voiceAudio=null}
+  stopVoiceCapture();setVoiceStatus('Голосовой режим остановлен');return;
  }
  try{
-  const {server,token}=voiceConfig();
-  voiceSessionActive=true;
-  if(voiceAudio){voiceAudio.pause();voiceAudio=null;}
+  voiceConfig();voiceSessionActive=true;
+  if(voiceAudio){voiceAudio.pause();voiceAudio=null}
   await startVoiceCapture();
- }catch(error){voiceSessionActive=false;stopVoiceCapture();voiceMic.classList.remove('listening');setVoiceStatus(error.message||'Не удалось запустить микрофон')}
+ }catch(error){voiceSessionActive=false;stopVoiceCapture();setVoiceStatus(error.message||'Не удалось запустить микрофон')}
 });
 const modelKey='nexus_model', reasoningKey='nexus_reasoning';
 modelSelect.value=storageGet(modelKey)||'gpt-6.2-sol';
@@ -366,6 +404,7 @@ async function submitFeedback(button,messageId,rating,preference,panel){
   }
 }
 async function send(){
+  unlockVoiceAudio();
   const message=input.value.trim();
   if(!message||sendBtn.disabled)return;
   const {server,token}=config();
