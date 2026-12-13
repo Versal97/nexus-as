@@ -351,7 +351,7 @@ def edit_image(
     mime_type, extension = detected
     try:
         result = client.images.edit(
-            model="gpt-image-1-mini",
+            model="gpt-image-2.6-sunburst",
             image=(filename or "reference" + extension, BytesIO(content), mime_type),
             prompt=prompt,
             size="1024x1024",
