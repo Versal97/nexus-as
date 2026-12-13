@@ -1,0 +1,25 @@
+/* VERSAL AI v45 — uploaded wallpaper, refreshed cache */
+html,body{background-color:#020611}
+body{
+ background-color:#020611;
+ background-image:linear-gradient(180deg,rgba(2,7,18,.02),rgba(2,7,18,.10)),url("./versal-ai-site-bg.jpg?v=45");
+ background-position:center center;
+ background-size:cover;
+ background-repeat:no-repeat;
+ background-attachment:fixed;
+}
+@media(max-width:600px){
+ body{
+  background-image:url("./versal-ai-site-bg.jpg?v=45");
+  background-position:center center;
+  background-size:100% auto;
+  background-repeat:no-repeat;
+  background-attachment:fixed;
+  background-color:#020611;
+ }
+}
+header{background:rgba(3,8,24,.34);border-bottom-color:rgba(103,206,255,.18)}
+main{background:linear-gradient(180deg,rgba(3,10,26,.02),rgba(3,10,26,.08))}
+.chat{background:transparent}
+.welcome{background:linear-gradient(145deg,rgba(4,16,40,.16),rgba(4,12,30,.06));backdrop-filter:blur(1px)}
+.composer,.assistant,.tool-menu-panel{backdrop-filter:blur(12px)}
