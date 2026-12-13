@@ -1,5 +1,5 @@
 const $=selector=>document.querySelector(selector);
-const chat=$('#chat'), input=$('#message'), sendBtn=$('#send'), imageBtn=$('#generateImage');
+const chat=$('#chat'), input=$('#message'), sendBtn=$('#send'), imageBtn=$('#generateImage'), animateBtn=$('#animateImage');
 const documentInput=$('#documentFile'), imageInput=$('#imageInput'), analyzeDocumentBtn=$('#analyzeDocument'), dlg=$('#settings');
 const modelSelect=$('#modelSelect'), reasoningSelect=$('#reasoningSelect');
 const modelKey='nexus_model', reasoningKey='nexus_reasoning';
@@ -298,6 +298,59 @@ async function generateImage(){
     input.focus();
   }
 }
+async function animateImage(){
+  const imageFile=imageInput.files?.[0];
+  if(!imageFile){
+    bubble('Сначала прикрепи фото кнопкой «Фото», затем нажми «Оживить».','assistant');
+    imageInput.click();
+    return;
+  }
+  if(animateBtn.disabled)return;
+  if(imageFile.size>10*1024*1024){
+    bubble('Фото больше 10 МБ. Выбери файл поменьше.','assistant');
+    return;
+  }
+  const {server,token}=config();
+  if(!server||!token){
+    dlg.showModal();
+    setSettingsStatus('Сначала укажи адрес backend и токен.');
+    return;
+  }
+  const prompt=input.value.trim()||'Оживи это фото естественным плавным движением. Сохрани внешность, одежду и композицию.';
+  bubble(prompt+'\\nФото для оживления: '+imageFile.name,'user');
+  rememberChat('Оживление: '+imageFile.name);
+  input.value='';
+  animateBtn.disabled=true;
+  const waiting=bubble('Оживляю фото — создаю короткую анимацию…','assistant');
+  const form=new FormData();
+  form.append('file',imageFile);
+  form.append('prompt',prompt);
+  try{
+    const response=await fetch(server+'/v1/images/animate',{
+      method:'POST',
+      headers:{'Authorization':'Bearer '+token},
+      body:form
+    });
+    const data=await responseJson(response);
+    const image=document.createElement('img');
+    image.className='generated-image animated-image';
+    image.alt='Оживлённое фото';
+    image.src=data.image_url;
+    waiting.textContent='';
+    waiting.append(image);
+    const note=document.createElement('small');
+    note.className='animation-caption';
+    note.textContent='Анимированный GIF · 9 кадров · 1,8 секунды';
+    waiting.append(note);
+    imageInput.value='';
+    $('#selectedImage').textContent='';
+  }catch(error){
+    waiting.textContent=error.message||'Не удалось оживить фото.';
+  }finally{
+    animateBtn.disabled=false;
+    input.focus();
+  }
+}
 async function analyzeDocument(){
   const file=documentInput.files?.[0];
   if(!file||analyzeDocumentBtn.disabled)return;
@@ -336,7 +389,7 @@ async function analyzeDocument(){
   }
 }
 sendBtn.onclick=send;
-imageBtn.onclick=generateImage;
+imageBtn.onclick=generateImage;\nanimateBtn.onclick=animateImage;
 imageInput.addEventListener('change',()=>{
   const file=imageInput.files?.[0];
   $('#selectedImage').textContent=file?file.name:'';
@@ -361,4 +414,4 @@ const warmServer=config().server;
 if(warmServer){
   fetch(warmServer+'/health',{cache:'no-store'}).catch(()=>{});
 }
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=23',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=25',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
