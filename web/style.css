@@ -176,3 +176,50 @@ main{
  .welcome h1{margin:8px 0 4px}
  .tool-menu-panel{max-height:55dvh}
 }
+
+
+/* VERSAL AI visual refresh 41: cinematic wallpaper + glass panels */
+body{
+ background-image:linear-gradient(180deg,rgba(1,5,16,.20),rgba(1,5,16,.36) 52%,rgba(1,5,16,.62)),url("./versal-bg-v40.svg?v=41");
+ background-position:center 42%;background-size:cover;background-repeat:no-repeat;background-attachment:fixed;
+}
+body:after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 50% 40%,transparent 20%,rgba(0,4,14,.32) 100%)}
+header{background:rgba(3,10,26,.58);border-bottom:1px solid rgba(112,202,255,.22);box-shadow:0 8px 32px rgba(0,0,0,.16)}
+.brand b{letter-spacing:2.4px;text-shadow:0 0 18px rgba(76,190,255,.55)}
+.brand small{color:#8edcff}
+.logo{background:linear-gradient(145deg,#d9faff,#36aaff 48%,#ffbf68);box-shadow:0 0 25px rgba(49,169,255,.4)}
+main{background:linear-gradient(180deg,rgba(3,10,26,.08),rgba(3,10,26,.20));border-left:1px solid rgba(126,207,255,.10);border-right:1px solid rgba(126,207,255,.10)}
+.welcome{position:relative;max-width:560px;padding:22px 18px 20px;margin:clamp(28px,7vh,76px) auto 0;border:1px solid rgba(122,202,255,.18);border-radius:26px;background:linear-gradient(145deg,rgba(5,17,39,.32),rgba(5,11,26,.16));box-shadow:0 18px 60px rgba(0,0,0,.16);backdrop-filter:blur(4px)}
+.welcome:before,.welcome:after{display:inline-flex;align-items:center;justify-content:center;position:absolute;top:-13px;padding:6px 10px;border:1px solid rgba(112,211,255,.34);border-radius:999px;background:rgba(4,17,39,.88);color:#a6eaff;font-size:9px;letter-spacing:1.4px;font-weight:700;box-shadow:0 4px 20px rgba(0,0,0,.25)}
+.welcome:before{content:"● NEURAL CORE ONLINE";left:14px}
+.welcome:after{content:"VERSAL INTELLIGENCE";right:14px;color:#ffd69a;border-color:rgba(255,195,112,.34)}
+.welcome .orb{width:72px;height:72px;border-radius:24px;background:radial-gradient(circle at 30% 20%,#b5f6ff,#2379dc 50%,#101a40);border:1px solid rgba(177,237,255,.45);box-shadow:0 0 34px rgba(45,174,255,.55),inset 0 0 22px rgba(255,255,255,.22)}
+.welcome h1{font-size:clamp(23px,4vw,31px);text-shadow:0 0 24px rgba(71,180,255,.35)}
+.welcome p{display:inline-block;margin-top:3px;padding:7px 13px;border:1px solid rgba(127,203,255,.2);border-radius:999px;background:rgba(4,16,36,.55);color:#b5d8f3;font-size:11px;letter-spacing:.3px}
+.bubble{backdrop-filter:blur(16px);box-shadow:0 10px 28px rgba(0,0,0,.18)}
+.assistant{background:rgba(8,22,44,.80);border-color:rgba(113,192,255,.20)}
+.user{background:linear-gradient(135deg,rgba(28,94,174,.94),rgba(82,73,163,.94));border-color:rgba(159,222,255,.28)}
+.document-actions{padding:3px 0}
+.tool-menu-trigger{border-color:rgba(112,211,255,.42);background:linear-gradient(135deg,rgba(12,65,123,.92),rgba(9,28,63,.95));box-shadow:0 7px 26px rgba(0,0,0,.3),0 0 18px rgba(42,164,255,.14)}
+.tool-menu-panel{border-color:rgba(112,211,255,.32);background:rgba(4,13,31,.96);box-shadow:0 20px 60px rgba(0,0,0,.58),0 0 28px rgba(40,150,255,.10)}
+.tool-menu-item{border:1px solid transparent;border-radius:11px}
+.tool-menu-item:hover,.tool-menu-item:focus-visible{border-color:rgba(108,200,255,.2);background:rgba(37,111,184,.20)}
+.tool-settings{border-top-color:rgba(119,202,255,.18)}
+.tool-setting select{border-color:rgba(119,202,255,.24);background:rgba(7,22,45,.96)}
+.composer{border-color:rgba(119,202,255,.30);background:rgba(4,15,34,.88);box-shadow:0 16px 48px rgba(0,0,0,.36),0 0 24px rgba(42,150,255,.08);backdrop-filter:blur(20px)}
+.composer:focus-within{border-color:rgba(110,215,255,.65);box-shadow:0 0 0 3px rgba(64,171,255,.10),0 16px 48px rgba(0,0,0,.36)}
+.send{background:linear-gradient(135deg,#d6faff,#47baff 52%,#ffc56f);box-shadow:0 0 22px rgba(54,169,255,.25)}
+.ghost,.new-chat{border-color:rgba(117,194,255,.22);background:rgba(8,23,48,.58);backdrop-filter:blur(10px)}
+.history-panel,dialog{border-color:rgba(117,194,255,.28);background:rgba(4,14,32,.97)}
+@media(max-width:600px){
+ body{background-position:center 38%;background-size:auto 100svh}
+ .welcome{margin:clamp(22px,6vh,52px) auto 0;padding:20px 10px 15px;border-radius:20px}
+ .welcome:before,.welcome:after{font-size:7px;letter-spacing:.8px;padding:5px 7px}
+ .welcome:before{left:8px}.welcome:after{right:8px}
+ .welcome .orb{width:58px;height:58px;border-radius:19px}
+ .welcome h1{font-size:clamp(20px,5.6vw,25px)}
+ .welcome p{font-size:10px;padding:6px 10px}
+ main{background:linear-gradient(180deg,rgba(2,8,21,.04),rgba(2,8,21,.15))}
+ .tool-menu-trigger{box-shadow:0 6px 20px rgba(0,0,0,.32)}
+}
+@media(max-width:360px){.welcome:after{display:none}.welcome:before{left:50%;transform:translateX(-50%);white-space:nowrap}}
