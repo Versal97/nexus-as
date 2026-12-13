@@ -1,0 +1,4 @@
+/* VERSAL AI v47 — hide visible scrollbars while preserving scroll */
+html,body{scrollbar-width:none!important;-ms-overflow-style:none!important}
+html::-webkit-scrollbar,body::-webkit-scrollbar,#chat::-webkit-scrollbar,.history-panel::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+#chat,.history-panel{scrollbar-width:none!important;-ms-overflow-style:none!important}
