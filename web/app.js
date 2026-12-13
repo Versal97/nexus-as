@@ -1,7 +1,7 @@
 const $=selector=>document.querySelector(selector);
-const storageGet=key=>{try{return window.storageGet(key)}catch{return null}};
-const storageSet=(key,value)=>{try{window.storageSet(key,value)}catch(error){console.warn('Хранилище браузера недоступно:',error)}};
-const storageRemove=key=>{try{window.storageRemove(key)}catch{}};
+const storageGet=key=>{try{return window.localStorage.getItem(key)}catch{return null}};
+const storageSet=(key,value)=>{try{window.localStorage.setItem(key,value)}catch(error){console.warn('Хранилище браузера недоступно:',error)}};
+const storageRemove=key=>{try{window.localStorage.removeItem(key)}catch{}};
 function openSettings(){
   const dialog=$('#settings');
   if(!dialog)return;
