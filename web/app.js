@@ -389,7 +389,8 @@ async function analyzeDocument(){
   }
 }
 sendBtn.onclick=send;
-imageBtn.onclick=generateImage;\nanimateBtn.onclick=animateImage;
+imageBtn.onclick=generateImage;
+animateBtn.onclick=animateImage;
 imageInput.addEventListener('change',()=>{
   const file=imageInput.files?.[0];
   $('#selectedImage').textContent=file?file.name:'';
