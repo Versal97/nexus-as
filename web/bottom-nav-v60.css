@@ -32,3 +32,11 @@ main{grid-template-rows:minmax(0,1fr) auto auto auto auto!important}
  .versal-bottom-nav .nav-icon{font-size:22px}
  .versal-bottom-nav button.nav-active .nav-icon{font-size:25px}
 }
+
+
+/* History search */
+.history-search-wrap{display:flex;align-items:center;gap:9px;margin:10px 0 12px;padding:0 12px;min-height:42px;border:1px solid rgba(117,194,255,.24);border-radius:13px;background:rgba(8,22,44,.72);color:#9edfff}
+.history-search-wrap>span{font-size:21px;line-height:1}
+.history-search-wrap input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#f4f7ff;font:inherit;font-size:13px}
+.history-search-wrap input::placeholder{color:#879ab5}
+.history-search-wrap:focus-within{border-color:rgba(112,211,255,.62);box-shadow:0 0 0 3px rgba(64,171,255,.10)}
