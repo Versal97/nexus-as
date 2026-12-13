@@ -554,7 +554,16 @@ async function generateImage(imageFile=imageInput.files?.[0]||null){
     setSettingsStatus('Сначала укажи адрес backend и токен.');
     return;
   }
-  bubble(imageFile?`${prompt}\nФото: ${imageFile.name}`:prompt,'user');
+  const userMessage=bubble(prompt,'user');
+  if(imageFile){
+    const sentPhoto=document.createElement('img');
+    sentPhoto.className='sent-photo';
+    sentPhoto.alt='Прикреплённое фото';
+    sentPhoto.src=URL.createObjectURL(imageFile);
+    sentPhoto.onload=()=>URL.revokeObjectURL(sentPhoto.src);
+    userMessage.append(document.createElement('br'),sentPhoto);
+    clearAttachedPhoto();
+  }
   rememberChat(prompt.slice(0,42)+(prompt.length>42?'…':''));
   input.value='';
   imageBtn.disabled=true;
