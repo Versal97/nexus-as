@@ -467,7 +467,7 @@ function readFeatureState(){try{return JSON.parse(storageGet(featureStateKey)||'
 function applyFeatureState(){
  const state=readFeatureState();
  for(const feature of featureCatalog){
-  const enabled=state[feature.key]!==false;
+  const enabled=Object.prototype.hasOwnProperty.call(state,feature.key)?state[feature.key]!==false:(feature.key==='speech'?storageGet(voiceAutoKey)!=='false':true);
   for(const selector of feature.nodes){
    const node=$(selector);if(!node)continue;
    if(selector==='#voiceAutoSpeak'){node.checked=enabled;storageSet(voiceAutoKey,String(enabled));}
