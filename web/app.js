@@ -368,7 +368,15 @@ async function send(){
   const controller=new AbortController();
   activeChatController=controller;
   bubble(message,'user');
-  rememberChat(message.slice(0,42)+(message.length>42?'…':''));
+  const rememberMatch=message.match(/^(?:запомни|сохрани в память)\\s*[:—-]?\\s*(.{3,2000})$/i);
+  if(rememberMatch){
+    try{
+      const saved=await fetch(server+'/v1/memory',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({session_id:'profile',content:rememberMatch[1].trim()})});
+      await responseJson(saved);
+      loadMemory();
+    }catch(error){bubble('Не удалось сохранить факт в постоянную память: '+(error.message||'ошибка сервера'),'assistant');}
+  }
+  rememberChat(message.slice(0,42)+(message.length>42?'…'));
   input.value='';
   sendBtn.disabled=true;
   const waiting=bubble('VERSAL думает…','assistant');
