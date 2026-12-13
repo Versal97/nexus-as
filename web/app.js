@@ -126,7 +126,7 @@ $('#settingsBtn').addEventListener('click',()=>{
   $('#token').value=getToken();
   setSettingsStatus('');
   openSettings();
-};
+});
 $('#save').addEventListener('click',()=>{
   const server=$('#server').value.trim().replace(/\/+$/,'');
   if(!validServerAddress(server)){
