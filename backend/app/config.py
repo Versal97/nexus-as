@@ -16,3 +16,4 @@ ALLOWED_ORIGINS = [
 ]
 
 RUNWAY_API_KEY = os.getenv("RUNWAY_API_KEY", "").strip()
+RENDER_API_KEY = os.getenv("RENDER_API_KEY", "").strip()
