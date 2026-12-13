@@ -78,35 +78,60 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
 <button id="settingsBtn" type="button" hidden aria-hidden="true"></button>
 <dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Профиль</h2><button class="ghost" value="cancel">✕</button></div><label>Имя<input id="profileName" type="text" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться"></label><label>HTTPS-адрес сервера<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><label>Ключ API / токен<input id="token" type="password" autocomplete="off" placeholder="Вставь секретный токен"></label><p class="warning">Токен хранится в этом браузере. Не используйте общий или публичный токен.</p><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget||event.target.closest("button"))document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
-<script src="app.js?v=75"></script>
+<script src="app.js?v=76"></script>
 <script>
 (()=> {
  const save=document.getElementById('save');
- if(!save || save.dataset.profileFallback==='1') return;
- save.dataset.profileFallback='1';
- save.addEventListener('click',()=>{
-  const status=document.getElementById('status');
-  const serverInput=document.getElementById('server');
-  const tokenInput=document.getElementById('token');
-  const nameInput=document.getElementById('profileName');
-  const server=(serverInput?.value||'').trim().replace(/\\/+$/,'');
+ const test=document.getElementById('test');
+ const status=document.getElementById('status');
+ const serverInput=document.getElementById('server');
+ const tokenInput=document.getElementById('token');
+ const nameInput=document.getElementById('profileName');
+ const message=text=>{if(status)status.textContent=text;};
+ const readConfig=()=>{
+  const server=(serverInput?.value||'').trim().replace(/\/+$/,'');
   const token=(tokenInput?.value||'').trim();
-  const fail=message=>{if(status)status.textContent=message;};
   let parsed;
-  try{parsed=new URL(server);}catch{fail('Укажи корректный HTTPS-адрес сервера.');return;}
-  if(parsed.protocol!=='https:' && parsed.hostname!=='localhost' && parsed.hostname!=='127.0.0.1'){
-   fail('Адрес сервера должен начинаться с https://');return;
-  }
-  if(!token){fail('Вставь API-токен перед сохранением.');return;}
-  try{
-   localStorage.setItem('nexus_profile_name',(nameInput?.value||'').trim());
-   localStorage.setItem('nexus_server',server);
-   localStorage.setItem('nexus_token',token);
-   if(status)status.textContent='Сохранено. Сервер и токен записаны на этом устройстве.';
-   const dialog=document.getElementById('settings');
-   if(dialog?.open)dialog.close();
-  }catch(error){fail('Safari не разрешил сохранить данные. Проверь настройки приватности и хранилища сайта.');}
- });
+  try{parsed=new URL(server);}catch{throw new Error('Введи полный адрес сервера, например https://nexus-ai-api-5zcj.onrender.com');}
+  if(parsed.protocol!=='https:'&&parsed.hostname!=='localhost'&&parsed.hostname!=='127.0.0.1')throw new Error('Адрес сервера должен начинаться с https://');
+  if(!token)throw new Error('Вставь API-токен из переменных Render.');
+  return {server,token};
+ };
+ if(save){
+  save.addEventListener('click',event=>{
+   event.preventDefault();
+   event.stopImmediatePropagation();
+   try{
+    const {server,token}=readConfig();
+    localStorage.setItem('nexus_profile_name',(nameInput?.value||'').trim());
+    localStorage.setItem('nexus_server',server);
+    localStorage.setItem('nexus_token',token);
+    if(localStorage.getItem('nexus_server')!==server||localStorage.getItem('nexus_token')!==token)throw new Error('Safari не подтвердил сохранение. Проверь разрешение на хранение данных сайта.');
+    message('Сохранено на этом устройстве.');
+    const dialog=document.getElementById('settings');
+    if(dialog?.open)dialog.close();
+   }catch(error){message(error.message||'Не удалось сохранить данные.');}
+  },true);
+ }
+ if(test){
+  test.addEventListener('click',async event=>{
+   event.preventDefault();
+   event.stopImmediatePropagation();
+   let server,token;
+   try{({server,token}=readConfig());}catch(error){message(error.message);return;}
+   message('Проверяю соединение с сервером…');
+   test.disabled=true;
+   try{
+    const response=await fetch(server+'/v1/status',{method:'GET',headers:{Authorization:'Bearer '+token},cache:'no-store'});
+    let data={};try{data=await response.json();}catch{}
+    if(!response.ok)throw new Error(data.detail||('Сервер ответил с ошибкой HTTP '+response.status));
+    if(data.openai_configured===false){message('Сервер доступен, токен принят, но на Render не настроен OPENAI_API_KEY.');return;}
+    message('Сервер отвечает. Авторизация прошла успешно.');
+   }catch(error){
+    message(error.name==='TypeError'?'Не удалось подключиться. Проверь адрес, доступность Render и CORS.':(error.message||'Ошибка проверки сервера.'));
+   }finally{test.disabled=false;}
+  },true);
+ }
 })();
 </script>
 </body></html>
