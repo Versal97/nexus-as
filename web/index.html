@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
 <title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=48"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
-<link rel="stylesheet" href="bottom-nav-v60.css?v=63"></head>
+<link rel="stylesheet" href="bottom-nav-v60.css?v=63"><link rel="stylesheet" href="voice-mode.css?v=1"></head>
 <body>
 <aside id="historyPanel" class="history-panel" aria-label="История чатов" hidden><div class="history-heading"><b>История</b><button id="closeHistory" class="ghost" type="button" aria-label="Закрыть">✕</button></div><label class="history-search-wrap"><span aria-hidden="true">⌕</span><input id="historySearch" type="search" autocomplete="off" placeholder="Поиск запросов и диалогов" aria-label="Поиск запросов и диалогов"></label><div id="historyList" class="history-list"></div></aside>
 <main><section id="chat" class="chat"><div class="welcome"><div class="orb">✦</div><h1>Привет. Я VERSAL.</h1><p>Задай вопрос — начнём.</p></div></section>
@@ -33,6 +33,10 @@
   </div>
  </section>
 </div>
+<section class="voice-dock" aria-label="Голосовой режим">
+ <div class="voice-dock-top"><div class="voice-dock-title"><span class="voice-pulse" aria-hidden="true"></span><b>Голосовой режим</b><small id="voiceStatus" role="status">Готов к разговору</small></div><button id="voiceMic" class="voice-mic" type="button" aria-label="Начать распознавание речи" title="Говорить">🎙</button></div>
+ <div class="voice-dock-options"><label class="voice-auto"><input id="voiceAutoSpeak" type="checkbox" checked><span>Озвучивать ответы</span></label><label class="voice-choice">Голос<select id="voiceSelect" aria-label="Выбор голоса"><option value="">Автоматический</option></select></label></div>
+</section>
 <div class="composer"><textarea id="message" rows="1" placeholder="Опиши изображение или изменение фото..." aria-label="Сообщение"></textarea><button id="send" class="send" aria-label="Отправить">↑</button></div><p class="media-note">Фото PNG/JPG/WEBP до 10 МБ: редактирование, генерация и короткая GIF-анимация. Напиши, что изменить или как оживить фото.</p>
 <nav class="versal-bottom-nav" aria-label="Основная навигация">
 <button type="button" class="nav-active" data-nav="home"><span class="nav-icon crown-icon">♛</span><span>Главная</span></button>
