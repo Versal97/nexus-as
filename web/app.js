@@ -490,7 +490,6 @@ async function send(){
     return;
   }
   const attachedImage=imageInput.files?.[0]||null;
-  if(attachedImage){await generateImage(attachedImage);return;}
   const message=input.value.trim();
   if(/(?:покажи|показать|изобрази|нарисуй)\\s+(?:мне\\s+)?(?:это\\s+)?картинк(?:ой|у)|картинк(?:ой|у)\\s+(?:покажи|изобрази)|чем\\s+(?:ты|он|версал)\\s+занят/i.test(message)){
     const recentContext=[...chat.querySelectorAll('.bubble')].slice(-8).map(node=>node.textContent.trim()).filter(Boolean).join('\\n').slice(-3500);
@@ -508,7 +507,14 @@ async function send(){
   const requestSession=sessionId;
   const controller=new AbortController();
   activeChatController=controller;
-  bubble(message,'user');
+  const userBubble=bubble(message,'user');
+  let imageData=null;
+  if(attachedImage){
+    if(attachedImage.size>10*1024*1024){bubble('Фото больше 10 МБ. Выбери файл поменьше.','assistant');return;}
+    imageData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Не удалось прочитать прикреплённое фото.'));reader.readAsDataURL(attachedImage);});
+    const preview=document.createElement('img');preview.className='sent-photo';preview.alt='Прикреплённое фото';preview.src=imageData;userBubble.append(document.createElement('br'),preview);
+    clearAttachedPhoto();
+  }
   const rememberMatch=message.match(/^(?:запомни|сохрани в память)\s*[:—-]?\s*(.{3,2000})$/i);
   if(rememberMatch){
     try{
@@ -524,7 +530,7 @@ async function send(){
     const response=await fetch(server+'/v1/chat',{
       method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'text/event-stream'},
-      body:JSON.stringify({message,session_id:requestSession,model:modelSelect.value,reasoning_effort:reasoningSelect.value,memory:readMemoryItems().map(item=>item.content),feedback_preferences:readFeedbackPreferences()}),
+      body:JSON.stringify({message,image_data:imageData,session_id:requestSession,model:modelSelect.value,reasoning_effort:reasoningSelect.value,memory:readMemoryItems().map(item=>item.content),feedback_preferences:readFeedbackPreferences()}),
       signal:controller.signal
     });
     if(!response.ok)throw new Error((await responseJson(response)).detail||`Ошибка сервера: HTTP ${response.status}`);
