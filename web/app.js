@@ -4,13 +4,17 @@ const documentInput=$('#documentFile'), imageInput=$('#imageInput'), analyzeDocu
 const modelSelect=$('#modelSelect'), reasoningSelect=$('#reasoningSelect');
 const modelKey='nexus_model', reasoningKey='nexus_reasoning';
 modelSelect.value=localStorage.getItem(modelKey)||'gpt-6.2-sol';
+if(!modelSelect.value)modelSelect.value='gpt-6.2-sol';
 reasoningSelect.value=localStorage.getItem(reasoningKey)||'medium';
+if(!reasoningSelect.value)reasoningSelect.value='medium';
 modelSelect.addEventListener('change',()=>localStorage.setItem(modelKey,modelSelect.value));
 reasoningSelect.addEventListener('change',()=>localStorage.setItem(reasoningKey,reasoningSelect.value));
 const sessionKey='nexus_session_id';
 const chatsKey='nexus_recent_chats';
 const historyPanel=$('#historyPanel'), historyList=$('#historyList');
 let recentChats=[];
+let historyLoadSeq=0;
+let activeChatController=null;
 try{
   const savedChats=JSON.parse(localStorage.getItem(chatsKey)||'[]');
   if(Array.isArray(savedChats))recentChats=savedChats.filter(item=>item&&typeof item.id==='string');
@@ -36,6 +40,7 @@ function renderChatList(){
   }
 }
 function switchChat(id){
+  if(activeChatController){activeChatController.abort();activeChatController=null;}
   sessionId=id;localStorage.setItem(sessionKey,id);historyPanel.hidden=true;showWelcome();loadHistory();renderChatList();
 }
 $('#historyBtn').onclick=()=>{historyPanel.hidden=!historyPanel.hidden;renderChatList()};
@@ -78,21 +83,27 @@ async function responseJson(response){
 }
 async function loadHistory(){
   const {server,token}=config();
+  const requestedSession=sessionId;
+  const requestSeq=++historyLoadSeq;
   if(!server||!token)return;
   try{
-    const response=await fetch(`${server}/v1/history?session_id=${encodeURIComponent(sessionId)}`,{
-      headers:{'Authorization':'Bearer '+token}
+    const response=await fetch(`${server}/v1/history?session_id=${encodeURIComponent(requestedSession)}`,{
+      headers:{'Authorization':'Bearer '+token},
+      cache:'no-store'
     });
     const data=await responseJson(response);
+    if(requestSeq!==historyLoadSeq||requestedSession!==sessionId)return;
+    chat.replaceChildren();
     if(data.items?.length){
-      chat.replaceChildren();
       for(const item of data.items)bubble(
         item.content,
         item.role==='user'?'user':'assistant'
       );
+    }else{
+      showWelcome();
     }
   }catch(error){
-    console.error('Не удалось восстановить историю:',error);
+    if(requestSeq===historyLoadSeq)console.error('Не удалось восстановить историю:',error);
   }
 }
 
@@ -151,6 +162,9 @@ async function send(){
     setSettingsStatus('Сначала укажи адрес backend и токен.');
     return;
   }
+  const requestSession=sessionId;
+  const controller=new AbortController();
+  activeChatController=controller;
   bubble(message,'user');
   rememberChat(message.slice(0,42)+(message.length>42?'…':''));
   input.value='';
@@ -160,46 +174,56 @@ async function send(){
     const response=await fetch(server+'/v1/chat',{
       method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'text/event-stream'},
-      body:JSON.stringify({message,session_id:sessionId,model:modelSelect.value,reasoning_effort:reasoningSelect.value})
+      body:JSON.stringify({message,session_id:requestSession,model:modelSelect.value,reasoning_effort:reasoningSelect.value}),
+      signal:controller.signal
     });
-    if(!response.ok){
-      throw new Error((await responseJson(response)).detail||`Ошибка сервера: HTTP ${response.status}`);
-    }
-    if(!response.body){
-      throw new Error('Backend не поддерживает потоковый ответ');
-    }
+    if(!response.ok)throw new Error((await responseJson(response)).detail||`Ошибка сервера: HTTP ${response.status}`);
+    if(!response.body)throw new Error('Backend не поддерживает потоковый ответ');
+
     const reader=response.body.getReader();
     const decoder=new TextDecoder();
-    let buffer='',started=false;
+    let buffer='',started=false,completed=false;
+    const consumeBlock=block=>{
+      const dataLines=block.split('\n').filter(line=>line.startsWith('data:'));
+      if(!dataLines.length)return;
+      const payload=dataLines.map(line=>line.slice(5).trimStart()).join('\n');
+      let data;
+      try{data=JSON.parse(payload)}catch{throw new Error('Сервер прислал некорректный потоковый ответ')}
+      if(data.error)throw new Error(data.error);
+      if(data.delta){
+        if(!started){waiting.textContent='';started=true}
+        waiting.textContent+=data.delta;
+        chat.scrollTop=chat.scrollHeight;
+      }
+      if(data.done)completed=true;
+    };
     while(true){
       const {value,done}=await reader.read();
       if(done)break;
-      buffer+=decoder.decode(value,{stream:true});
+      buffer+=decoder.decode(value,{stream:true}).replace(/\r\n/g,'\n');
       const blocks=buffer.split('\n\n');
       buffer=blocks.pop()||'';
-      for(const block of blocks){
-        const line=block.split('\n').find(item=>item.startsWith('data:'));
-        if(!line)continue;
-        const data=JSON.parse(line.slice(5).trim());
-        if(data.error)throw new Error(data.error);
-        if(data.delta){
-          if(!started){waiting.textContent='';started=true}
-          waiting.textContent+=data.delta;
-          chat.scrollTop=chat.scrollHeight;
-        }
+      for(const block of blocks)consumeBlock(block);
+    }
+    buffer+=decoder.decode().replace(/\r\n/g,'\n');
+    if(buffer.trim())consumeBlock(buffer);
+    if(!started)throw new Error('Модель не вернула текст. Проверь доступность модели и лимиты API.');
+    if(!completed)console.warn('Поток завершился без маркера done; текст ответа сохранён.');
+  }catch(error){
+    if(error.name==='AbortError'){
+      waiting.remove();
+    }else{
+      const detail=error.message||'';
+      if(detail==='Failed to fetch'||detail==='Load failed'||detail==='NetworkError when attempting to fetch resource.'){
+        waiting.textContent='Backend недоступен. Проверь HTTPS-адрес в ⚙ и убедись, что сервис запущен.';
+      }else{
+        waiting.textContent=detail||'Не удалось получить ответ от backend.';
       }
     }
-    if(!started)throw new Error('Пустой ответ модели');
-  }catch(error){
-    const detail=error.message||'';
-    if(detail==='Failed to fetch'||detail==='Load failed'||detail==='NetworkError when attempting to fetch resource.'){
-      waiting.textContent='Backend недоступен. Проверь HTTPS-адрес в ⚙ и убедись, что сервис запущен на Render. Если backend ещё не создан, сначала разверни его.';
-    }else{
-      waiting.textContent=detail||'Не удалось получить ответ от backend.';
-    }
   }finally{
+    if(activeChatController===controller)activeChatController=null;
     sendBtn.disabled=false;
-    input.focus();
+    if(requestSession===sessionId)input.focus();
   }
 }
 async function generateImage(){
