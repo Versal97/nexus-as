@@ -273,6 +273,7 @@ $('#save').addEventListener('click',()=>{
   storageSet('nexus_token',token);
   dlg.close();
   loadHistory();
+  loadMemory();
 });
 $('#test').addEventListener('click',async()=>{
   const server=$('#server').value.trim().replace(/\/+$/,'');
@@ -310,6 +311,27 @@ $('#newChatBtn')?.addEventListener('click',()=>{
   input.focus();
 });
 
+function renderFeedback(messageBubble,messageId){
+  const panel=document.createElement('div');panel.className='feedback-panel';
+  const label=document.createElement('span');label.textContent='Помоги улучшить ответы:';panel.append(label);
+  const choices=[['concise','Коротко'],['detailed','Подробно'],['examples','Примеры'],['steps','По шагам'],['verify','Проверяй']];
+  for(const [preference,title] of choices){
+    const button=document.createElement('button');button.type='button';button.textContent=title;
+    button.addEventListener('click',()=>submitFeedback(button,messageId,5,preference,panel));
+    panel.append(button);
+  }
+  const down=document.createElement('button');down.type='button';down.textContent='Не помогло';
+  down.addEventListener('click',()=>submitFeedback(down,messageId,1,null,panel));panel.append(down);
+  messageBubble.append(panel);
+}
+async function submitFeedback(button,messageId,rating,preference,panel){
+  const {server,token}=config();if(!server||!token)return;
+  panel.querySelectorAll('button').forEach(item=>item.disabled=true);
+  try{
+    const response=await fetch(server+'/v1/feedback',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({session_id:sessionId,message_id:messageId,rating,preference})});
+    await responseJson(response);panel.textContent='Спасибо! Учту эту оценку в следующих ответах.';
+  }catch(error){panel.querySelectorAll('button').forEach(item=>item.disabled=false);const note=document.createElement('small');note.textContent=error.message||'Не удалось сохранить оценку.';panel.append(note);}
+}
 async function send(){
   const message=input.value.trim();
   if(!message||sendBtn.disabled)return;
@@ -339,7 +361,7 @@ async function send(){
 
     const reader=response.body.getReader();
     const decoder=new TextDecoder();
-    let buffer='',started=false,completed=false,assistantAnswer='';
+    let buffer='',started=false,completed=false,assistantAnswer='',assistantMessageId=null;
     const consumeBlock=block=>{
       const dataLines=block.split('\n').filter(line=>line.startsWith('data:'));
       if(!dataLines.length)return;
@@ -352,7 +374,7 @@ async function send(){
         waiting.textContent+=data.delta;assistantAnswer+=data.delta;
         chat.scrollTop=chat.scrollHeight;
       }
-      if(data.done)completed=true;
+      if(data.done){completed=true;assistantMessageId=data.message_id||null;}
     };
     while(true){
       const {value,done}=await reader.read();
@@ -366,6 +388,7 @@ async function send(){
     if(buffer.trim())consumeBlock(buffer);
     if(!started)throw new Error('Модель не вернула текст. Проверь доступность модели и лимиты API.');
     if(!completed)console.warn('Поток завершился без маркера done; текст ответа сохранён.');
+    if(assistantMessageId)renderFeedback(waiting,assistantMessageId);
     await speakAnswer(assistantAnswer);
   }catch(error){
     if(error.name==='AbortError'){
