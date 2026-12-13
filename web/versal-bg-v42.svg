@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#02091d"/><stop offset=".55" stop-color="#101c42"/><stop offset="1" stop-color="#060d22"/></linearGradient>
+ <linearGradient id="metal" x2="1" y2="1"><stop stop-color="#e6fbff"/><stop offset=".35" stop-color="#66bfff"/><stop offset=".7" stop-color="#9d8aff"/><stop offset="1" stop-color="#e6faff"/></linearGradient>
+ <linearGradient id="city" x2="0" y2="1"><stop stop-color="#174d8a"/><stop offset="1" stop-color="#07142d"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#31caff" stop-opacity=".5"/><stop offset="1" stop-color="#31caff" stop-opacity="0"/></radialGradient>
+ <filter id="blur"><feGaussianBlur stdDeviation="30"/></filter>
+ <filter id="shine"><feGaussianBlur stdDeviation="5"/></filter>
+</defs>
+<rect width="1600" height="1000" fill="url(#sky)"/>
+<circle cx="1280" cy="210" r="170" fill="#6baaff" opacity=".1" filter="url(#blur)"/>
+<circle cx="1280" cy="210" r="112" fill="#d5eaff" opacity=".88"/><path d="M1210 120q100 20 130 120t-90 150q-90-40-95-135t55-135" fill="#8da8d0" opacity=".28"/>
+<ellipse cx="820" cy="560" rx="620" ry="300" fill="url(#glow)" filter="url(#blur)"/>
+<!-- distant neural skyline -->
+<g fill="url(#city)" stroke="#4dbdff" stroke-opacity=".35" stroke-width="2">
+<path d="M0 640V430h65v-95h40v305z M100 640V470h65v-160h32v330z M190 640V390h52v-90h35v340z M270 640V450h55v-180h30v370z M350 640V370h90v-100h25v370z M470 640V460h60v-190h35v370z M560 640V340h90v-90h35v390z M690 640V420h65v-190h30v410z M790 640V300h85v-180h30v520z M920 640V390h60v-120h35v370z M1030 640V330h85v-120h30v430z M1160 640V420h60v-180h32v400z M1270 640V380h65v-120h32v380z M1390 640V450h55v-160h30v350z M1490 640V390h60v-100h30v350z"/>
+</g>
+<g fill="#72d9ff" opacity=".65"><path d="M820 140h4v12h-4zM830 175h5v9h-5zM845 210h4v10h-4zM590 370h5v8h-5zM610 400h4v9h-4zM1050 360h5v9h-5zM1080 390h4v9h-4zM1420 475h5v8h-5z"/></g>
+<path d="M0 700Q350 640 650 690T1200 670T1600 700V1000H0Z" fill="#06132c"/>
+<path d="M0 760Q400 690 800 750T1600 730" fill="none" stroke="#27c8ff" stroke-opacity=".25" stroke-width="3"/>
+<!-- AI neural face -->
+<g transform="translate(270 100)" opacity=".8">
+ <path d="M160 35Q300 -5 360 120Q405 220 355 330Q320 410 210 430Q125 410 95 330Q45 210 90 105Q115 55 160 35Z" fill="#1e6eb1" fill-opacity=".12" stroke="#63d9ff" stroke-width="3"/>
+ <path d="M170 75Q290 35 330 155Q355 235 320 310Q285 370 220 380Q155 360 130 295Q105 210 130 135Z" fill="#72dfff" fill-opacity=".08" stroke="#8beaff" stroke-opacity=".65" stroke-width="2"/>
+ <path d="M145 190Q180 160 215 185M250 185Q285 160 310 185" fill="none" stroke="#a7efff" stroke-width="6" stroke-linecap="round"/>
+ <path d="M210 205l-18 65 35 5M180 315q45 28 88-2" fill="none" stroke="#7ee5ff" stroke-width="4" stroke-linecap="round"/>
+ <g fill="#75eaff"><circle cx="125" cy="120" r="6"/><circle cx="350" cy="190" r="5"/><circle cx="120" cy="300" r="4"/><circle cx="300" cy="360" r="5"/><circle cx="225" cy="45" r="5"/></g>
+ <g stroke="#3ccaff" stroke-width="2" opacity=".7"><path d="M125 120L225 45 350 190 300 360 120 300 125 120M125 120L210 205 350 190M120 300L210 270 300 360"/></g>
+ <circle cx="220" cy="220" r="185" fill="none" stroke="#36bfff" stroke-opacity=".3" stroke-width="2" stroke-dasharray="5 13"/>
+</g>
+<!-- floating data rings -->
+<g fill="none" stroke="#4dd8ff" opacity=".6"><circle cx="1320" cy="470" r="95" stroke-width="2" stroke-dasharray="3 12"/><circle cx="1320" cy="470" r="68" stroke-width="3"/><circle cx="1320" cy="470" r="40" stroke-width="1"/><path d="M1320 350v240M1200 470h240M1235 385l170 170M1405 385l-170 170"/></g>
+<!-- glowing platform -->
+<path d="M0 840Q400 760 800 830T1600 820" fill="none" stroke="#44cfff" stroke-opacity=".45" stroke-width="4" filter="url(#shine)"/>
+<g fill="#b9f4ff" opacity=".75"><circle cx="120" cy="820" r="3"/><circle cx="400" cy="795" r="3"/><circle cx="760" cy="822" r="3"/><circle cx="1120" cy="815" r="3"/><circle cx="1490" cy="825" r="3"/></g>
+<!-- central title -->
+<g text-anchor="middle" font-family="Arial,Helvetica,sans-serif">
+ <path d="M725 195l32-58 34 58 34-58 34 58" fill="none" stroke="#57d8ff" stroke-width="10" stroke-linejoin="round"/>
+ <text x="800" y="330" font-size="128" font-weight="900" letter-spacing="8" fill="url(#metal)" stroke="#102b55" stroke-width="3">VERSAL</text>
+ <text x="800" y="415" font-size="76" font-weight="800" letter-spacing="24" fill="#7be8ff">AI</text>
+ <text x="800" y="465" font-size="21" letter-spacing="12" fill="#d7eaff">NEXT GENERATION INTELLIGENCE</text>
+</g>
+<g fill="none" stroke="#6adfff" stroke-opacity=".35"><path d="M540 490h520M600 510h400M690 530h220"/></g>
+<!-- vignette -->
+<rect width="1600" height="1000" fill="none" stroke="#010611" stroke-width="120" opacity=".5"/>
+</svg>
