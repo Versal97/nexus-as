@@ -353,3 +353,16 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 #settings .modalhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #settings .modalhead .section-tools-launcher{margin-left:auto}
 @media(max-width:390px){.home-tools-row{padding-bottom:3px}.section-tools-launcher{font-size:10px;padding:5px 10px}}
+
+
+/* Photo attachment button matches the send button tile */
+.composer .attach-photo{
+ width:43px;height:43px;flex:none;
+ border:0;border-radius:13px;
+ background:linear-gradient(135deg,#d6faff,#47baff 52%,#ffc56f);
+ color:#09101c;font-size:20px;
+ box-shadow:0 0 22px rgba(54,169,255,.25);
+}
+.composer .attach-photo:active{transform:scale(.94);background:linear-gradient(135deg,#d6faff,#47baff 52%,#ffc56f)}
+.composer .attach-photo.has-attachment{border:1px solid rgba(255,214,154,.8);color:#09101c;background:linear-gradient(135deg,#ffe6b7,#ffbf69 70%,#ffe6b7)}
+@media(max-width:600px){.composer .attach-photo{width:40px;height:40px}}
