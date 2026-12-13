@@ -512,7 +512,12 @@ applyFeatureState();
 async function send(){
   unlockVoiceAudio();
   const featureCommand=parseFeatureCommand(input.value);
-  if(featureCommand){askFeatureConfirmation(featureCommand);return;}
+  if(featureCommand){
+    input.value='';
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    askFeatureConfirmation(featureCommand);
+    return;
+  }
   const attachedImage=imageInput.files?.[0]||null;
   if(attachedImage){await generateImage(attachedImage);return;}
   const message=input.value.trim();
