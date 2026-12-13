@@ -1,6 +1,5 @@
 import base64
 import json
-import secrets
 import uuid
 import zipfile
 import urllib.request
@@ -9,13 +8,13 @@ from io import BytesIO
 from xml.etree import ElementTree
 from typing import Literal, Optional
 from fastapi import FastAPI, HTTPException, Depends, Query, File, Form, UploadFile
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, Response
 from pydantic import BaseModel, Field
 from openai import OpenAI, RateLimitError
 from PIL import Image, ImageOps
-from .config import OPENAI_API_KEY, API_TOKEN, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY
+from .config import OPENAI_API_KEY, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY
+from .security import auth
 from .db import init_db, connect
 from .brain import build_instructions, select_relevant_memories
 from .render_control import router as render_control_router
@@ -35,20 +34,7 @@ client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 def startup():
     init_db()
 
-bearer_scheme = HTTPBearer(auto_error=False)
-
-
-def auth(credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme)):
-    if not API_TOKEN:
-        raise HTTPException(503, "NEXUS_API_TOKEN не настроен")
-    if (
-        credentials is None
-        or credentials.scheme.lower() != "bearer"
-        or not secrets.compare_digest(credentials.credentials, API_TOKEN)
-    ):
-        raise HTTPException(401, "Неверный токен")
-
-app.include_router(render_control_router, dependencies=[Depends(auth)])
+app.include_router(render_control_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
