@@ -1,4 +1,4 @@
-.voice-dock{margin:0 14px 9px;padding:10px 12px;border:1px solid rgba(151,190,255,.2);border-radius:17px;background:rgba(9,17,34,.68);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);color:#f4f7ff}
+.voice-dock{margin:0 0 12px;padding:10px 12px;border:1px solid rgba(151,190,255,.2);border-radius:17px;background:rgba(9,17,34,.68);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);color:#f4f7ff}
 .voice-dock-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .voice-dock-title{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
 .voice-dock-title b{font-size:13px;font-weight:650;letter-spacing:.02em}
