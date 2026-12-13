@@ -119,7 +119,15 @@ def list_render_services():
             "type": service.get("type"),
             "created_at": service.get("createdAt"),
             "updated_at": service.get("updatedAt"),
-            "suspended": service.get("suspended"),
+            # Render returns suspended as an enum string on current API versions.
+            # Only the exact "suspended" state means the service is paused;
+            # strings such as "not_suspended" must never be treated as truthy booleans.
+            "state": (
+                service.get("suspended")
+                if service.get("suspended") in ("suspended", "not_suspended", "suspending", "resuming")
+                else ("suspended" if service.get("suspended") is True else "not_suspended" if service.get("suspended") is False else "unknown")
+            ),
+            "suspended": service.get("suspended") is True or service.get("suspended") == "suspended",
         })
     return {"provider": "render", "read_only": True, "count": len(items), "items": items}
 
