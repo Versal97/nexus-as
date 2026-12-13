@@ -18,7 +18,7 @@ const documentInput=$('#documentFile'), imageInput=$('#imageInput'), analyzeDocu
 const modelSelect=$('#modelSelect'), reasoningSelect=$('#reasoningSelect');
 const voiceMic=$('#voiceMic'), voiceStatus=$('#voiceStatus'), voiceSelect=$('#voiceSelect'), voiceAutoSpeak=$('#voiceAutoSpeak');
 const SpeechRecognitionAPI=window.SpeechRecognition||window.webkitSpeechRecognition;
-let recognition=null, voiceListening=false;
+let recognition=null, voiceListening=false, voiceSessionActive=false;
 const voiceAutoKey='versal_voice_auto', voiceChoiceKey='versal_voice_choice';
 if(voiceAutoSpeak)voiceAutoSpeak.checked=storageGet(voiceAutoKey)!=='false';
 function setVoiceStatus(text){if(voiceStatus)voiceStatus.textContent=text}
@@ -41,7 +41,7 @@ function speakAnswer(text){
  utterance.voice=voices.find(v=>(v.voiceURI||'')===selected)||voices.find(v=>v.lang.toLowerCase().startsWith('ru'))||null;
  utterance.lang=utterance.voice?.lang||'ru-RU';
  utterance.onstart=()=>setVoiceStatus('Озвучиваю ответ…');
- utterance.onend=()=>setVoiceStatus('Готов к разговору');
+ utterance.onend=()=>{setVoiceStatus('Готов к разговору');if(voiceSessionActive&&recognition){try{recognition.start()}catch(error){setVoiceStatus('Не удалось снова включить микрофон')}}};
  utterance.onerror=()=>setVoiceStatus('Не удалось озвучить ответ');
  window.speechSynthesis.speak(utterance);
 }
@@ -60,7 +60,12 @@ if(SpeechRecognitionAPI&&voiceMic){
   if(finalTranscript.trim()){input.value=finalTranscript.trim();input.dispatchEvent(new Event('input',{bubbles:true}));setVoiceStatus('Речь распознана — отправляю…');send();}
   else if(!voiceStatus.textContent.includes('Разреши'))setVoiceStatus('Готов к разговору');
  };
- voiceMic.addEventListener('click',()=>{if(voiceListening){recognition.stop();return;}finalTranscript='';try{recognition.start()}catch(error){setVoiceStatus('Микрофон уже используется')}});
+ voiceMic.addEventListener('click',()=>{
+  if(voiceListening){voiceSessionActive=false;recognition.stop();window.speechSynthesis?.cancel();setVoiceStatus('Голосовой диалог остановлен');return;}
+  if(voiceSessionActive){voiceSessionActive=false;window.speechSynthesis?.cancel();setVoiceStatus('Голосовой диалог остановлен');return;}
+  voiceSessionActive=true;finalTranscript='';
+  try{recognition.start()}catch(error){voiceSessionActive=false;setVoiceStatus('Микрофон уже используется')}
+ });
 }else if(voiceMic){
  voiceMic.addEventListener('click',()=>setVoiceStatus('Этот браузер не поддерживает голосовой ввод. На iPhone используй диктовку клавиатуры.'));
  setVoiceStatus('Голосовой ввод зависит от поддержки браузера');
