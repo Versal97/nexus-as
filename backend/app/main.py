@@ -467,15 +467,28 @@ def analyze_document(
 
 @app.get("/v1/history/search", dependencies=[Depends(auth)])
 def search_history(q: str = Query(min_length=2, max_length=120)):
-    pattern = "%" + q.strip() + "%"
+    needle = q.strip().casefold()
     with connect() as db:
         rows = db.execute(
-            "SELECT session_id, role, content, MAX(created_at) AS created_at "
-            "FROM chat_messages WHERE content LIKE ? "
-            "GROUP BY session_id ORDER BY MAX(id) DESC LIMIT 50",
-            (pattern,),
+            "SELECT session_id, role, content, created_at, id "
+            "FROM chat_messages ORDER BY id DESC LIMIT 10000"
         ).fetchall()
-    return {"items": [dict(row) for row in rows]}
+    matches = []
+    seen_sessions = set()
+    for row in rows:
+        if row["session_id"] in seen_sessions:
+            continue
+        if needle in row["content"].casefold():
+            matches.append({
+                "session_id": row["session_id"],
+                "role": row["role"],
+                "content": row["content"],
+                "created_at": row["created_at"],
+            })
+            seen_sessions.add(row["session_id"])
+            if len(matches) >= 50:
+                break
+    return {"items": matches}
 
 
 @app.get("/v1/history", dependencies=[Depends(auth)])
