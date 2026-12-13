@@ -14,28 +14,6 @@ window.addEventListener('error',event=>{
   if(status)status.textContent='Ошибка интерфейса. Обнови страницу; подробности доступны в консоли браузера.';
 });
 const chat=$('#chat'), input=$('#message'), sendBtn=$('#send'), imageBtn=$('#generateImage'), animateBtn=$('#animateImage');
-const dashboardTemplate=chat.querySelector('.versal-dashboard')?.cloneNode(true);
-function bindDashboard(root){
-  root.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',()=>{
-    const action=button.dataset.action;
-    if(action==='image')imageBtn.click();
-    else if(action==='animate')animateBtn.click();
-    else if(action==='files')documentInput.click();
-    else if(action==='history')$('#historyBtn').click();
-    else if(action==='tools')document.querySelector('.tool-menu').open=true;
-    else if(action==='search'){input.value='Найди в интернете: ';input.focus()}
-    else if(action==='voice'){input.focus();input.placeholder='Голосовой ввод доступен через клавиатуру iPhone…'}
-  }));
-  root.querySelectorAll('[data-nav]').forEach(button=>button.addEventListener('click',()=>{
-    const nav=button.dataset.nav;
-    if(nav==='tools')document.querySelector('.tool-menu').open=true;
-    else if(nav==='history')$('#historyBtn').click();
-    else if(nav==='profile')$('#settingsBtn').click();
-    else chat.scrollTo({top:0,behavior:'smooth'});
-    root.querySelectorAll('[data-nav]').forEach(item=>item.classList.toggle('active',item===button));
-  }));
-  root.querySelector('#premiumOpen')?.addEventListener('click',()=>$('#settingsBtn').click());
-}
 const documentInput=$('#documentFile'), imageInput=$('#imageInput'), analyzeDocumentBtn=$('#analyzeDocument'), dlg=$('#settings');
 const modelSelect=$('#modelSelect'), reasoningSelect=$('#reasoningSelect');
 const modelKey='nexus_model', reasoningKey='nexus_reasoning';
@@ -103,9 +81,7 @@ function bubble(text,who){
 }
 function config(){return {server:getServer().replace(/\/+$/,''),token:getToken()}}
 function showWelcome(){
-  chat.replaceChildren();
-  if(dashboardTemplate){const dashboard=dashboardTemplate.cloneNode(true);chat.append(dashboard);bindDashboard(dashboard);}
-  else chat.innerHTML='<div class="welcome"><div class="orb">✦</div><h1>Привет. Я VERSAL.</h1><p>Задай вопрос — начнём.</p></div>';
+  chat.innerHTML='<div class="welcome"><div class="orb">✦</div><h1>Привет. Я VERSAL.</h1><p>Задай вопрос — начнём.</p></div>';
 }
 function setSettingsStatus(text){$('#status').textContent=text}
 function validServerAddress(value){
@@ -132,19 +108,12 @@ async function loadHistory(){
     const data=await responseJson(response);
     if(requestSeq!==historyLoadSeq||requestedSession!==sessionId)return;
     chat.replaceChildren();
-    // Keep the home dashboard mounted on app startup even when the server
-    // restores an older conversation for this session.
-    if(dashboardTemplate){
-      const dashboard=dashboardTemplate.cloneNode(true);
-      chat.append(dashboard);
-      bindDashboard(dashboard);
-    }
     if(data.items?.length){
       for(const item of data.items)bubble(
         item.content,
         item.role==='user'?'user':'assistant'
       );
-    }else if(!dashboardTemplate){
+    }else{
       showWelcome();
     }
   }catch(error){
