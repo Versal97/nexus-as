@@ -286,52 +286,6 @@ function bubble(text,who){
   return element;
 }
 
-function attachFeedback(messageNode,messageId,targetSession,alreadySubmitted=false){
-  if(!messageNode||!messageId||messageNode.querySelector('.feedback-row'))return;
-  const row=document.createElement('div');
-  row.className='feedback-row';
-  const label=document.createElement('span');
-  label.className='feedback-label';
-  label.textContent=alreadySubmitted?'Оценка отправлена':'Оцени ответ:';
-  row.append(label);
-  const preference=document.createElement('select');
-  preference.className='feedback-preference';
-  preference.setAttribute('aria-label','Пожелание к следующим ответам');
-  preference.add(new Option('Стиль ответа',''));
-  for(const [value,title] of [['concise','Короче'],['detailed','Подробнее'],['examples','Больше примеров'],['steps','Пошагово'],['verify','Тщательнее проверять']]){
-    preference.add(new Option(title,value));
-  }
-  row.append(preference);
-  for(const rating of [1,2,3,4,5]){
-    const button=document.createElement('button');
-    button.type='button';
-    button.className='feedback-rating';
-    button.textContent=String(rating);
-    button.setAttribute('aria-label','Оценка '+rating+' из 5');
-    button.disabled=alreadySubmitted;
-    button.addEventListener('click',async()=>{
-      const {server,token}=config();
-      if(!server||!token){label.textContent='Сначала настрой сервер';return;}
-      for(const control of row.querySelectorAll('button,select'))control.disabled=true;
-      label.textContent='Сохраняю…';
-      try{
-        const response=await fetch(server+'/v1/feedback',{
-          method:'POST',
-          headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
-          body:JSON.stringify({session_id:targetSession,message_id:messageId,rating,preference:preference.value||null})
-        });
-        await responseJson(response);
-        label.textContent='Спасибо за оценку';
-      }catch(error){
-        label.textContent=error.message||'Не удалось сохранить оценку';
-        for(const control of row.querySelectorAll('button,select'))control.disabled=false;
-      }
-    });
-    row.append(button);
-  }
-  if(alreadySubmitted)preference.disabled=true;
-  messageNode.append(row);
-}
 function config(){return {server:getServer().replace(/\/+$/,''),token:getToken()}}
 function showWelcome(){
   chat.innerHTML='<div class="welcome"><div class="orb">✦</div><h1>Привет. Я VERSAL.</h1><p>Задай вопрос — начнём.</p></div>';
@@ -364,7 +318,6 @@ async function loadHistory(){
     if(data.items?.length){
       for(const item of data.items){
         const messageNode=bubble(item.content,item.role==='user'?'user':'assistant');
-        if(item.role==='assistant'&&item.message_id)attachFeedback(messageNode,item.message_id,requestedSession,Boolean(item.feedback_submitted));
       }
     }else{
       showWelcome();
@@ -634,7 +587,6 @@ async function send(){
     if(buffer.trim())consumeBlock(buffer);
     if(!started)throw new Error('Модель не вернула текст. Проверь доступность модели и лимиты API.');
     if(!completed)console.warn('Поток завершился без маркера done; текст ответа сохранён.');
-    if(completed&&assistantMessageId)attachFeedback(waiting,assistantMessageId,requestSession);
     await speakAnswer(assistantAnswer);
   }catch(error){
     if(error.name==='AbortError'){
