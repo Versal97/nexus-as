@@ -4,8 +4,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#090c14"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.webmanifest?v=29"><link rel="icon" href="icon.svg?v=29" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=29">
-<title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=29">
+<link rel="manifest" href="manifest.webmanifest?v=30"><link rel="icon" href="icon.svg?v=30" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=30">
+<title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=30">
 </head>
 <body>
 <header><div class="brand"><div class="logo">V</div><div><b>VERSAL AI</b><small>GPT-6 • VERSAL INTELLIGENCE</small></div></div><div class="header-actions"><button id="historyBtn" class="ghost" type="button" aria-label="История чатов">☷</button><button id="newChatBtn" class="new-chat" type="button">Новый чат</button><button id="settingsBtn" class="ghost" type="button" aria-label="Настройки" onclick="document.getElementById('settings').showModal()">⚙</button></div></header>
@@ -15,5 +15,5 @@
 <div class="model-toolbar"><label class="model-choice"><span>Модель</span><select id="modelSelect" aria-label="Модель ИИ"><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-6.3-astra">GPT-6.3 Astra</option><option value="gpt-6.1-terra">GPT-6.1 Terra</option><option value="gpt-6-luna">GPT-6 Luna</option></select></label><label class="reasoning-choice"><span>Рассуждение</span><select id="reasoningSelect" aria-label="Глубина рассуждения"><option value="medium">Стандартное</option><option value="high">Глубокое</option></select></label></div>
 <div class="composer"><textarea id="message" rows="1" placeholder="Опиши изображение или изменение фото..." aria-label="Сообщение"></textarea><button id="send" class="send" aria-label="Отправить">↑</button></div><p class="media-note">Фото PNG/JPG/WEBP до 10 МБ: редактирование, генерация и короткая GIF-анимация. Напиши, что изменить или как оживить фото.</p></main>
 <dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Подключение</h2><button class="ghost" value="cancel">✕</button></div><label>HTTPS-адрес backend<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><label>Токен NEXUS<input id="token" type="password" placeholder="Секретный токен"></label><p class="warning">Токен хранится в этом браузере. Не используйте общий или публичный токен.</p><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
-<script src="app.js?v=29"></script>
+<script src="app.js?v=30"></script>
 </body></html>
