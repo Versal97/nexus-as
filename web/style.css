@@ -304,6 +304,32 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 @media(max-width:380px){.tools-sheet{padding-left:12px!important;padding-right:12px!important}.tools-sheet .tool-menu-item{padding:10px 7px}.tools-sheet .tool-menu-item b{font-size:11px}}
 
 
+/* Dedicated GPT Image photo generator */
+.versal-image-studio{
+ grid-column:1/-1;min-width:0;margin-top:3px;padding:13px;
+ border:1px solid rgba(255,190,92,.2);border-radius:16px;
+ background:linear-gradient(145deg,rgba(255,190,92,.075),rgba(255,255,255,.025));
+ display:grid;gap:10px;
+}
+.versal-image-studio .tools-section-label{margin:0;color:#ffd18a}
+.studio-field{display:grid;gap:7px;color:#c5d1e4;font-size:12px}
+.studio-field textarea{
+ width:100%;min-height:76px;resize:vertical;box-sizing:border-box;
+ border:1px solid rgba(148,179,224,.2);border-radius:11px;padding:10px;
+ background:rgba(7,15,29,.72);color:#f4f6ff;font:inherit;line-height:1.45;
+}
+.studio-field textarea::placeholder{color:#7f91ad}
+.image-size-field{display:grid;gap:7px;color:#c5d1e4;font-size:12px}
+.image-size-field select{
+ width:100%;min-height:40px;border:1px solid rgba(148,179,224,.2);
+ border-radius:10px;padding:0 10px;background:#111e35;color:#f4f6ff;font-size:12px;
+}
+.versal-image-studio .studio-primary{width:100%;min-height:43px}
+.versal-image-studio .studio-result{display:grid;gap:10px;overflow-wrap:anywhere}
+.versal-image-studio .generated-image{display:block;width:100%;height:auto;max-height:520px;object-fit:contain;border-radius:13px}
+.image-save-link{display:inline-flex;justify-content:center;align-items:center;min-height:40px;padding:0 14px;border:1px solid rgba(255,190,92,.35);border-radius:11px;color:#ffd69a;text-decoration:none;font-size:12px;font-weight:650}
+.versal-image-studio .studio-note{margin:0;color:#91a1bb;font-size:10px;line-height:1.5}
+
 /* Shared Tools shortcuts across Home, History and Profile */
 .home-tools-row{display:flex;justify-content:flex-end;align-items:center;padding:0 2px 5px}
 .section-tools-launcher{
