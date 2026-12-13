@@ -227,3 +227,12 @@ main{background:linear-gradient(180deg,rgba(3,10,26,.08),rgba(3,10,26,.20));bord
 
 /* Header: more transparent glass on iPhone */
 header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important;-webkit-backdrop-filter:blur(8px)!important;border-bottom-color:rgba(112,202,255,.12)!important;box-shadow:0 5px 20px rgba(0,0,0,.08)!important}
+
+
+/* Move the two status labels outward toward the screen edges */
+.welcome:before{left:0!important}
+.welcome:after{right:0!important}
+@media(max-width:600px){
+  .welcome:before{left:0!important}
+  .welcome:after{right:0!important}
+}
