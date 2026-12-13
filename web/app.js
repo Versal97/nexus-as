@@ -45,8 +45,14 @@ function rememberChat(title='Новый диалог'){
 }
 function renderChatList(){
   historyList.replaceChildren();
-  if(!recentChats.length){const empty=document.createElement('p');empty.className='history-empty';empty.textContent='Здесь появятся твои диалоги.';historyList.append(empty);return}
-  for(const item of recentChats){
+  const query=($('#historySearch')?.value||'').trim().toLocaleLowerCase('ru-RU');
+  const matches=recentChats.filter(item=>item.title.toLocaleLowerCase('ru-RU').includes(query));
+  if(!recentChats.length||!matches.length){
+    const empty=document.createElement('p');empty.className='history-empty';
+    empty.textContent=recentChats.length?'По этому запросу ничего не найдено.':'Здесь появятся твои диалоги.';
+    historyList.append(empty);return;
+  }
+  for(const item of matches){
     const button=document.createElement('button');button.type='button';button.className='history-item'+(item.id===sessionId?' active':'');
     const name=document.createElement('span');name.textContent=item.title;
     const date=document.createElement('small');date.textContent=new Date(item.updated).toLocaleDateString('ru-RU');
@@ -57,6 +63,7 @@ function switchChat(id){
   if(activeChatController){activeChatController.abort();activeChatController=null;}
   sessionId=id;storageSet(sessionKey,id);historyPanel.hidden=true;showWelcome();loadHistory();renderChatList();
 }
+$('#historySearch')?.addEventListener('input',renderChatList);
 $('#historyBtn')?.addEventListener('click',()=>{historyPanel.hidden=!historyPanel.hidden;renderChatList()});
 $('#closeHistory').onclick=()=>historyPanel.hidden=true;
 
