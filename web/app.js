@@ -767,14 +767,31 @@ animateBtn.addEventListener('click',animateImage);
 $('#createImageStudio')?.addEventListener('click',generateStudioImage);
 $('#createSong')?.addEventListener('click',()=>createStudioAsset('song'));
 $('#createClip')?.addEventListener('click',()=>createStudioAsset('clip'));
+let photoPreviewUrl='';
+function clearAttachedPhoto(){
+ imageInput.value='';
+ if(photoPreviewUrl){URL.revokeObjectURL(photoPreviewUrl);photoPreviewUrl='';}
+ const preview=$('#photoPreview'),image=$('#photoPreviewImage'),attach=$('#attachPhoto');
+ if(preview)preview.hidden=true;
+ if(image)image.removeAttribute('src');
+ if(attach){attach.classList.remove('has-attachment');attach.title='Прикрепить фотографию';}
+ $('#selectedImage').textContent='';
+ const status=$('#attachedPhotoStatus');if(status)status.textContent='';
+}
 $('#attachPhoto')?.addEventListener('click',()=>imageInput.click());
+$('#removePhoto')?.addEventListener('click',clearAttachedPhoto);
 imageInput.addEventListener('change',()=>{
-  const file=imageInput.files?.[0];
-  $('#selectedImage').textContent=file?file.name:'';
-  const status=$('#attachedPhotoStatus');
-  if(status)status.textContent=file?'📎 Прикреплено: '+file.name:'';
-  const attach=$('#attachPhoto');
-  if(attach){attach.classList.toggle('has-attachment',!!file);attach.title=file?'Выбрано фото: '+file.name:'Прикрепить фотографию';}
+ const file=imageInput.files?.[0];
+ $('#selectedImage').textContent=file?file.name:'';
+ const preview=$('#photoPreview'),image=$('#photoPreviewImage'),attach=$('#attachPhoto');
+ if(photoPreviewUrl){URL.revokeObjectURL(photoPreviewUrl);photoPreviewUrl='';}
+ if(file&&preview&&image){
+  photoPreviewUrl=URL.createObjectURL(file);
+  image.src=photoPreviewUrl;
+  preview.hidden=false;
+ }
+ if(attach){attach.classList.toggle('has-attachment',!!file);attach.title=file?'Выбрано фото: '+file.name:'Прикрепить фотографию';}
+ const status=$('#attachedPhotoStatus');if(status)status.textContent=file?'Фото прикреплено. Опиши действие в поле сообщения.':'';
 });
 input.addEventListener('input',()=>{
   input.style.height='auto';
