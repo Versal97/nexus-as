@@ -425,7 +425,7 @@ $('#newChatBtn')?.addEventListener('click',()=>{
 
 function renderFeedback(messageBubble,messageId){
   const panel=document.createElement('div');panel.className='feedback-panel';
-  const label=document.createElement('span');label.textContent='Помоги улучшить ответы:';panel.append(label);
+
   const choices=[['concise','Коротко'],['detailed','Подробно'],['examples','Примеры'],['steps','По шагам'],['verify','Проверяй']];
   for(const [preference,title] of choices){
     const button=document.createElement('button');button.type='button';button.textContent=title;
