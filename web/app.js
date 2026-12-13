@@ -153,7 +153,7 @@ async function searchRemoteHistory(query){
     const heading=document.createElement('p');heading.className='history-search-results-label';heading.textContent='НАЙДЕНО В СООБЩЕНИЯХ';historyList.append(heading);
     for(const item of data.items||[]){
       const button=document.createElement('button');button.type='button';button.className='history-item';
-      const name=document.createElement('span');const excerpt=(item.content||'').replace(/\\s+/g,' ').trim();
+      const name=document.createElement('span');const excerpt=(item.content||'').replace(/\s+/g,' ').trim();
       name.textContent=excerpt.length>72?excerpt.slice(0,72)+'…':excerpt||'Найденный диалог';
       const meta=document.createElement('small');meta.textContent=item.role==='user'?'Ваше сообщение':'Ответ VERSAL';
       button.append(name,meta);button.onclick=()=>switchChat(item.session_id);historyList.append(button);
