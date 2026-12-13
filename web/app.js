@@ -594,6 +594,40 @@ async function generateImage(){
     input.focus();
   }
 }
+async function generateStudioImage(){
+ const prompt=$('#imageStudioPrompt')?.value.trim();
+ const resultNode=$('#imageStudioResult'),button=$('#createImageStudio');
+ if(!prompt){resultNode.textContent='Сначала напиши, какую фотографию создать.';$('#imageStudioPrompt')?.focus();return;}
+ const {server,token}=config();
+ if(!server||!token){openSettings();setSettingsStatus('Сначала сохрани адрес сервера и токен в профиле.');return;}
+ if(button.disabled)return;
+ button.disabled=true;resultNode.textContent='Создаю изображение… Это может занять некоторое время.';
+ try{
+  const response=await fetch(server+'/v1/images',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+   body:JSON.stringify({prompt,size:$('#imageStudioSize').value})
+  });
+  const data=await responseJson(response);
+  if(!data.image_url)throw new Error('Сервер не вернул изображение.');
+  resultNode.textContent='';
+  const image=document.createElement('img');
+  image.className='generated-image';
+  image.alt='Фотография: '+prompt;
+  image.src=data.image_url;
+  image.loading='eager';
+  const save=document.createElement('a');
+  save.className='image-save-link';
+  save.href=data.image_url;
+  save.download='versal-ai-photo.jpg';
+  save.textContent='↓ Сохранить фотографию';
+  resultNode.append(image,save);
+ }catch(error){
+  resultNode.textContent=error.message||'Не удалось создать фотографию.';
+ }finally{
+  button.disabled=false;
+ }
+}
 async function animateImage(){
   const imageFile=imageInput.files?.[0];
   if(!imageFile){
@@ -729,6 +763,7 @@ async function createStudioAsset(kind){
 sendBtn.addEventListener('click',send);
 imageBtn.addEventListener('click',generateImage);
 animateBtn.addEventListener('click',animateImage);
+$('#createImageStudio')?.addEventListener('click',generateStudioImage);
 $('#createSong')?.addEventListener('click',()=>createStudioAsset('song'));
 $('#createClip')?.addEventListener('click',()=>createStudioAsset('clip'));
 imageInput.addEventListener('change',()=>{
@@ -764,4 +799,4 @@ const warmServer=config().server;
 if(warmServer){
   fetch(warmServer+'/health',{cache:'no-store'}).catch(()=>{});
 }
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=40',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=42',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
