@@ -195,7 +195,7 @@ def generate_image(body: ImageIn):
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     try:
         result = client.images.generate(
-            model="gpt-image-1-mini",
+            model="gpt-image-2.6-flare",
             prompt=body.prompt,
             size="1024x1024",
             quality="low",
@@ -275,7 +275,7 @@ def animate_image(
     """Create a short looping animated GIF from a still photo."""
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
-    filename = (file.filename or "").replace("\\\\", "/").rsplit("/", 1)[-1]
+    filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
     content = file.file.read(MAX_IMAGE_BYTES + 1)
     if len(content) > MAX_IMAGE_BYTES:
         raise HTTPException(413, "Изображение больше 10 МБ.")
@@ -283,8 +283,8 @@ def animate_image(
         raise HTTPException(400, "Изображение пустое.")
 
     image_types = (
-        (content.startswith(b"\\x89PNG\\r\\n\\x1a\\n"), "image/png"),
-        (content.startswith(b"\\xff\\xd8\\xff"), "image/jpeg"),
+        (content.startswith(b"\x89PNG\r\n\x1a\n"), "image/png"),
+        (content.startswith(b"\xff\xd8\xff"), "image/jpeg"),
         (len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP", "image/webp"),
     )
     mime_type = next((mime for valid, mime in image_types if valid), None)
