@@ -19,6 +19,7 @@ const modelSelect=$('#modelSelect'), reasoningSelect=$('#reasoningSelect');
 const voiceMic=$('#voiceMic'), voiceStatus=$('#voiceStatus'), voiceSelect=$('#voiceSelect'), voiceAutoSpeak=$('#voiceAutoSpeak');
 const voiceAutoKey='versal_voice_auto', voiceChoiceKey='versal_voice_choice';
 let voiceSessionActive=false, voiceRecorder=null, voiceStream=null, voiceChunks=[], voiceAudio=null, voiceBusy=false, voiceAudioContext=null, voiceAudioSource=null;
+let voiceMonitorTimer=null, voiceAnalyser=null, voiceAnalyserSource=null, voiceAnalyserData=null, voiceSpeechDetectedAt=0, voiceLastSoundAt=0, voiceStarting=false;
 if(voiceAutoSpeak)voiceAutoSpeak.checked=storageGet(voiceAutoKey)!=='false';
 const voiceOptions=[['coral','Coral — мягкий'],['alloy','Alloy — нейтральный'],['ash','Ash — низкий'],['ballad','Ballad — выразительный'],['echo','Echo'],['fable','Fable'],['onyx','Onyx — глубокий'],['nova','Nova'],['sage','Sage'],['shimmer','Shimmer'],['verse','Verse']];
 if(voiceSelect){
@@ -39,7 +40,53 @@ function unlockVoiceAudio(){
 voiceSelect?.addEventListener('change',()=>storageSet(voiceChoiceKey,voiceSelect.value));
 voiceAutoSpeak?.addEventListener('change',()=>storageSet(voiceAutoKey,String(voiceAutoSpeak.checked)));
 function voiceConfig(){const {server,token}=config();if(!server||!token)throw new Error('Сначала укажи сервер и API-токен в профиле.');return {server,token}}
+function stopVoiceMonitor(){
+ if(voiceMonitorTimer){clearInterval(voiceMonitorTimer);voiceMonitorTimer=null;}
+ try{voiceAnalyserSource?.disconnect();}catch{}
+ try{voiceAnalyser?.disconnect();}catch{}
+ voiceAnalyserSource=null;voiceAnalyser=null;voiceAnalyserData=null;
+}
+function startVoiceMonitor(stream,recorder){
+ const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+ if(!AudioContextClass)return;
+ try{
+  if(!voiceAudioContext)voiceAudioContext=new AudioContextClass();
+  if(voiceAudioContext.state==='suspended')voiceAudioContext.resume().catch(()=>{});
+  voiceAnalyser=voiceAudioContext.createAnalyser();voiceAnalyser.fftSize=512;
+  voiceAnalyserSource=voiceAudioContext.createMediaStreamSource(stream);
+  voiceAnalyserSource.connect(voiceAnalyser);
+  voiceAnalyserData=new Uint8Array(voiceAnalyser.fftSize);
+  voiceSpeechDetectedAt=0;voiceLastSoundAt=0;
+  const startedAt=Date.now();
+  voiceMonitorTimer=setInterval(()=>{
+   if(recorder!==voiceRecorder||recorder.state!=='recording'){stopVoiceMonitor();return;}
+   voiceAnalyser.getByteTimeDomainData(voiceAnalyserData);
+   let energy=0;
+   for(let i=0;i<voiceAnalyserData.length;i++){const sample=(voiceAnalyserData[i]-128)/128;energy+=sample*sample;}
+   const level=Math.sqrt(energy/voiceAnalyserData.length);
+   const now=Date.now();
+   if(level>0.022){if(!voiceSpeechDetectedAt)voiceSpeechDetectedAt=now;voiceLastSoundAt=now;}
+   const silenceAfterSpeech=voiceSpeechDetectedAt&&now-voiceLastSoundAt>1250;
+   const noSpeechTimeout=!voiceSpeechDetectedAt&&now-startedAt>8500;
+   const maxSegment=voiceSpeechDetectedAt&&now-voiceSpeechDetectedAt>22000;
+   if(silenceAfterSpeech||noSpeechTimeout||maxSegment){
+    if(noSpeechTimeout)setVoiceStatus('Не услышал речь — продолжаю слушать…');
+    else setVoiceStatus('Речь распознана, обрабатываю…');
+    stopVoiceMonitor();
+    try{recorder.stop()}catch(error){console.warn('Не удалось завершить голосовой фрагмент:',error);}
+   }
+  },120);
+ }catch(error){console.warn('Автоматическое определение пауз недоступно:',error);stopVoiceMonitor();}
+}
+async function resumeVoiceCapture(){
+ if(!voiceSessionActive||voiceRecorder||voiceAudio||voiceAudioSource||voiceBusy||voiceStarting)return;
+ voiceStarting=true;
+ try{await startVoiceCapture();}
+ catch(error){voiceSessionActive=false;setVoiceStatus(error.message||'Не удалось снова включить микрофон');}
+ finally{voiceStarting=false;}
+}
 function stopVoiceCapture(){
+ stopVoiceMonitor();
  const recorder=voiceRecorder;
  voiceRecorder=null;
  if(recorder&&recorder.state!=='inactive'){try{recorder.stop()}catch{}}
@@ -58,13 +105,15 @@ async function startVoiceCapture(){
  recorder.ondataavailable=event=>{if(event.data?.size)voiceChunks.push(event.data)};
  recorder.onerror=event=>{voiceSessionActive=false;stopVoiceCapture();setVoiceStatus(event.error?.message||'Ошибка записи микрофона')};
  recorder.onstop=async()=>{
+  stopVoiceMonitor();
+  const heardSpeech=voiceSpeechDetectedAt>0;voiceSpeechDetectedAt=0;
   const mime=recorder.mimeType||voiceChunks[0]?.type||'audio/mp4';
   const extension=mime.includes('webm')?'webm':mime.includes('wav')?'wav':'m4a';
   const audioBlob=new Blob(voiceChunks,{type:mime});
   if(voiceRecorder===recorder)voiceRecorder=null;
   if(voiceStream){voiceStream.getTracks().forEach(track=>track.stop());voiceStream=null;}
   voiceMic?.classList.remove('listening');
-  if(!audioBlob.size){setVoiceStatus('Запись пустая. Нажми микрофон и попробуй ещё раз.');return}
+  if(!audioBlob.size||!heardSpeech){setVoiceStatus('Слушаю… Скажи фразу, и VERSAL автоматически её отправит.');if(voiceSessionActive)resumeVoiceCapture();return}
   try{
    voiceBusy=true;setVoiceStatus('Распознаю речь…');
    const {server,token}=voiceConfig(),form=new FormData();
@@ -79,14 +128,13 @@ async function startVoiceCapture(){
   }catch(error){setVoiceStatus(error.message||'Ошибка голосового ввода')}
   finally{
    voiceBusy=false;
-   if(voiceSessionActive&&!voiceRecorder&&!voiceAudio){
-    try{await startVoiceCapture()}catch(error){voiceSessionActive=false;setVoiceStatus(error.message||'Не удалось снова включить микрофон')}
-   }
+   if(voiceSessionActive)resumeVoiceCapture();
   }
  };
  try{recorder.start()}catch(error){stopVoiceCapture();throw new Error('Не удалось начать запись: '+(error.message||'ошибка Safari'))}
+ startVoiceMonitor(voiceStream,recorder);
  voiceMic?.classList.add('listening');
- setVoiceStatus('Слушаю… Нажми микрофон ещё раз, чтобы отправить');
+ setVoiceStatus('Слушаю… Говори — отправлю фразу автоматически после паузы');
 }
 async function speakAnswer(text){
  if(!voiceAutoSpeak?.checked||!text.trim())return;
@@ -102,13 +150,13 @@ async function speakAnswer(text){
    const decoded=await voiceAudioContext.decodeAudioData(audioData.slice(0));
    voiceAudioSource=voiceAudioContext.createBufferSource();
    voiceAudioSource.buffer=decoded;voiceAudioSource.connect(voiceAudioContext.destination);
-   voiceAudioSource.onended=()=>{voiceAudioSource=null;setVoiceStatus('Готов к разговору');if(voiceSessionActive&&!voiceRecorder)startVoiceCapture().catch(error=>{voiceSessionActive=false;setVoiceStatus(error.message)})};
+   voiceAudioSource.onended=()=>{voiceAudioSource=null;setVoiceStatus('Готов к разговору');resumeVoiceCapture()};
    voiceAudioSource.start();
    setVoiceStatus('VERSAL отвечает голосом…');
   }else{
    const audioUrl=URL.createObjectURL(new Blob([audioData],{type:'audio/mpeg'}));
    voiceAudio=new Audio(audioUrl);
-   voiceAudio.onended=()=>{URL.revokeObjectURL(audioUrl);voiceAudio=null;setVoiceStatus('Готов к разговору')};
+   voiceAudio.onended=()=>{URL.revokeObjectURL(audioUrl);voiceAudio=null;setVoiceStatus('Готов к разговору');resumeVoiceCapture()};
    voiceAudio.onerror=()=>{URL.revokeObjectURL(audioUrl);voiceAudio=null;setVoiceStatus('Safari не смог воспроизвести аудио')};
    await voiceAudio.play();
    setVoiceStatus('VERSAL отвечает голосом…');
@@ -132,8 +180,8 @@ voiceMic?.addEventListener('click',async()=>{
  try{
   voiceConfig();voiceSessionActive=true;
   if(voiceAudio){voiceAudio.pause();voiceAudio=null}
-  await startVoiceCapture();
- }catch(error){voiceSessionActive=false;stopVoiceCapture();setVoiceStatus(error.message||'Не удалось запустить микрофон')}
+  voiceStarting=true;await startVoiceCapture();voiceStarting=false;
+ }catch(error){voiceStarting=false;voiceSessionActive=false;stopVoiceCapture();setVoiceStatus(error.message||'Не удалось запустить микрофон')}
 });
 const modelKey='nexus_model', reasoningKey='nexus_reasoning';
 modelSelect.value=storageGet(modelKey)||'gpt-6.2-sol';
