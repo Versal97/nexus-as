@@ -41,6 +41,8 @@ class ChatIn(BaseModel):
     session_id: str = Field(default="default", max_length=128)
     model: Literal["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-luna"] = "gpt-6.2-sol"
     reasoning_effort: Literal["medium", "high"] = "medium"
+    memory: list[str] = Field(default_factory=list, max_length=50)
+    feedback_preferences: list[Literal["concise", "detailed", "examples", "steps", "verify"]] = Field(default_factory=list, max_length=10)
 class SpeechIn(BaseModel):
     text: str = Field(min_length=1, max_length=12000)
     voice: Literal["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse"] = "coral"
@@ -94,7 +96,11 @@ def chat(body: ChatIn):
             "SELECT preference FROM feedback WHERE preference IS NOT NULL "
             "ORDER BY id DESC LIMIT 50) GROUP BY preference ORDER BY count DESC"
         ).fetchall()
-    memory = "\n".join("- " + r["content"] for r in rows) or "Память пока пуста."
+    memory_items = list(dict.fromkeys(
+        [r["content"] for r in rows] +
+        [item.strip()[:2000] for item in body.memory if item.strip()]
+    ))[:50]
+    memory = "\n".join("- " + item for item in memory_items) or "Память пока пуста."
     preference_labels = {
         "concise": "короткие ответы",
         "detailed": "более подробные ответы",
@@ -107,6 +113,10 @@ def chat(body: ChatIn):
         for row in feedback
         if row["preference"] in preference_labels
     ]
+    preferred_styles.extend(
+        preference_labels[item] for item in dict.fromkeys(body.feedback_preferences)
+        if item in preference_labels
+    )
     instructions = (
         "Ты VERSAL AI, полезный русскоязычный помощник. Отвечай на языке пользователя. "
         "Используй контекст диалога, отвечай ясно и по делу. "
