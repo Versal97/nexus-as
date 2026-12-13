@@ -423,35 +423,6 @@ $('#newChatBtn')?.addEventListener('click',()=>{
   input.focus();
 });
 
-function renderFeedback(messageBubble,messageId){
-  const panel=document.createElement('div');panel.className='feedback-panel';
-
-  const choices=[['concise','Коротко'],['detailed','Подробно'],['examples','Примеры'],['steps','По шагам'],['verify','Проверяй']];
-  for(const [preference,title] of choices){
-    const button=document.createElement('button');button.type='button';button.textContent=title;
-    button.addEventListener('click',()=>submitFeedback(button,messageId,5,preference,panel));
-    panel.append(button);
-  }
-  const down=document.createElement('button');down.type='button';down.textContent='Не помогло';
-  down.addEventListener('click',()=>submitFeedback(down,messageId,1,null,panel));panel.append(down);
-  messageBubble.append(panel);
-}
-async function submitFeedback(button,messageId,rating,preference,panel){
-  const {server,token}=config();if(!server||!token)return;
-  if(preference){
-    const prefs=[preference,...readFeedbackPreferences().filter(item=>item!==preference)].slice(0,10);
-    storageSet(feedbackStorageKey,JSON.stringify(prefs));
-  }
-  panel.querySelectorAll('button').forEach(item=>item.disabled=true);
-  try{
-    const response=await fetch(server+'/v1/feedback',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({session_id:sessionId,message_id:messageId,rating,preference})});
-    await responseJson(response);panel.textContent='Спасибо! Учту эту оценку в следующих ответах.';
-  }catch(error){
-    if(preference){panel.textContent='Предпочтение сохранено на этом устройстве и будет учитываться в следующих диалогах.';}
-    else{panel.querySelectorAll('button').forEach(item=>item.disabled=false);const note=document.createElement('small');note.textContent=error.message||'Не удалось сохранить оценку.';panel.append(note);}
-  }
-}
-
 const featureStateKey='versal_feature_state_v1';
 const featureCatalog=[
  {key:'voice',names:['голосовой режим','голос','микрофон'],label:'Голосовой режим',nodes:['#voiceMic']},
@@ -582,7 +553,6 @@ async function send(){
     if(buffer.trim())consumeBlock(buffer);
     if(!started)throw new Error('Модель не вернула текст. Проверь доступность модели и лимиты API.');
     if(!completed)console.warn('Поток завершился без маркера done; текст ответа сохранён.');
-    if(assistantMessageId)renderFeedback(waiting,assistantMessageId);
     await speakAnswer(assistantAnswer);
   }catch(error){
     if(error.name==='AbortError'){
