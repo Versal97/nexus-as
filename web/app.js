@@ -352,11 +352,18 @@ function renderFeedback(messageBubble,messageId){
 }
 async function submitFeedback(button,messageId,rating,preference,panel){
   const {server,token}=config();if(!server||!token)return;
+  if(preference){
+    const prefs=[preference,...readFeedbackPreferences().filter(item=>item!==preference)].slice(0,10);
+    storageSet(feedbackStorageKey,JSON.stringify(prefs));
+  }
   panel.querySelectorAll('button').forEach(item=>item.disabled=true);
   try{
     const response=await fetch(server+'/v1/feedback',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({session_id:sessionId,message_id:messageId,rating,preference})});
     await responseJson(response);panel.textContent='Спасибо! Учту эту оценку в следующих ответах.';
-  }catch(error){panel.querySelectorAll('button').forEach(item=>item.disabled=false);const note=document.createElement('small');note.textContent=error.message||'Не удалось сохранить оценку.';panel.append(note);}
+  }catch(error){
+    if(preference){panel.textContent='Предпочтение сохранено на этом устройстве и будет учитываться в следующих диалогах.';}
+    else{panel.querySelectorAll('button').forEach(item=>item.disabled=false);const note=document.createElement('small');note.textContent=error.message||'Не удалось сохранить оценку.';panel.append(note);}
+  }
 }
 async function send(){
   const message=input.value.trim();
