@@ -302,3 +302,18 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 .tools-sheet .tool-setting{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:center;gap:8px;color:#b7c4d9;font-size:12px}
 .tools-sheet .tool-setting select{width:100%;min-width:0;min-height:38px;border:1px solid rgba(148,179,224,.2);border-radius:10px;padding:0 10px;background:#111e35;color:#f4f6ff;font-size:12px}
 @media(max-width:380px){.tools-sheet{padding-left:12px!important;padding-right:12px!important}.tools-sheet .tool-menu-item{padding:10px 7px}.tools-sheet .tool-menu-item b{font-size:11px}}
+
+
+/* Shared Tools shortcuts across Home, History and Profile */
+.home-tools-row{display:flex;justify-content:flex-end;align-items:center;padding:0 2px 5px}
+.section-tools-launcher{
+ min-height:32px;padding:6px 12px;border:1px solid rgba(255,190,92,.38);
+ border-radius:999px;background:rgba(255,185,75,.08);color:#ffd69a;
+ font-size:11px;font-weight:650;white-space:nowrap;cursor:pointer;
+}
+.section-tools-launcher:active{background:rgba(255,185,75,.18);transform:scale(.98)}
+.history-heading{gap:8px}
+.history-heading .section-tools-launcher{margin-left:auto}
+#settings .modalhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#settings .modalhead .section-tools-launcher{margin-left:auto}
+@media(max-width:390px){.home-tools-row{padding-bottom:3px}.section-tools-launcher{font-size:10px;padding:5px 10px}}
