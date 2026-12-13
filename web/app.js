@@ -233,44 +233,47 @@ async function loadHistory(){
   }
 }
 
-async function loadMemory(){
-  const {server,token}=config();
+const memoryStorageKey='versal_permanent_memory';
+const feedbackStorageKey='versal_feedback_preferences';
+function readMemoryItems(){
+  try{const items=JSON.parse(storageGet(memoryStorageKey)||'[]');return Array.isArray(items)?items.filter(item=>item&&typeof item.content==='string').slice(0,50):[]}
+  catch{return []}
+}
+function saveMemoryItem(content){
+  const items=readMemoryItems();
+  if(items.some(item=>item.content.toLocaleLowerCase('ru-RU')===content.toLocaleLowerCase('ru-RU')))return;
+  items.unshift({id:createSessionId(),content:content.slice(0,2000),created:Date.now()});
+  storageSet(memoryStorageKey,JSON.stringify(items.slice(0,50)));
+}
+function readFeedbackPreferences(){
+  try{const items=JSON.parse(storageGet(feedbackStorageKey)||'[]');return Array.isArray(items)?items.filter(item=>['concise','detailed','examples','steps','verify'].includes(item)).slice(0,10):[]}
+  catch{return []}
+}
+function loadMemory(){
   const list=$('#memoryList');
   if(!list)return;
-  if(!server||!token){list.textContent='Подключи сервер и токен в профиле.';return;}
-  try{
-    const response=await fetch(server+'/v1/memory?session_id=profile',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
-    const data=await responseJson(response);
-    list.replaceChildren();
-    if(!data.items?.length){const empty=document.createElement('p');empty.className='memory-empty';empty.textContent='Пока нет сохранённых фактов.';list.append(empty);return;}
-    for(const item of data.items){
-      const row=document.createElement('div');row.className='memory-item';
-      const content=document.createElement('span');content.textContent=item.content;
-      const remove=document.createElement('button');remove.type='button';remove.className='memory-delete';remove.textContent='Удалить';remove.setAttribute('aria-label','Удалить запись памяти');
-      remove.addEventListener('click',async()=>{
-        remove.disabled=true;
-        try{
-          const result=await fetch(server+'/v1/memory/'+encodeURIComponent(item.id),{method:'DELETE',headers:{Authorization:'Bearer '+token}});
-          await responseJson(result);row.remove();
-          if(!list.children.length){const empty=document.createElement('p');empty.className='memory-empty';empty.textContent='Пока нет сохранённых фактов.';list.append(empty);}
-          $('#memoryStatus').textContent='Запись удалена.';
-        }catch(error){remove.disabled=false;$('#memoryStatus').textContent=error.message||'Не удалось удалить запись.';}
-      });
-      row.append(content,remove);list.append(row);
-    }
-  }catch(error){list.textContent=error.message||'Не удалось загрузить память.';}
+  list.replaceChildren();
+  const items=readMemoryItems();
+  if(!items.length){const empty=document.createElement('p');empty.className='memory-empty';empty.textContent='Пока нет сохранённых фактов.';list.append(empty);return;}
+  for(const item of items){
+    const row=document.createElement('div');row.className='memory-item';
+    const content=document.createElement('span');content.textContent=item.content;
+    const remove=document.createElement('button');remove.type='button';remove.className='memory-delete';remove.textContent='Удалить';remove.setAttribute('aria-label','Удалить запись памяти');
+    remove.addEventListener('click',()=>{
+      storageSet(memoryStorageKey,JSON.stringify(readMemoryItems().filter(entry=>entry.id!==item.id)));
+      row.remove();
+      if(!list.children.length){const empty=document.createElement('p');empty.className='memory-empty';empty.textContent='Пока нет сохранённых фактов.';list.append(empty);}
+      $('#memoryStatus').textContent='Запись удалена с этого устройства.';
+    });
+    row.append(content,remove);list.append(row);
+  }
 }
-$('#saveMemory')?.addEventListener('click',async()=>{
+$('#saveMemory')?.addEventListener('click',()=>{
   const content=$('#memoryInput').value.trim();
   if(!content){$('#memoryStatus').textContent='Напиши, что нужно запомнить.';return;}
-  const {server,token}=config();
-  if(!server||!token){openSettings();setSettingsStatus('Сначала укажи адрес backend и токен.');return;}
-  const button=$('#saveMemory');button.disabled=true;$('#memoryStatus').textContent='Сохраняю…';
-  try{
-    const response=await fetch(server+'/v1/memory',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({session_id:'profile',content})});
-    await responseJson(response);$('#memoryInput').value='';$('#memoryStatus').textContent='Сохранено. VERSAL сможет учитывать это в новых диалогах.';await loadMemory();
-  }catch(error){$('#memoryStatus').textContent=error.message||'Не удалось сохранить память.';}
-  finally{button.disabled=false;}
+  saveMemoryItem(content);$('#memoryInput').value='';
+  $('#memoryStatus').textContent='Сохранено на этом устройстве. VERSAL учтёт это в новых диалогах.';
+  loadMemory();
 });
 $('#memoryInput')?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();$('#saveMemory').click();}});
 $('#settingsBtn').addEventListener('click',()=>{
@@ -371,8 +374,7 @@ async function send(){
   const rememberMatch=message.match(/^(?:запомни|сохрани в память)\s*[:—-]?\s*(.{3,2000})$/i);
   if(rememberMatch){
     try{
-      const saved=await fetch(server+'/v1/memory',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({session_id:'profile',content:rememberMatch[1].trim()})});
-      await responseJson(saved);
+      saveMemoryItem(rememberMatch[1].trim());
       loadMemory();
     }catch(error){bubble('Не удалось сохранить факт в постоянную память: '+(error.message||'ошибка сервера'),'assistant');}
   }
@@ -384,7 +386,7 @@ async function send(){
     const response=await fetch(server+'/v1/chat',{
       method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'text/event-stream'},
-      body:JSON.stringify({message,session_id:requestSession,model:modelSelect.value,reasoning_effort:reasoningSelect.value}),
+      body:JSON.stringify({message,session_id:requestSession,model:modelSelect.value,reasoning_effort:reasoningSelect.value,memory:readMemoryItems().map(item=>item.content),feedback_preferences:readFeedbackPreferences()}),
       signal:controller.signal
     });
     if(!response.ok)throw new Error((await responseJson(response)).detail||`Ошибка сервера: HTTP ${response.status}`);
