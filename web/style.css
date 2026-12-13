@@ -223,3 +223,7 @@ main{background:linear-gradient(180deg,rgba(3,10,26,.08),rgba(3,10,26,.20));bord
  .tool-menu-trigger{box-shadow:0 6px 20px rgba(0,0,0,.32)}
 }
 @media(max-width:360px){.welcome:after{display:none}.welcome:before{left:50%;transform:translateX(-50%);white-space:nowrap}}
+
+
+/* Header: more transparent glass on iPhone */
+header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important;-webkit-backdrop-filter:blur(8px)!important;border-bottom-color:rgba(112,202,255,.12)!important;box-shadow:0 5px 20px rgba(0,0,0,.08)!important}
