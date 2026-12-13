@@ -1,5 +1,5 @@
-const CACHE='nexus-pwa-v71';
-const FILES=['./','./index.html','./style.css?v=49','./versal-theme-v56.css?v=56','./bottom-nav-v60.css?v=60','./IMG_3535.png?v=56','./app.js?v=91','./manifest.webmanifest?v=42','./icon.svg?v=42'];
+const CACHE='nexus-pwa-v72';
+const FILES=['./','./index.html','./style.css?v=49','./versal-theme-v56.css?v=56','./bottom-nav-v60.css?v=60','./IMG_3535.png?v=56','./app.js?v=92','./manifest.webmanifest?v=42','./icon.svg?v=42'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)));
   self.skipWaiting();
