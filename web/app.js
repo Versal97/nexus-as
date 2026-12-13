@@ -354,7 +354,7 @@ async function animateImage(){
     waiting.append(image);
     const note=document.createElement('small');
     note.className='animation-caption';
-    note.textContent='Анимированный GIF · 9 кадров · 1,8 секунды';
+    note.textContent='Анимированный GIF · плавное движение камеры';
     waiting.append(note);
     imageInput.value='';
     $('#selectedImage').textContent='';
