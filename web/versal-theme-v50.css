@@ -1,0 +1,19 @@
+/* VERSAL AI v50 — wallpaper fills every pixel of the viewport */
+html,body{
+ width:100%!important;height:100%!important;min-height:100%!important;
+ margin:0!important;background-color:#020611!important;
+}
+body{
+ min-height:100vh!important;min-height:100dvh!important;min-height:100svh!important;
+ background-image:url("./IMG_3535.png?v=50")!important;
+ background-position:center center!important;
+ background-size:100% 100%!important;
+ background-repeat:no-repeat!important;
+ background-attachment:scroll!important;
+}
+body::before,body::after{display:none!important;content:none!important}
+header{background:rgba(3,8,24,.34)!important;border-bottom-color:rgba(103,206,255,.18)!important}
+main{background:linear-gradient(180deg,rgba(3,10,26,.02),rgba(3,10,26,.08))!important}
+.chat{background:transparent!important}
+.welcome{background:linear-gradient(145deg,rgba(4,16,40,.16),rgba(4,12,30,.06))!important;backdrop-filter:blur(1px)}
+.composer,.assistant,.tool-menu-panel{backdrop-filter:blur(12px)}
