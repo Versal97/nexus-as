@@ -7,11 +7,13 @@ import json
 import urllib.error
 import urllib.request
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+
+from .security import auth
 
 from .config import RENDER_API_KEY
 
-router = APIRouter(prefix="/v1/server-control/render", tags=["server-control"])
+router = APIRouter(prefix="/v1/server-control/render", tags=["server-control"], dependencies=[Depends(auth)])
 
 
 def _render_get(path: str):
