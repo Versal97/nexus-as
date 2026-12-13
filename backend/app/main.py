@@ -8,7 +8,7 @@ from xml.etree import ElementTree
 from typing import Literal, Optional
 from fastapi import FastAPI, Header, HTTPException, Depends, Query, File, Form, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, Response
 from pydantic import BaseModel, Field
 from openai import OpenAI, RateLimitError
 from PIL import Image, ImageOps
@@ -41,6 +41,10 @@ class ChatIn(BaseModel):
     session_id: str = Field(default="default", max_length=128)
     model: Literal["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-luna"] = "gpt-6.2-sol"
     reasoning_effort: Literal["medium", "high"] = "medium"
+class SpeechIn(BaseModel):
+    text: str = Field(min_length=1, max_length=12000)
+    voice: Literal["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse"] = "coral"
+
 class ImageIn(BaseModel):
     prompt: str = Field(min_length=1, max_length=4000)
 class MemoryIn(BaseModel):
@@ -193,6 +197,46 @@ def chat(body: ChatIn):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+@app.post("/v1/audio/transcribe", dependencies=[Depends(auth)])
+def transcribe_audio(file: UploadFile = File(...)):
+    if not client:
+        raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
+    filename = (file.filename or "voice.m4a").replace("\\\\", "/").rsplit("/", 1)[-1]
+    content = file.file.read(10 * 1024 * 1024 + 1)
+    if not content:
+        raise HTTPException(400, "Аудиозапись пустая.")
+    if len(content) > 10 * 1024 * 1024:
+        raise HTTPException(413, "Аудиозапись больше 10 МБ.")
+    mime = (file.content_type or "").split(";")[0].lower()
+    if mime not in {"audio/mp4", "audio/m4a", "audio/webm", "audio/wav", "audio/mpeg", "audio/x-m4a", "application/octet-stream"}:
+        raise HTTPException(415, "Формат аудио не поддерживается.")
+    try:
+        result = client.audio.transcriptions.create(
+            model="gpt-4o-mini-transcribe",
+            file=(filename, content, mime if mime != "application/octet-stream" else "audio/mp4"),
+            language="ru",
+        )
+    except Exception as exc:
+        raise HTTPException(502, "Не удалось распознать речь: " + type(exc).__name__)
+    return {"text": result.text}
+
+
+@app.post("/v1/audio/speech", dependencies=[Depends(auth)])
+def synthesize_speech(body: SpeechIn):
+    if not client:
+        raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
+    try:
+        result = client.audio.speech.create(
+            model="gpt-4o-mini-tts",
+            voice=body.voice,
+            input=body.text,
+            response_format="mp3",
+        )
+        return Response(content=result.content, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+    except Exception as exc:
+        raise HTTPException(502, "Не удалось озвучить ответ: " + type(exc).__name__)
+
 
 @app.post("/v1/images", dependencies=[Depends(auth)])
 def generate_image(body: ImageIn):
