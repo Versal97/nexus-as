@@ -1,14 +1,28 @@
 const $=selector=>document.querySelector(selector);
+const storageGet=key=>{try{return window.storageGet(key)}catch{return null}};
+const storageSet=(key,value)=>{try{window.storageSet(key,value)}catch(error){console.warn('Хранилище браузера недоступно:',error)}};
+const storageRemove=key=>{try{window.storageRemove(key)}catch{}};
+function openSettings(){
+  const dialog=$('#settings');
+  if(!dialog)return;
+  if(typeof dialog.showModal==='function'){if(!dialog.open)dialog.showModal()}
+  else dialog.setAttribute('open','');
+}
+window.addEventListener('error',event=>{
+  console.error('VERSAL startup error:',event.error||event.message);
+  const status=$('#status');
+  if(status)status.textContent='Ошибка интерфейса. Обнови страницу; подробности доступны в консоли браузера.';
+});
 const chat=$('#chat'), input=$('#message'), sendBtn=$('#send'), imageBtn=$('#generateImage'), animateBtn=$('#animateImage');
 const documentInput=$('#documentFile'), imageInput=$('#imageInput'), analyzeDocumentBtn=$('#analyzeDocument'), dlg=$('#settings');
 const modelSelect=$('#modelSelect'), reasoningSelect=$('#reasoningSelect');
 const modelKey='nexus_model', reasoningKey='nexus_reasoning';
-modelSelect.value=localStorage.getItem(modelKey)||'gpt-6.2-sol';
+modelSelect.value=storageGet(modelKey)||'gpt-6.2-sol';
 if(!modelSelect.value)modelSelect.value='gpt-6.2-sol';
-reasoningSelect.value=localStorage.getItem(reasoningKey)||'medium';
+reasoningSelect.value=storageGet(reasoningKey)||'medium';
 if(!reasoningSelect.value)reasoningSelect.value='medium';
-modelSelect.addEventListener('change',()=>localStorage.setItem(modelKey,modelSelect.value));
-reasoningSelect.addEventListener('change',()=>localStorage.setItem(reasoningKey,reasoningSelect.value));
+modelSelect.addEventListener('change',()=>storageSet(modelKey,modelSelect.value));
+reasoningSelect.addEventListener('change',()=>storageSet(reasoningKey,reasoningSelect.value));
 const sessionKey='nexus_session_id';
 const chatsKey='nexus_recent_chats';
 const historyPanel=$('#historyPanel'), historyList=$('#historyList');
@@ -16,13 +30,13 @@ let recentChats=[];
 let historyLoadSeq=0;
 let activeChatController=null;
 try{
-  const savedChats=JSON.parse(localStorage.getItem(chatsKey)||'[]');
+  const savedChats=JSON.parse(storageGet(chatsKey)||'[]');
   if(Array.isArray(savedChats))recentChats=savedChats.filter(item=>item&&typeof item.id==='string');
 }catch(error){
   console.warn('Повреждённая локальная история очищена:',error);
-  localStorage.removeItem(chatsKey);
+  storageRemove(chatsKey);
 }
-function saveChats(){localStorage.setItem(chatsKey,JSON.stringify(recentChats.slice(0,30)))}
+function saveChats(){storageSet(chatsKey,JSON.stringify(recentChats.slice(0,30)))}
 function rememberChat(title='Новый диалог'){
   const found=recentChats.find(item=>item.id===sessionId);
   if(found){if(title!=='Новый диалог'&&found.title==='Новый диалог')found.title=title;found.updated=Date.now()}
@@ -41,21 +55,21 @@ function renderChatList(){
 }
 function switchChat(id){
   if(activeChatController){activeChatController.abort();activeChatController=null;}
-  sessionId=id;localStorage.setItem(sessionKey,id);historyPanel.hidden=true;showWelcome();loadHistory();renderChatList();
+  sessionId=id;storageSet(sessionKey,id);historyPanel.hidden=true;showWelcome();loadHistory();renderChatList();
 }
 $('#historyBtn').onclick=()=>{historyPanel.hidden=!historyPanel.hidden;renderChatList()};
 $('#closeHistory').onclick=()=>historyPanel.hidden=true;
 
-const getServer=()=>localStorage.getItem('nexus_server')||'';
-const getToken=()=>localStorage.getItem('nexus_token')||'';
+const getServer=()=>storageGet('nexus_server')||'';
+const getToken=()=>storageGet('nexus_token')||'';
 
 function createSessionId(){
   return crypto.randomUUID
     ? crypto.randomUUID()
     : Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
-let sessionId=localStorage.getItem(sessionKey);
-if(!sessionId){sessionId=createSessionId();localStorage.setItem(sessionKey,sessionId)}
+let sessionId=storageGet(sessionKey);
+if(!sessionId){sessionId=createSessionId();storageSet(sessionKey,sessionId)}
 
 function bubble(text,who){
   const element=document.createElement('div');
@@ -107,13 +121,13 @@ async function loadHistory(){
   }
 }
 
-$('#settingsBtn').onclick=()=>{
+$('#settingsBtn').addEventListener('click',()=>{
   $('#server').value=getServer();
   $('#token').value=getToken();
   setSettingsStatus('');
-  dlg.showModal();
+  openSettings();
 };
-$('#save').onclick=()=>{
+$('#save').addEventListener('click',()=>{
   const server=$('#server').value.trim().replace(/\/+$/,'');
   if(!validServerAddress(server)){
     setSettingsStatus('Укажи корректный HTTPS-адрес backend.');
@@ -124,12 +138,12 @@ $('#save').onclick=()=>{
     setSettingsStatus('Введи NEXUS_API_TOKEN из настроек backend.');
     return;
   }
-  localStorage.setItem('nexus_server',server);
-  localStorage.setItem('nexus_token',token);
+  storageSet('nexus_server',server);
+  storageSet('nexus_token',token);
   dlg.close();
   loadHistory();
-};
-$('#test').onclick=async()=>{
+});
+$('#test').addEventListener('click',async()=>{
   const server=$('#server').value.trim().replace(/\/+$/,'');
   const token=$('#token').value.trim();
   if(!validServerAddress(server)){
@@ -155,11 +169,11 @@ $('#test').onclick=async()=>{
   }catch(error){
     setSettingsStatus(error.message||'Не удалось проверить сервер. Проверь адрес, токен и настройки Render.');
   }
-};
+});
 $('#newChatBtn').onclick=()=>{
   if(chat.querySelector('.bubble')&&!window.confirm('Начать новый диалог? Текущая история останется на сервере.'))return;
   sessionId=createSessionId();
-  localStorage.setItem(sessionKey,sessionId);
+  storageSet(sessionKey,sessionId);
   rememberChat();
   showWelcome();
   input.focus();
@@ -170,7 +184,7 @@ async function send(){
   if(!message||sendBtn.disabled)return;
   const {server,token}=config();
   if(!server||!token){
-    dlg.showModal();
+    openSettings();
     setSettingsStatus('Сначала укажи адрес backend и токен.');
     return;
   }
@@ -253,7 +267,7 @@ async function generateImage(){
   }
   const {server,token}=config();
   if(!server||!token){
-    dlg.showModal();
+    openSettings();
     setSettingsStatus('Сначала укажи адрес backend и токен.');
     return;
   }
@@ -312,7 +326,7 @@ async function animateImage(){
   }
   const {server,token}=config();
   if(!server||!token){
-    dlg.showModal();
+    openSettings();
     setSettingsStatus('Сначала укажи адрес backend и токен.');
     return;
   }
@@ -360,7 +374,7 @@ async function analyzeDocument(){
   }
   const {server,token}=config();
   if(!server||!token){
-    dlg.showModal();
+    openSettings();
     setSettingsStatus('Сначала укажи адрес backend и токен.');
     return;
   }
@@ -388,9 +402,9 @@ async function analyzeDocument(){
     input.focus();
   }
 }
-sendBtn.onclick=send;
-imageBtn.onclick=generateImage;
-animateBtn.onclick=animateImage;
+sendBtn.addEventListener('click',send);
+imageBtn.addEventListener('click',generateImage);
+animateBtn.addEventListener('click',animateImage);
 imageInput.addEventListener('change',()=>{
   const file=imageInput.files?.[0];
   $('#selectedImage').textContent=file?file.name:'';
@@ -404,7 +418,7 @@ documentInput.addEventListener('change',()=>{
   $('#selectedDocument').textContent=file?file.name:'';
   analyzeDocumentBtn.disabled=!file;
 });
-analyzeDocumentBtn.onclick=analyzeDocument;
+analyzeDocumentBtn.addEventListener('click',analyzeDocument);
 input.addEventListener('keydown',event=>{
   if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send()}
 });
