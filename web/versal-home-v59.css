@@ -1,0 +1,30 @@
+/* VERSAL AI v59 — non-repeating, compact dashboard */
+.versal-dashboard{max-width:760px;margin:0 auto}
+.dash-profile{margin-bottom:10px}
+.dash-greeting{margin-bottom:12px}
+.dash-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 12px}
+.dash-tile{min-height:88px;padding:10px 8px;gap:8px;border-radius:20px}
+.dash-tile b{font-size:13px;line-height:1.25}
+.tile-icon{font-size:30px}
+.dash-premium{display:none!important}
+.document-actions{justify-content:flex-start!important}
+.tool-menu-trigger{padding:8px 14px!important;border-radius:18px!important}
+.media-note{display:none!important}
+.dash-nav{margin-top:0}
+@media(max-width:600px){
+ .dash-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+ .dash-tile{min-height:66px;display:grid;grid-template-columns:34px 1fr;justify-items:start;align-items:center;text-align:left;padding:9px 12px;gap:8px;border-radius:17px}
+ .tile-icon{font-size:25px;justify-self:center}
+ .dash-tile b{font-size:11px}
+ .dash-greeting{margin-bottom:9px}
+ .dash-profile{margin-bottom:8px}
+ .dash-nav{height:64px}
+ .document-actions{min-height:34px}
+}
+@media(max-height:760px) and (max-width:600px){
+ .dash-topline{padding-bottom:3px}
+ .dash-profile{min-height:51px}
+ .dash-greeting{min-height:60px;padding:8px 11px}
+ .dash-tile{min-height:58px}
+ .dash-nav{height:56px}
+}
