@@ -91,9 +91,8 @@ def chat(body: ChatIn):
         ).fetchall()
         feedback = db.execute(
             "SELECT preference, COUNT(*) AS count FROM ("
-            "SELECT preference FROM feedback WHERE session_id = ? AND preference IS NOT NULL "
-            "ORDER BY id DESC LIMIT 20) GROUP BY preference ORDER BY count DESC",
-            (body.session_id,),
+            "SELECT preference FROM feedback WHERE preference IS NOT NULL "
+            "ORDER BY id DESC LIMIT 50) GROUP BY preference ORDER BY count DESC"
         ).fetchall()
     memory = "\n".join("- " + r["content"] for r in rows) or "Память пока пуста."
     preference_labels = {
@@ -465,6 +464,19 @@ def analyze_document(
     if not result.output_text:
         raise HTTPException(502, "Модель не вернула результат анализа")
     return {"answer": result.output_text}
+
+@app.get("/v1/history/search", dependencies=[Depends(auth)])
+def search_history(q: str = Query(min_length=2, max_length=120)):
+    pattern = "%" + q.strip() + "%"
+    with connect() as db:
+        rows = db.execute(
+            "SELECT session_id, role, content, MAX(created_at) AS created_at "
+            "FROM chat_messages WHERE content LIKE ? "
+            "GROUP BY session_id ORDER BY MAX(id) DESC LIMIT 50",
+            (pattern,),
+        ).fetchall()
+    return {"items": [dict(row) for row in rows]}
+
 
 @app.get("/v1/history", dependencies=[Depends(auth)])
 def list_history(session_id: str = Query(min_length=1, max_length=128)):
