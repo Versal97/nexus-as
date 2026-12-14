@@ -465,3 +465,15 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 .apple-music-play{grid-column:1/-1;min-height:42px;border:1px solid rgba(69,166,255,.38);border-radius:12px;background:#102d4c;color:#d9f1ff;font-weight:800}
 .apple-music-play:disabled{opacity:.6}
 @media(max-width:390px){.apple-music-track{grid-template-columns:62px minmax(0,1fr);gap:9px;padding:10px}.apple-music-track img{width:62px;height:62px}}
+
+
+/* VERSAL free full-track catalog and local MP3 player */
+.local-music-divider{height:1px;margin:8px 0;background:rgba(148,179,224,.18)}
+.local-music-credit{color:#9eafc9;font-size:10px;line-height:1.45}
+.local-music-credit a{color:#9edbff}
+.music-free-badge{display:inline-flex;width:max-content;padding:5px 8px;border:1px solid rgba(75,210,165,.25);border-radius:20px;background:rgba(29,150,112,.14);color:#9de8cc;font-size:10px;font-weight:700}
+.music-free-audio{width:100%;min-width:0;height:40px}
+.music-free-player{display:grid;gap:8px;min-width:0}
+.music-free-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.music-free-actions a{color:#9edbff;font-size:11px;text-decoration:none}
+@media(max-width:390px){.versal-music-search{padding:12px}.music-track-card{grid-template-columns:54px minmax(0,1fr)}}
