@@ -442,7 +442,7 @@ const featureCatalog=[
  {key:'speech',names:['озвучивание ответов','озвучку','голосовые ответы'],label:'Озвучивание ответов',nodes:['#voiceAutoSpeak']},
  {key:'image',names:['генерацию изображений','генерация изображений','создание изображений','фото','редактирование фото'],label:'Генерация и редактирование фото',nodes:['#generateImage','#createImageStudio','#attachPhoto']},
  {key:'animate',names:['оживление фото','анимацию фото','гиф'],label:'Оживление фото',nodes:['#animateImage']},
- {key:'music',names:['создание музыки','генерацию музыки','музыку','песни'],label:'Создание музыки',nodes:['#createSong']},
+ {key:'music',names:['создание музыки','генерацию музыки','музыку','песни','поиск песен'],label:'Создание музыки и поиск песен',nodes:['#createSong','#songAudioFile','#identifySong']},
  {key:'video',names:['создание видео','генерацию видео','видео','клипы'],label:'Создание видео',nodes:['#createClip']},
  {key:'documents',names:['анализ документов','документы','работу с документами'],label:'Работа с документами',nodes:['#documentFile','#analyzeDocument']}
 ];
