@@ -58,7 +58,7 @@ class EvolutionLabTests(unittest.TestCase):
             result = lab.run_benchmark(lab.BenchmarkIn(candidate_model="gpt-6.2-sol"))
         self.assertEqual(result["score_delta"], 0.2)
         self.assertFalse(result["production_changed"])
-        self.assertEqual(lab.evolution_history(session_id="default")["count"], 1)
+        self.assertEqual(lab.evolution_history(session_id="default", limit=20)["count"], 1)
 
 
 if __name__ == "__main__":
