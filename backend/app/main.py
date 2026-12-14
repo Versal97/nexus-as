@@ -29,7 +29,8 @@ from .self_learning import (router as self_learning_router, init_learning_db,
                             get_active_learning_instruction)
 from .agent_orchestrator import router as agent_router, CAPABILITIES
 from .living_brain import router as living_brain_router, init_brain_db, brain_status, list_brain_tasks
-from .evolution_lab import router as evolution_router, init_evolution_db
+from .evolution_lab import (router as evolution_router, init_evolution_db,
+                             init_evolution_engine_db)
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +51,7 @@ def startup():
     init_learning_db()
     init_brain_db()
     init_evolution_db()
+    init_evolution_engine_db()
     if using_turso():
         logger.info("VERSAL AI database backend: Turso Cloud")
     else:
