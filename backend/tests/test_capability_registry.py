@@ -10,12 +10,25 @@ class CapabilityRegistryTests(unittest.TestCase):
             [SimpleNamespace(path="/v1/chat"), SimpleNamespace(path="/v1/documents/analyze")],
             checked_at="2026-12-14T18:00:00+00:00",
         )
-        self.assertEqual(snapshot["source"], "live_fastapi_route_table")
+        self.assertEqual(snapshot["source"], "live_fastapi_route_table_and_github_actions")
         self.assertEqual(snapshot["checked_at"], "2026-12-14T18:00:00+00:00")
         items = {item["id"]: item for item in snapshot["items"]}
         self.assertEqual(items["conversation"]["status"], "available")
         self.assertEqual(items["documents"]["status"], "available")
         self.assertEqual(items["conversation"]["verification"]["route_registration"], "passed")
+
+    def test_successful_ci_is_exposed_as_external_evidence(self):
+        snapshot = build_capability_registry(
+            [SimpleNamespace(path="/v1/evolution/engine/status")],
+            ci_status={
+                "state": "available",
+                "latest_run": {"status": "completed", "conclusion": "success"},
+                "last_successful_run": {"updated_at": "2026-12-14T18:00:00Z"},
+            },
+        )
+        evolution = next(item for item in snapshot["items"] if item["id"] == "evolution")
+        self.assertEqual(evolution["last_successful_test_at"], "2026-12-14T18:00:00Z")
+        self.assertEqual(evolution["test_evidence"][0]["latest_result"], "success")
 
     def test_planning_only_capability_never_becomes_executable(self):
         snapshot = build_capability_registry([SimpleNamespace(path="/v1/chat")])
