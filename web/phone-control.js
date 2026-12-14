@@ -22,7 +22,7 @@
     recognition.onstart=()=>{dictateButton.textContent='⏹ Остановить';setStatus('Слушаю команду…');};
     recognition.onresult=event=>{
      let transcript='';
-     for(let i=event.resultIndex;i<event.results.length;i++)transcript+=event.results[i][0].transcript;
+     for(let i=0;i<event.results.length;i++)transcript+=event.results[i][0].transcript;
      command.value=(before?before+' ':'')+transcript;
     };
     recognition.onerror=event=>setStatus('Голосовой ввод: '+(event.error||'ошибка распознавания')+'. Можно ввести текстом.');
