@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from .config import OPENAI_API_KEY, MODEL
 from .db import connect
 from .security import auth
+from .model_json import parse_json_object
 
 router = APIRouter(prefix="/v1/evolution/lab", tags=["evolution-lab"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
@@ -64,11 +65,7 @@ def init_evolution_lab_db():
 
 
 def _output(response):
-    raw = (getattr(response, "output_text", "") or "").strip()
-    if raw.startswith("```"):
-        raw = raw.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
-    return json.loads(raw)
-
+    return parse_json_object(getattr(response, "output_text", "") or "")
 
 def _clean_experiment(data):
     if not isinstance(data, dict):
