@@ -1,6 +1,8 @@
 """Safe, session-scoped, human-reviewed self-learning loop for VERSAL AI."""
 import json
 import re
+import unicodedata
+from difflib import SequenceMatcher
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -33,6 +35,31 @@ def _redact_sensitive_data(value: str) -> str:
 
 def _contains_sensitive_data(value: str) -> bool:
     return any(pattern.search(value) for pattern in SENSITIVE_PATTERNS)
+
+
+def _normalize_proposal_text(value: str) -> str:
+    normalized = unicodedata.normalize("NFKC", value or "").casefold()
+    normalized = re.sub(r"[^\w\s]", " ", normalized, flags=re.UNICODE)
+    return " ".join(normalized.split())
+
+
+def _proposal_texts_duplicate(first: str, second: str) -> bool:
+    left = _normalize_proposal_text(first)
+    right = _normalize_proposal_text(second)
+    if not left or not right:
+        return False
+    if left == right:
+        return True
+    # Catch minor rewordings without another model/API call.
+    return SequenceMatcher(None, left, right).ratio() >= 0.88
+
+
+def _proposal_is_duplicate(db, session_id: str, content: str) -> bool:
+    rows = db.execute(
+        "SELECT content FROM learning_proposals WHERE session_id = ?",
+        (session_id,),
+    ).fetchall()
+    return any(_proposal_texts_duplicate(content, row["content"]) for row in rows)
 
 
 class ReflectIn(BaseModel):
@@ -213,6 +240,9 @@ def reflect(body: ReflectIn):
 
     created = []
     with connect() as db:
+        # Serialize proposal creation so two concurrent reflection runs cannot
+        # insert the same idea. Rejected proposals are also part of the history.
+        db.execute("BEGIN IMMEDIATE")
         for item in proposals[:5]:
             if not isinstance(item, dict):
                 continue
@@ -221,20 +251,18 @@ def reflect(body: ReflectIn):
             evaluation = _evaluate_proposal(content, rationale)
             if not evaluation["accepted"]:
                 continue
+            if _proposal_is_duplicate(db, body.session_id, content):
+                continue
             cur = db.execute(
                 "INSERT INTO learning_proposals(session_id, content, rationale, quality_score, validation_json) "
-                "SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS ("
-                "SELECT 1 FROM learning_proposals WHERE session_id = ? "
-                "AND lower(content) = lower(?) AND status IN ('pending','approved'))",
+                "VALUES (?, ?, ?, ?, ?)",
                 (body.session_id, content, rationale, evaluation["quality_score"],
-                 json.dumps(evaluation["checks"], ensure_ascii=False),
-                 body.session_id, content),
+                 json.dumps(evaluation["checks"], ensure_ascii=False)),
             )
-            if cur.rowcount:
-                created.append({"id": cur.lastrowid, "content": content,
-                                "rationale": rationale, "status": "pending",
-                                "quality_score": evaluation["quality_score"],
-                                "validation": evaluation["checks"]})
+            created.append({"id": cur.lastrowid, "content": content,
+                            "rationale": rationale, "status": "pending",
+                            "quality_score": evaluation["quality_score"],
+                            "validation": evaluation["checks"]})
     return {
         "created": len(created),
         "items": created,
@@ -615,8 +643,12 @@ def list_proposals(
                 "ORDER BY id DESC LIMIT 100", (session_id, status)
             ).fetchall()
     items = []
+    seen_content = []
     for row in rows:
         item = dict(row)
+        if any(_proposal_texts_duplicate(item["content"], previous) for previous in seen_content):
+            continue
+        seen_content.append(item["content"])
         try:
             item["validation"] = json.loads(item.pop("validation_json", "{}"))
         except (TypeError, ValueError):
