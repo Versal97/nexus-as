@@ -18,3 +18,8 @@ This release extends the existing VERSAL self-learning foundation with a schedul
 ## Important limits
 
 This is controlled software evolution, not autonomous model-weight training. It does not silently rewrite production code, change workflow/security/deployment files, or bypass human review.
+
+
+## Next architecture horizon
+
+See [COSMIC_INTELLIGENCE.md](COSMIC_INTELLIGENCE.md) for the proposed multi-layer architecture, evidence standards, measurable evaluation dimensions, autonomous improvement loop, safety boundaries, and phased implementation plan. This blueprint is a roadmap; it does not claim that planned layers are already implemented.
