@@ -50,6 +50,22 @@ class GlobalEvolutionTests(unittest.TestCase):
         self.assertEqual(history["count"], 1)
         self.assertEqual(history["items"][0]["report"]["title"], "План развития")
 
+    def test_strategy_accepts_markdown_fenced_json(self):
+        report = {
+            "title": "План развития",
+            "summary": "Проверяемый план.",
+            "priorities": [{
+                "name": "Проверка CI", "rationale": "Нужны доказательства.",
+                "next_step": "Подключить Actions.", "horizon": "now",
+                "success_measure": "CI green", "risk": "Сбой внешней сети."
+            }]
+        }
+        raw = "```json\\n" + json.dumps(report, ensure_ascii=False) + "\\n```"
+        fake_client = SimpleNamespace(responses=SimpleNamespace(create=lambda **kwargs: SimpleNamespace(output_text=raw)))
+        with patch.object(engine, "client", fake_client):
+            result = engine.global_strategy(engine.GlobalStrategyIn())
+        self.assertEqual(result["report"]["title"], "План развития")
+
     def test_missing_model_returns_503(self):
         with patch.object(engine, "client", None):
             with self.assertRaises(HTTPException) as error:
