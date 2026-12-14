@@ -35,4 +35,5 @@ jobs:
         run: |
           node --check web/app.js
           node --check web/self-learning.js
+          node --check web/phone-control.js
           node --check web/sw.js
