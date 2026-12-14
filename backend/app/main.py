@@ -23,6 +23,7 @@ from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories
 from .render_control import router as render_control_router
 from .self_learning import router as self_learning_router, init_learning_db
+from .learning_evaluation import router as learning_evaluation_router, init_learning_audit_db
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,7 @@ client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 def startup():
     init_db()
     init_learning_db()
+    init_learning_audit_db()
     if using_turso():
         logger.info("VERSAL AI database backend: Turso Cloud")
     else:
@@ -53,6 +55,7 @@ def startup():
 
 app.include_router(render_control_router)
 app.include_router(self_learning_router)
+app.include_router(learning_evaluation_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
