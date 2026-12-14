@@ -1,7 +1,7 @@
-"""VERSAL INTELLIGENCE 6: safe task planning and capability routing.
+"""VERSAL INTELLIGENCE 6: safe planning and explicitly selected read-only execution.
 
-This layer plans work but never executes external actions. Execution adapters must
-be separately registered, permission-scoped, and confirmed where appropriate.
+Only conversational reasoning and read-only web research are executable here.
+Other capabilities remain planning-only until a real adapter is connected.
 """
 import json
 from typing import Literal
@@ -121,6 +121,17 @@ def create_plan(body: PlanIn):
     return {"engine": "VERSAL INTELLIGENCE 6", "session_id": body.session_id, "task_id": task_id, "status": "planned", "plan": plan}
 
 
+EXECUTABLE_CAPABILITIES = {"conversation", "research"}
+
+
+def execution_block_reason(step: dict) -> str | None:
+    if step.get("requires_confirmation"):
+        return "Для этого шага требуется отдельное подтверждение."
+    if step.get("capability") not in EXECUTABLE_CAPABILITIES:
+        return "Этот модуль пока не подключён к исполнителю."
+    return None
+
+
 class ExecuteStepIn(BaseModel):
     task_id: str = Field(min_length=1, max_length=64)
     step_number: int = Field(ge=1, le=12)
@@ -153,10 +164,11 @@ def execute_step(body: ExecuteStepIn):
     )
     if not step:
         raise HTTPException(404, "Шаг не найден в сохранённом плане.")
-    if step.get("requires_confirmation"):
-        raise HTTPException(409, "Для этого шага требуется отдельное подтверждение.")
+    block_reason = execution_block_reason(step)
+    if block_reason:
+        raise HTTPException(409, block_reason + " Шаг оставлен в плане без имитации выполнения.")
     capability = step.get("capability")
-    if capability not in {"conversation", "research"}:
+    if capability not in EXECUTABLE_CAPABILITIES:
         raise HTTPException(
             409,
             "Этот модуль пока не подключён к исполнителю. Шаг оставлен в плане без имитации выполнения.",
