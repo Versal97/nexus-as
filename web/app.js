@@ -719,11 +719,19 @@ function formatMusicTime(seconds){
 }
 async function searchMusicInChat(message,container,server,token){
   const query=musicSearchText(message)||String(message||'').trim();
-  if(typeof window.versalSearchAppleMusic!=='function'){
-    container.textContent='Модуль Apple MusicKit не загрузился. Обнови страницу и попробуй снова.';
+  if(/(?:мою музыку|мой mp3|мой файл|из моего файла|из файла)/i.test(message)){
+    if(typeof window.versalRenderLocalMusic!=='function'){
+      container.textContent='Локальный MP3-плеер ещё не загрузился. Обнови страницу.';
+      return;
+    }
+    window.versalRenderLocalMusic(container);
     return;
   }
-  await window.versalSearchAppleMusic(query,container,server,token);
+  if(typeof window.versalSearchFreeMusic!=='function'){
+    container.textContent='Бесплатный музыкальный модуль не загрузился. Обнови страницу и попробуй снова.';
+    return;
+  }
+  await window.versalSearchFreeMusic(query,container,server,token);
 }
 async function send(){
   unlockVoiceAudio();
