@@ -11,7 +11,7 @@
  const localPlayer=document.getElementById('localMusicPlayer');
  let selectedFile=null,selectedUrl=null;
  const config=()=>{
-  const server=(localStorage.getItem('nexus_server')||'').trim().replace(/\\/+$/,'');
+  const server=(localStorage.getItem('nexus_server')||'').trim().replace(/\/+$/,'');
   const token=(localStorage.getItem('nexus_token')||'').trim();
   return {server,token};
  };
@@ -78,7 +78,7 @@
   if(selectedUrl){URL.revokeObjectURL(selectedUrl);selectedUrl=null;}
   selectedFile=file;localPlayer.replaceChildren();
   if(!file){localStatus.textContent='Файл не выбран.';return;}
-  if(!file.type.startsWith('audio/')&&!/\\.(mp3|m4a|aac|wav|ogg|flac)$/i.test(file.name)){
+  if(!file.type.startsWith('audio/')&&!/\.(mp3|m4a|aac|wav|ogg|flac)$/i.test(file.name)){
    selectedFile=null;localStatus.textContent='Этот файл не похож на аудио. Выбери MP3, M4A, WAV, OGG или FLAC.';return;
   }
   selectedUrl=URL.createObjectURL(file);
