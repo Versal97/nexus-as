@@ -31,6 +31,13 @@ class ProposalActionIn(BaseModel):
     note: Optional[str] = Field(default=None, max_length=500)
 
 
+class ScheduleIn(BaseModel):
+    session_id: str = Field(min_length=1, max_length=128)
+    enabled: bool = False
+    interval_hours: int = Field(default=24, ge=24, le=168)
+
+
+
 def init_learning_db():
     with connect() as db:
         db.execute("""
@@ -49,6 +56,17 @@ def init_learning_db():
         db.execute("""
             CREATE INDEX IF NOT EXISTS learning_proposals_session_status
             ON learning_proposals(session_id, status, id)
+        """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS learning_schedules (
+                session_id TEXT PRIMARY KEY,
+                enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0, 1)),
+                interval_hours INTEGER NOT NULL DEFAULT 24 CHECK(interval_hours IN (24, 72, 168)),
+                last_attempt_at DATETIME,
+                last_success_at DATETIME,
+                last_error TEXT NOT NULL DEFAULT '',
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
         """)
 
 
@@ -148,6 +166,84 @@ def reflect(body: ReflectIn):
         "items": created,
         "note": "Предложения ожидают проверки. Они не влияют на ответы до одобрения."
     }
+
+
+
+@router.get("/schedule", dependencies=[Depends(auth)])
+def get_schedule(session_id: str = Query(min_length=1, max_length=128)):
+    with connect() as db:
+        row = db.execute(
+            "SELECT enabled, interval_hours, last_attempt_at, last_success_at, last_error "
+            "FROM learning_schedules WHERE session_id = ?", (session_id,)
+        ).fetchone()
+    if not row:
+        return {"enabled": False, "interval_hours": 24,
+                "last_attempt_at": None, "last_success_at": None, "last_error": ""}
+    result = dict(row)
+    result["enabled"] = bool(result["enabled"])
+    return result
+
+
+@router.put("/schedule", dependencies=[Depends(auth)])
+def update_schedule(body: ScheduleIn):
+    with connect() as db:
+        db.execute(
+            "INSERT INTO learning_schedules(session_id, enabled, interval_hours, updated_at) "
+            "VALUES (?, ?, ?, CURRENT_TIMESTAMP) "
+            "ON CONFLICT(session_id) DO UPDATE SET enabled = excluded.enabled, "
+            "interval_hours = excluded.interval_hours, updated_at = CURRENT_TIMESTAMP",
+            (body.session_id, int(body.enabled), body.interval_hours),
+        )
+        row = db.execute(
+            "SELECT enabled, interval_hours, last_attempt_at, last_success_at, last_error "
+            "FROM learning_schedules WHERE session_id = ?", (body.session_id,)
+        ).fetchone()
+    result = dict(row)
+    result["enabled"] = bool(result["enabled"])
+    return result
+
+
+@router.post("/run-due", dependencies=[Depends(auth)])
+def run_due_scheduled_reflections():
+    """Cron entry point. Processes at most three opted-in, recently active sessions."""
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        due = db.execute(
+            "SELECT s.session_id FROM learning_schedules s "
+            "WHERE s.enabled = 1 AND "
+            "(s.last_attempt_at IS NULL OR "
+            "datetime(s.last_attempt_at, '+' || s.interval_hours || ' hours') <= CURRENT_TIMESTAMP) "
+            "AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.session_id = s.session_id "
+            "AND m.created_at >= datetime('now', '-30 days')) "
+            "ORDER BY COALESCE(s.last_attempt_at, '1970-01-01') ASC LIMIT 3"
+        ).fetchall()
+        session_ids = [row["session_id"] for row in due]
+        for session_id in session_ids:
+            db.execute(
+                "UPDATE learning_schedules SET last_attempt_at = CURRENT_TIMESTAMP, "
+                "last_error = '' WHERE session_id = ?", (session_id,)
+            )
+    results = []
+    for session_id in session_ids:
+        try:
+            outcome = reflect(ReflectIn(session_id=session_id))
+            with connect() as db:
+                db.execute(
+                    "UPDATE learning_schedules SET last_success_at = CURRENT_TIMESTAMP, "
+                    "last_error = '' WHERE session_id = ?", (session_id,)
+                )
+            results.append({"session_id": session_id, "created": outcome.get("created", 0),
+                            "status": "ok"})
+        except HTTPException as exc:
+            with connect() as db:
+                db.execute(
+                    "UPDATE learning_schedules SET last_error = ? WHERE session_id = ?",
+                    (("HTTP " + str(exc.status_code))[:200], session_id)
+                )
+            results.append({"session_id": session_id, "status": "error",
+                            "error": "HTTP " + str(exc.status_code)})
+    return {"processed": len(results), "results": results,
+            "note": "Автоматический запуск только создаёт предложения. Одобрение всегда вручную."}
 
 
 @router.get("/proposals", dependencies=[Depends(auth)])
