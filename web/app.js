@@ -829,7 +829,9 @@ async function createStudioAsset(kind){
  if(button.disabled)return;
  button.disabled=true;resultNode.textContent='Отправляю запрос в Runway…';
  try{
-  const payload=isSong?{prompt,duration:Number($('#musicDuration').value),instrumental:$('#musicInstrumental').checked}:{prompt,duration:Number($('#clipDuration').value),ratio:$('#clipRatio').value};
+  const instrumental=isSong&&$('#musicInstrumental').checked;
+  const songPrompt=isSong?[prompt,'Жанр: '+$('#musicGenre').value,'Настроение: '+$('#musicMood').value,'Язык: '+$('#musicLanguage').value,...(!instrumental?['Вокал: '+$('#musicVocal').value,'Создай полноценную песню с запоминающимся припевом, куплетами и законченной музыкальной композицией.']:['Только инструментальная композиция, без голоса и слов.'])].join('. '):prompt;
+  const payload=isSong?{prompt:songPrompt.slice(0,4100),duration:Number($('#musicDuration').value),instrumental}:{prompt,duration:Number($('#clipDuration').value),ratio:$('#clipRatio').value};
   const response=await fetch(server+(isSong?'/v1/music/generate':'/v1/music-video/generate'),{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(payload)});
   const task=await responseJson(response),taskId=task.id||task.task_id;
   if(!taskId)throw new Error('Runway не вернул ID задачи.');
@@ -839,7 +841,7 @@ async function createStudioAsset(kind){
   resultNode.textContent='';
   if(isSong){
    const audio=document.createElement('audio');audio.controls=true;audio.preload='metadata';audio.src=output;audio.style.width='100%';
-   const link=document.createElement('a');link.href=output;link.target='_blank';link.rel='noopener';link.textContent='Открыть / скачать песню';
+   const link=document.createElement('a');link.href=output;link.target='_blank';link.rel='noopener';link.download='versal-song.mp3';link.className='music-download-link';link.textContent='Сохранить песню на iPhone';
    resultNode.append(audio,link);
   }else{
    const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='metadata';video.src=output;video.style.width='100%';video.style.borderRadius='14px';
