@@ -16,6 +16,7 @@ from .config import OPENAI_API_KEY, MODEL
 from .db import connect
 from .security import auth
 from .agent_orchestrator import CAPABILITIES
+from .model_json import parse_json_object
 
 router = APIRouter(prefix="/v1/evolution/global", tags=["global-evolution"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
@@ -115,7 +116,7 @@ def global_strategy(body: GlobalStrategyIn):
             max_output_tokens=1800,
             store=False,
         )
-        report = _validate_report(json.loads((response.output_text or "").strip()))
+        report = _validate_report(parse_json_object(response.output_text or ""))
     except HTTPException:
         raise
     except Exception as exc:
