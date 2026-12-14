@@ -7,7 +7,7 @@
   const status=document.getElementById('evolutionLabStatus');
   const latest=document.getElementById('evolutionLatest');
   const history=document.getElementById('evolutionHistory');
-  const config=()=>({server:(localStorage.getItem('nexus_server')||'').replace(/\\/+$/,''),token:localStorage.getItem('nexus_token')||''});
+  const config=()=>({server:(localStorage.getItem('nexus_server')||'').replace(/\/+$/,''),token:localStorage.getItem('nexus_token')||''});
   const session=()=>typeof sessionId==='string'&&sessionId?sessionId:'default';
   const setStatus=(message,isError=false)=>{status.textContent=message;status.dataset.state=isError?'error':'ok';};
   const request=async(path,options={})=>{
