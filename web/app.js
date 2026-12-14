@@ -582,7 +582,38 @@ async function send(){
           const plan=planData.plan;
           if(plan&&Array.isArray(plan.steps)&&plan.steps.length){
             const planText=[plan.title,plan.summary,...plan.steps.map(step=>step.number+'. '+step.description+(step.deliverable?' — результат: '+step.deliverable:'')),...(plan.risks||[]).map(risk=>'Важно: '+risk),planData.task_id?'Задача сохранена в постоянном журнале ядра VERSAL.':''].filter(Boolean).join('\\n');
-            bubble('План VERSAL INTELLIGENCE 6\\n'+planText,'assistant');
+            const planBubble=bubble('План VERSAL INTELLIGENCE 6\\n'+planText,'assistant');
+            if(planData.task_id){
+              for(const step of plan.steps){
+                if(!['conversation','research'].includes(step.capability)||step.requires_confirmation)continue;
+                const action=document.createElement('button');
+                action.type='button';
+                action.className='send';
+                action.textContent='Выполнить шаг '+step.number;
+                const output=document.createElement('div');
+                output.className='plan-step-result';
+                output.style.whiteSpace='pre-wrap';
+                output.style.marginTop='8px';
+                action.addEventListener('click',async()=>{
+                  action.disabled=true;
+                  output.textContent='VERSAL выполняет шаг…';
+                  try{
+                    const execution=await fetch(server+'/v1/agent/execute-step',{
+                      method:'POST',
+                      headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'},
+                      body:JSON.stringify({task_id:planData.task_id,step_number:step.number,session_id:requestSession}),
+                      signal:controller.signal
+                    });
+                    const result=await responseJson(execution);
+                    output.textContent='Результат шага '+step.number+':\\n'+result.result;
+                  }catch(error){
+                    if(error.name==='AbortError')output.textContent='Выполнение отменено.';
+                    else output.textContent='Не удалось выполнить шаг: '+(error.message||'ошибка сервера');
+                  }finally{action.disabled=false;}
+                });
+                planBubble.append(document.createElement('br'),action,output);
+              }
+            }
           }
         }else{
           console.warn('Планировщик недоступен; продолжаю обычный чат:',planResponse.status);
