@@ -10,6 +10,9 @@ import argparse
 import json
 import math
 import re
+import inspect
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -129,6 +132,16 @@ def main() -> None:
     if args.check_only:
         return
 
+    # Kaggle's base image changes over time. Install the training stack only
+    # when one of the required packages is absent; this requires notebook Internet.
+    import importlib.util
+    if any(importlib.util.find_spec(name) is None for name in ("datasets", "peft", "transformers", "accelerate")):
+        subprocess.check_call([
+            sys.executable, "-m", "pip", "install",
+            "transformers>=4.45,<5", "peft>=0.13,<1",
+            "datasets>=3,<5", "accelerate>=1,<2",
+        ])
+
     from datasets import Dataset
     from peft import LoraConfig, TaskType
     from transformers import (
@@ -165,7 +178,7 @@ def main() -> None:
     model.add_adapter(lora)
 
     output = Path(args.output)
-    training_args = TrainingArguments(
+    training_kwargs = dict(
         output_dir=str(output / "checkpoints"),
         num_train_epochs=args.epochs,
         per_device_train_batch_size=1,
@@ -175,13 +188,15 @@ def main() -> None:
         fp16=torch.cuda.is_available(),
         gradient_checkpointing=True,
         logging_steps=5,
-        eval_strategy="epoch",
         save_strategy="epoch",
         save_total_limit=1,
         report_to="none",
         seed=42,
         data_seed=42,
     )
+    strategy_arg = "eval_strategy" if "eval_strategy" in inspect.signature(TrainingArguments).parameters else "evaluation_strategy"
+    training_kwargs[strategy_arg] = "epoch"
+    training_args = TrainingArguments(**training_kwargs)
     trainer = Trainer(
         model=model,
         args=training_args,
