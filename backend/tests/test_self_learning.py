@@ -148,7 +148,7 @@ class SelfLearningTests(unittest.TestCase):
             ))
             self.assertTrue(learning._proposal_is_duplicate(
                 db, "session-a",
-                "Пользователь предпочитает пошаговые инструкции при настройке приложений."
+                "Пользователь предпочитает пошаговые инструкции."
             ))
             self.assertFalse(learning._proposal_is_duplicate(
                 db, "session-b",
