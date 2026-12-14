@@ -335,44 +335,105 @@ async function loadHistory(){
 const memoryStorageKey='versal_permanent_memory';
 const feedbackStorageKey='versal_feedback_preferences';
 function readMemoryItems(){
-  try{const items=JSON.parse(storageGet(memoryStorageKey)||'[]');return Array.isArray(items)?items.filter(item=>item&&typeof item.content==='string').slice(0,50):[]}
+  try{const items=JSON.parse(storageGet(memoryStorageKey)||'[]');return Array.isArray(items)?items.filter(item=>item&&typeof item.content==='string').slice(0,100):[]}
   catch{return []}
 }
 function saveMemoryItem(content){
   const items=readMemoryItems();
-  if(items.some(item=>item.content.toLocaleLowerCase('ru-RU')===content.toLocaleLowerCase('ru-RU')))return;
-  items.unshift({id:createSessionId(),content:content.slice(0,2000),created:Date.now()});
-  storageSet(memoryStorageKey,JSON.stringify(items.slice(0,50)));
+  if(items.some(item=>item.content.trim().toLocaleLowerCase('ru-RU')===content.trim().toLocaleLowerCase('ru-RU')))return;
+  items.unshift({id:'local-'+createSessionId(),content:content.slice(0,2000),created:Date.now()});
+  storageSet(memoryStorageKey,JSON.stringify(items.slice(0,100)));
 }
-function readFeedbackPreferences(){
-  try{const items=JSON.parse(storageGet(feedbackStorageKey)||'[]');return Array.isArray(items)?items.filter(item=>['concise','detailed','examples','steps','verify'].includes(item)).slice(0,10):[]}
-  catch{return []}
-}
-function loadMemory(){
+function renderMemoryItems(items){
   const list=$('#memoryList');
   if(!list)return;
   list.replaceChildren();
-  const items=readMemoryItems();
   if(!items.length){const empty=document.createElement('p');empty.className='memory-empty';empty.textContent='Пока нет сохранённых фактов.';list.append(empty);return;}
   for(const item of items){
     const row=document.createElement('div');row.className='memory-item';
     const content=document.createElement('span');content.textContent=item.content;
     const remove=document.createElement('button');remove.type='button';remove.className='memory-delete';remove.textContent='Удалить';remove.setAttribute('aria-label','Удалить запись памяти');
-    remove.addEventListener('click',()=>{
-      storageSet(memoryStorageKey,JSON.stringify(readMemoryItems().filter(entry=>entry.id!==item.id)));
-      row.remove();
-      if(!list.children.length){const empty=document.createElement('p');empty.className='memory-empty';empty.textContent='Пока нет сохранённых фактов.';list.append(empty);}
-      $('#memoryStatus').textContent='Запись удалена с этого устройства.';
+    remove.addEventListener('click',async()=>{
+      const {server,token}=config();
+      try{
+        if(server&&token&&/^\\d+$/.test(String(item.id))){
+          const response=await fetch(server+'/v1/memory/'+encodeURIComponent(item.id),{method:'DELETE',headers:{'Authorization':'Bearer '+token}});
+          await responseJson(response);
+        }
+        const remaining=readMemoryItems().filter(entry=>String(entry.id)!==String(item.id));
+        storageSet(memoryStorageKey,JSON.stringify(remaining));
+        renderMemoryItems(remaining);
+        $('#memoryStatus').textContent='Запись удалена из облачной памяти.';
+      }catch(error){$('#memoryStatus').textContent='Не удалось удалить запись из облака: '+(error.message||'ошибка сервера');}
     });
     row.append(content,remove);list.append(row);
   }
 }
-$('#saveMemory')?.addEventListener('click',()=>{
+async function loadMemory(){
+  const list=$('#memoryList');
+  if(!list)return;
+  renderMemoryItems(readMemoryItems());
+  const {server,token}=config();
+  if(!server||!token)return;
+  try{
+    let response=await fetch(server+'/v1/memory?session_id=profile',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
+    let data=await responseJson(response);
+    let remote=Array.isArray(data.items)?data.items:[];
+    const local=readMemoryItems();
+    if(!remote.length&&local.length){
+      for(const item of local){
+        await responseJson(await fetch(server+'/v1/memory',{
+          method:'POST',
+          headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+          body:JSON.stringify({session_id:'profile',content:item.content})
+        }));
+      }
+      response=await fetch(server+'/v1/memory?session_id=profile',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
+      data=await responseJson(response);
+      remote=Array.isArray(data.items)?data.items:[];
+    }
+    const normalized=remote.map(item=>({id:String(item.id),content:String(item.content||''),created:item.created_at?Date.parse(item.created_at)||Date.now():Date.now()})).filter(item=>item.content);
+    storageSet(memoryStorageKey,JSON.stringify(normalized));
+    renderMemoryItems(normalized);
+    $('#memoryStatus').textContent='Облачная память синхронизирована.';
+  }catch(error){
+    $('#memoryStatus').textContent='Облако памяти временно недоступно. Показаны сохранённые на устройстве записи.';
+    console.warn('Не удалось синхронизировать память VERSAL:',error);
+  }
+}
+async function saveMemoryToCloud(content){
+  const {server,token}=config();
+  if(!server||!token){saveMemoryItem(content);return false;}
+  const response=await fetch(server+'/v1/memory',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+    body:JSON.stringify({session_id:'profile',content})
+  });
+  await responseJson(response);
+  await loadMemory();
+  return true;
+}
+function readFeedbackPreferences(){
+  try{const items=JSON.parse(storageGet(feedbackStorageKey)||'[]');return Array.isArray(items)?items.filter(item=>['concise','detailed','examples','steps','verify'].includes(item)).slice(0,10):[]}
+  catch{return []}
+}
+async function loadMemoryLegacy(){renderMemoryItems(readMemoryItems())}
+$('#saveMemory')?.addEventListener('click',async()=>{
   const content=$('#memoryInput').value.trim();
   if(!content){$('#memoryStatus').textContent='Напиши, что нужно запомнить.';return;}
-  saveMemoryItem(content);$('#memoryInput').value='';
-  $('#memoryStatus').textContent='Сохранено на этом устройстве. VERSAL учтёт это в новых диалогах.';
-  loadMemory();
+  const button=$('#saveMemory');if(button)button.disabled=true;
+  try{
+    const cloudSaved=await saveMemoryToCloud(content);
+    if(!cloudSaved)$('#memoryStatus').textContent='Сохранено только на этом устройстве. Подключи сервер, чтобы синхронизировать память.';
+    else $('#memoryStatus').textContent='Сохранено в облачной памяти. VERSAL сможет учитывать это в новых диалогах и на других устройствах.';
+    $('#memoryInput').value='';
+    if(!cloudSaved)renderMemoryItems(readMemoryItems());
+  }catch(error){
+    saveMemoryItem(content);
+    renderMemoryItems(readMemoryItems());
+    $('#memoryStatus').textContent='Облако недоступно: запись сохранена локально и ещё не синхронизирована.';
+    console.warn('Не удалось сохранить память в облако:',error);
+  }finally{if(button)button.disabled=false;}
 });
 $('#memoryInput')?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();$('#saveMemory').click();}});
 $('#settingsBtn').addEventListener('click',()=>{
