@@ -22,7 +22,8 @@ from .security import auth, backup_auth
 from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories
 from .render_control import router as render_control_router
-from .self_learning import router as self_learning_router, init_learning_db
+from .self_learning import (router as self_learning_router, init_learning_db,
+                            get_active_learning_instruction)
 from .agent_orchestrator import router as agent_router
 from .living_brain import router as living_brain_router, init_brain_db
 
@@ -209,6 +210,15 @@ def chat(body: ChatIn):
     preference_keys = [row["preference"] for row in feedback if row["preference"]]
     preference_keys.extend(body.feedback_preferences)
     instructions = build_instructions(memory_items, preference_keys)
+    approved_learning = get_active_learning_instruction(body.session_id)
+    if approved_learning:
+        instructions += (
+            "\\n\\nОДОБРЕННАЯ ВЕРСИЯ ПОВЕДЕНИЯ VERSAL\\n"
+            "Следующее правило было отдельно проверено и вручную включено владельцем "
+            "этой сессии. Применяй его только если оно не противоречит текущему запросу, "
+            "фактам, системным правилам или требованиям безопасности:\\n- "
+            + approved_learning
+        )
     if body.web_search:
         instructions += "\n\nПОИСК В ИНТЕРНЕТЕ\nПользователь разрешил веб-поиск. Используй инструмент web_search для актуальных, изменчивых или требующих проверки сведений. Отделяй найденные факты от выводов и не выдумывай источники. Если поиск не дал надёжных результатов, прямо сообщи об этом."
     input_messages = [
