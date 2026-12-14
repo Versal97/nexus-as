@@ -1,6 +1,8 @@
 import unittest
 
-from backend.app.meta_intelligence import ReviewIn, classify_task, review_answer
+from backend.app.meta_intelligence import (
+    DeliberateIn, ReviewIn, classify_task, deliberate, review_answer,
+)
 
 
 class MetaIntelligenceTests(unittest.TestCase):
@@ -45,6 +47,41 @@ class MetaIntelligenceTests(unittest.TestCase):
             stakes="high",
         ))
         self.assertEqual(result["verification"]["decision"], "human_review")
+
+    def test_recursive_deliberation_runs_five_distinct_roles_without_provider_calls(self):
+        result = deliberate(DeliberateIn(
+            task="Проведи исследование и оцени вывод",
+            candidate_answer="Этот вывод гарантированно верен.",
+            evidence=["В отчёте описан предварительный результат."],
+        ))
+        self.assertEqual(result["provider_requests"], 0)
+        self.assertEqual(result["audit"]["role_count"], 5)
+        self.assertEqual(
+            [role["role"] for role in result["roles_executed"]],
+            ["strategist", "researcher", "skeptic", "verifier", "governor"],
+        )
+        self.assertEqual(result["synthesis"]["decision"], "needs_review")
+        self.assertEqual(result["audit"]["absolute_claim_count"], 1)
+
+    def test_recursive_deliberation_escalates_conflicts_and_high_stakes(self):
+        result = deliberate(DeliberateIn(
+            task="Оцени стратегическое решение",
+            candidate_answer="Вариант А лучше.",
+            evidence=["Вариант А быстрее."],
+            known_conflicts=["Второй источник противоречит первому."],
+            stakes="high",
+        ))
+        self.assertEqual(result["synthesis"]["decision"], "revise")
+        self.assertTrue(result["roles_executed"][-1]["human_review_required"])
+
+    def test_recursive_deliberation_never_executes_or_changes_production(self):
+        result = deliberate(DeliberateIn(
+            task="Составь план",
+            candidate_answer="Сначала определить цель.",
+        ))
+        self.assertFalse(result["audit"]["code_executed"])
+        self.assertFalse(result["audit"]["production_changed"])
+        self.assertTrue(result["audit"]["human_approval_required_for_changes"])
 
     def test_review_never_executes_or_changes_production(self):
         result = review_answer(ReviewIn(task="План работы", answer="Сначала проверить."))
