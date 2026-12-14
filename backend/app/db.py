@@ -1,7 +1,28 @@
 import sqlite3
-from .config import DB_PATH
+
+from .config import DB_PATH, TURSO_AUTH_TOKEN, TURSO_DATABASE_URL
+
+
+def using_turso():
+    return bool(TURSO_DATABASE_URL and TURSO_AUTH_TOKEN)
+
 
 def connect():
+    if using_turso():
+        import turso_serverless
+
+        db = turso_serverless.connect(
+            TURSO_DATABASE_URL,
+            auth_token=TURSO_AUTH_TOKEN,
+        )
+        db.row_factory = turso_serverless.Row
+        return db
+
+    if TURSO_DATABASE_URL or TURSO_AUTH_TOKEN:
+        raise RuntimeError(
+            "Both TURSO_DATABASE_URL and TURSO_AUTH_TOKEN must be configured."
+        )
+
     db = sqlite3.connect(DB_PATH, timeout=30)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA busy_timeout = 30000")
@@ -9,9 +30,11 @@ def connect():
     db.execute("PRAGMA synchronous = FULL")
     return db
 
+
 def init_db():
     with connect() as db:
-        db.execute("PRAGMA journal_mode = WAL")
+        if not using_turso():
+            db.execute("PRAGMA journal_mode = WAL")
         db.execute("CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL DEFAULT 'legacy', content TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP)")
         memory_columns = {row["name"] for row in db.execute("PRAGMA table_info(memories)")}
         if "session_id" not in memory_columns:
