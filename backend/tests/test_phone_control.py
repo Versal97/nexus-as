@@ -4,6 +4,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from fastapi import HTTPException
+
 from backend.app import phone_control
 
 
@@ -58,7 +60,8 @@ class PhonePlanValidationTests(unittest.TestCase):
                 routine_id = saved["routine"]["id"]
                 self.assertEqual(len(phone_control.list_phone_routines("phone-A")["routines"]), 1)
                 self.assertEqual(phone_control.list_phone_routines("phone-B")["routines"], [])
-                self.assertEqual(phone_control.delete_phone_routine(routine_id, "phone-B")["status"], "deleted")
+                with self.assertRaises(HTTPException):
+                    phone_control.delete_phone_routine(routine_id, "phone-B")
                 self.assertEqual(len(phone_control.list_phone_routines("phone-A")["routines"]), 1)
                 self.assertEqual(phone_control.delete_phone_routine(routine_id, "phone-A")["status"], "deleted")
                 self.assertEqual(phone_control.list_phone_routines("phone-A")["routines"], [])
