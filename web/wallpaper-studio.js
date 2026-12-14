@@ -4,7 +4,7 @@
  const button=document.getElementById('createWallpaper');
  const result=document.getElementById('wallpaperResult');
  if(!promptNode||!styleNode||!button||!result)return;
- const config=()=>({server:(localStorage.getItem('nexus_server')||'').replace(/\\/+$/,''),token:localStorage.getItem('nexus_token')||''});
+ const config=()=>({server:(localStorage.getItem('nexus_server')||'').replace(/\/+$/,''),token:localStorage.getItem('nexus_token')||''});
  button.addEventListener('click',async()=>{
   const description=promptNode.value.trim();
   if(!description){result.textContent='Сначала опиши, какую заставку создать.';promptNode.focus();return;}
