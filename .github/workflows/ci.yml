@@ -32,4 +32,5 @@ jobs:
       - name: Check frontend JavaScript
         run: |
           node --check web/app.js
+          node --check web/self-learning.js
           node --check web/sw.js
