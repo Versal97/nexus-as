@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
 <title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=57"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
-<link rel="stylesheet" href="bottom-nav-v60.css?v=64"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=1"><style>
+<link rel="stylesheet" href="bottom-nav-v60.css?v=64"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=2"><style>
 .server-control-panel{position:fixed;z-index:35;inset:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 86px);overflow:auto;padding:20px 16px 24px;border:1px solid rgba(115,183,255,.25);border-radius:24px;background:rgba(7,13,28,.97);color:#f4f8ff;box-shadow:0 18px 70px #000b;backdrop-filter:blur(22px)}
 .server-control-panel[hidden]{display:none}
 .server-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
@@ -135,7 +135,7 @@
  <p class="server-panel-note">Перезапуск и деплой выполняются только после отдельного подтверждения. Деплой запускает последний подключённый commit.</p>
 </section>
   <section id="evolutionEnginePanel" class="versal-evolution-panel" hidden aria-label="Эволюция ИИ">
-   <div class="evolution-heading"><div><span class="evolution-kicker">VERSAL AUTONOMOUS SYSTEM</span><h3>Эволюция ИИ</h3><p>Анализ системы, предложения по улучшению и журнал решений.</p></div><span id="evolutionEngineState" class="evolution-state">Проверка…</span></div>
+   <div class="evolution-heading"><div class="evolution-title"><span class="evolution-kicker">VERSAL AUTONOMOUS SYSTEM</span><h3>Эволюция ИИ</h3><p>Анализ системы, предложения по улучшению и журнал решений.</p></div><div class="evolution-heading-actions"><span id="evolutionEngineState" class="evolution-state">Проверка…</span><button id="closeEvolutionEngine" class="evolution-close" type="button" aria-label="Закрыть вкладку Эволюция ИИ" title="Закрыть">×</button></div></div>
    <div class="evolution-stats">
     <div><strong id="evolutionCycles">—</strong><small>Циклы</small></div>
     <div><strong id="evolutionPending">—</strong><small>Ожидают</small></div>
@@ -177,6 +177,7 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
   }
  }
 }));
+document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{document.getElementById('evolutionEnginePanel').hidden=true;});
 </script>
 <button id="settingsBtn" type="button" hidden aria-hidden="true"></button>
 <dialog id="featureConfirm" class="feature-confirm"><form method="dialog"><h2>Подтверждение изменения</h2><p id="featureConfirmText">Изменить настройку?</p><div class="actions"><button id="featureConfirmNo" type="button" class="secondary">Нет</button><button id="featureConfirmYes" type="button" class="send">Да</button></div></form></dialog>
