@@ -25,7 +25,7 @@ from .render_control import router as render_control_router
 from .self_learning import (router as self_learning_router, init_learning_db,
                             get_active_learning_instruction)
 from .agent_orchestrator import router as agent_router
-from .phone_control import router as phone_control_router
+from .phone_control import router as phone_control_router, init_phone_db
 from .living_brain import router as living_brain_router, init_brain_db
 
 logger = logging.getLogger(__name__)
@@ -46,6 +46,7 @@ def startup():
     init_db()
     init_learning_db()
     init_brain_db()
+    init_phone_db()
     if using_turso():
         logger.info("VERSAL AI database backend: Turso Cloud")
     else:
