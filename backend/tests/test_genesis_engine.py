@@ -30,6 +30,20 @@ class GenesisEngineTests(unittest.TestCase):
         self.assertIn("G3A", gate_ids)
         self.assertEqual(gate_ids.index("G3A"), 3)
 
+    def test_absolute_intelligence_request_selects_advanced_workstreams(self):
+        plan = build_genesis_plan(GenesisPlanIn(
+            task=(
+                "Build VERSAL meta-learning, scientific discovery, intelligence genome, "
+                "model factory and benchmark laboratory"
+            ),
+            objectives=["Record experiments and compare model weights"],
+        ))
+        ids = {item["id"] for item in plan["workstreams"]}
+        self.assertTrue({
+            "meta_learning", "scientific_discovery", "genome",
+            "model_factory", "benchmark", "governance",
+        }.issubset(ids))
+
     def test_plan_never_executes_or_changes_production(self):
         plan = build_genesis_plan(GenesisPlanIn(
             task="Create agents and deploy a new model",
