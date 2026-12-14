@@ -381,6 +381,16 @@ def run_due_scheduled_reflections():
                 )
             results.append({"session_id": session_id, "status": "error",
                             "error": "HTTP " + str(exc.status_code)})
+        except Exception:
+            # Persist a sanitized failure marker; never expose exception details or secrets.
+            record_autonomous_cycle(session_id, "error", error_code="internal_error", connect_factory=connect)
+            with connect() as db:
+                db.execute(
+                    "UPDATE learning_schedules SET last_error = ? WHERE session_id = ?",
+                    ("Internal error", session_id)
+                )
+            results.append({"session_id": session_id, "status": "error",
+                            "error": "Internal error"})
     return {"processed": len(results), "results": results,
             "note": "Автоматический запуск только создаёт предложения. Одобрение всегда вручную."}
 
