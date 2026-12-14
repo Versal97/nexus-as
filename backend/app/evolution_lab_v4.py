@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
+import logging
 from openai import OpenAI
 from pydantic import BaseModel, Field
 
@@ -12,8 +13,10 @@ from .config import OPENAI_API_KEY, MODEL
 from .db import connect
 from .security import auth
 from .model_json import parse_json_object
+from .provider_errors import provider_error_detail
 
 router = APIRouter(prefix="/v1/evolution/lab", tags=["evolution-lab"])
+logger = logging.getLogger(__name__)
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 
 ROLES = [
@@ -152,7 +155,8 @@ def run_council(body: CouncilIn):
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(502, "Совет не смог сформировать проверяемый результат.") from exc
+        logger.exception("Evolution council review failed")
+        raise HTTPException(502, "Совет не смог сформировать проверяемый результат. " + provider_error_detail(exc)) from exc
 
     review_id = str(uuid.uuid4())
     experiment_id = str(uuid.uuid4())
