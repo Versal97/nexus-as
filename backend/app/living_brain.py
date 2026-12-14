@@ -1,0 +1,133 @@
+"""VERSAL LIVING BRAIN: persistent task memory and operational health.
+
+This module adds a durable task ledger around the existing planner. It does not
+execute tools or claim autonomous work has happened.
+"""
+import json
+import uuid
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from .db import connect
+from .security import auth
+
+router = APIRouter(prefix="/v1/brain", tags=["living-brain"])
+
+
+def init_brain_db():
+    with connect() as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS agent_tasks (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL,
+                task TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'planned'
+                    CHECK(status IN ('planned', 'completed', 'failed', 'cancelled')),
+                plan_json TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS agent_tasks_session_created "
+            "ON agent_tasks(session_id, created_at)"
+        )
+
+
+def save_planned_task(session_id: str, task: str, plan: dict) -> str:
+    task_id = str(uuid.uuid4())
+    with connect() as db:
+        db.execute(
+            "INSERT INTO agent_tasks(id, session_id, task, status, plan_json) "
+            "VALUES (?, ?, ?, 'planned', ?)",
+            (task_id, session_id, task, json.dumps(plan, ensure_ascii=False)),
+        )
+    return task_id
+
+
+@router.get("/status", dependencies=[Depends(auth)])
+def brain_status(session_id: str = Query(default="default", min_length=1, max_length=128)):
+    with connect() as db:
+        messages = db.execute(
+            "SELECT COUNT(*) AS count FROM chat_messages WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()
+        memories = db.execute(
+            "SELECT COUNT(*) AS count FROM memories WHERE session_id IN (?, 'profile')",
+            (session_id,),
+        ).fetchone()
+        tasks = db.execute(
+            "SELECT status, COUNT(*) AS count FROM agent_tasks "
+            "WHERE session_id = ? GROUP BY status",
+            (session_id,),
+        ).fetchall()
+        pending = db.execute(
+            "SELECT COUNT(*) AS count FROM learning_proposals "
+            "WHERE session_id = ? AND status = 'pending'",
+            (session_id,),
+        ).fetchone()
+    task_counts = {"planned": 0, "completed": 0, "failed": 0, "cancelled": 0}
+    for row in tasks:
+        if row["status"] in task_counts:
+            task_counts[row["status"]] = row["count"]
+    return {
+        "engine": "VERSAL LIVING BRAIN",
+        "session_id": session_id,
+        "state": "operational",
+        "systems": {
+            "persistent_task_ledger": "available",
+            "session_memory": "available",
+            "learning_review": "human_approval_required",
+            "external_action_execution": "not_enabled",
+        },
+        "activity": {
+            "chat_messages": messages["count"],
+            "memories": memories["count"],
+            "tasks": task_counts,
+            "learning_proposals_pending": pending["count"],
+        },
+    }
+
+
+@router.get("/tasks", dependencies=[Depends(auth)])
+def list_brain_tasks(
+    session_id: str = Query(default="default", min_length=1, max_length=128),
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id, session_id, task, status, plan_json, created_at, updated_at "
+            "FROM agent_tasks WHERE session_id = ? ORDER BY created_at DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+    items = []
+    for row in rows:
+        item = dict(row)
+        try:
+            item["plan"] = json.loads(item.pop("plan_json"))
+        except (TypeError, ValueError):
+            item["plan"] = None
+            item.pop("plan_json", None)
+        items.append(item)
+    return {"items": items, "count": len(items)}
+
+
+class TaskStatusIn(BaseModel):
+    status: str = Field(pattern="^(completed|failed|cancelled)$")
+
+
+@router.post("/tasks/{task_id}/status", dependencies=[Depends(auth)])
+def update_task_status(
+    task_id: str,
+    body: TaskStatusIn,
+    session_id: str = Query(default="default", min_length=1, max_length=128),
+):
+    with connect() as db:
+        updated = db.execute(
+            "UPDATE agent_tasks SET status = ?, updated_at = CURRENT_TIMESTAMP "
+            "WHERE id = ? AND session_id = ? AND status = 'planned'",
+            (body.status, task_id, session_id),
+        )
+        if updated.rowcount != 1:
+            raise HTTPException(404, "Активная запланированная задача не найдена.")
+    return {"updated": True, "task_id": task_id, "status": body.status}
