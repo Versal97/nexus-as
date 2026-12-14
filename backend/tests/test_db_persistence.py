@@ -1,6 +1,8 @@
 import os
 import sqlite3
 import tempfile
+import sys
+import types
 import unittest
 from unittest.mock import patch
 
@@ -36,6 +38,35 @@ class DatabaseDurabilityTests(unittest.TestCase):
                     os.remove(path + suffix)
                 except FileNotFoundError:
                     pass
+
+    def test_turso_backend_uses_remote_dbapi_driver(self):
+        class FakeConnection:
+            def __init__(self):
+                self.row_factory = None
+
+        class FakeDriver(types.ModuleType):
+            Row = object
+
+            def connect(self, url, auth_token):
+                self.args = (url, auth_token)
+                self.connection = FakeConnection()
+                return self.connection
+
+        driver = FakeDriver("turso_serverless")
+        with patch.object(db, "TURSO_DATABASE_URL", "libsql://example.turso.io"), patch.object(
+            db, "TURSO_AUTH_TOKEN", "test-token"
+        ), patch.dict(sys.modules, {"turso_serverless": driver}):
+            connection = db.connect()
+            self.assertIs(connection, driver.connection)
+            self.assertEqual(driver.args, ("libsql://example.turso.io", "test-token"))
+            self.assertIs(connection.row_factory, driver.Row)
+
+    def test_partial_turso_configuration_fails_closed(self):
+        with patch.object(db, "TURSO_DATABASE_URL", "libsql://example.turso.io"), patch.object(
+            db, "TURSO_AUTH_TOKEN", ""
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Both TURSO_DATABASE_URL"):
+                db.connect()
 
 
 if __name__ == "__main__":
