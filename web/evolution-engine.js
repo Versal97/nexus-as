@@ -93,6 +93,14 @@
    if(item.conditions?.length)card.append(el('small','evolution-registry-condition','Условия: '+item.conditions.join(' ')));
    root.append(card);
   }
+  const ci=data.ci||{};
+  if(ci.state==='available'){
+   const run=ci.latest_run||{};
+   const last=ci.last_successful_run||{};
+   root.append(el('p','evolution-registry-note','GitHub Actions: '+(run.conclusion||run.status||'выполняется')+' · последний запуск: '+(run.updated_at||run.created_at||'дата неизвестна')+' · последний успешный: '+(last.updated_at||'ещё не было')));
+  }else{
+   root.append(el('p','evolution-registry-note','GitHub Actions: результат пока недоступен ('+(ci.message||'источник не ответил')+'). Даты успешного теста не подставляются.'));
+  }
   if(data.note)root.append(el('p','evolution-registry-note',data.note));
   const strategyButton=$('runGlobalStrategy');
   if(strategyButton)strategyButton.addEventListener('click',runGlobalStrategy);
