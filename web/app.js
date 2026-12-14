@@ -514,6 +514,14 @@ async function send(){
     await generateImage(referenceImage,message);
     return;
   }
+  // Обычные команды генерации изображений из чата направляем в image API,
+  // чтобы модель не отвечала программным кодом вместо готовой картинки.
+  const imageGenerationIntent=/(?:сгенерируй|сгенерировать|создай|создать|нарисуй|нарисовать|изобрази|изобразить|сделай|сделать|покажи|показать)\\s+(?:(?:мне|пожалуйста|новую|новый|реалистичную|реалистичный|красивую|красивый|фотореалистичную|фотореалистичный)\\s+)*(?:картинк\\w*|изображени\\w*|фото\\w*|иллюстраци\\w*|постер\\w*|обложк\\w*|арт\\w*)/i.test(message)
+    ||/(?:сгенерируй|создай|нарисуй|изобрази)\\s+.+\\s+(?:высокого качества|фотореалистичн\\w*|как фотографию)/i.test(message);
+  if(imageGenerationIntent&&!attachedImage){
+    await generateImage(null,message);
+    return;
+  }
   if(!message||sendBtn.disabled)return;
   const {server,token}=config();
   if(!server||!token){
