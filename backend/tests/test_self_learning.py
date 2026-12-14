@@ -84,6 +84,20 @@ class SelfLearningTests(unittest.TestCase):
             ).fetchone()["status"]
         self.assertEqual(status, "rejected")
 
+
+    def test_schedule_is_disabled_by_default_and_can_be_enabled(self):
+        default = learning.get_schedule("session-a")
+        self.assertFalse(default["enabled"])
+        saved = learning.update_schedule(
+            learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=72)
+        )
+        self.assertTrue(saved["enabled"])
+        self.assertEqual(saved["interval_hours"], 72)
+
+    def test_schedule_rejects_intervals_outside_allowed_values(self):
+        with self.assertRaises(Exception):
+            learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=12)
+
     def test_reflection_requires_a_plain_json_array(self):
         self.assertEqual(learning._parse_proposals('[{"content":"ok"}]')[0]["content"], "ok")
         with self.assertRaises(ValueError):
