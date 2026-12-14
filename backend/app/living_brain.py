@@ -73,6 +73,14 @@ def save_step_run(task_id: str, session_id: str, step_number: int, capability: s
     return run_id
 
 
+def update_step_run(run_id: str, status: str, result: str = ""):
+    with connect() as db:
+        db.execute(
+            "UPDATE agent_step_runs SET status = ?, result = ? WHERE id = ?",
+            (status, result[:20000], run_id),
+        )
+
+
 @router.get("/status", dependencies=[Depends(auth)])
 def brain_status(session_id: str = Query(default="default", min_length=1, max_length=128)):
     with connect() as db:
@@ -115,6 +123,27 @@ def brain_status(session_id: str = Query(default="default", min_length=1, max_le
             "learning_proposals_pending": pending["count"],
         },
     }
+
+
+@router.get("/tasks/{task_id}/runs", dependencies=[Depends(auth)])
+def list_step_runs(
+    task_id: str,
+    session_id: str = Query(default="default", min_length=1, max_length=128),
+):
+    with connect() as db:
+        task = db.execute(
+            "SELECT id FROM agent_tasks WHERE id = ? AND session_id = ?",
+            (task_id, session_id),
+        ).fetchone()
+        if not task:
+            raise HTTPException(404, "Задача не найдена.")
+        rows = db.execute(
+            "SELECT id, step_number, capability, status, result, created_at "
+            "FROM agent_step_runs WHERE task_id = ? AND session_id = ? "
+            "ORDER BY created_at, step_number",
+            (task_id, session_id),
+        ).fetchall()
+    return {"items": [dict(row) for row in rows]}
 
 
 @router.get("/tasks", dependencies=[Depends(auth)])
