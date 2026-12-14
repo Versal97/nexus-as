@@ -24,8 +24,8 @@ from .brain import build_instructions, select_relevant_memories
 from .render_control import router as render_control_router
 from .self_learning import (router as self_learning_router, init_learning_db,
                             get_active_learning_instruction)
-from .agent_orchestrator import router as agent_router
-from .living_brain import router as living_brain_router, init_brain_db
+from .agent_orchestrator import router as agent_router, CAPABILITIES
+from .living_brain import router as living_brain_router, init_brain_db, brain_status, list_brain_tasks
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +69,7 @@ class ChatIn(BaseModel):
     feedback_preferences: list[Literal["concise", "detailed", "examples", "steps", "verify"]] = Field(default_factory=list, max_length=10)
     image_data: Optional[str] = Field(default=None, max_length=15_000_000)
     web_search: bool = False
+    include_runtime_diagnostics: bool = False
 class SpeechIn(BaseModel):
     text: str = Field(min_length=1, max_length=12000)
     voice: Literal["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse"] = "coral"
@@ -210,6 +211,40 @@ def chat(body: ChatIn):
     preference_keys = [row["preference"] for row in feedback if row["preference"]]
     preference_keys.extend(body.feedback_preferences)
     instructions = build_instructions(memory_items, preference_keys)
+    if body.include_runtime_diagnostics:
+        try:
+            brain_snapshot = brain_status(session_id=body.session_id)
+            task_snapshot = list_brain_tasks(session_id=body.session_id, limit=10)
+            executable = {"conversation", "research"}
+            capability_snapshot = {
+                "items": CAPABILITIES,
+                "executable_now": sorted(executable),
+                "planning_only": sorted(
+                    item["id"] for item in CAPABILITIES
+                    if item["id"] not in executable
+                ),
+            }
+            runtime_snapshot = {
+                "source": "live_backend_database",
+                "session_id": body.session_id,
+                "capabilities": capability_snapshot,
+                "living_brain": brain_snapshot,
+                "tasks": task_snapshot,
+            }
+            instructions += (
+                "\n\nПОДТВЕРЖДЁННАЯ ДИАГНОСТИКА VERSAL BACKEND\n"
+                "Следующие данные получены сервером непосредственно из его модулей и базы данных "
+                "для текущей сессии. Используй их как факты только в пределах указанных полей. "
+                "Не называй planning-only возможности исполняемыми. Если поле отсутствует, "
+                "сообщи, что оно не проверено. Не утверждай, что выполнил действия, которых нет в журнале.\n"
+                + json.dumps(runtime_snapshot, ensure_ascii=False)
+            )
+        except Exception as exc:
+            instructions += (
+                "\n\nДИАГНОСТИКА VERSAL BACKEND НЕ УДАЛАСЬ\n"
+                "Сервер не смог получить снимок Living Brain: " + type(exc).__name__ +
+                ". Не выдумывай статус модулей; сообщи, что проверка не завершилась."
+            )
     approved_learning = get_active_learning_instruction(body.session_id)
     if approved_learning:
         instructions += (
