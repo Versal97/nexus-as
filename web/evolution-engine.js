@@ -94,6 +94,26 @@
    root.append(card);
   }
   if(data.note)root.append(el('p','evolution-registry-note',data.note));
+  const strategyButton=$('runGlobalStrategy');
+  if(strategyButton)strategyButton.addEventListener('click',runGlobalStrategy);
+ }
+ async function runGlobalStrategy(){
+  const button=$('runGlobalStrategy'),root=$('globalEvolutionResult');
+  if(!button||!root)return;
+  button.disabled=true;root.replaceChildren(el('p','evolution-registry-note','VERSAL анализирует глобальные направления развития…'));
+  try{
+   const data=await request('/v1/evolution/global/strategy',{method:'POST',body:JSON.stringify({focus:'Глобально масштабная эволюция интеллекта, надёжности и архитектуры VERSAL AI'})});
+   const report=data.report||{};
+   root.replaceChildren(el('h4','',report.title||'Стратегический отчёт'),el('p','',report.summary||''));
+   for(const item of report.priorities||[]){
+    const card=el('article','evolution-registry-item');
+    card.append(el('strong','',item.name),el('p','',item.rationale),el('p','','Следующий шаг: '+item.next_step),el('small','','Горизонт: '+item.horizon+' · Успех: '+(item.success_measure||'не задан')+' · Риск: '+(item.risk||'не оценён')));
+    root.append(card);
+   }
+   root.append(el('p','evolution-registry-note','Отчёт сохранён. Использованы только метаданные возможностей; код не исполнялся, production не менялся. Реализация приоритетов требует отдельного подтверждения.'));
+  }catch(error){root.replaceChildren(el('p','',error.message||'Не удалось сформировать стратегический отчёт.'));}
+  finally{button.disabled=false;}
+ }
  }
  function renderAudit(items){
   const root=$('evolutionEngineAudit');root.replaceChildren();

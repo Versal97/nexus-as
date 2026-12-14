@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
 <title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=57"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
-<link rel="stylesheet" href="bottom-nav-v60.css?v=64"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=3"><style>
+<link rel="stylesheet" href="bottom-nav-v60.css?v=64"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=4"><style>
 .server-control-panel{position:fixed;z-index:35;inset:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 86px);overflow:auto;padding:20px 16px 24px;border:1px solid rgba(115,183,255,.25);border-radius:24px;background:rgba(7,13,28,.97);color:#f4f8ff;box-shadow:0 18px 70px #000b;backdrop-filter:blur(22px)}
 .server-control-panel[hidden]{display:none}
 .server-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
@@ -144,7 +144,7 @@
    <div class="evolution-actions"><button id="runEvolutionCycle" type="button">✦ Запустить анализ</button><button id="refreshEvolutionEngine" type="button">↻ Обновить</button></div>
    <p id="evolutionEngineMessage" class="evolution-message" role="status" aria-live="polite">Подключение к серверу…</p>
    <h4>Предложения системы</h4><div id="evolutionEngineProposals" class="evolution-proposals-list"><p>Загружаю предложения…</p></div>
-   <details class="evolution-registry"><summary>Проверяемый реестр возможностей VERSAL</summary><p class="evolution-registry-note">Статус строится по реально зарегистрированным API-маршрутам. Успешный CI-тест не заявляется без отдельного подтверждения.</p><div id="evolutionCapabilityRegistry"><p>Загружаю реестр…</p></div></details>
+   <details class="evolution-registry"><summary>Проверяемый реестр возможностей VERSAL</summary><p class="evolution-registry-note">Статус строится по реально зарегистрированным API-маршрутам. Успешный CI-тест не заявляется без отдельного подтверждения.</p><div id="evolutionCapabilityRegistry"><p>Загружаю реестр…</p></div><div class="global-evolution-tools"><button id="runGlobalStrategy" type="button">✦ Глобальная стратегия развития</button><div id="globalEvolutionResult" aria-live="polite"></div></div></details>
    <details class="evolution-audit"><summary>Журнал действий</summary><div id="evolutionEngineAudit">Загружаю журнал…</div></details>
    <p class="evolution-warning">Важно: сейчас движок анализирует состояние и создаёт предложения. Одобрение не запускает код и не публикует обновления. Изменения проходят отдельную проверку.</p>
   </section>
@@ -332,5 +332,5 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
 
 
 
-<script src="./evolution-engine.js?v=3"></script>
+<script src="./evolution-engine.js?v=4"></script>
 </body></html>
