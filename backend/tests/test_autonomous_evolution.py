@@ -48,7 +48,7 @@ class AutonomousEvolutionEngineTests(unittest.TestCase):
         second = lab.run_evolution_cycle(lab.EvolutionCycleIn())
         self.assertGreater(first["created_count"], 0)
         self.assertEqual(second["created_count"], 0)
-        self.assertEqual(lab.evolution_engine_proposals()["count"], first["created_count"])
+        self.assertEqual(lab.evolution_engine_proposals(session_id="default", status="all", limit=30)["count"], first["created_count"])
 
     def test_approval_is_audited_but_does_not_execute_code(self):
         cycle = lab.run_evolution_cycle(lab.EvolutionCycleIn())
