@@ -20,4 +20,4 @@ VERSAL AI 6 — КОГНИТИВНЫЙ ПРОТОКОЛ
 
 def add_cognitive_protocol(instructions: str) -> str:
     """Attach the operational protocol to the model's stable instructions."""
-    return instructions.rstrip() + "\\n\\n" + COGNITIVE_PROTOCOL + "\\n"
+    return instructions.rstrip() + "\n\n" + COGNITIVE_PROTOCOL + "\n"
