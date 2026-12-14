@@ -7,6 +7,12 @@
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
 <title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=57"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
 <link rel="stylesheet" href="bottom-nav-v60.css?v=64"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=5"><style>
+.home-evolution-launches{display:grid;gap:10px;width:min(92%,420px);margin:22px auto 8px}
+.home-evolution-launch{display:flex;align-items:center;gap:12px;width:100%;margin:0;padding:15px 16px;border:1px solid rgba(115,183,255,.3);border-radius:18px;background:linear-gradient(135deg,rgba(24,52,88,.92),rgba(12,25,48,.96));color:#f4f8ff;text-align:left;box-shadow:0 10px 32px #0004}
+.home-evolution-launch.engine{border-color:rgba(91,205,157,.35);background:linear-gradient(135deg,rgba(24,65,51,.94),rgba(12,35,29,.97))}
+.home-evolution-launch .home-evolution-icon{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:14px;background:#67b8ff20;color:#8fd0ff;font-size:23px}
+.home-evolution-launch.engine .home-evolution-icon{background:#64dca51c;color:#8be2b5}
+.home-evolution-launch b{display:block;font-size:14px}.home-evolution-launch small{display:block;margin-top:4px;color:#a8bad2;font-size:11px}
 .server-control-panel{position:fixed;z-index:35;inset:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 86px);overflow:auto;padding:20px 16px 24px;border:1px solid rgba(115,183,255,.25);border-radius:24px;background:rgba(7,13,28,.97);color:#f4f8ff;box-shadow:0 18px 70px #000b;backdrop-filter:blur(22px)}
 .server-control-panel[hidden]{display:none}
 .server-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
@@ -31,7 +37,7 @@
 </style></head>
 <body>
 <aside id="historyPanel" class="history-panel" aria-label="История чатов" hidden><div class="history-heading"><b>История</b><button id="closeHistory" class="ghost" type="button" aria-label="Закрыть">✕</button></div><label class="history-search-wrap"><span aria-hidden="true">⌕</span><input id="historySearch" type="search" autocomplete="off" placeholder="Поиск запросов и диалогов" aria-label="Поиск запросов и диалогов"></label><div id="historyList" class="history-list"></div></aside>
-<main><section id="chat" class="chat"><div class="welcome"><div class="orb">✦</div><h1>Привет. Я VERSAL.</h1><p>Задай вопрос — начнём.</p></div></section>
+<main><section id="chat" class="chat"><div class="welcome"><div class="orb">✦</div><h1>Привет. Я VERSAL.</h1><p>Задай вопрос — начнём.</p><div class="home-evolution-launches"><button id="homeEvolutionLaunch" class="home-evolution-launch" type="button"><span class="home-evolution-icon">✦</span><span><b>Эволюция ИИ</b><small>Глобальная стратегия и развитие VERSAL</small></span></button><button id="homeEvolutionEngineLaunch" class="home-evolution-launch engine" type="button"><span class="home-evolution-icon">⌘</span><span><b>Evolution Engine</b><small>Циклы, реестр возможностей и эксперименты</small></span></button></div></div></section>
 <div class="document-actions" id="toolsPanel" hidden>
  <section class="tools-sheet" aria-label="Инструменты VERSAL">
   <div class="tools-sheet-grabber"></div>
@@ -136,7 +142,7 @@
 </section>
   <section id="evolutionEnginePanel" class="versal-evolution-panel" hidden aria-label="Эволюция ИИ">
    <div class="evolution-heading"><div class="evolution-title"><span class="evolution-kicker">VERSAL AUTONOMOUS SYSTEM</span><h3>Эволюция ИИ</h3><p>Анализ системы, предложения по улучшению и журнал решений.</p></div><div class="evolution-heading-actions"><span id="evolutionEngineState" class="evolution-state">Проверка…</span><button id="closeEvolutionEngine" class="evolution-close" type="button" aria-label="Закрыть вкладку Эволюция ИИ" title="Закрыть">×</button></div></div>
-   <div class="evolution-stats">
+   <div class="evolution-stats" id="evolutionEngineCore">
     <div><strong id="evolutionCycles">—</strong><small>Циклы</small></div>
     <div><strong id="evolutionPending">—</strong><small>Ожидают</small></div>
     <div><strong id="evolutionApproved">—</strong><small>Одобрено</small></div>
@@ -144,7 +150,7 @@
    <div class="evolution-actions"><button id="runEvolutionCycle" type="button">✦ Запустить анализ</button><button id="refreshEvolutionEngine" type="button">↻ Обновить</button></div>
    <p id="evolutionEngineMessage" class="evolution-message" role="status" aria-live="polite">Подключение к серверу…</p>
    <h4>Предложения системы</h4><div id="evolutionEngineProposals" class="evolution-proposals-list"><p>Загружаю предложения…</p></div>
-   <details class="evolution-registry"><summary>Проверяемый реестр возможностей VERSAL</summary><p class="evolution-registry-note">Статус строится по реально зарегистрированным API-маршрутам. Успешный CI-тест не заявляется без отдельного подтверждения.</p><div id="evolutionCapabilityRegistry"><p>Загружаю реестр…</p></div><div class="global-evolution-tools"><button id="runGlobalStrategy" type="button">✦ Глобальная стратегия развития</button><div id="globalEvolutionResult" aria-live="polite"></div><button id="runEvolutionCouncil" type="button">✦ Совет независимых специалистов · Evolution 4.0</button><div id="evolutionCouncilResult" aria-live="polite"></div><h4>Лаборатория гипотез и экспериментов</h4><p class="evolution-registry-note">Результаты подтверждаются только по внесённым доказательствам и измерениям.</p><div id="evolutionExperiments"><p>Загружаю эксперименты…</p></div></div></details>
+   <details class="evolution-registry"><summary>Проверяемый реестр возможностей VERSAL</summary><p class="evolution-registry-note">Статус строится по реально зарегистрированным API-маршрутам. Успешный CI-тест не заявляется без отдельного подтверждения.</p><div id="evolutionCapabilityRegistry"><p>Загружаю реестр…</p></div><div class="global-evolution-tools" id="evolutionStrategyCore"><button id="runGlobalStrategy" type="button">✦ Глобальная стратегия развития</button><div id="globalEvolutionResult" aria-live="polite"></div><button id="runEvolutionCouncil" type="button">✦ Совет независимых специалистов · Evolution 4.0</button><div id="evolutionCouncilResult" aria-live="polite"></div><h4>Лаборатория гипотез и экспериментов</h4><p class="evolution-registry-note">Результаты подтверждаются только по внесённым доказательствам и измерениям.</p><div id="evolutionExperiments"><p>Загружаю эксперименты…</p></div></div></details>
    <details class="evolution-audit"><summary>Журнал действий</summary><div id="evolutionEngineAudit">Загружаю журнал…</div></details>
    <p class="evolution-warning">Важно: сейчас движок анализирует состояние и создаёт предложения. Одобрение не запускает код и не публикует обновления. Изменения проходят отдельную проверку.</p>
   </section>
@@ -161,7 +167,7 @@
 document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>button.addEventListener('click',()=>{
  const nav=button.dataset.nav;
  document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(item=>item.classList.toggle('nav-active',item===button));
- if(nav==='home'){document.getElementById('toolsPanel').hidden=true;document.getElementById('historyPanel').hidden=true;const evolution=document.getElementById('evolutionEnginePanel');evolution.hidden=!evolution.hidden;if(!evolution.hidden){document.getElementById('chat').scrollTo({top:0,behavior:'smooth'});document.getElementById('refreshEvolutionEngine')?.click();}}
+ if(nav==='home'){document.getElementById('toolsPanel').hidden=true;document.getElementById('historyPanel').hidden=true;document.getElementById('evolutionEnginePanel').hidden=true;document.getElementById('chat').scrollTo({top:0,behavior:'smooth'});}
  if(nav==='tools'){document.getElementById('evolutionEnginePanel').hidden=true;const panel=document.getElementById('toolsPanel');panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden));}
  if(nav==='history'){document.getElementById('toolsPanel').hidden=true;document.getElementById('evolutionEnginePanel').hidden=true;}
  if(nav==='servers'){document.getElementById('evolutionEnginePanel').hidden=true;document.getElementById('toolsPanel').hidden=true;document.getElementById('historyPanel').hidden=true;const panel=document.getElementById('serverControlPanel');panel.hidden=!panel.hidden;if(!panel.hidden)window.versalLoadRenderServices?.();}
@@ -178,6 +184,9 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
   }
  }
 }));
+const openEvolutionHomeTarget=target=>{document.getElementById('toolsPanel').hidden=true;document.getElementById('historyPanel').hidden=true;const evolution=document.getElementById('evolutionEnginePanel');evolution.hidden=false;document.getElementById('refreshEvolutionEngine')?.click();if(target==='strategy'){const registry=evolution.querySelector('.evolution-registry');if(registry)registry.open=true;requestAnimationFrame(()=>document.getElementById('evolutionStrategyCore')?.scrollIntoView({behavior:'smooth',block:'start'}));}else{requestAnimationFrame(()=>document.getElementById('evolutionEngineCore')?.scrollIntoView({behavior:'smooth',block:'start'}));}};
+document.getElementById('homeEvolutionLaunch')?.addEventListener('click',()=>openEvolutionHomeTarget('strategy'));
+document.getElementById('homeEvolutionEngineLaunch')?.addEventListener('click',()=>openEvolutionHomeTarget('engine'));
 document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{document.getElementById('evolutionEnginePanel').hidden=true;});
 </script>
 <button id="settingsBtn" type="button" hidden aria-hidden="true"></button>
