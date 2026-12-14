@@ -60,7 +60,7 @@ class GlobalEvolutionTests(unittest.TestCase):
                 "success_measure": "CI green", "risk": "Сбой внешней сети."
             }]
         }
-        raw = "```json\\n" + json.dumps(report, ensure_ascii=False) + "\\n```"
+        raw = "```json\n" + json.dumps(report, ensure_ascii=False) + "\n```"
         fake_client = SimpleNamespace(responses=SimpleNamespace(create=lambda **kwargs: SimpleNamespace(output_text=raw)))
         with patch.object(engine, "client", fake_client):
             result = engine.global_strategy(engine.GlobalStrategyIn())
