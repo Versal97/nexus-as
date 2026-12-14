@@ -23,7 +23,7 @@ from .config import OPENAI_API_KEY, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY, DB_P
 from .config import TURSO_DATABASE_URL, TURSO_AUTH_TOKEN
 from .security import auth, backup_auth
 from .db import init_db, connect, using_turso
-from .brain import build_instructions, select_relevant_memories
+from .brain import build_instructions, select_relevant_memories, select_relevant_history
 from .render_control import router as render_control_router
 from .self_learning import (router as self_learning_router, init_learning_db,
                             get_active_learning_instruction)
@@ -282,10 +282,10 @@ def chat(body: ChatIn):
         )
     if body.web_search:
         instructions += "\n\nПОИСК В ИНТЕРНЕТЕ\nПользователь разрешил веб-поиск. Используй инструмент web_search для актуальных, изменчивых или требующих проверки сведений. Отделяй найденные факты от выводов и не выдумывай источники. Если поиск не дал надёжных результатов, прямо сообщи об этом."
-    input_messages = [
-        {"role": row["role"], "content": row["content"]}
-        for row in reversed(history)
-    ]
+    input_messages = select_relevant_history(
+        [{"role": row["role"], "content": row["content"]} for row in reversed(history)],
+        body.message,
+    )
     if body.image_data:
         input_messages.append({
             "role": "user",
