@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#090c14"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
-<title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=52"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
+<title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=53"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
 <link rel="stylesheet" href="bottom-nav-v60.css?v=64"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><style>
 .server-control-panel{position:fixed;z-index:35;inset:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 86px);overflow:auto;padding:20px 16px 24px;border:1px solid rgba(115,183,255,.25);border-radius:24px;background:rgba(7,13,28,.97);color:#f4f8ff;box-shadow:0 18px 70px #000b;backdrop-filter:blur(22px)}
 .server-control-panel[hidden]{display:none}
@@ -97,6 +97,7 @@
   </section>
   <div class="tools-section-label">ПАРАМЕТРЫ ИИ</div>
   <div class="tool-settings">
+   <label class="tool-setting web-search-setting"><span>Поиск в интернете</span><span class="web-search-control"><input id="webSearchEnabled" type="checkbox"><small>Разрешить поиск актуальной информации (может тарифицироваться API)</small></span></label>
    <label class="tool-setting"><span>Модель</span><select id="modelSelect" aria-label="Модель ИИ"><option value="gpt-6.3-astra">GPT-6.3 Astra · максимум</option><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-6.1-terra">GPT-6.1 Terra</option><option value="gpt-6-luna">GPT-6 Luna</option></select></label>
    <label class="tool-setting"><span>Глубина ответа</span><select id="reasoningSelect" aria-label="Глубина рассуждения"><option value="medium">Стандартная</option><option value="high">Глубокая</option><option value="xhigh">Максимальная</option></select></label>
   </div>
@@ -145,7 +146,7 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
 <dialog id="featureConfirm" class="feature-confirm"><form method="dialog"><h2>Подтверждение изменения</h2><p id="featureConfirmText">Изменить настройку?</p><div class="actions"><button id="featureConfirmNo" type="button" class="secondary">Нет</button><button id="featureConfirmYes" type="button" class="send">Да</button></div></form></dialog>
 <dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Профиль</h2><button class="ghost" value="cancel">✕</button></div><label>Имя<input id="profileName" type="text" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться"></label><label>HTTPS-адрес сервера<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><label>Ключ API / токен<input id="token" type="password" autocomplete="off" placeholder="Вставь секретный токен"></label><p class="warning">Токен хранится в этом браузере. Не используйте общий или публичный токен.</p><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget||event.target.closest("button"))document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
-<script src="app.js?v=117"></script><script src="self-learning.js?v=1"></script>
+<script src="app.js?v=118"></script><script src="self-learning.js?v=1"></script>
 <script>
 (()=> {
  const panel=document.getElementById('serverControlPanel');
