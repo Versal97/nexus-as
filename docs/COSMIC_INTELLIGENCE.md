@@ -93,3 +93,51 @@ Produce a weekly scorecard with:
 - explicit human decisions.
 
 A milestone is complete only when its evidence is visible and independently reproducible.
+
+## Higher-order layer: recursive meta-intelligence
+
+The next horizon is not simply “more agents” or a larger prompt. It is a controlled system that can inspect the quality of its own methods and choose a better method when evidence shows the current one is weak.
+
+### Meta-cognitive control loop
+
+1. **Understand the task class** — classify the request, stakes, ambiguity, freshness needs, and required evidence.
+2. **Choose a strategy** — select direct reasoning, retrieval, calculation, specialist agents, or a bounded combination. Estimate cost before running.
+3. **Create independent candidates** — for consequential or difficult tasks, obtain more than one independently produced solution when budget and policy permit.
+4. **Challenge the candidates** — a verifier checks factual support, arithmetic, code syntax/tests, missing constraints, unsafe assumptions, and contradictions. The verifier must not simply repeat the generator's conclusion.
+5. **Resolve disagreement** — identify exactly what is disputed, retrieve additional evidence where permitted, or report uncertainty instead of forcing consensus.
+6. **Decide whether to stop** — stop when acceptance criteria are met, the expected value of another attempt is low, the budget is reached, or the evidence is insufficient.
+7. **Learn from outcomes** — compare predictions with observed task results and explicit user feedback. Update strategy-selection statistics, not model weights, unless a separately approved training program exists.
+8. **Audit the improvement** — preserve the task class, strategy, evidence references, verifier outcome, cost, latency, and final result, subject to privacy and retention controls.
+
+### Internal specialist roles
+
+- **Strategist:** decomposes the task and defines success criteria.
+- **Researcher:** gathers current, attributable evidence.
+- **Solver:** produces a candidate answer or artifact.
+- **Skeptic:** searches for counterexamples, missing evidence, and hidden assumptions.
+- **Verifier:** runs deterministic checks and validates claims against sources.
+- **Governor:** enforces permissions, budgets, privacy, and approval gates.
+- **Memory curator:** stores only permitted, useful, provenance-tagged knowledge and removes stale or contradicted entries according to retention rules.
+
+Roles are logical responsibilities, not a claim that separate models or agents are currently deployed. They may be implemented by one model or multiple models; evaluation must show whether extra calls improve outcomes enough to justify their cost.
+
+### Decision policy
+
+Use a risk- and budget-aware policy:
+- Low-stakes, clear tasks: one pass plus deterministic checks.
+- Ambiguous or research-heavy tasks: clarify or retrieve evidence before answering.
+- High-impact tasks: independent review, explicit uncertainty, and human approval.
+- Provider outage or HTTP 429: stop or defer gracefully; do not retry in an unbounded loop or disguise failure as a successful answer.
+
+### Meta-intelligence acceptance tests
+
+A release of this layer must demonstrate, on a versioned held-out suite:
+- better task success than the single-pass baseline;
+- fewer unsupported factual claims;
+- improved detection of contradictions and prompt-injection content;
+- calibrated uncertainty (confidence should track measured correctness);
+- correct stop decisions under fixed token, time, and monetary budgets;
+- measurable net benefit after accounting for extra latency and provider cost;
+- no bypass of authorization, privacy, or human approval boundaries.
+
+Publish both gains and regressions. If multi-agent review does not improve the baseline, the system must be allowed to choose the simpler single-pass strategy.
