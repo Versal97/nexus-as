@@ -1,0 +1,89 @@
+import os
+import sqlite3
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from backend.app import evolution_lab as lab
+
+
+class AutonomousEvolutionEngineTests(unittest.TestCase):
+    def setUp(self):
+        handle, self.path = tempfile.mkstemp(suffix=".sqlite3")
+        os.close(handle)
+        self.patch_connect = patch.object(lab, "connect", self.connect)
+        self.patch_connect.start()
+        lab.init_evolution_engine_db()
+        with self.connect() as db:
+            db.execute("CREATE TABLE chat_messages (id INTEGER PRIMARY KEY, session_id TEXT)")
+            db.execute("CREATE TABLE memories (id INTEGER PRIMARY KEY, session_id TEXT)")
+            db.execute("CREATE TABLE agent_tasks (id TEXT PRIMARY KEY, session_id TEXT)")
+            db.execute("CREATE TABLE learning_proposals (id INTEGER PRIMARY KEY, session_id TEXT, status TEXT)")
+            db.execute("CREATE TABLE evolution_benchmarks (id INTEGER PRIMARY KEY, session_id TEXT)")
+
+    def tearDown(self):
+        self.patch_connect.stop()
+        os.unlink(self.path)
+
+    def connect(self):
+        db = sqlite3.connect(self.path)
+        db.row_factory = sqlite3.Row
+        return db
+
+    def test_cycle_persists_inventory_and_bounded_proposals(self):
+        with self.connect() as db:
+            db.execute("INSERT INTO chat_messages(session_id) VALUES ('default')")
+            db.execute("INSERT INTO memories(session_id) VALUES ('default')")
+        result = lab.run_evolution_cycle(lab.EvolutionCycleIn())
+        self.assertEqual(result["status"], "completed")
+        self.assertGreaterEqual(result["created_count"], 3)
+        self.assertFalse(result["code_executed"])
+        self.assertFalse(result["production_changed"])
+        self.assertEqual(result["inventory"]["chat_messages"], 1)
+        self.assertEqual(result["inventory"]["memories"], 1)
+        self.assertEqual(lab.evolution_engine_proposals()["count"], result["created_count"])
+
+    def test_repeated_cycle_does_not_duplicate_pending_proposals(self):
+        first = lab.run_evolution_cycle(lab.EvolutionCycleIn())
+        second = lab.run_evolution_cycle(lab.EvolutionCycleIn())
+        self.assertGreater(first["created_count"], 0)
+        self.assertEqual(second["created_count"], 0)
+        self.assertEqual(lab.evolution_engine_proposals()["count"], first["created_count"])
+
+    def test_approval_is_audited_but_does_not_execute_code(self):
+        cycle = lab.run_evolution_cycle(lab.EvolutionCycleIn())
+        proposal_id = cycle["created_proposals"][0]["id"]
+        result = lab.decide_evolution_proposal(
+            proposal_id,
+            lab.EvolutionDecisionIn(decision="approve", note="Проверено владельцем"),
+        )
+        self.assertEqual(result["status"], "approved")
+        self.assertFalse(result["code_executed"])
+        self.assertFalse(result["production_changed"])
+        self.assertEqual(lab.evolution_engine_status()["proposals"]["approved"], 1)
+        self.assertEqual(lab.evolution_engine_audit()["count"], 2)
+
+    def test_decision_is_session_scoped_and_single_use(self):
+        cycle = lab.run_evolution_cycle(lab.EvolutionCycleIn(session_id="alpha"))
+        proposal_id = cycle["created_proposals"][0]["id"]
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException) as missing:
+            lab.decide_evolution_proposal(
+                proposal_id,
+                lab.EvolutionDecisionIn(session_id="beta", decision="approve"),
+            )
+        self.assertEqual(missing.exception.status_code, 404)
+        lab.decide_evolution_proposal(
+            proposal_id,
+            lab.EvolutionDecisionIn(session_id="alpha", decision="reject"),
+        )
+        with self.assertRaises(HTTPException) as conflict:
+            lab.decide_evolution_proposal(
+                proposal_id,
+                lab.EvolutionDecisionIn(session_id="alpha", decision="approve"),
+            )
+        self.assertEqual(conflict.exception.status_code, 409)
+
+
+if __name__ == "__main__":
+    unittest.main()
