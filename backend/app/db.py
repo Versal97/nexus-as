@@ -2,12 +2,16 @@ import sqlite3
 from .config import DB_PATH
 
 def connect():
-    db = sqlite3.connect(DB_PATH)
+    db = sqlite3.connect(DB_PATH, timeout=30)
     db.row_factory = sqlite3.Row
+    db.execute("PRAGMA busy_timeout = 30000")
+    db.execute("PRAGMA foreign_keys = ON")
+    db.execute("PRAGMA synchronous = NORMAL")
     return db
 
 def init_db():
     with connect() as db:
+        db.execute("PRAGMA journal_mode = WAL")
         db.execute("CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL DEFAULT 'legacy', content TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP)")
         memory_columns = {row["name"] for row in db.execute("PRAGMA table_info(memories)")}
         if "session_id" not in memory_columns:
