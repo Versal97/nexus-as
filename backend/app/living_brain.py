@@ -32,6 +32,22 @@ def init_brain_db():
             "CREATE INDEX IF NOT EXISTS agent_tasks_session_created "
             "ON agent_tasks(session_id, created_at)"
         )
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS agent_step_runs (
+                id TEXT PRIMARY KEY,
+                task_id TEXT NOT NULL,
+                session_id TEXT NOT NULL,
+                step_number INTEGER NOT NULL,
+                capability TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('running', 'completed', 'failed')),
+                result TEXT NOT NULL DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS agent_step_runs_task "
+            "ON agent_step_runs(task_id, step_number, created_at)"
+        )
 
 
 def save_planned_task(session_id: str, task: str, plan: dict) -> str:
@@ -43,6 +59,18 @@ def save_planned_task(session_id: str, task: str, plan: dict) -> str:
             (task_id, session_id, task, json.dumps(plan, ensure_ascii=False)),
         )
     return task_id
+
+
+
+def save_step_run(task_id: str, session_id: str, step_number: int, capability: str, status: str, result: str = "") -> str:
+    run_id = str(uuid.uuid4())
+    with connect() as db:
+        db.execute(
+            "INSERT INTO agent_step_runs(id, task_id, session_id, step_number, capability, status, result) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (run_id, task_id, session_id, step_number, capability, status, result[:20000]),
+        )
+    return run_id
 
 
 @router.get("/status", dependencies=[Depends(auth)])
