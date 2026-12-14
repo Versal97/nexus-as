@@ -380,14 +380,20 @@ async function loadMemory(){
     let data=await responseJson(response);
     let remote=Array.isArray(data.items)?data.items:[];
     const local=readMemoryItems();
-    if(!remote.length&&local.length){
-      for(const item of local){
+    const known=new Set(remote.map(item=>String(item.content||'').trim().toLocaleLowerCase('ru-RU')));
+    let migrated=false;
+    for(const item of local){
+      const key=item.content.trim().toLocaleLowerCase('ru-RU');
+      if(key&&!known.has(key)){
         await responseJson(await fetch(server+'/v1/memory',{
           method:'POST',
           headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
           body:JSON.stringify({session_id:'profile',content:item.content})
         }));
+        known.add(key);migrated=true;
       }
+    }
+    if(migrated){
       response=await fetch(server+'/v1/memory?session_id=profile',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
       data=await responseJson(response);
       remote=Array.isArray(data.items)?data.items:[];
@@ -404,6 +410,8 @@ async function loadMemory(){
 async function saveMemoryToCloud(content){
   const {server,token}=config();
   if(!server||!token){saveMemoryItem(content);return false;}
+  const existing=readMemoryItems();
+  if(existing.some(item=>item.content.trim().toLocaleLowerCase('ru-RU')===content.trim().toLocaleLowerCase('ru-RU')))return true;
   const response=await fetch(server+'/v1/memory',{
     method:'POST',
     headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
