@@ -26,7 +26,6 @@ from .self_learning import (router as self_learning_router, init_learning_db,
                             get_active_learning_instruction)
 from .agent_orchestrator import router as agent_router
 from .living_brain import router as living_brain_router, init_brain_db
-from .music_search import router as music_search_router
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +59,6 @@ app.include_router(render_control_router)
 app.include_router(self_learning_router)
 app.include_router(agent_router)
 app.include_router(living_brain_router)
-app.include_router(music_search_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
@@ -114,7 +112,7 @@ def service_status():
         "service": "VERSAL AI",
         "model": MODEL,
         "openai_configured": bool(OPENAI_API_KEY),
-        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis", "music_generation", "music_identification", "music_video_generation", "self_learning_review", "autonomous_learning_overview"],
+        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis", "music_generation", "music_video_generation", "self_learning_review", "autonomous_learning_overview"],
         "storage": {
             "engine": "turso" if using_turso() else "sqlite",
             "cloud_configured": using_turso(),
