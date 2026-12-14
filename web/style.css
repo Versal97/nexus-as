@@ -406,3 +406,14 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 
 /* VERSAL AI 6 — optional web research control */
 .web-search-setting .web-search-control{display:flex;align-items:center;gap:9px;min-width:0;color:#aebbd0;font-size:11px;line-height:1.35}.web-search-setting input{width:18px;height:18px;flex:none;accent-color:#70d8ff}.web-search-setting small{display:block;color:#879ab7;font-size:10px}
+
+/* VERSAL iPhone wallpaper studio */
+.versal-wallpaper-studio{grid-column:1/-1;min-width:0;margin-top:3px;padding:14px;border:1px solid rgba(151,133,255,.28);border-radius:17px;background:linear-gradient(145deg,rgba(72,54,130,.2),rgba(12,23,43,.82));display:grid;gap:10px}
+.versal-wallpaper-studio>.tools-section-label{margin:0;color:#c9bdff;letter-spacing:.13em}
+.wallpaper-intro{margin:0;color:#aab8d0;font-size:11px;line-height:1.5}
+.versal-wallpaper-studio .studio-primary{width:100%;min-height:45px;border:1px solid rgba(177,159,255,.4);border-radius:12px;background:linear-gradient(120deg,#55439b,#376ca7);color:white;font-weight:750}
+.versal-wallpaper-studio .studio-primary:disabled{opacity:.55}
+.wallpaper-result{display:grid;justify-items:center;gap:10px;overflow-wrap:anywhere}
+.wallpaper-preview{display:block;width:min(100%,260px);max-height:520px;aspect-ratio:2/3;object-fit:cover;border-radius:17px;border:1px solid rgba(255,255,255,.2);box-shadow:0 12px 35px #0008}
+.wallpaper-save-link{display:flex;justify-content:center;align-items:center;width:100%;min-height:43px;padding:0 14px;box-sizing:border-box;border:1px solid rgba(177,159,255,.4);border-radius:11px;color:#ded6ff;text-decoration:none;font-size:12px;font-weight:700}
+.versal-wallpaper-studio .studio-note{margin:0;color:#91a1bb;font-size:10px;line-height:1.5}

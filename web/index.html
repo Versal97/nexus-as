@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#090c14"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
-<title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=54"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
+<title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=55"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
 <link rel="stylesheet" href="bottom-nav-v60.css?v=64"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><style>
 .server-control-panel{position:fixed;z-index:35;inset:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 86px);overflow:auto;padding:20px 16px 24px;border:1px solid rgba(115,183,255,.25);border-radius:24px;background:rgba(7,13,28,.97);color:#f4f8ff;box-shadow:0 18px 70px #000b;backdrop-filter:blur(22px)}
 .server-control-panel[hidden]{display:none}
@@ -48,6 +48,15 @@
     <button id="createImageStudio" class="studio-primary" type="button">✦ Создать фотографию</button>
     <div id="imageStudioResult" class="studio-result" aria-live="polite"></div>
     <p class="studio-note">Опиши сцену, стиль, освещение и детали. Можно создавать реалистичные фото, портреты, пейзажи, предметы и иллюстрации.</p>
+   </section>
+   <section class="versal-wallpaper-studio" aria-label="Создание заставок для iPhone">
+    <div class="tools-section-label">ЗАСТАВКИ ДЛЯ IPHONE</div>
+    <p class="wallpaper-intro">Создай вертикальные обои, посмотри предпросмотр и сохрани изображение в Фото через меню «Поделиться» iPhone.</p>
+    <label class="studio-field"><span>Опиши свою заставку</span><textarea id="wallpaperPrompt" rows="3" maxlength="2500" placeholder="Например: ночной мегаполис, дождь, неоновые отражения, кинематографичный реализм, без текста"></textarea></label>
+    <label class="image-size-field"><span>Стиль</span><select id="wallpaperStyle"><option value="photorealistic cinematic">Фотореализм</option><option value="minimal elegant">Минимализм</option><option value="dreamlike surreal">Сюрреализм</option><option value="dark futuristic cyberpunk">Футуризм</option><option value="nature landscape fine art">Природа</option><option value="luxury abstract premium">Абстракция</option></select></label>
+    <button id="createWallpaper" class="studio-primary" type="button">✦ Создать заставку</button>
+    <div id="wallpaperResult" class="wallpaper-result" aria-live="polite"></div>
+    <p class="studio-note">Генерируется вертикальное изображение 1024 × 1536. Чтобы установить его, сохрани картинку в Фото, затем открой её → Поделиться → Использовать как обои. iOS требует подтверждения пользователя.</p>
    </section>
    <section class="versal-media-studio" aria-label="Создание музыки и клипов">
     <div class="tools-section-label">МУЗЫКА И ВИДЕО</div>
@@ -161,6 +170,7 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget)document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
 <script src="app.js?v=122"></script><script src="self-learning.js?v=2"></script>
 <script src="evolution-lab.js?v=1"></script>
+<script src="wallpaper-studio.js?v=1"></script>
 <script>
 (()=> {
  const panel=document.getElementById('serverControlPanel');
