@@ -1,7 +1,7 @@
 import unittest
 
 from backend.app.meta_intelligence import (
-    DeliberateIn, ReviewIn, classify_task, deliberate, review_answer,
+    DeliberateIn, ReviewIn, classify_task, classify_task_details, deliberate, review_answer,
 )
 
 
@@ -11,6 +11,28 @@ class MetaIntelligenceTests(unittest.TestCase):
         result = review_answer(ReviewIn(task="Проверь Python код", answer="Нужно проверить тесты."))
         self.assertEqual(result["task_type"], "coding")
         self.assertIn("запустить тесты в изоляции", result["strategy"])
+
+    def test_mixed_task_classification_reports_secondary_route_and_confidence(self):
+        details = classify_task_details("Исследуй API, проверь Python код и составь план")
+        self.assertEqual(details["primary"], "coding")
+        self.assertIn("research", details["secondary"])
+        self.assertIn("planning", details["secondary"])
+        self.assertGreater(details["confidence"], 0)
+        self.assertLessEqual(details["confidence"], 1)
+
+    def test_unclassified_task_has_zero_classification_confidence(self):
+        details = classify_task_details("Расскажи интересную историю")
+        self.assertEqual(details["primary"], "reasoning")
+        self.assertEqual(details["confidence"], 0.0)
+        self.assertEqual(details["secondary"], [])
+
+    def test_review_exposes_classification_details(self):
+        result = review_answer(ReviewIn(
+            task="Исследуй API и составь план",
+            answer="Нужно проверить источники.",
+        ))
+        self.assertEqual(result["task_type"], result["task_classification"]["primary"])
+        self.assertIn("confidence", result["task_classification"])
 
     def test_no_evidence_never_claims_fact_check(self):
         result = review_answer(ReviewIn(task="Объясни результат", answer="Результат полностью верен."))
