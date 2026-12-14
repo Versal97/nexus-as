@@ -66,6 +66,16 @@ class EvolutionLabV4Tests(unittest.TestCase):
         ))
         self.assertEqual(updated["status"], "validated")
 
+    def test_council_accepts_markdown_fenced_json(self):
+        original = self.fake_response
+        def fenced_response(**kwargs):
+            result = original(**kwargs)
+            return SimpleNamespace(output_text="```json\\n" + result.output_text + "\\n```")
+        fake_client = SimpleNamespace(responses=SimpleNamespace(create=fenced_response))
+        with patch.object(engine, "client", fake_client):
+            result = engine.run_council(engine.CouncilIn(objective="Проверить формат ответа совета"))
+        self.assertEqual(len(result["report"]["perspectives"]), 3)
+
     def test_missing_model_returns_503(self):
         with patch.object(engine, "client", None):
             with self.assertRaises(HTTPException) as error:
