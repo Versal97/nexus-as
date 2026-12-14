@@ -57,9 +57,10 @@
     <button id="createSong" class="studio-primary" type="button">♫ Создать песню</button><div id="musicResult" class="studio-result" aria-live="polite"></div>
     <div class="studio-divider"></div>
     <label class="studio-field"><span>Опиши видеоклип</span><textarea id="clipPrompt" rows="3" maxlength="1000" placeholder="Например: кинематографичный клип, ночной мегаполис, дождь, неоновые огни, пара идёт по пустой улице, плавные смены планов"></textarea></label>
-    <div class="studio-controls"><label>Формат<select id="clipRatio"><option value="1280:720">Горизонтальный 16:9</option><option value="720:1280">Вертикальный 9:16</option></select></label><label>Длина сцены<select id="clipDuration"><option value="5">5 секунд</option><option value="10">10 секунд</option></select></label></div>
+    <div class="studio-controls"><label>Формат<select id="clipRatio"><option value="16:9">Горизонтальный 16:9</option><option value="9:16">Вертикальный 9:16</option></select></label><label>Длительность<select id="clipDuration"><option value="5">5 секунд</option><option value="10" selected>10 секунд</option><option value="15">15 секунд</option><option value="20">20 секунд</option><option value="25">25 секунд</option><option value="30">30 секунд</option></select></label><label>Качество<select id="clipQuality"><option value="480p">Экономное · 480p</option><option value="720p" selected>Высокое · 720p</option><option value="1080p">Очень высокое · 1080p</option><option value="4K">Максимальное · 4K</option></select></label></div>
+    <p id="clipCostEstimate" class="studio-note" aria-live="polite">Примерная стоимость: рассчитывается по выбранной длительности и качеству.</p>
     <button id="createClip" class="studio-primary" type="button">▶ Создать видеосцену MP4</button><div id="clipResult" class="studio-result" aria-live="polite"></div>
-    <p class="studio-note">Выбери жанр, настроение и голос. VERSAL создаст аудио, которое можно сразу слушать и сохранить на iPhone. Музыка и видеосцены пока генерируются отдельно.</p>
+    <p class="studio-note">Seedance 2.5 поддерживает видео до 30 секунд. Стоимость списывается Runway за генерацию; проверь баланс перед запуском. 4K стоит значительно дороже.</p>
    </section>  </div>
   <div class="tools-section-label">ДОКУМЕНТЫ</div>
   <div class="tools-doc-row">
