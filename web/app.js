@@ -671,11 +671,27 @@ function musicSearchText(message){
     .replace(/(?:для прослушивания|чтобы послушать|в формате mp3|mp3|полную версию)$/i,'')
     .replace(/[«»"']/g,'').trim();
 }
-function renderChatMusicResults(container,items){
+function renderChatMusicResults(container,items,query){
   container.replaceChildren();
   const intro=document.createElement('p');
-  intro.textContent=items.length?'Нашёл музыку. Нажми ▶, чтобы прослушать фрагмент:':'Не нашёл композицию с доступным превью. Попробуй указать точное название или исполнителя.';
+  intro.textContent=items.length
+    ?'Нашёл варианты композиции. Для полной версии открой МТС Музыку и найди трек по названию.'
+    :'Каталог МТС Музыки недоступен для прямого поиска из VERSAL. Открой сервис и введи запрос вручную.';
   container.append(intro);
+  const mtsLink=document.createElement('a');
+  mtsLink.className='music-track-open';
+  mtsLink.href='https://music.mts.ru/';
+  mtsLink.target='_blank';
+  mtsLink.rel='noopener noreferrer';
+  mtsLink.textContent='Открыть МТС Музыку ↗';
+  container.append(mtsLink);
+  if(!items.length){
+    const searchHint=document.createElement('p');
+    searchHint.className='music-search-status';
+    searchHint.textContent='Запрос для поиска: '+(query||'укажи название песни и исполнителя');
+    container.append(searchHint);
+    return;
+  }
   for(const track of items.slice(0,5)){
     const card=document.createElement('article');card.className='music-track-card';
     const cover=document.createElement('img');cover.className='music-track-cover';cover.alt='Обложка альбома';cover.loading='lazy';
@@ -685,13 +701,18 @@ function renderChatMusicResults(container,items){
     const artist=document.createElement('span');artist.className='music-track-artist';artist.textContent=track.artist||'Исполнитель неизвестен';
     details.append(title,artist);
     if(track.album){const album=document.createElement('small');album.className='music-track-album';album.textContent=track.album;details.append(album);}
-    const audio=document.createElement('audio');audio.className='music-track-audio';audio.controls=true;audio.preload='none';audio.src=track.preview_url;
-    audio.setAttribute('aria-label','Прослушать: '+(track.title||'композиция'));
-    audio.addEventListener('play',()=>{document.querySelectorAll('#chat audio').forEach(other=>{if(other!==audio)other.pause();});});
-    details.append(audio);
-    if(track.track_url){const link=document.createElement('a');link.className='music-track-open';link.href=track.track_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Полная версия ↗';details.append(link);}
+    const searchText=[track.title,track.artist].filter(Boolean).join(' — ');
+    const copy=document.createElement('button');copy.type='button';copy.className='music-track-open';copy.textContent='Скопировать название';
+    copy.addEventListener('click',async()=>{
+      try{await navigator.clipboard.writeText(searchText);copy.textContent='Название скопировано';}
+      catch{copy.textContent='Выдели название выше';}
+    });
+    details.append(copy);
     card.append(cover,details);container.append(card);
   }
+  const note=document.createElement('p');note.className='music-search-status';
+  note.textContent='VERSAL не получает аудиопоток МТС: полная песня запускается только в самом сервисе, после входа и при наличии доступа.';
+  container.append(note);
 }
 async function searchMusicInChat(message,container,server,token){
   const query=musicSearchText(message)||String(message||'').trim();
@@ -699,8 +720,14 @@ async function searchMusicInChat(message,container,server,token){
   const response=await fetch(server+'/v1/music/search?q='+encodeURIComponent(query),{
     headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store'
   });
-  const data=await responseJson(response);
-  renderChatMusicResults(container,Array.isArray(data.items)?data.items:[]);
+  let data;
+  try{
+    data=await responseJson(response);
+  }catch(error){
+    renderChatMusicResults(container,[],query);
+    return;
+  }
+  renderChatMusicResults(container,Array.isArray(data.items)?data.items:[],query);
 }
 async function send(){
   unlockVoiceAudio();
