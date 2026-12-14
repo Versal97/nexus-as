@@ -4,7 +4,6 @@ A deterministic, offline review layer. It does not claim to prove truth: lexical
 evidence overlap is a triage signal, and human review remains required.
 """
 import re
-from collections import Counter
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
@@ -150,13 +149,14 @@ def review_answer(body: ReviewIn) -> dict:
 def meta_intelligence_status():
     return {
         "engine": "VERSAL META-INTELLIGENCE",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "available": True,
         "mode": "deterministic_offline_review",
         "provider_requests_per_review": 0,
         "capabilities": [
             "task_classification", "strategy_selection", "evidence_overlap_triage",
             "conflict_awareness", "uncertainty_reporting", "human_review_gating",
+            "multi_role_deliberation", "critic_pass", "governance_decision",
         ],
         "limitations": [
             "Эвристическая проверка не подтверждает истинность фактов.",
@@ -169,3 +169,148 @@ def meta_intelligence_status():
 @router.post("/review", dependencies=[Depends(auth)])
 def meta_intelligence_review(body: ReviewIn):
     return review_answer(body)
+
+
+
+class DeliberateIn(BaseModel):
+    task: str = Field(min_length=3, max_length=12000)
+    candidate_answer: str = Field(min_length=1, max_length=20000)
+    evidence: list[str] = Field(default_factory=list, max_length=20)
+    known_conflicts: list[str] = Field(default_factory=list, max_length=10)
+    stakes: str = Field(default="normal", pattern="^(low|normal|high|critical)$")
+
+
+def deliberate(body: DeliberateIn) -> dict:
+    """Run five transparent deterministic roles; no LLM calls or side effects."""
+    review = review_answer(ReviewIn(
+        task=body.task,
+        answer=body.candidate_answer,
+        evidence=body.evidence,
+        known_conflicts=body.known_conflicts,
+        stakes=body.stakes,
+    ))
+    verification = review["verification"]
+    task_type = review["task_type"]
+    sentences = _sentences(body.candidate_answer)[:40]
+    tokens = _tokens(body.candidate_answer)
+    absolute_markers = (
+        "всегда", "никогда", "гарантированно", "точно", "безошибочно",
+        "100%", "always", "never", "guaranteed", "certainly",
+    )
+    unsupported_absolutes = [
+        sentence[:300] for sentence in sentences
+        if any(marker in sentence.casefold() for marker in absolute_markers)
+    ]
+    uncertainty_markers = (
+        "возможно", "вероятно", "предполож", "неизвестно", "неопредел",
+        "может быть", "possibly", "likely", "uncertain", "may be",
+    )
+    has_uncertainty_language = any(
+        marker in body.candidate_answer.casefold() for marker in uncertainty_markers
+    )
+
+    roles = [
+        {
+            "role": "strategist",
+            "finding": "Выбрал стратегию для типа задачи: " + task_type + ".",
+            "actions": review["strategy"],
+        },
+        {
+            "role": "researcher",
+            "finding": (
+                "Передано источников: " + str(len(body.evidence)) +
+                "; состояние доказательств: " + verification["evidence_state"] + "."
+            ),
+            "actions": ["сверить каждый ключевой тезис с первоисточником", "зафиксировать дату и происхождение источника"],
+        },
+        {
+            "role": "skeptic",
+            "finding": (
+                "Обнаружены абсолютные формулировки: " + str(len(unsupported_absolutes)) +
+                "; явные противоречия: " + str(len(verification["known_conflicts"])) + "."
+            ),
+            "flags": unsupported_absolutes,
+            "actions": ["проверить чрезмерно уверенные формулировки", "попытаться опровергнуть главный вывод"],
+        },
+        {
+            "role": "verifier",
+            "finding": (
+                "Разобрано предложений: " + str(verification["sentences_reviewed"]) +
+                "; лексическое совпадение: " + str(verification["evidence_overlap_rate"]) + "."
+            ),
+            "limitation": "Лексическое совпадение — только сигнал, не проверка фактической истинности.",
+        },
+        {
+            "role": "governor",
+            "finding": "Итоговое решение: " + verification["decision"] + ".",
+            "decision": verification["decision"],
+            "human_review_required": body.stakes in {"high", "critical"} or bool(verification["known_conflicts"]) or not body.evidence,
+        },
+    ]
+
+    concerns = []
+    if not body.evidence:
+        concerns.append("Нет источников для фактологической проверки.")
+    if verification["known_conflicts"]:
+        concerns.append("Есть неразрешённые противоречия.")
+    if unsupported_absolutes:
+        concerns.append("Есть категоричные утверждения, требующие отдельного обоснования.")
+    if verification["evidence_overlap_rate"] is not None and verification["evidence_overlap_rate"] < 1:
+        concerns.append("Часть предложений слабо совпадает с переданными материалами.")
+    if body.stakes in {"high", "critical"}:
+        concerns.append("Высокая цена ошибки: требуется человеческое подтверждение.")
+
+    # Conservative arbitration: the strictest applicable gate wins.
+    if verification["decision"] == "revise":
+        final_decision = "revise"
+    elif body.stakes in {"high", "critical"}:
+        final_decision = "human_review"
+    elif not body.evidence:
+        final_decision = "needs_evidence"
+    elif verification["decision"] == "needs_review" or unsupported_absolutes:
+        final_decision = "needs_review"
+    else:
+        final_decision = "ready_with_caveats"
+
+    return {
+        "engine": "VERSAL RECURSIVE INTELLIGENCE",
+        "version": "1.0.0",
+        "mode": "deterministic_multi_role_deliberation",
+        "provider_requests": 0,
+        "roles_executed": roles,
+        "synthesis": {
+            "task_type": task_type,
+            "decision": final_decision,
+            "uncertainty": (
+                "high" if concerns or not has_uncertainty_language and not body.evidence
+                else verification["uncertainty"]
+            ),
+            "concerns": concerns,
+            "next_steps": [
+                "Разрешить отмеченные проблемы.",
+                "Получить независимые источники для ключевых утверждений.",
+                "Повторить проверку после исправления ответа.",
+            ] if final_decision != "ready_with_caveats" else [
+                "Сохранить источники и ограничения вместе с результатом.",
+                "Провести выборочную проверку ключевых утверждений.",
+            ],
+            "note": "Роли — детерминированные проверки, а не пять отдельных обученных моделей.",
+        },
+        "audit": {
+            "role_count": len(roles),
+            "candidate_answer_chars": len(body.candidate_answer),
+            "evidence_count": len(body.evidence),
+            "known_conflict_count": len(body.known_conflicts),
+            "absolute_claim_count": len(unsupported_absolutes),
+            "token_count": len(tokens),
+            "human_approval_required_for_changes": True,
+            "code_executed": False,
+            "external_actions": False,
+            "production_changed": False,
+        },
+    }
+
+
+@router.post("/deliberate", dependencies=[Depends(auth)])
+def meta_intelligence_deliberate(body: DeliberateIn):
+    return deliberate(body)
