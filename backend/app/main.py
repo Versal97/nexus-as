@@ -18,6 +18,7 @@ from .security import auth
 from .db import init_db, connect
 from .brain import build_instructions, select_relevant_memories
 from .render_control import router as render_control_router
+from .self_learning import router as self_learning_router, init_learning_db
 
 app = FastAPI(title="VERSAL AI API", version="1.1.0")
 # PWA front-end calls this API from a different origin.
@@ -33,8 +34,10 @@ client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 @app.on_event("startup")
 def startup():
     init_db()
+    init_learning_db()
 
 app.include_router(render_control_router)
+app.include_router(self_learning_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
