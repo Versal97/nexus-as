@@ -13,6 +13,15 @@ class BrainContextTests(unittest.TestCase):
         selected = select_relevant_memories(items, "Как улучшить VERSAL AI на iPhone?")
         self.assertEqual(selected[0], items[1])
 
+    def test_exact_phrase_priority_ignores_case_and_outer_whitespace(self):
+        items = ["VERSAL платформа AI", "Проект VERSAL AI"]
+        selected = select_relevant_memories(items, "  versal ai  ", limit=1)
+        self.assertEqual(selected, [items[1]])
+
+    def test_blank_query_preserves_memory_order(self):
+        items = ["Первый факт", "Второй факт", "Третий факт"]
+        self.assertEqual(select_relevant_memories(items, " \t\n "), items)
+
     def test_memories_are_deduplicated_and_bounded(self):
         items = ["Факт A", "Факт A", "Факт B", "Факт C"]
         selected = select_relevant_memories(items, "Факт", limit=2, max_chars=100)
