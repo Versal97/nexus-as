@@ -1,7 +1,7 @@
 """Safe, session-scoped, human-reviewed self-learning loop for VERSAL AI."""
 import json
 import re
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from openai import OpenAI
@@ -34,7 +34,7 @@ class ProposalActionIn(BaseModel):
 class ScheduleIn(BaseModel):
     session_id: str = Field(min_length=1, max_length=128)
     enabled: bool = False
-    interval_hours: int = Field(default=24, ge=24, le=168)
+    interval_hours: Literal[24, 72, 168] = 24
 
 
 
