@@ -17,8 +17,9 @@ from pydantic import BaseModel, Field
 from openai import OpenAI, RateLimitError
 from PIL import Image, ImageOps
 from .config import OPENAI_API_KEY, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY, DB_PATH
+from .config import TURSO_DATABASE_URL, TURSO_AUTH_TOKEN
 from .security import auth, backup_auth
-from .db import init_db, connect
+from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories
 from .render_control import router as render_control_router
 from .self_learning import router as self_learning_router, init_learning_db
@@ -40,12 +41,15 @@ client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 def startup():
     init_db()
     init_learning_db()
-    db_location = os.path.abspath(DB_PATH)
-    if not db_location.startswith("/var/data/"):
-        logger.warning(
-            "SQLite database is not configured on Render's persistent disk. "
-            "Set NEXUS_DB_PATH=/var/data/nexus_memory.sqlite3 and attach a disk at /var/data."
-        )
+    if using_turso():
+        logger.info("VERSAL AI database backend: Turso Cloud")
+    else:
+        db_location = os.path.abspath(DB_PATH)
+        if not db_location.startswith("/var/data/"):
+            logger.warning(
+                "SQLite database is not configured on Render's persistent disk. "
+                "Set NEXUS_DB_PATH=/var/data/nexus_memory.sqlite3 and attach a disk at /var/data."
+            )
 
 app.include_router(render_control_router)
 app.include_router(self_learning_router)
@@ -102,9 +106,10 @@ def service_status():
         "openai_configured": bool(OPENAI_API_KEY),
         "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis", "music_generation", "music_video_generation", "self_learning_review"],
         "storage": {
-            "engine": "sqlite",
-            "persistent_disk_configured": os.path.abspath(DB_PATH).startswith("/var/data/"),
-            "recommended_path": "/var/data/nexus_memory.sqlite3",
+            "engine": "turso" if using_turso() else "sqlite",
+            "cloud_configured": using_turso(),
+            "persistent_disk_configured": False if using_turso() else os.path.abspath(DB_PATH).startswith("/var/data/"),
+            "recommended_path": None if using_turso() else "/var/data/nexus_memory.sqlite3",
         },
     }
 
@@ -113,13 +118,55 @@ def service_status():
 def export_database_backup():
     """Return a transactionally consistent SQLite snapshot for encrypted off-site backup."""
     try:
-        with sqlite3.connect(DB_PATH, timeout=30) as source:
-            source.execute("PRAGMA busy_timeout = 30000")
-            with sqlite3.connect(":memory:") as target:
-                source.backup(target)
-                backup_bytes = target.serialize()
-    except sqlite3.Error as exc:
-        logger.exception("SQLite backup export failed")
+        if not using_turso():
+            with sqlite3.connect(DB_PATH, timeout=30) as source:
+                source.execute("PRAGMA busy_timeout = 30000")
+                with sqlite3.connect(":memory:") as target:
+                    source.backup(target)
+                    backup_bytes = target.serialize()
+        else:
+            # Build a portable SQLite snapshot from the remote DB-API connection.
+            with connect() as source:
+                with sqlite3.connect(":memory:") as target:
+                    tables = source.execute(
+                        "SELECT name, sql FROM sqlite_master "
+                        "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+                    ).fetchall()
+                    objects = source.execute(
+                        "SELECT type, name, sql FROM sqlite_master "
+                        "WHERE type IN ('index', 'trigger', 'view') "
+                        "AND sql IS NOT NULL ORDER BY CASE type "
+                        "WHEN 'index' THEN 1 WHEN 'trigger' THEN 2 ELSE 3 END, name"
+                    ).fetchall()
+                    for table in tables:
+                        target.execute(table["sql"])
+                    for table in tables:
+                        table_name = table["name"]
+                        columns = [row["name"] for row in source.execute(
+                            "PRAGMA table_info('" + table_name.replace("'", "''") + "')"
+                        ).fetchall()]
+                        if not columns:
+                            continue
+                        quoted_table = '"' + table_name.replace('"', '""') + '"'
+                        quoted_columns = ", ".join(
+                            '"' + column.replace('"', '""') + '"' for column in columns
+                        )
+                        rows = source.execute(
+                            "SELECT " + quoted_columns + " FROM " + quoted_table
+                        ).fetchall()
+                        if rows:
+                            placeholders = ", ".join("?" for _ in columns)
+                            target.executemany(
+                                "INSERT INTO " + quoted_table + " (" + quoted_columns +
+                                ") VALUES (" + placeholders + ")",
+                                [tuple(row) for row in rows],
+                            )
+                    for obj in objects:
+                        target.execute(obj["sql"])
+                    target.commit()
+                    backup_bytes = target.serialize()
+    except Exception as exc:
+        logger.exception("Database backup export failed")
         raise HTTPException(503, "Не удалось создать резервную копию базы данных.") from exc
     return Response(
         content=backup_bytes,
