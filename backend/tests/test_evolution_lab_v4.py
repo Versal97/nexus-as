@@ -70,7 +70,7 @@ class EvolutionLabV4Tests(unittest.TestCase):
         original = self.fake_response
         def fenced_response(**kwargs):
             result = original(**kwargs)
-            return SimpleNamespace(output_text="```json\\n" + result.output_text + "\\n```")
+            return SimpleNamespace(output_text="```json\n" + result.output_text + "\n```")
         fake_client = SimpleNamespace(responses=SimpleNamespace(create=fenced_response))
         with patch.object(engine, "client", fake_client):
             result = engine.run_council(engine.CouncilIn(objective="Проверить формат ответа совета"))
