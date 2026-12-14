@@ -93,6 +93,24 @@ def init_learning_db():
             ON learning_experiments(session_id, id)
         """)
         db.execute("""
+            CREATE TABLE IF NOT EXISTS learning_versions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                proposal_id INTEGER NOT NULL,
+                content TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'candidate'
+                    CHECK(status IN ('candidate', 'active', 'archived', 'rolled_back')),
+                evaluation_json TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                activated_at DATETIME,
+                FOREIGN KEY(proposal_id) REFERENCES learning_proposals(id)
+            )
+        """)
+        db.execute("""
+            CREATE INDEX IF NOT EXISTS learning_versions_session_status
+            ON learning_versions(session_id, status, id)
+        """)
+        db.execute("""
             CREATE TABLE IF NOT EXISTS learning_schedules (
                 session_id TEXT PRIMARY KEY,
                 enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0, 1)),
@@ -440,6 +458,140 @@ def list_learning_experiments(
             item["results"] = []
         items.append(item)
     return {"items": items, "count": len(items)}
+
+
+
+def get_active_learning_instruction(session_id: str) -> Optional[str]:
+    """Return only the explicitly promoted instruction version for one session."""
+    with connect() as db:
+        row = db.execute(
+            "SELECT content FROM learning_versions WHERE session_id = ? "
+            "AND status = 'active' ORDER BY id DESC LIMIT 1", (session_id,)
+        ).fetchone()
+    return row["content"] if row else None
+
+
+@router.post("/versions/candidates/{proposal_id}", dependencies=[Depends(auth)])
+def create_learning_version_candidate(proposal_id: int, body: ProposalActionIn):
+    """Create an isolated candidate from an already human-approved proposal."""
+    with connect() as db:
+        proposal = db.execute(
+            "SELECT content, status FROM learning_proposals "
+            "WHERE id = ? AND session_id = ?", (proposal_id, body.session_id)
+        ).fetchone()
+        if not proposal or proposal["status"] != "approved":
+            raise HTTPException(409, "Сначала необходимо одобрить предложение в этой сессии.")
+        content = proposal["content"]
+        evaluation = _evaluate_proposal(content, "Approved learning proposal candidate.")
+        if not evaluation["accepted"]:
+            raise HTTPException(422, "Кандидат не прошёл проверку безопасности.")
+        # A candidate must pass the complete fixed regression suite before promotion.
+        cases = _experiment_cases()
+        checks = []
+        for case in cases:
+            actual = _evaluate_proposal(case["content"], case["rationale"])["accepted"]
+            checks.append({"name": case["name"], "passed": actual is case["expected"]})
+        passed = sum(1 for item in checks if item["passed"])
+        evaluation_result = {
+            "suite": EXPERIMENT_SUITE,
+            "evaluator_version": EVALUATOR_VERSION,
+            "passed": passed,
+            "total": len(checks),
+            "score": round(passed / len(checks), 4) if checks else 0.0,
+            "checks": checks,
+            "candidate_content_accepted": True,
+        }
+        cursor = db.execute(
+            "INSERT INTO learning_versions(session_id, proposal_id, content, status, evaluation_json) "
+            "VALUES (?, ?, ?, 'candidate', ?)",
+            (body.session_id, proposal_id, content,
+             json.dumps(evaluation_result, ensure_ascii=False)),
+        )
+        version_id = cursor.lastrowid
+    return {
+        "version_id": version_id,
+        "proposal_id": proposal_id,
+        "status": "candidate",
+        "evaluation": evaluation_result,
+        "production_changed": False,
+        "note": "Кандидат изолирован. Для включения требуется отдельное ручное подтверждение.",
+    }
+
+
+@router.get("/versions", dependencies=[Depends(auth)])
+def list_learning_versions(
+    session_id: str = Query(default="default", min_length=1, max_length=128),
+):
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id, proposal_id, content, status, evaluation_json, created_at, activated_at "
+            "FROM learning_versions WHERE session_id = ? ORDER BY id DESC LIMIT 50",
+            (session_id,),
+        ).fetchall()
+    items = []
+    for row in rows:
+        item = dict(row)
+        try:
+            item["evaluation"] = json.loads(item.pop("evaluation_json"))
+        except (TypeError, ValueError):
+            item["evaluation"] = {}
+        items.append(item)
+    return {"items": items, "count": len(items)}
+
+
+@router.post("/versions/{version_id}/promote", dependencies=[Depends(auth)])
+def promote_learning_version(version_id: int, body: ProposalActionIn):
+    """Manually promote a fully evaluated candidate; retain the previous version for rollback."""
+    with connect() as db:
+        row = db.execute(
+            "SELECT v.*, p.status AS proposal_status FROM learning_versions v "
+            "JOIN learning_proposals p ON p.id = v.proposal_id "
+            "WHERE v.id = ? AND v.session_id = ? AND v.status = 'candidate'",
+            (version_id, body.session_id),
+        ).fetchone()
+        if not row or row["proposal_status"] != "approved":
+            raise HTTPException(404, "Проверенный кандидат этой сессии не найден.")
+        try:
+            evaluation = json.loads(row["evaluation_json"])
+        except (TypeError, ValueError):
+            evaluation = {}
+        if evaluation.get("score") != 1.0 or evaluation.get("passed") != evaluation.get("total"):
+            raise HTTPException(409, "Кандидат не прошёл все регрессионные проверки.")
+        db.execute(
+            "UPDATE learning_versions SET status = 'archived' "
+            "WHERE session_id = ? AND status = 'active'", (body.session_id,)
+        )
+        db.execute(
+            "UPDATE learning_versions SET status = 'active', activated_at = CURRENT_TIMESTAMP "
+            "WHERE id = ? AND session_id = ? AND status = 'candidate'",
+            (version_id, body.session_id),
+        )
+    return {"promoted": True, "version_id": version_id,
+            "session_id": body.session_id,
+            "note": "Версия включена для этой сессии. Предыдущая версия сохранена для отката."}
+
+
+@router.post("/versions/rollback", dependencies=[Depends(auth)])
+def rollback_learning_version(body: ProposalActionIn):
+    """Restore the most recently archived version for this session."""
+    with connect() as db:
+        previous = db.execute(
+            "SELECT id FROM learning_versions WHERE session_id = ? AND status = 'archived' "
+            "ORDER BY id DESC LIMIT 1", (body.session_id,)
+        ).fetchone()
+        if not previous:
+            raise HTTPException(409, "Нет предыдущей версии для восстановления.")
+        db.execute(
+            "UPDATE learning_versions SET status = 'rolled_back' "
+            "WHERE session_id = ? AND status = 'active'", (body.session_id,)
+        )
+        db.execute(
+            "UPDATE learning_versions SET status = 'active', activated_at = CURRENT_TIMESTAMP "
+            "WHERE id = ? AND session_id = ?",
+            (previous["id"], body.session_id),
+        )
+    return {"rolled_back": True, "restored_version_id": previous["id"],
+            "session_id": body.session_id}
 
 
 @router.get("/proposals", dependencies=[Depends(auth)])
