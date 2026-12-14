@@ -214,3 +214,48 @@ def execute_step(body: ExecuteStepIn):
     except Exception as exc:
         update_step_run(run_id, "failed", "Ошибка выполнения: " + type(exc).__name__)
         raise HTTPException(502, "Не удалось выполнить шаг: " + type(exc).__name__) from exc
+
+@router.get("/diagnostics", dependencies=[Depends(auth)])
+def agent_diagnostics(
+    session_id: str = "default",
+    task_limit: int = 10,
+):
+    """Return live, session-scoped backend facts for the VERSAL chat/UI."""
+    from .living_brain import brain_status, list_brain_tasks
+
+    if not session_id or len(session_id) > 128:
+        raise HTTPException(400, "Некорректный идентификатор сессии.")
+    if task_limit < 1 or task_limit > 50:
+        raise HTTPException(400, "task_limit должен быть от 1 до 50.")
+
+    try:
+        brain = brain_status(session_id=session_id)
+        tasks = list_brain_tasks(session_id=session_id, limit=task_limit)
+        return {
+            "source": "live_backend",
+            "verified_at": __import__("datetime").datetime.now(
+                __import__("datetime").timezone.utc
+            ).isoformat(),
+            "session_id": session_id,
+            "capabilities": {
+                "items": CAPABILITIES,
+                "executable_now": sorted(EXECUTABLE_CAPABILITIES),
+                "planning_only": sorted(
+                    item["id"] for item in CAPABILITIES
+                    if item["id"] not in EXECUTABLE_CAPABILITIES
+                ),
+            },
+            "living_brain": brain,
+            "tasks": tasks,
+            "limitations": [
+                "Статус модуля не гарантирует наличие внешнего провайдера или его квоты.",
+                "Выполняются только явно разрешённые возможности; остальные остаются планированием.",
+                "Обновление кода, публикация и необратимые действия требуют отдельного подтверждения.",
+            ],
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            503, "Не удалось получить диагностику Living Brain: " + type(exc).__name__
+        ) from exc
