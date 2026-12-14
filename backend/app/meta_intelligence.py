@@ -33,18 +33,42 @@ def _tokens(text: str) -> set[str]:
     }
 
 
-def classify_task(task: str) -> str:
-    value = task.casefold()
-    groups = {
-        "coding": ("код", "программ", "функци", "bug", "python", "javascript", "api"),
-        "research": ("исслед", "найди", "источник", "сравни", "актуаль", "research"),
-        "planning": ("план", "стратег", "этап", "организ", "roadmap"),
-        "decision": ("выбрать", "решить", "стоит ли", "рекоменд", "оценить"),
+TASK_GROUPS = {
+    "coding": ("код", "программ", "функци", "bug", "python", "javascript", "api", "тест"),
+    "research": ("исслед", "найди", "источник", "сравни", "актуаль", "research", "проверь данные"),
+    "planning": ("план", "стратег", "этап", "организ", "roadmap", "дорожная карта"),
+    "decision": ("выбрать", "решить", "стоит ли", "рекоменд", "оценить", "альтернатив"),
+}
+
+
+def classify_task_details(task: str) -> dict:
+    """Score task families without silently discarding mixed-task signals."""
+    value = (task or "").casefold()
+    scores = {
+        kind: sum(1 for term in terms if term in value)
+        for kind, terms in TASK_GROUPS.items()
     }
-    for kind, terms in groups.items():
-        if any(term in value for term in terms):
-            return kind
-    return "reasoning"
+    ranked = sorted(scores.items(), key=lambda item: (-item[1], item[0]))
+    matched = [(kind, score) for kind, score in ranked if score > 0]
+    if not matched:
+        return {
+            "primary": "reasoning",
+            "confidence": 0.0,
+            "secondary": [],
+            "scores": scores,
+        }
+    total = sum(score for _, score in matched)
+    primary, top_score = matched[0]
+    return {
+        "primary": primary,
+        "confidence": round(top_score / total, 3),
+        "secondary": [kind for kind, _ in matched[1:]],
+        "scores": scores,
+    }
+
+
+def classify_task(task: str) -> str:
+    return classify_task_details(task)["primary"]
 
 
 def _sentences(answer: str) -> list[str]:
@@ -53,7 +77,8 @@ def _sentences(answer: str) -> list[str]:
 
 def review_answer(body: ReviewIn) -> dict:
     """Return bounded, explainable checks; never assert factual correctness."""
-    task_type = classify_task(body.task)
+    task_classification = classify_task_details(body.task)
+    task_type = task_classification["primary"]
     evidence_tokens = _tokens(" ".join(body.evidence))
     sentences = _sentences(body.answer)[:40]
     assessed = []
@@ -119,6 +144,7 @@ def review_answer(body: ReviewIn) -> dict:
         "engine_version": "1.0.0",
         "mode": "deterministic_offline_review",
         "task_type": task_type,
+        "task_classification": task_classification,
         "stakes": risk,
         "strategy": strategies[task_type],
         "verification": {
@@ -155,7 +181,7 @@ def meta_intelligence_status():
         "provider_requests_per_review": 0,
         "deliberation_roles": ["strategist", "researcher", "skeptic", "verifier", "governor"],
         "capabilities": [
-            "task_classification", "strategy_selection", "evidence_overlap_triage",
+            "task_classification", "mixed_task_routing", "classification_confidence", "strategy_selection", "evidence_overlap_triage",
             "conflict_awareness", "uncertainty_reporting", "human_review_gating",
             "multi_role_deliberation", "critic_pass", "governance_decision",
         ],
