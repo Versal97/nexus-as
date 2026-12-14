@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
 <title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=54"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
-<link rel="stylesheet" href="bottom-nav-v60.css?v=64"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><style>
+<link rel="stylesheet" href="bottom-nav-v60.css?v=64"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="phone-control.css?v=1"><style>
 .server-control-panel{position:fixed;z-index:35;inset:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 86px);overflow:auto;padding:20px 16px 24px;border:1px solid rgba(115,183,255,.25);border-radius:24px;background:rgba(7,13,28,.97);color:#f4f8ff;box-shadow:0 18px 70px #000b;backdrop-filter:blur(22px)}
 .server-control-panel[hidden]{display:none}
 .server-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
@@ -98,6 +98,31 @@
    <div id="learningVersions" class="learning-proposals"><p class="learning-empty">Загружаю версии…</p></div>
    <p class="learning-safety">Кандидат проходит регрессионные проверки и не влияет на ответы, пока ты отдельно не включишь его. Предыдущая активная версия сохраняется для отката. Это изменение правил поведения, а не переобучение весов модели или автоматическое изменение исходного кода.</p>
   </section>
+  <div class="tools-section-label">УПРАВЛЕНИЕ IPHONE</div>
+  <section class="phone-control-card" aria-label="VERSAL Phone Control">
+   <h3>VERSAL PHONE CONTROL</h3>
+   <p>Подготовь команду и передай её в Apple «Команды». Само действие выполняется только в твоём iPhone и в пределах разрешений iOS.</p>
+   <label>Команда для iPhone<textarea id="phoneControlCommand" rows="3" maxlength="1200" placeholder="Например: Открой Safari и найди расписание поездов до аэропорта. Покажи результат перед сохранением."></textarea></label>
+   <div class="phone-control-actions">
+    <button type="button" data-phone-example="Открой Safari и найди актуальное расписание поездов до аэропорта. Покажи найденную информацию, ничего не покупай и не отправляй.">Поиск в Safari</button>
+    <button type="button" data-phone-example="Создай напоминание на сегодня: проверить сообщения. Перед созданием покажи мне текст напоминания.">Напоминание</button>
+    <button type="button" data-phone-example="Создай новую заметку с кратким итогом последнего поиска. Покажи текст заметки перед сохранением.">Заметка</button>
+   </div>
+   <label>Название команды Apple<input id="phoneControlShortcut" type="text" value="VERSAL PHONE CONTROL" maxlength="80"></label>
+   <div class="phone-control-actions">
+    <button id="copyPhoneCommand" type="button">Скопировать команду</button>
+    <button id="runPhoneShortcut" class="primary" type="button">Передать в «Команды»</button>
+   </div>
+   <p id="phoneControlStatus" class="phone-control-status" role="status" aria-live="polite"></p>
+   <p><strong>Первоначальная настройка на iPhone:</strong></p>
+   <ol class="phone-control-steps">
+    <li>Открой приложение Apple «Команды» и создай новую команду.</li>
+    <li>Назови её точно <strong>VERSAL PHONE CONTROL</strong>.</li>
+    <li>Добавь действие «Показать результат» и передай ему входные данные команды. Сначала проверь, что текст приходит правильно.</li>
+    <li>Затем добавляй нужные действия Apple: Safari, Напоминания, Заметки и другие. Для сообщений и важных операций оставляй запрос подтверждения.</li>
+   </ol>
+   <p class="phone-control-warning">Это безопасный мост к функциям iOS, а не полный доступ к телефону. VERSAL не сможет обходить код-пароль, разрешения или защиту Apple. Не передавай команды на удаление, оплату или отправку без проверки.</p>
+  </section>
   <div class="tools-section-label">ПАРАМЕТРЫ ИИ</div>
   <div class="tool-settings">
    <label class="tool-setting web-search-setting"><span>Поиск в интернете</span><span class="web-search-control"><input id="webSearchEnabled" type="checkbox"><small>Разрешить поиск актуальной информации (может тарифицироваться API)</small></span></label>
@@ -149,7 +174,7 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
 <dialog id="featureConfirm" class="feature-confirm"><form method="dialog"><h2>Подтверждение изменения</h2><p id="featureConfirmText">Изменить настройку?</p><div class="actions"><button id="featureConfirmNo" type="button" class="secondary">Нет</button><button id="featureConfirmYes" type="button" class="send">Да</button></div></form></dialog>
 <dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Профиль</h2><button class="ghost" value="cancel">✕</button></div><label>Имя<input id="profileName" type="text" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться"></label><label>HTTPS-адрес сервера<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><label>Ключ API / токен<input id="token" type="password" autocomplete="off" placeholder="Вставь секретный токен"></label><p class="warning">Токен хранится в этом браузере. Не используйте общий или публичный токен.</p><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget)document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
-<script src="app.js?v=122"></script><script src="self-learning.js?v=2"></script>
+<script src="app.js?v=123"></script><script src="self-learning.js?v=2"></script><script src="phone-control.js?v=1"></script>
 <script>
 (()=> {
  const panel=document.getElementById('serverControlPanel');
