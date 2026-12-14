@@ -433,3 +433,22 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 .music-track-actions{display:flex;gap:8px;align-items:center}
 .music-track-open{color:#9ddfff;font-size:11px;font-weight:700;text-decoration:none}
 @media(max-width:390px){.music-track-card{grid-template-columns:54px minmax(0,1fr);gap:9px}.music-track-cover{width:54px;height:54px}}
+
+
+/* VERSAL inline chat music player — matching the existing midnight-blue theme */
+.music-chat-intro{margin:0 0 10px;color:#c5d5ec;font-size:13px;line-height:1.45}
+.music-chat-player{display:grid;gap:12px;margin:12px 0;padding:14px;border:1px solid rgba(69,166,255,.35);border-radius:22px;background:linear-gradient(145deg,rgba(10,27,51,.96),rgba(4,12,25,.98));box-shadow:0 12px 34px rgba(0,0,0,.24),0 0 22px rgba(22,137,255,.09);overflow:hidden}
+.music-chat-player-main{display:grid;grid-template-columns:112px minmax(0,1fr);gap:14px;align-items:center}
+.music-chat-cover{display:block;width:112px;height:112px;object-fit:cover;border-radius:16px;background:#14243b;box-shadow:0 6px 20px #0006}
+.music-chat-info{display:grid;gap:7px;min-width:0}
+.music-chat-title{color:#f5f8ff;font-size:clamp(16px,4vw,21px);line-height:1.2;overflow-wrap:anywhere}
+.music-chat-artist{color:#aebdd2;font-size:15px;overflow-wrap:anywhere}
+.music-chat-availability{display:inline-flex;align-items:center;width:max-content;max-width:100%;padding:7px 10px;border:1px solid rgba(61,166,255,.2);border-radius:20px;background:rgba(22,107,190,.22);color:#a9ddff;font-size:11px;line-height:1.25}
+.music-chat-seek{width:100%;height:6px;margin:2px 0 0;accent-color:#159cff;cursor:pointer}
+.music-chat-times{display:flex;justify-content:space-between;color:#dce7f7;font-size:12px;font-variant-numeric:tabular-nums}
+.music-chat-controls{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.music-chat-play{width:62px;height:62px;flex:none;border:2px solid #168fff;border-radius:50%;background:radial-gradient(circle,rgba(20,139,255,.22),rgba(6,23,45,.95));box-shadow:0 0 22px rgba(20,139,255,.25);color:#fff;font-size:25px;cursor:pointer}
+.music-chat-volume{display:flex;align-items:center;gap:9px;flex:1;min-width:0;color:#dce7f7;font-size:17px}
+.music-chat-volume input{width:100%;max-width:190px;accent-color:#159cff}
+.music-chat-catalog-link{color:#9edbff;font-size:11px;text-decoration:none}
+@media(max-width:390px){.music-chat-player{padding:11px;border-radius:18px}.music-chat-player-main{grid-template-columns:88px minmax(0,1fr);gap:11px}.music-chat-cover{width:88px;height:88px}.music-chat-artist{font-size:13px}.music-chat-play{width:54px;height:54px}}
