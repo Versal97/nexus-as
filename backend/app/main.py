@@ -23,6 +23,7 @@ from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories
 from .render_control import router as render_control_router
 from .self_learning import router as self_learning_router, init_learning_db
+from .agent_orchestrator import router as agent_router
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,7 @@ def startup():
 
 app.include_router(render_control_router)
 app.include_router(self_learning_router)
+app.include_router(agent_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
