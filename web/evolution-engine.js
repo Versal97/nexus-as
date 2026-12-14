@@ -86,7 +86,7 @@
    if(item.registered_endpoints?.length)card.append(el('small','', 'API: '+item.registered_endpoints.join(', ')));
    if(item.missing_endpoints?.length)card.append(el('small','', 'Не найдено: '+item.missing_endpoints.join(', ')));
    if(item.test_evidence?.length){
-    const evidence=item.test_evidence.map(test=>test.path+' — файл есть, результат CI не подтверждён').join('; ');
+    const evidence=item.test_evidence.map(test=>test.path+' — CI: '+(test.latest_result||'нет данных')+(test.run_url?' · '+test.run_url:'')).join('; ');
     card.append(el('small','', 'Тесты: '+evidence));
    }else card.append(el('small','', 'Автоматический тест: доказательство не подключено.'));
    card.append(el('small','', 'Проверено: '+(item.last_checked_at||data.checked_at||'неизвестно')));
