@@ -372,7 +372,44 @@ $('#saveMemory')?.addEventListener('click',()=>{
   if(!content){$('#memoryStatus').textContent='Напиши, что нужно запомнить.';return;}
   saveMemoryItem(content);$('#memoryInput').value='';
   $('#memoryStatus').textContent='Сохранено на этом устройстве. VERSAL учтёт это в новых диалогах.';
-  loadMemory();
+  // Multi-model council: VERSAL coordinates independent provider responses.
+$('#councilRun')?.addEventListener('click',async()=>{
+ const status=$('#councilStatus'),results=$('#councilResults'),button=$('#councilRun');
+ const task=$('#message')?.value?.trim()||'';
+ if(!task){status.textContent='Напиши задачу в поле сообщения чата, затем нажми эту кнопку.';return;}
+ const providers=[
+  $('#councilOpenAI')?.checked?'openai':null,
+  $('#councilClaude')?.checked?'claude':null,
+  $('#councilGemini')?.checked?'gemini':null
+ ].filter(Boolean);
+ if(!providers.length){status.textContent='Выбери хотя бы одну модель.';return;}
+ const {server,token}=config();
+ if(!server||!token){openSettings();status.textContent='Сначала настрой сервер и авторизацию в профиле.';return;}
+ button.disabled=true;status.textContent='VERSAL отправляет задачу выбранным моделям…';results.replaceChildren();
+ try{
+  const response=await fetch(server+'/v1/brain/council',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'},
+   body:JSON.stringify({task,providers,session_id:sessionId})
+  });
+  const data=await responseJson(response);
+  if(!response.ok)throw new Error(data.detail||'Не удалось получить ответы моделей.');
+  for(const item of data.results||[]){
+   const card=document.createElement('article');
+   card.className='learning-proposal';
+   const heading=document.createElement('strong');
+   heading.textContent=(item.provider||'Модель').toUpperCase()+' · '+(item.status||'unknown');
+   const body=document.createElement('p');
+   body.style.whiteSpace='pre-wrap';
+   body.textContent=item.status==='completed'?item.answer:(item.status==='not_configured'?'Провайдер не настроен на сервере.':'Ответ не получен: '+(item.error||item.status));
+   card.append(heading,body);results.append(card);
+  }
+  status.textContent='Готово: получено ответов '+(data.comparison?.completed?.length||0)+' из '+providers.length+'. Сравни ответы: согласие моделей не гарантирует истинность.';
+ }catch(error){status.textContent='Ошибка совета ИИ: '+(error.message||'неизвестная ошибка');}
+ finally{button.disabled=false;}
+});
+
+loadMemory();
 });
 $('#memoryInput')?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();$('#saveMemory').click();}});
 $('#settingsBtn').addEventListener('click',()=>{
