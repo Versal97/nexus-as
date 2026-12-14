@@ -6,6 +6,8 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 API_TOKEN = os.getenv("NEXUS_API_TOKEN", "").strip()
 MODEL = os.getenv("NEXUS_MODEL", "gpt-6.3-astra").strip()
 DB_PATH = os.getenv("NEXUS_DB_PATH", "./nexus_memory.sqlite3")
+TURSO_DATABASE_URL = os.getenv("TURSO_DATABASE_URL", "").strip()
+TURSO_AUTH_TOKEN = os.getenv("TURSO_AUTH_TOKEN", "").strip()
 ALLOWED_ORIGINS = [
     x.strip()
     for x in os.getenv(
