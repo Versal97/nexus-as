@@ -36,6 +36,7 @@ from .global_evolution import router as global_evolution_router, init_global_evo
 from .evolution_lab_v4 import router as evolution_lab_v4_router, init_evolution_lab_db
 from .ci_evidence import router as ci_evidence_router, fetch_ci_status
 from .meta_intelligence import router as meta_intelligence_router
+from .genesis_engine import router as genesis_router
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +79,7 @@ app.include_router(global_evolution_router)
 app.include_router(evolution_lab_v4_router)
 app.include_router(ci_evidence_router)
 app.include_router(meta_intelligence_router)
+app.include_router(genesis_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
