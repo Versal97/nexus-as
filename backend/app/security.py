@@ -5,7 +5,7 @@ from typing import Optional
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
-from .config import API_TOKEN
+from .config import API_TOKEN, NEXUS_BACKUP_TOKEN
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -22,7 +22,7 @@ def auth(credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_sc
 
 
 def backup_auth(credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme)):
-    backup_token = os.getenv("NEXUS_BACKUP_TOKEN", "").strip()
+    backup_token = NEXUS_BACKUP_TOKEN
     if not backup_token:
         raise HTTPException(503, "Резервное копирование не настроено")
     if (
