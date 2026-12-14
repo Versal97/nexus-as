@@ -77,9 +77,10 @@ class MusicIn(BaseModel):
     instrumental: bool = False
 
 class MusicVideoIn(BaseModel):
-    prompt: str = Field(min_length=5, max_length=1000)
-    duration: int = Field(default=5, ge=2, le=10)
-    ratio: Literal["1280:720", "720:1280"] = "1280:720"
+    prompt: str = Field(min_length=5, max_length=15000)
+    duration: int = Field(default=10, ge=4, le=30)
+    ratio: Literal["16:9", "9:16"] = "16:9"
+    quality: Literal["480p", "720p", "1080p", "4K"] = "720p"
 class MemoryIn(BaseModel):
     session_id: str = Field(default="default", max_length=128)
     content: str = Field(min_length=1, max_length=2000)
@@ -310,7 +311,22 @@ def generate_music(body: MusicIn):
 
 @app.post("/v1/music-video/generate", dependencies=[Depends(auth)])
 def generate_music_video(body: MusicVideoIn):
-    return runway_request("/v1/text_to_video", "POST", {"model": "seedance2_5", "promptText": body.prompt, "ratio": body.ratio, "duration": body.duration})
+    ratios = {
+        ("16:9", "480p"): "854:480",
+        ("9:16", "480p"): "480:854",
+        ("16:9", "720p"): "1280:720",
+        ("9:16", "720p"): "720:1280",
+        ("16:9", "1080p"): "1920:1080",
+        ("9:16", "1080p"): "1080:1920",
+        ("16:9", "4K"): "3840:2160",
+        ("9:16", "4K"): "2160:3840",
+    }
+    return runway_request("/v1/text_to_video", "POST", {
+        "model": "seedance2_5",
+        "promptText": body.prompt,
+        "ratio": ratios[(body.ratio, body.quality)],
+        "duration": body.duration,
+    })
 
 @app.get("/v1/media/tasks/{task_id}", dependencies=[Depends(auth)])
 def get_media_task(task_id: str):
