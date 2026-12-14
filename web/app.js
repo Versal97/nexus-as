@@ -407,6 +407,60 @@ async function loadMemory(){
     console.warn('Не удалось синхронизировать память VERSAL:',error);
   }
 }
+function extractMemoryCandidate(message){
+  const text=String(message||'').replace(/\\s+/g,' ').trim();
+  if(!text||text.length>1200||/^(?:запомни|сохрани в память)\\b/i.test(text))return '';
+  // Only suggest clearly durable preferences or project context stated by the user.
+  const patterns=[
+    /(?:я предпочитаю|мне нравится|мне удобнее|мне комфортнее)\\s+[^.!?]{3,220}/i,
+    /(?:мой проект называется|название моего проекта\\s*[:—-]?)\\s*[^.!?]{2,180}/i,
+    /(?:я работаю над проектом|для моего проекта важно|в моём проекте важно)\\s+[^.!?]{3,220}/i
+  ];
+  const match=patterns.map(pattern=>text.match(pattern)).find(Boolean);
+  if(!match)return '';
+  const candidate=match[0].trim().replace(/[.,;:]+$/,'');
+  // Never offer sensitive personal data or credentials for persistent storage.
+  if(/\\b(?:здоров|болезн|диагноз|лекарств|религи|политическ|сексуал|парол|токен|api.?key|секрет|банковск|номер карты|паспорт|домашний адрес|телефон|ssn)\\b/i.test(candidate))return '';
+  return candidate.slice(0,500);
+}
+function showMemoryCandidate(candidate,anchor){
+  if(!candidate||!anchor)return;
+  const normalized=candidate.trim().toLocaleLowerCase('ru-RU');
+  if(readMemoryItems().some(item=>item.content.trim().toLocaleLowerCase('ru-RU')===normalized))return;
+  const card=document.createElement('div');
+  card.className='memory-suggestion';
+  card.style.cssText='margin:10px 0 14px;padding:12px;border:1px solid rgba(148,163,184,.28);border-radius:14px;background:rgba(30,41,59,.55);font-size:13px;line-height:1.45';
+  const heading=document.createElement('strong');
+  heading.textContent='Возможно, это стоит запомнить?';
+  const quote=document.createElement('p');
+  quote.textContent=candidate;
+  quote.style.cssText='margin:7px 0 10px;overflow-wrap:anywhere';
+  const actions=document.createElement('div');
+  actions.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
+  const save=document.createElement('button');
+  save.type='button';save.textContent='Сохранить в память';
+  const dismiss=document.createElement('button');
+  dismiss.type='button';dismiss.textContent='Не сохранять';
+  dismiss.className='ghost';
+  const status=document.createElement('small');
+  status.style.display='block';status.style.marginTop='8px';
+  save.addEventListener('click',async()=>{
+    save.disabled=true;dismiss.disabled=true;status.textContent='Сохраняю…';
+    try{
+      const cloudSaved=await saveMemoryToCloud(candidate);
+      if(!cloudSaved)throw new Error('Сервер не подключён — запись не отправлена в облако.');
+      status.textContent='Сохранено в облачной памяти.';
+      save.textContent='Сохранено';
+    }catch(error){
+      status.textContent=error.message||'Не удалось сохранить запись.';
+      save.disabled=false;dismiss.disabled=false;
+    }
+  });
+  dismiss.addEventListener('click',()=>card.remove());
+  actions.append(save,dismiss);
+  card.append(heading,quote,actions,status);
+  anchor.after(card);
+}
 async function saveMemoryToCloud(content){
   const {server,token}=config();
   if(!server||!token){saveMemoryItem(content);return false;}
@@ -653,6 +707,7 @@ async function send(){
   activeChatController=controller;
   sendBtn.disabled=true;
   const userBubble=bubble(message,'user');
+  showMemoryCandidate(extractMemoryCandidate(message),userBubble);
   let imageData=null;
   if(attachedImage){
     try{
