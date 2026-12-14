@@ -21,6 +21,7 @@ from openai import OpenAI, RateLimitError
 from PIL import Image, ImageOps
 from .config import OPENAI_API_KEY, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY, DB_PATH
 from .config import TURSO_DATABASE_URL, TURSO_AUTH_TOKEN
+from .provider_errors import provider_error_detail
 from .security import auth, backup_auth
 from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories, select_relevant_history
@@ -334,7 +335,7 @@ def chat(body: ChatIn):
             yield "data: " + json.dumps({"error": detail}, ensure_ascii=False) + "\n\n"
             return
         except Exception as exc:
-            detail = "Ошибка облачной модели: " + type(exc).__name__
+            detail = provider_error_detail(exc)
             yield "data: " + json.dumps({"error": detail}, ensure_ascii=False) + "\n\n"
             return
 
