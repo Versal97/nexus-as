@@ -362,7 +362,7 @@ def generate_image(body: ImageIn):
             model="gpt-image-2.6-flare",
             prompt=body.prompt,
             size=body.size,
-            quality="medium",
+            quality="high",
             output_format="jpeg",
         )
     except RateLimitError as exc:
@@ -411,7 +411,7 @@ def edit_image(
             image=(filename or "reference" + extension, BytesIO(content), mime_type),
             prompt=prompt,
             size="1024x1024",
-            quality="low",
+            quality="high",
             output_format="jpeg",
         )
     except RateLimitError as exc:
