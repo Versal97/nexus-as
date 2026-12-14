@@ -25,6 +25,12 @@ class CognitiveEngineTests(unittest.TestCase):
         self.assertIn("Не заставляй повторять уже известное", COGNITIVE_PROTOCOL)
         self.assertIn("не предлагай её снова", COGNITIVE_PROTOCOL)
 
+    def test_protocol_avoids_canned_templates(self):
+        self.assertIn("НИКАКИХ ШАБЛОННЫХ ОТВЕТОВ", COGNITIVE_PROTOCOL)
+        self.assertIn("Не используй один и тот же заранее заготовленный каркас", COGNITIVE_PROTOCOL)
+        self.assertIn("Не начинай каждый ответ одинаковыми фразами", COGNITIVE_PROTOCOL)
+        self.assertIn("Не обещай абсолютную уникальность каждой фразы", COGNITIVE_PROTOCOL)
+
     def test_protocol_is_honest_about_model_limitations(self):
         self.assertIn("не меняет веса модели", COGNITIVE_PROTOCOL)
         self.assertIn("не создаёт сознание", COGNITIVE_PROTOCOL)
