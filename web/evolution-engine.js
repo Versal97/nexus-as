@@ -2,31 +2,53 @@
  const $=id=>document.getElementById(id);
  const panel=$('evolutionEnginePanel');if(!panel)return;
  const sessionId='versal-evolution-ui';
- const config=()=>({server:(localStorage.getItem('nexus_server')||'').replace(/\/+$/,''),token:localStorage.getItem('nexus_token')||''});
+ const config=()=>({server:(localStorage.getItem('nexus_server')||'').replace(/\\/+$/,''),token:localStorage.getItem('nexus_token')||''});
  const message=text=>{const el=$('evolutionEngineMessage');if(el)el.textContent=text;};
  async function request(path,options={}){
-  const {server,token}=config();if(!server||!token)throw new Error('Сначала сохрани подключение к серверу в настройках профиля.');
-  const response=await fetch(server+path,{...options,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...(options.headers||{})},cache:'no-store'});
-  const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||('Ошибка сервера: HTTP '+response.status));return data;
+  const {server,token}=config();
+  if(!server||!token)throw new Error('Сначала сохрани подключение к серверу в настройках профиля.');
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),20000);
+  try{
+   const response=await fetch(server+path,{...options,signal:controller.signal,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...(options.headers||{})},cache:'no-store'});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data.detail||('Ошибка сервера: HTTP '+response.status));
+   return data;
+  }catch(error){
+   if(error.name==='AbortError')throw new Error('Сервер не ответил за 20 секунд. Проверь доступность Render и нажми «Обновить».');
+   if(error instanceof TypeError)throw new Error('Не удалось связаться с сервером. Проверь адрес API, доступность Render и настройки CORS.');
+   throw error;
+  }finally{clearTimeout(timeout);}
  }
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
  async function load(){
   const refresh=$('refreshEvolutionEngine');if(refresh)refresh.disabled=true;
+  const state=$('evolutionEngineState');if(state)state.textContent='ПОДКЛЮЧЕНИЕ…';
+  message('Проверяю связь с сервером…');
   try{
-   const [status,proposals,audit]=await Promise.all([
-    request('/v1/evolution/engine/status?session_id='+encodeURIComponent(sessionId)),
-    request('/v1/evolution/engine/proposals?session_id='+encodeURIComponent(sessionId)+'&status=all&limit=30'),
-    request('/v1/evolution/engine/audit?session_id='+encodeURIComponent(sessionId)+'&limit=20')
-   ]);
-   $('evolutionEngineState').textContent=status.state==='operational'?'РАБОТАЕТ':'ОЖИДАНИЕ';
-   $('evolutionEngineState').classList.toggle('ready',status.state==='operational');
+   const status=await request('/v1/evolution/engine/status?session_id='+encodeURIComponent(sessionId));
+   state.textContent=status.state==='operational'?'РАБОТАЕТ':'ОЖИДАНИЕ';
+   state.classList.toggle('ready',status.state==='operational');
    $('evolutionCycles').textContent=status.cycles_completed??0;
    $('evolutionPending').textContent=status.proposals?.pending??0;
    $('evolutionApproved').textContent=status.proposals?.approved??0;
-   renderProposals(proposals.items||[]);renderAudit(audit.items||[]);
-   message('Движок подключён · версия '+status.version+'. Автоматическое исполнение кода и деплой отключены.');
-  }catch(error){$('evolutionEngineState').textContent='НЕТ СВЯЗИ';$('evolutionEngineState').classList.remove('ready');message(error.message||'Не удалось подключиться.');}
-  finally{if(refresh)refresh.disabled=false;}
+   message('Сервер подключён. Загружаю предложения и журнал…');
+   const results=await Promise.allSettled([
+    request('/v1/evolution/engine/proposals?session_id='+encodeURIComponent(sessionId)+'&status=all&limit=30'),
+    request('/v1/evolution/engine/audit?session_id='+encodeURIComponent(sessionId)+'&limit=20')
+   ]);
+   if(results[0].status==='fulfilled')renderProposals(results[0].value.items||[]);
+   else $('evolutionEngineProposals').replaceChildren(el('p','',results[0].reason.message||'Не удалось загрузить предложения.'));
+   if(results[1].status==='fulfilled')renderAudit(results[1].value.items||[]);
+   else $('evolutionEngineAudit').textContent=results[1].reason.message||'Не удалось загрузить журнал.';
+   const failed=results.filter(x=>x.status==='rejected').length;
+   message(failed?'Движок подключён, но не все данные удалось загрузить. Нажми «Обновить».':'Движок подключён · версия '+status.version+'. Автоматическое исполнение кода и деплой отключены.');
+  }catch(error){
+   state.textContent='НЕТ СВЯЗИ';state.classList.remove('ready');
+   message(error.message||'Не удалось подключиться к серверу.');
+   $('evolutionEngineProposals').replaceChildren(el('p','', 'Предложения пока недоступны: нет связи с сервером.'));
+   $('evolutionEngineAudit').textContent='Журнал недоступен: нет связи с сервером.';
+  }finally{if(refresh)refresh.disabled=false;}
  }
  function renderProposals(items){
   const root=$('evolutionEngineProposals');root.replaceChildren();
