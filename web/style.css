@@ -417,3 +417,19 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 .wallpaper-preview{display:block;width:min(100%,260px);max-height:520px;aspect-ratio:2/3;object-fit:cover;border-radius:17px;border:1px solid rgba(255,255,255,.2);box-shadow:0 12px 35px #0008}
 .wallpaper-save-link{display:flex;justify-content:center;align-items:center;width:100%;min-height:43px;padding:0 14px;box-sizing:border-box;border:1px solid rgba(177,159,255,.4);border-radius:11px;color:#ded6ff;text-decoration:none;font-size:12px;font-weight:700}
 .versal-wallpaper-studio .studio-note{margin:0;color:#91a1bb;font-size:10px;line-height:1.5}
+
+/* VERSAL music search and inline preview player */
+.versal-music-search{display:grid;gap:11px;margin:14px 0;padding:15px;border:1px solid rgba(112,190,255,.22);border-radius:18px;background:linear-gradient(145deg,rgba(17,35,60,.72),rgba(8,16,31,.88))}
+.music-search-intro,.music-search-status{margin:0;color:#aabbd4;font-size:12px;line-height:1.5}
+.music-search-form{display:grid;gap:10px}
+.music-search-form input{width:100%;min-height:44px;padding:0 12px;border:1px solid rgba(148,179,224,.25);border-radius:11px;background:#111e35;color:#f4f6ff;font-size:14px}
+.music-search-results{display:grid;gap:10px}
+.music-track-card{display:grid;grid-template-columns:64px minmax(0,1fr);gap:11px;padding:11px;border:1px solid rgba(148,179,224,.17);border-radius:14px;background:#101d31}
+.music-track-cover{width:64px;height:64px;object-fit:cover;border-radius:9px;background:#1a2a43}
+.music-track-details{display:grid;gap:5px;min-width:0}
+.music-track-title{color:#f4f7ff;font-size:13px;overflow-wrap:anywhere}
+.music-track-artist,.music-track-album{color:#9eafc9;font-size:11px;overflow-wrap:anywhere}
+.music-track-audio{width:100%;min-width:0;height:38px}
+.music-track-actions{display:flex;gap:8px;align-items:center}
+.music-track-open{color:#9ddfff;font-size:11px;font-weight:700;text-decoration:none}
+@media(max-width:390px){.music-track-card{grid-template-columns:54px minmax(0,1fr);gap:9px}.music-track-cover{width:54px;height:54px}}

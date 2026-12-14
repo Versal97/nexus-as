@@ -39,4 +39,5 @@ jobs:
           node --check web/self-learning.js
           node --check web/evolution-lab.js
           node --check web/wallpaper-studio.js
+          node --check web/music-search.js
           node --check web/sw.js

@@ -6,6 +6,7 @@ import os
 import uuid
 import zipfile
 import urllib.request
+import urllib.parse
 import urllib.error
 from io import BytesIO
 from xml.etree import ElementTree
@@ -116,7 +117,7 @@ def service_status():
         "service": "VERSAL AI",
         "model": MODEL,
         "openai_configured": bool(OPENAI_API_KEY),
-        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis", "music_generation", "music_video_generation", "self_learning_review", "autonomous_learning_overview"],
+        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis", "music_generation", "music_catalog_search", "music_video_generation", "self_learning_review", "autonomous_learning_overview"],
         "storage": {
             "engine": "turso" if using_turso() else "sqlite",
             "cloud_configured": using_turso(),
@@ -357,6 +358,42 @@ def runway_request(path: str, method: str = "GET", payload: Optional[dict] = Non
         raise HTTPException(exc.code if exc.code in (400, 401, 403, 404, 429) else 502, str(message)[:500])
     except urllib.error.URLError:
         raise HTTPException(502, "Не удалось связаться с Runway API.")
+
+@app.get("/v1/music/search", dependencies=[Depends(auth)])
+def search_music(q: str = Query(..., min_length=2, max_length=120)):
+    """Search Apple's public iTunes catalog and return playable preview clips."""
+    term = q.strip()
+    if len(term) < 2:
+        raise HTTPException(422, "Введи название песни или исполнителя.")
+    params = urllib.parse.urlencode({"term": term, "entity": "song", "limit": 20})
+    request = urllib.request.Request(
+        "https://itunes.apple.com/search?" + params,
+        headers={"User-Agent": "VERSAL-AI/1.0", "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=12) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raise HTTPException(502, "Музыкальный каталог временно недоступен.") from exc
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+        raise HTTPException(502, "Не удалось связаться с музыкальным каталогом.")
+    items = []
+    for track in payload.get("results", []):
+        preview = track.get("previewUrl")
+        if not preview or not preview.startswith("https://"):
+            continue
+        items.append({
+            "track_id": track.get("trackId"),
+            "title": track.get("trackName") or "Без названия",
+            "artist": track.get("artistName") or "Неизвестный исполнитель",
+            "album": track.get("collectionName") or "",
+            "artwork_url": track.get("artworkUrl100") or "",
+            "preview_url": preview,
+            "track_url": track.get("trackViewUrl") or "",
+            "duration_ms": track.get("trackTimeMillis"),
+        })
+    return {"query": term, "count": len(items), "items": items}
+
 
 @app.post("/v1/music/generate", dependencies=[Depends(auth)])
 def generate_music(body: MusicIn):
