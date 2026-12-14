@@ -61,11 +61,13 @@ def record_autonomous_cycle(
     status: str,
     proposals_created: int = 0,
     error_code: str = "",
+    connect_factory=None,
 ) -> None:
     """Persist a minimal outcome; never store transcripts or provider error details."""
     if status not in {"success", "error"}:
         raise ValueError("Unsupported autonomous cycle status")
-    with connect() as db:
+    connection = connect_factory or connect
+    with connection() as db:
         _init_cycle_table(db)
         db.execute(
             "INSERT INTO autonomous_evolution_cycles "
