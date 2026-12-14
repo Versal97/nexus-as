@@ -1,0 +1,195 @@
+"""Evidence-backed capability registry for VERSAL.
+
+The registry reports what the running API actually registers. It never treats a
+planned capability as executable and never claims a CI pass that the runtime
+cannot independently verify.
+"""
+from datetime import datetime, timezone
+
+
+CAPABILITY_DEFINITIONS = [
+    {
+        "id": "conversation",
+        "name": "Диалог и объяснения",
+        "status": "available",
+        "source": "backend/app/main.py",
+        "endpoints": ["/v1/chat"],
+        "tests": [],
+        "execution": "Облачный диалог; требует настроенную модель.",
+        "conditions": ["Наличие OPENAI_API_KEY на сервере."],
+    },
+    {
+        "id": "research",
+        "name": "Веб-исследование",
+        "status": "partial",
+        "source": "backend/app/main.py",
+        "endpoints": ["/v1/chat"],
+        "tests": ["backend/tests/test_agent_orchestrator.py"],
+        "execution": "Поиск доступен как опция web_search в запросе чата.",
+        "conditions": ["Веб-поиск должен быть явно включён для запроса."],
+    },
+    {
+        "id": "coding",
+        "name": "Разработка и изменение кода",
+        "status": "planned",
+        "source": "backend/app/agent_orchestrator.py",
+        "endpoints": [],
+        "tests": ["backend/tests/test_agent_orchestrator.py"],
+        "execution": "Только планирование; подключённого исполняемого workspace-адаптера нет.",
+        "conditions": ["Изменение репозитория выполняется отдельным подтверждённым workflow."],
+    },
+    {
+        "id": "documents",
+        "name": "Анализ документов",
+        "status": "available",
+        "source": "backend/app/main.py",
+        "endpoints": ["/v1/documents/analyze"],
+        "tests": [],
+        "execution": "Обработка документов через API.",
+        "conditions": ["Ограничения размера и поддерживаемых форматов применяются endpoint-ом."],
+    },
+    {
+        "id": "images",
+        "name": "Генерация и редактирование изображений",
+        "status": "available",
+        "source": "backend/app/main.py",
+        "endpoints": ["/v1/images", "/v1/images/edit"],
+        "tests": [],
+        "execution": "Изображения через облачный API.",
+        "conditions": ["Требуется настроенная облачная модель."],
+    },
+    {
+        "id": "speech",
+        "name": "Распознавание и озвучивание речи",
+        "status": "available",
+        "source": "backend/app/main.py",
+        "endpoints": ["/v1/audio/transcribe", "/v1/audio/speech"],
+        "tests": [],
+        "execution": "Речь через облачный аудио API.",
+        "conditions": ["Требуется настроенная облачная модель."],
+    },
+    {
+        "id": "memory",
+        "name": "Память и история диалогов",
+        "status": "available",
+        "source": "backend/app/main.py",
+        "endpoints": ["/v1/memory", "/v1/history"],
+        "tests": [],
+        "execution": "Сохранение, чтение и удаление памяти через API.",
+        "conditions": ["Данные ограничены session_id и настройкой хранилища."],
+    },
+    {
+        "id": "living_brain",
+        "name": "Living Brain и журнал задач",
+        "status": "available",
+        "source": "backend/app/living_brain.py",
+        "endpoints": ["/v1/brain/status", "/v1/brain/tasks"],
+        "tests": ["backend/tests/test_living_brain.py"],
+        "execution": "Статус и учёт задач; сам по себе не запускает внешние действия.",
+        "conditions": ["Внешнее исполнение действий отключено."],
+    },
+    {
+        "id": "learning",
+        "name": "Контролируемое самообучение",
+        "status": "partial",
+        "source": "backend/app/self_learning.py",
+        "endpoints": ["/v1/learning/reflect"],
+        "tests": ["backend/tests/test_self_learning.py"],
+        "execution": "Предложения и проверка поведения с ручным подтверждением.",
+        "conditions": ["Одобрение человека обязательно; веса модели автоматически не меняются."],
+    },
+    {
+        "id": "evolution",
+        "name": "Эволюция и предложения улучшений",
+        "status": "available",
+        "source": "backend/app/evolution_lab.py",
+        "endpoints": [
+            "/v1/evolution/engine/status",
+            "/v1/evolution/engine/cycles",
+            "/v1/evolution/engine/proposals",
+            "/v1/evolution/engine/audit",
+        ],
+        "tests": ["backend/tests/test_autonomous_evolution.py"],
+        "execution": "Анализ и регистрация предложений; одобрение не выполняет код.",
+        "conditions": ["Изменения кода и деплой требуют отдельного процесса и разрешения."],
+    },
+    {
+        "id": "video",
+        "name": "Генерация видео",
+        "status": "partial",
+        "source": "backend/app/main.py",
+        "endpoints": ["/v1/music-video/generate", "/v1/media/tasks/{task_id}"],
+        "tests": [],
+        "execution": "Вызов внешнего провайдера и получение статуса задачи.",
+        "conditions": ["Требуется ключ внешнего провайдера; доступность и тариф провайдера могут меняться."],
+    },
+]
+
+
+STATUS_LABELS = {
+    "available": "Доступно по API",
+    "partial": "Частично доступно",
+    "planned": "Только планирование",
+}
+
+
+def build_capability_registry(routes, checked_at=None):
+    """Build a truthful snapshot from registered API paths and static test evidence."""
+    registered = {
+        getattr(route, "path", None)
+        for route in routes
+        if getattr(route, "path", None)
+    }
+    timestamp = checked_at or datetime.now(timezone.utc).isoformat()
+    items = []
+    for definition in CAPABILITY_DEFINITIONS:
+        endpoints = list(definition["endpoints"])
+        present = [path for path in endpoints if path in registered]
+        missing = [path for path in endpoints if path not in registered]
+        planned = definition["status"] == "planned"
+        if planned:
+            status = "planned"
+        elif not present:
+            status = "planned"
+        elif missing or definition["status"] == "partial":
+            status = "partial"
+        else:
+            status = "available"
+        tests = [
+            {"path": path, "evidence": "file_declared", "latest_result": "not_reported_by_runtime"}
+            for path in definition["tests"]
+        ]
+        items.append({
+            "id": definition["id"],
+            "name": definition["name"],
+            "status": status,
+            "status_label": STATUS_LABELS[status],
+            "execution": definition["execution"],
+            "source": definition["source"],
+            "endpoints": endpoints,
+            "registered_endpoints": present,
+            "missing_endpoints": missing,
+            "test_evidence": tests,
+            "last_checked_at": timestamp,
+            "last_successful_test_at": None,
+            "verification": {
+                "route_registration": "passed" if endpoints and not missing else ("partial" if present else "not_registered"),
+                "automated_test_result": "not_reported_by_runtime",
+            },
+            "conditions": list(definition["conditions"]),
+        })
+    counts = {status: sum(1 for item in items if item["status"] == status)
+              for status in ("available", "partial", "planned")}
+    return {
+        "registry_version": "1.0.0",
+        "checked_at": timestamp,
+        "source": "live_fastapi_route_table",
+        "counts": counts,
+        "items": items,
+        "note": (
+            "Проверка подтверждает регистрацию маршрутов API, но не гарантирует "
+            "доступность внешних провайдеров. Runtime не сообщает результат CI, "
+            "поэтому дата последнего успешного теста остаётся пустой, пока CI "
+            "не подключён как источник доказательств."
+        ),
+    }
