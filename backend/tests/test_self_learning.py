@@ -20,6 +20,11 @@ class SelfLearningTests(unittest.TestCase):
                 "CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, "
                 "session_id TEXT NOT NULL, content TEXT NOT NULL)"
             )
+            db.execute(
+                "CREATE TABLE chat_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, "
+                "created_at DATETIME DEFAULT CURRENT_TIMESTAMP)"
+            )
         learning.init_learning_db()
 
     def tearDown(self):
@@ -97,6 +102,39 @@ class SelfLearningTests(unittest.TestCase):
     def test_schedule_rejects_intervals_outside_allowed_values(self):
         with self.assertRaises(Exception):
             learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=12)
+
+
+    def test_scheduled_runner_only_processes_opted_in_active_sessions(self):
+        learning.update_schedule(
+            learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=24)
+        )
+        learning.update_schedule(
+            learning.ScheduleIn(session_id="session-b", enabled=False, interval_hours=24)
+        )
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
+                ("session-a", "user", "Привет"),
+            )
+            db.execute(
+                "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
+                ("session-b", "user", "Привет"),
+            )
+        with patch.object(learning, "reflect", return_value={"created": 2}) as mocked:
+            result = learning.run_due_scheduled_reflections()
+        self.assertEqual(result["processed"], 1)
+        self.assertEqual(result["results"][0]["session_id"], "session-a")
+        mocked.assert_called_once()
+        with self.connect() as db:
+            schedule = db.execute(
+                "SELECT last_success_at FROM learning_schedules WHERE session_id = ?",
+                ("session-a",),
+            ).fetchone()
+            self.assertIsNotNone(schedule["last_success_at"])
+
+    def test_schedule_interval_is_limited_to_supported_choices(self):
+        with self.assertRaises(Exception):
+            learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=36)
 
     def test_reflection_requires_a_plain_json_array(self):
         self.assertEqual(learning._parse_proposals('[{"content":"ok"}]')[0]["content"], "ok")
