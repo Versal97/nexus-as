@@ -6,7 +6,7 @@ def connect():
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA busy_timeout = 30000")
     db.execute("PRAGMA foreign_keys = ON")
-    db.execute("PRAGMA synchronous = NORMAL")
+    db.execute("PRAGMA synchronous = FULL")
     return db
 
 def init_db():
