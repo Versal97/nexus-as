@@ -26,7 +26,9 @@ jobs:
       - name: Install backend dependencies
         run: pip install -r backend/requirements.txt
       - name: Check Python syntax
-        run: python -m compileall -q backend/app backend/tests
+        run: |
+          python -m compileall -q backend/app backend/tests
+          python -m py_compile scripts/versal_code_agent.py
       - name: Run backend unit tests
         run: python -m unittest discover -s backend/tests -v
       - name: Verify SQLite persistence settings
