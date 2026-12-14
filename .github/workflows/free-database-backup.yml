@@ -1,0 +1,59 @@
+name: VERSAL free encrypted database backup
+
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch database snapshot from VERSAL API
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_BACKUP_TOKEN: ${{ secrets.VERSAL_BACKUP_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_BACKUP_TOKEN" || { echo "Missing VERSAL_BACKUP_TOKEN secret"; exit 1; }
+          mkdir -p backup
+          curl --fail-with-body --silent --show-error --retry 2 \
+            "${VERSAL_API_URL%/}/v1/admin/backup" \
+            -H "Authorization: Bearer ${VERSAL_BACKUP_TOKEN}" \
+            -H "Accept: application/vnd.sqlite3" \
+            --output backup/versal-ai-backup.sqlite3
+          test -s backup/versal-ai-backup.sqlite3
+          python - <<'PY'
+          import sqlite3
+          path = "backup/versal-ai-backup.sqlite3"
+          db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+          result = db.execute("PRAGMA integrity_check").fetchone()[0]
+          db.close()
+          if result != "ok":
+              raise SystemExit(f"SQLite integrity check failed: {result}")
+          print("SQLite integrity check: ok")
+          PY
+
+      - name: Encrypt snapshot
+        env:
+          VERSAL_BACKUP_ENCRYPTION_KEY: ${{ secrets.VERSAL_BACKUP_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_BACKUP_ENCRYPTION_KEY" || { echo "Missing VERSAL_BACKUP_ENCRYPTION_KEY secret"; exit 1; }
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
+            -in backup/versal-ai-backup.sqlite3 \
+            -out backup/versal-ai-backup.sqlite3.enc \
+            -pass env:VERSAL_BACKUP_ENCRYPTION_KEY
+          rm -f backup/versal-ai-backup.sqlite3
+
+      - name: Upload encrypted backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: versal-ai-encrypted-sqlite-backup
+          path: backup/versal-ai-backup.sqlite3.enc
+          if-no-files-found: error
+          retention-days: 90
