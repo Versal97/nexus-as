@@ -4,33 +4,87 @@
  const status=document.getElementById('phoneControlStatus');
  const run=document.getElementById('runPhoneShortcut');
  const copy=document.getElementById('copyPhoneCommand');
- if(!command||!shortcut||!status||!run||!copy)return;
+ const planButton=document.getElementById('planPhoneCommand');
+ const planNode=document.getElementById('phoneControlPlan');
+ if(!command||!shortcut||!status||!run||!copy||!planButton||!planNode)return;
  const setStatus=value=>{status.textContent=value;};
- const buildUrl=()=>{
-  const name=shortcut.value.trim();
-  const text=command.value.trim();
-  if(!name)throw new Error('Укажи точное название команды в приложении «Команды».');
-  if(!text)throw new Error('Сначала напиши команду для iPhone.');
-  return 'shortcuts://run-shortcut?'+new URLSearchParams({name,input:text}).toString();
+ const config=()=>{
+  const server=(localStorage.getItem('nexus_server')||'').replace(/\\/+$/,'');
+  const token=localStorage.getItem('nexus_token')||'';
+  if(!server||!token)throw new Error('Сначала сохрани адрес API и токен в профиле VERSAL.');
+  return {server,token};
  };
- run.addEventListener('click',()=>{
+ const buildUrl=input=>{
+  const name=shortcut.value.trim();
+  if(!name)throw new Error('Укажи точное название команды в приложении «Команды».');
+  return 'shortcuts://run-shortcut?'+new URLSearchParams({name,input}).toString();
+ };
+ const handoff=(payload,needsConfirm=false)=>{
+  if(needsConfirm&&!window.confirm('Это действие может отправить сообщение или начать звонок. Продолжить передачу в Apple «Команды»?'))return;
   try{
-   const url=buildUrl();
-   setStatus('Открываю приложение «Команды». Проверь действие и подтверди его там.');
+   const url=buildUrl(typeof payload==='string'?payload:JSON.stringify(payload));
+   setStatus('Передаю структурированное действие в Apple «Команды». Выполнение зависит от настроенной команды и разрешений iOS.');
    window.location.href=url;
   }catch(error){setStatus(error.message);}
- });
+ };
+ run.addEventListener('click',()=>handoff(command.value.trim()));
  copy.addEventListener('click',async()=>{
   try{
    const text=command.value.trim();
    if(!text)throw new Error('Сначала напиши команду для iPhone.');
    if(!navigator.clipboard?.writeText)throw new Error('Копирование недоступно в этом браузере. Выдели текст вручную.');
    await navigator.clipboard.writeText(text);
-   setStatus('Команда скопирована. Её можно вставить в приложение «Команды».');
-  }catch(error){setStatus(error.message||'Не удалось скопировать команду.');}
+   setStatus('Текст скопирован.');
+  }catch(error){setStatus(error.message||'Не удалось скопировать текст.');}
  });
  document.querySelectorAll('[data-phone-example]').forEach(button=>button.addEventListener('click',()=>{
   command.value=button.getAttribute('data-phone-example')||'';
-  setStatus('Пример загружен. Проверь текст перед запуском.');
+  setStatus('Пример загружен. Нажми «Разобрать запрос ИИ».');
  }));
+ const makeNode=(tag,className,text)=>{
+  const el=document.createElement(tag);if(className)el.className=className;
+  if(text!==undefined)el.textContent=text;return el;
+ };
+ const labels={
+  open_url:'Открыть ссылку',search_web:'Поиск в интернете',create_note:'Создать заметку',
+  create_reminder:'Создать напоминание',set_timer:'Поставить таймер',
+  compose_message:'Подготовить сообщение',make_call:'Подготовить звонок',unsupported:'Не поддерживается'
+ };
+ async function planCommand(){
+  const text=command.value.trim();
+  if(text.length<3){setStatus('Напиши, что нужно сделать на iPhone.');return;}
+  let server,token;
+  try{({server,token}=config());}catch(error){setStatus(error.message);return;}
+  planButton.disabled=true;planNode.replaceChildren();setStatus('VERSAL анализирует просьбу и строит последовательность действий…');
+  try{
+   const response=await fetch(server+'/v1/phone/plan',{
+    method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+    body:JSON.stringify({command:text}),cache:'no-store'
+   });
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data.detail||('Ошибка API '+response.status));
+   const plan=data.plan||{};
+   planNode.append(makeNode('h4','',plan.summary||'План VERSAL'));
+   for(const action of (plan.actions||[])){
+    const card=makeNode('article','phone-action-card');
+    card.append(makeNode('strong','',action.id+'. '+(labels[action.type]||action.type)));
+    card.append(makeNode('p','',action.details||action.title||''));
+    const params=makeNode('pre','',JSON.stringify(action.params||{},null,2));
+    card.append(params);
+    if(action.type==='unsupported'){
+     card.append(makeNode('p','phone-action-note','Этот шаг не будет передан в iPhone.'));
+    }else{
+     const button=makeNode('button','',action.requires_confirmation?'Подтвердить и передать':'Передать этот шаг в «Команды»');
+     button.type='button';
+     button.addEventListener('click',()=>handoff({versal_phone_action:action},!!action.requires_confirmation));
+     card.append(button);
+    }
+    planNode.append(card);
+   }
+   planNode.append(makeNode('p','phone-action-note',plan.execution_note||'План составлен, действия ещё не выполнены.'));
+   setStatus('План готов. Каждый шаг запускается отдельно по твоему нажатию.');
+  }catch(error){setStatus(error.message||'Не удалось построить план.');}
+  finally{planButton.disabled=false;}
+ }
+ planButton.addEventListener('click',planCommand);
 })();
