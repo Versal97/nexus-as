@@ -903,7 +903,7 @@ analyzeDocumentBtn.addEventListener('click',analyzeDocument);
 const toolsMenu=document.querySelector('.tool-menu');
 if(toolsMenu){
   toolsMenu.querySelector('.tool-menu-panel').addEventListener('click',event=>{
-    if(event.target.closest('button:not(:disabled)'))toolsMenu.open=false;
+    if(event.target.closest('button:not(:disabled):not(.studio-primary)'))toolsMenu.open=false;
   });
   imageInput.addEventListener('change',()=>{if(imageInput.files?.length)toolsMenu.open=false});
   documentInput.addEventListener('change',()=>{if(documentInput.files?.length)toolsMenu.open=false});
