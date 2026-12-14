@@ -133,7 +133,7 @@ STATUS_LABELS = {
 }
 
 
-def build_capability_registry(routes, checked_at=None):
+def build_capability_registry(routes, checked_at=None, ci_status=None):
     """Build a truthful snapshot from registered API paths and static test evidence."""
     registered = {
         getattr(route, "path", None)
@@ -155,10 +155,18 @@ def build_capability_registry(routes, checked_at=None):
             status = "partial"
         else:
             status = "available"
+        ci_status = ci_status or {"state": "unavailable", "latest_run": None, "last_successful_run": None}
+        latest_run = ci_status.get("latest_run") or {}
+        latest_result = (
+            latest_run.get("conclusion") or latest_run.get("status") or "not_reported"
+            if ci_status.get("state") == "available" else "not_reported"
+        )
         tests = [
-            {"path": path, "evidence": "file_declared", "latest_result": "not_reported_by_runtime"}
+            {"path": path, "evidence": "github_actions", "latest_result": latest_result,
+             "run_url": latest_run.get("html_url")}
             for path in definition["tests"]
         ]
+        last_success = ci_status.get("last_successful_run") or {}
         items.append({
             "id": definition["id"],
             "name": definition["name"],
@@ -171,7 +179,7 @@ def build_capability_registry(routes, checked_at=None):
             "missing_endpoints": missing,
             "test_evidence": tests,
             "last_checked_at": timestamp,
-            "last_successful_test_at": None,
+            "last_successful_test_at": last_success.get("updated_at"),
             "verification": {
                 "route_registration": "passed" if endpoints and not missing else ("partial" if present else "not_registered"),
                 "automated_test_result": "not_reported_by_runtime",
@@ -183,13 +191,13 @@ def build_capability_registry(routes, checked_at=None):
     return {
         "registry_version": "1.0.0",
         "checked_at": timestamp,
-        "source": "live_fastapi_route_table",
+        "source": "live_fastapi_route_table_and_github_actions",
+        "ci": ci_status,
         "counts": counts,
         "items": items,
         "note": (
-            "Проверка подтверждает регистрацию маршрутов API, но не гарантирует "
-            "доступность внешних провайдеров. Runtime не сообщает результат CI, "
-            "поэтому дата последнего успешного теста остаётся пустой, пока CI "
-            "не подключён как источник доказательств."
+            "Проверка подтверждает регистрацию маршрутов API и отдельно показывает "
+            "последний результат GitHub Actions. Успешный CI не гарантирует доступность "
+            "внешних провайдеров в production."
         ),
     }
