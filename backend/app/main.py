@@ -24,6 +24,7 @@ from .config import TURSO_DATABASE_URL, TURSO_AUTH_TOKEN
 from .security import auth, backup_auth
 from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories, select_relevant_history
+from .provider_errors import provider_error_detail, provider_error_metadata
 from .render_control import router as render_control_router
 from .self_learning import (router as self_learning_router, init_learning_db,
                             get_active_learning_instruction)
@@ -328,22 +329,13 @@ def chat(body: ChatIn):
                     if delta:
                         answer_parts.append(delta)
                         yield "data: " + json.dumps({"delta": delta}, ensure_ascii=False) + "\n\n"
-        except RateLimitError as exc:
-            error_code = None
-            if isinstance(exc.body, dict):
-                error = exc.body.get("error")
-                if isinstance(error, dict):
-                    error_code = error.get("code")
-            if error_code == "insufficient_quota":
-                detail = "Квота OpenAI API исчерпана. Проверьте оплату, бюджет проекта и лимиты организации."
-            elif error_code == "rate_limit_exceeded":
-                detail = "Превышен лимит частоты запросов OpenAI. Подождите и повторите попытку позже."
-            else:
-                detail = "OpenAI отклонил запрос по лимиту. Проверьте квоту и лимиты API."
-            yield "data: " + json.dumps({"error": detail}, ensure_ascii=False) + "\n\n"
-            return
         except Exception as exc:
-            detail = "Ошибка облачной модели: " + type(exc).__name__
+            metadata = provider_error_metadata(exc)
+            logging.warning(
+                "Cloud model request failed: type=%s status=%s code=%s",
+                metadata["error_type"], metadata["status"], metadata["code"],
+            )
+            detail = provider_error_detail(exc)
             yield "data: " + json.dumps({"error": detail}, ensure_ascii=False) + "\n\n"
             return
 
