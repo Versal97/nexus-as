@@ -719,12 +719,11 @@ function formatMusicTime(seconds){
 }
 async function searchMusicInChat(message,container,server,token){
   const query=musicSearchText(message)||String(message||'').trim();
-  container.textContent='Ищу композиции в музыкальном каталоге…';
-  const response=await fetch(server+'/v1/music/search?q='+encodeURIComponent(query),{
-    headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store'
-  });
-  const data=await responseJson(response);
-  renderChatMusicResults(container,Array.isArray(data.items)?data.items:[]);
+  if(typeof window.versalSearchAppleMusic!=='function'){
+    container.textContent='Модуль Apple MusicKit не загрузился. Обнови страницу и попробуй снова.';
+    return;
+  }
+  await window.versalSearchAppleMusic(query,container,server,token);
 }
 async function send(){
   unlockVoiceAudio();

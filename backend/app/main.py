@@ -3,6 +3,8 @@ import json
 import sqlite3
 import logging
 import os
+import time
+import jwt
 import uuid
 import zipfile
 import urllib.request
@@ -393,6 +395,36 @@ def search_music(q: str = Query(..., min_length=2, max_length=120)):
             "duration_ms": track.get("trackTimeMillis"),
         })
     return {"query": term, "count": len(items), "items": items}
+
+
+@app.get("/v1/music/apple/developer-token", dependencies=[Depends(auth)])
+def apple_music_developer_token():
+    """Issue a short-lived Apple Music developer token; the private key stays server-side."""
+    team_id = os.getenv("APPLE_MUSICKIT_TEAM_ID", "").strip()
+    key_id = os.getenv("APPLE_MUSICKIT_KEY_ID", "").strip()
+    private_key = os.getenv("APPLE_MUSICKIT_PRIVATE_KEY", "").replace("\\n", "\n").strip()
+    if not team_id or not key_id or not private_key:
+        raise HTTPException(
+            503,
+            "Полное воспроизведение пока не настроено: владелец VERSAL должен подключить Apple MusicKit в настройках сервера."
+        )
+    now = int(time.time())
+    claims = {"iss": team_id, "iat": now, "exp": now + 86400}
+    origins = [
+        item.strip() for item in os.getenv(
+            "APPLE_MUSICKIT_ORIGINS", "https://versal97.github.io"
+        ).split(",") if item.strip()
+    ]
+    if origins:
+        claims["origin"] = origins
+    try:
+        token = jwt.encode(
+            claims, private_key, algorithm="ES256", headers={"kid": key_id}
+        )
+    except Exception as exc:
+        logger.exception("Could not sign Apple Music developer token")
+        raise HTTPException(503, "Не удалось создать токен Apple MusicKit. Проверь настройки ключа на сервере.") from exc
+    return {"developer_token": token, "app": {"name": "VERSAL AI", "build": "6"}}
 
 
 @app.post("/v1/music/generate", dependencies=[Depends(auth)])
