@@ -94,7 +94,9 @@
    <div class="learning-toolbar"><select id="learningFilter" aria-label="Фильтр предложений"><option value="pending">Ожидают проверки</option><option value="approved">Одобренные</option><option value="rejected">Отклонённые</option><option value="all">Все предложения</option></select><button id="refreshLearningProposals" class="learning-action" type="button">↻ Обновить</button></div>
    <p id="learningStatus" class="learning-status" role="status" aria-live="polite"></p>
    <div id="learningProposals" class="learning-proposals"><p class="learning-empty">Загружаю предложения…</p></div>
-   <p class="learning-safety">Одобренные знания сохраняются только в памяти текущего диалога. Это не переобучение весов модели и не изменение программного кода.</p>
+   <div class="learning-toolbar"><strong>Тестовые версии поведения</strong><button id="refreshLearningVersions" class="learning-action" type="button">↻ Версии</button><button id="rollbackLearningVersion" class="learning-action reject" type="button">Откатить</button></div>
+   <div id="learningVersions" class="learning-proposals"><p class="learning-empty">Загружаю версии…</p></div>
+   <p class="learning-safety">Кандидат проходит регрессионные проверки и не влияет на ответы, пока ты отдельно не включишь его. Предыдущая активная версия сохраняется для отката. Это изменение правил поведения, а не переобучение весов модели или автоматическое изменение исходного кода.</p>
   </section>
   <div class="tools-section-label">ПАРАМЕТРЫ ИИ</div>
   <div class="tool-settings">
@@ -147,7 +149,7 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
 <dialog id="featureConfirm" class="feature-confirm"><form method="dialog"><h2>Подтверждение изменения</h2><p id="featureConfirmText">Изменить настройку?</p><div class="actions"><button id="featureConfirmNo" type="button" class="secondary">Нет</button><button id="featureConfirmYes" type="button" class="send">Да</button></div></form></dialog>
 <dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Профиль</h2><button class="ghost" value="cancel">✕</button></div><label>Имя<input id="profileName" type="text" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться"></label><label>HTTPS-адрес сервера<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><label>Ключ API / токен<input id="token" type="password" autocomplete="off" placeholder="Вставь секретный токен"></label><p class="warning">Токен хранится в этом браузере. Не используйте общий или публичный токен.</p><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget)document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
-<script src="app.js?v=122"></script><script src="self-learning.js?v=1"></script>
+<script src="app.js?v=122"></script><script src="self-learning.js?v=2"></script>
 <script>
 (()=> {
  const panel=document.getElementById('serverControlPanel');
