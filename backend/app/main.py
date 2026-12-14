@@ -62,6 +62,7 @@ class ChatIn(BaseModel):
     memory: list[str] = Field(default_factory=list, max_length=50)
     feedback_preferences: list[Literal["concise", "detailed", "examples", "steps", "verify"]] = Field(default_factory=list, max_length=10)
     image_data: Optional[str] = Field(default=None, max_length=15_000_000)
+    web_search: bool = False
 class SpeechIn(BaseModel):
     text: str = Field(min_length=1, max_length=12000)
     voice: Literal["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse"] = "coral"
@@ -202,6 +203,8 @@ def chat(body: ChatIn):
     preference_keys = [row["preference"] for row in feedback if row["preference"]]
     preference_keys.extend(body.feedback_preferences)
     instructions = build_instructions(memory_items, preference_keys)
+    if body.web_search:
+        instructions += "\\n\\nПОИСК В ИНТЕРНЕТЕ\\nПользователь разрешил веб-поиск. Используй инструмент web_search для актуальных, изменчивых или требующих проверки сведений. Отделяй найденные факты от выводов и не выдумывай источники. Если поиск не дал надёжных результатов, прямо сообщи об этом."
     input_messages = [
         {"role": row["role"], "content": row["content"]}
         for row in reversed(history)
@@ -226,6 +229,8 @@ def chat(body: ChatIn):
                 reasoning={"effort": body.reasoning_effort},
                 instructions=instructions,
                 input=input_messages,
+                tools=([{"type": "web_search"}] if body.web_search else []),
+                tool_choice="auto",
                 stream=True,
                 store=False,
             )
