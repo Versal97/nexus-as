@@ -6,6 +6,10 @@
   const filter=document.getElementById('learningFilter');
   const run=document.getElementById('runLearningReflection');
   const refresh=document.getElementById('refreshLearningProposals');
+  const autoEnabled=document.getElementById('learningAutoEnabled');
+  const interval=document.getElementById('learningInterval');
+  const saveSchedule=document.getElementById('saveLearningSchedule');
+  const scheduleInfo=document.getElementById('learningScheduleInfo');
   const config=()=>({server:(localStorage.getItem('nexus_server')||'').replace(/\/+$/,''),token:localStorage.getItem('nexus_token')||''});
   const session=()=>typeof sessionId==='string'?sessionId:'';
   const setStatus=(message,isError=false)=>{status.textContent=message;status.dataset.state=isError?'error':'ok';};
@@ -60,6 +64,28 @@
       await loadProposals();
     }catch(error){setStatus(error.message||'Не удалось сохранить решение.',true);}
   }
+
+  async function loadSchedule(){
+    try{
+      const data=await request('/v1/learning/schedule?session_id='+encodeURIComponent(session()));
+      autoEnabled.checked=!!data.enabled;
+      interval.value=String(data.interval_hours||24);
+      if(data.last_success_at)scheduleInfo.textContent='Последний успешный анализ: '+new Date(data.last_success_at+'Z').toLocaleString('ru-RU');
+      else scheduleInfo.textContent='Автоматический анализ создаёт только предложения. Одобрение всегда вручную.';
+      if(data.last_error)scheduleInfo.textContent+=' Последняя ошибка: '+data.last_error;
+    }catch(error){scheduleInfo.textContent=error.message||'Не удалось загрузить расписание.';}
+  }
+  saveSchedule.addEventListener('click',async()=>{
+    saveSchedule.disabled=true;
+    try{
+      const data=await request('/v1/learning/schedule',{method:'PUT',body:JSON.stringify({
+        session_id:session(),enabled:autoEnabled.checked,interval_hours:Number(interval.value)
+      })});
+      setStatus(data.enabled?'Автоанализ включён для этого диалога.':'Автоанализ выключен для этого диалога.');
+      await loadSchedule();
+    }catch(error){setStatus(error.message||'Не удалось сохранить расписание.',true);}
+    finally{saveSchedule.disabled=false;}
+  });
   run.addEventListener('click',async()=>{
     run.disabled=true;refresh.disabled=true;setStatus('Анализирую последние сообщения и оценки…');
     try{
@@ -73,4 +99,5 @@
   filter.addEventListener('change',loadProposals);
   document.querySelector('[data-nav="tools"]')?.addEventListener('click',()=>{if(!document.getElementById('toolsPanel').hidden)loadProposals();});
   loadProposals();
+  loadSchedule();
 })();
