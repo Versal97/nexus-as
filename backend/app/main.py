@@ -31,6 +31,7 @@ from .agent_orchestrator import router as agent_router, CAPABILITIES
 from .living_brain import router as living_brain_router, init_brain_db, brain_status, list_brain_tasks
 from .evolution_lab import (router as evolution_router, init_evolution_db,
                              init_evolution_engine_db)
+from .capability_registry import build_capability_registry
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +110,12 @@ MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_DOCUMENT_TEXT_CHARS = 100_000
 DOCX_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+@app.get("/v1/capabilities/registry", dependencies=[Depends(auth)])
+def capability_registry():
+    """Return a live, evidence-backed view of registered VERSAL capabilities."""
+    return build_capability_registry(app.routes)
+
 
 @app.get("/health")
 def health():

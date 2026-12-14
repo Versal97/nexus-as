@@ -35,12 +35,15 @@
    message('Сервер подключён. Загружаю предложения и журнал…');
    const results=await Promise.allSettled([
     request('/v1/evolution/engine/proposals?session_id='+encodeURIComponent(sessionId)+'&status=all&limit=30'),
-    request('/v1/evolution/engine/audit?session_id='+encodeURIComponent(sessionId)+'&limit=20')
+    request('/v1/evolution/engine/audit?session_id='+encodeURIComponent(sessionId)+'&limit=20'),
+    request('/v1/capabilities/registry')
    ]);
    if(results[0].status==='fulfilled')renderProposals(results[0].value.items||[]);
    else $('evolutionEngineProposals').replaceChildren(el('p','',results[0].reason.message||'Не удалось загрузить предложения.'));
    if(results[1].status==='fulfilled')renderAudit(results[1].value.items||[]);
    else $('evolutionEngineAudit').textContent=results[1].reason.message||'Не удалось загрузить журнал.';
+   if(results[2].status==='fulfilled')renderRegistry(results[2].value);
+   else $('evolutionCapabilityRegistry').replaceChildren(el('p','',results[2].reason.message||'Не удалось загрузить реестр возможностей.'));
    const failed=results.filter(x=>x.status==='rejected').length;
    message(failed?'Движок подключён, но не все данные удалось загрузить. Нажми «Обновить».':'Движок подключён · версия '+status.version+'. Автоматическое исполнение кода и деплой отключены.');
   }catch(error){
@@ -71,6 +74,26 @@
   button.disabled=true;other.disabled=true;message('Сохраняю решение…');
   try{const data=await request('/v1/evolution/engine/proposals/'+encodeURIComponent(id)+'/decision',{method:'POST',body:JSON.stringify({session_id:sessionId,decision,note:''})});message(data.note||'Решение сохранено.');await load();}
   catch(error){message(error.message||'Не удалось сохранить решение.');button.disabled=false;other.disabled=false;}
+ }
+ function renderRegistry(data){
+  const root=$('evolutionCapabilityRegistry');if(!root)return;root.replaceChildren();
+  const counts=data.counts||{};
+  root.append(el('p','evolution-registry-counts','Доступно: '+(counts.available??0)+' · Частично: '+(counts.partial??0)+' · Планируется: '+(counts.planned??0)));
+  for(const item of data.items||[]){
+   const card=el('article','evolution-registry-item'),head=el('div','evolution-registry-head');
+   head.append(el('strong','',item.name),el('span','evolution-registry-status status-'+item.status,item.status_label||item.status));
+   card.append(head,el('p','',item.execution||''),el('small','', 'Источник: '+(item.source||'не указан')));
+   if(item.registered_endpoints?.length)card.append(el('small','', 'API: '+item.registered_endpoints.join(', ')));
+   if(item.missing_endpoints?.length)card.append(el('small','', 'Не найдено: '+item.missing_endpoints.join(', ')));
+   if(item.test_evidence?.length){
+    const evidence=item.test_evidence.map(test=>test.path+' — файл есть, результат CI не подтверждён').join('; ');
+    card.append(el('small','', 'Тесты: '+evidence));
+   }else card.append(el('small','', 'Автоматический тест: доказательство не подключено.'));
+   card.append(el('small','', 'Проверено: '+(item.last_checked_at||data.checked_at||'неизвестно')));
+   if(item.conditions?.length)card.append(el('small','evolution-registry-condition','Условия: '+item.conditions.join(' ')));
+   root.append(card);
+  }
+  if(data.note)root.append(el('p','evolution-registry-note',data.note));
  }
  function renderAudit(items){
   const root=$('evolutionEngineAudit');root.replaceChildren();
