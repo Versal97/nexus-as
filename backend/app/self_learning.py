@@ -364,7 +364,7 @@ def run_due_scheduled_reflections():
     for session_id in session_ids:
         try:
             outcome = reflect(ReflectIn(session_id=session_id))
-            record_autonomous_cycle(session_id, "success", outcome.get("created", 0))
+            record_autonomous_cycle(session_id, "success", outcome.get("created", 0), connect_factory=connect)
             with connect() as db:
                 db.execute(
                     "UPDATE learning_schedules SET last_success_at = CURRENT_TIMESTAMP, "
@@ -373,7 +373,7 @@ def run_due_scheduled_reflections():
             results.append({"session_id": session_id, "created": outcome.get("created", 0),
                             "status": "ok"})
         except HTTPException as exc:
-            record_autonomous_cycle(session_id, "error", error_code="http_" + str(exc.status_code))
+            record_autonomous_cycle(session_id, "error", error_code="http_" + str(exc.status_code), connect_factory=connect)
             with connect() as db:
                 db.execute(
                     "UPDATE learning_schedules SET last_error = ? WHERE session_id = ?",
