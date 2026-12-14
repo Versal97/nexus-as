@@ -5,9 +5,32 @@
  const run=document.getElementById('runPhoneShortcut');
  const copy=document.getElementById('copyPhoneCommand');
  const planButton=document.getElementById('planPhoneCommand');
+ const dictateButton=document.getElementById('dictatePhoneCommand');
  const planNode=document.getElementById('phoneControlPlan');
  if(!command||!shortcut||!status||!run||!copy||!planButton||!planNode)return;
  const setStatus=value=>{status.textContent=value;};
+
+ if(dictateButton){
+  const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SpeechRecognition){dictateButton.addEventListener('click',()=>setStatus('Голосовой ввод недоступен в этом браузере. Используй голосовую кнопку VERSAL или введи команду текстом.'));}
+  else{
+   let recognition=null;
+   dictateButton.addEventListener('click',()=>{
+    if(recognition){try{recognition.stop();}catch(_){}return;}
+    recognition=new SpeechRecognition();recognition.lang='ru-RU';recognition.interimResults=true;recognition.continuous=false;
+    const before=command.value.trim();
+    recognition.onstart=()=>{dictateButton.textContent='⏹ Остановить';setStatus('Слушаю команду…');};
+    recognition.onresult=event=>{
+     let transcript='';
+     for(let i=event.resultIndex;i<event.results.length;i++)transcript+=event.results[i][0].transcript;
+     command.value=(before?before+' ':'')+transcript;
+    };
+    recognition.onerror=event=>setStatus('Голосовой ввод: '+(event.error||'ошибка распознавания')+'. Можно ввести текстом.');
+    recognition.onend=()=>{recognition=null;dictateButton.textContent='🎙 Диктовать';if(command.value.trim())setStatus('Команда распознана. Нажми «Разобрать запрос ИИ».');};
+    try{recognition.start();}catch(error){recognition=null;dictateButton.textContent='🎙 Диктовать';setStatus('Не удалось включить микрофон. Проверь разрешение Safari.');}
+   });
+  }
+ }
  const config=()=>{
   const server=(localStorage.getItem('nexus_server')||'').replace(/\\/+$/,'');
   const token=localStorage.getItem('nexus_token')||'';
