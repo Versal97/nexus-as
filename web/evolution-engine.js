@@ -114,7 +114,6 @@
   }catch(error){root.replaceChildren(el('p','',error.message||'Не удалось сформировать стратегический отчёт.'));}
   finally{button.disabled=false;}
  }
- }
 
  async function loadExperiments(){
   const root=$('evolutionExperiments');if(!root)return;
