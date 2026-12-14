@@ -204,7 +204,7 @@ def chat(body: ChatIn):
     preference_keys.extend(body.feedback_preferences)
     instructions = build_instructions(memory_items, preference_keys)
     if body.web_search:
-        instructions += "\\n\\nПОИСК В ИНТЕРНЕТЕ\\nПользователь разрешил веб-поиск. Используй инструмент web_search для актуальных, изменчивых или требующих проверки сведений. Отделяй найденные факты от выводов и не выдумывай источники. Если поиск не дал надёжных результатов, прямо сообщи об этом."
+        instructions += "\n\nПОИСК В ИНТЕРНЕТЕ\nПользователь разрешил веб-поиск. Используй инструмент web_search для актуальных, изменчивых или требующих проверки сведений. Отделяй найденные факты от выводов и не выдумывай источники. Если поиск не дал надёжных результатов, прямо сообщи об этом."
     input_messages = [
         {"role": row["role"], "content": row["content"]}
         for row in reversed(history)
