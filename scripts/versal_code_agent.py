@@ -13,9 +13,9 @@ ALLOWED_PREFIXES = ("backend/app/", "backend/tests/", "web/")
 MAX_CONTEXT_CHARS = 65000
 MAX_PATCH_CHARS = 40000
 SECRET_PATTERNS = [
-    re.compile(r"(?i)(Bearer\\s+)[A-Za-z0-9._~+/-]{12,}"),
+    re.compile(r"(?i)(Bearer\s+)[A-Za-z0-9._~+/-]{12,}"),
     re.compile(r"(?i)(sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,})"),
-    re.compile(r"(?i)((?:api[_ -]?key|password|token|secret)\\s*[:=]\\s*)[^\\s\"']+"),
+    re.compile(r"(?i)((?:api[_ -]?key|password|token|secret)\s*[:=]\s*)[^\s\"']+"),
 ]
 
 def run(args, *, check=True):
@@ -38,7 +38,7 @@ def tracked_context():
         if not path.is_file() or path.stat().st_size > 18000:
             continue
         content = redact(path.read_text(encoding="utf-8", errors="replace"))
-        piece = f"\\n--- FILE: {name} ---\\n{content}\\n"
+        piece = f"\n--- FILE: {name} ---\n{content}\n"
         if total + len(piece) > MAX_CONTEXT_CHARS:
             break
         chunks.append(piece)
@@ -74,7 +74,7 @@ def main():
     response = OpenAI(api_key=api_key).responses.create(
         model=model,
         instructions=instructions,
-        input="TASK:\\n" + task + "\\n\\nREPOSITORY CONTEXT:\\n" + context,
+        input="TASK:\n" + task + "\n\nREPOSITORY CONTEXT:\n" + context,
         max_output_tokens=12000,
         store=False,
     )
@@ -116,11 +116,11 @@ def main():
     run(["git", "apply", "--check", str(patch_path)])
     Path("versal-pr-title.txt").write_text(title, encoding="utf-8")
     Path("versal-pr-body.md").write_text(
-        "## AI-generated change proposal\\n\\n" + summary +
-        "\\n\\n## Safety\\n- Generated in an isolated workflow run.\\n"
-        "- Limited to allowlisted application and test files.\\n"
-        "- CI must pass before a draft pull request is opened.\\n"
-        "- Nothing is merged or deployed automatically.\\n",
+        "## AI-generated change proposal\n\n" + summary +
+        "\n\n## Safety\n- Generated in an isolated workflow run.\n"
+        "- Limited to allowlisted application and test files.\n"
+        "- CI must pass before a draft pull request is opened.\n"
+        "- Nothing is merged or deployed automatically.\n",
         encoding="utf-8",
     )
     print("Validated patch for: " + ", ".join(changed))
