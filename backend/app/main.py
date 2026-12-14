@@ -288,7 +288,7 @@ def runway_request(path: str, method: str = "GET", payload: Optional[dict] = Non
         raise HTTPException(503, "На Render не настроен RUNWAY_API_KEY. Добавь его в Environment.")
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     request = urllib.request.Request(
-        "https://api.dev.runway.com" + path, data=data, method=method,
+        "https://api.dev.runwayml.com" + path, data=data, method=method,
         headers={"Authorization": "Bearer " + RUNWAY_API_KEY, "X-Runway-Version": "2024-11-06", "Content-Type": "application/json"},
     )
     try:
