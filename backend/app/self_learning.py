@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from .config import OPENAI_API_KEY, MODEL
 from .db import connect
 from .security import auth
+from .autonomous_evolution import record_autonomous_cycle
 
 router = APIRouter(prefix="/v1/learning", tags=["self-learning"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
@@ -363,6 +364,7 @@ def run_due_scheduled_reflections():
     for session_id in session_ids:
         try:
             outcome = reflect(ReflectIn(session_id=session_id))
+            record_autonomous_cycle(session_id, "success", outcome.get("created", 0))
             with connect() as db:
                 db.execute(
                     "UPDATE learning_schedules SET last_success_at = CURRENT_TIMESTAMP, "
@@ -371,6 +373,7 @@ def run_due_scheduled_reflections():
             results.append({"session_id": session_id, "created": outcome.get("created", 0),
                             "status": "ok"})
         except HTTPException as exc:
+            record_autonomous_cycle(session_id, "error", error_code="http_" + str(exc.status_code))
             with connect() as db:
                 db.execute(
                     "UPDATE learning_schedules SET last_error = ? WHERE session_id = ?",
