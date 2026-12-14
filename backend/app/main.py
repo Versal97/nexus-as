@@ -26,6 +26,7 @@ from .self_learning import (router as self_learning_router, init_learning_db,
                             get_active_learning_instruction)
 from .agent_orchestrator import router as agent_router
 from .living_brain import router as living_brain_router, init_brain_db
+from .model_hub import router as model_hub_router
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +60,7 @@ app.include_router(render_control_router)
 app.include_router(self_learning_router)
 app.include_router(agent_router)
 app.include_router(living_brain_router)
+app.include_router(model_hub_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
