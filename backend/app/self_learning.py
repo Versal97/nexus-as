@@ -169,6 +169,41 @@ def reflect(body: ReflectIn):
 
 
 
+@router.get("/overview", dependencies=[Depends(auth)])
+def learning_overview(session_id: str = Query(default="default", min_length=1, max_length=128)):
+    """Return a compact, read-only view of learning activity for one session."""
+    with connect() as db:
+        schedule = db.execute(
+            "SELECT enabled, interval_hours, last_attempt_at, last_success_at, last_error "
+            "FROM learning_schedules WHERE session_id = ?", (session_id,)
+        ).fetchone()
+        counts = db.execute(
+            "SELECT status, COUNT(*) AS count FROM learning_proposals "
+            "WHERE session_id = ? GROUP BY status", (session_id,)
+        ).fetchall()
+        messages = db.execute(
+            "SELECT COUNT(*) AS count FROM chat_messages WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()
+    schedule_data = dict(schedule) if schedule else {
+        "enabled": False, "interval_hours": 24, "last_attempt_at": None,
+        "last_success_at": None, "last_error": "",
+    }
+    schedule_data["enabled"] = bool(schedule_data["enabled"])
+    proposal_counts = {"pending": 0, "approved": 0, "rejected": 0}
+    for row in counts:
+        if row["status"] in proposal_counts:
+            proposal_counts[row["status"]] = row["count"]
+    return {
+        "session_id": session_id,
+        "schedule": schedule_data,
+        "proposals": proposal_counts,
+        "total_proposals": sum(proposal_counts.values()),
+        "chat_messages": messages["count"],
+        "approval_required": True,
+    }
+
+
 @router.get("/schedule", dependencies=[Depends(auth)])
 def get_schedule(session_id: str = Query(min_length=1, max_length=128)):
     with connect() as db:
