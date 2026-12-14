@@ -55,12 +55,10 @@ def init_learning_db():
 def _parse_proposals(raw: str):
     """Parse one JSON array without accepting surrounding model commentary."""
     decoder = json.JSONDecoder()
-    start = raw.find("[")
-    if start < 0:
-        return []
-    value, _ = decoder.raw_decode(raw[start:])
-    if not isinstance(value, list):
-        raise ValueError("Expected a JSON array")
+    source = raw.strip()
+    value, end = decoder.raw_decode(source)
+    if source[end:].strip() or not isinstance(value, list):
+        raise ValueError("Expected only a JSON array")
     return value
 
 
