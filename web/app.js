@@ -834,7 +834,7 @@ async function createStudioAsset(kind){
  try{
   const instrumental=isSong&&$('#musicInstrumental').checked;
   const songPrompt=isSong?[prompt,'Жанр: '+$('#musicGenre').value,'Настроение: '+$('#musicMood').value,'Язык: '+$('#musicLanguage').value,...(!instrumental?['Вокал: '+$('#musicVocal').value,'Создай полноценную песню с запоминающимся припевом, куплетами и законченной музыкальной композицией.']:['Только инструментальная композиция, без голоса и слов.'])].join('. '):prompt;
-  const payload=isSong?{prompt:songPrompt.slice(0,4100),duration:Number($('#musicDuration').value),instrumental}:{prompt,duration:Number($('#clipDuration').value),ratio:$('#clipRatio').value};
+  const payload=isSong?{prompt:songPrompt.slice(0,4100),duration:Number($('#musicDuration').value),instrumental}:{prompt,duration:Number($('#clipDuration').value),ratio:$('#clipRatio').value,quality:$('#clipQuality').value};
   const response=await fetch(server+(isSong?'/v1/music/generate':'/v1/music-video/generate'),{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(payload)});
   const task=await responseJson(response),taskId=task.id||task.task_id;
   if(!taskId)throw new Error('Runway не вернул ID задачи.');
@@ -863,6 +863,75 @@ animateBtn.addEventListener('click',animateImage);
 $('#createImageStudio')?.addEventListener('click',generateStudioImage);
 $('#createSong')?.addEventListener('click',()=>createStudioAsset('song'));
 $('#createClip')?.addEventListener('click',()=>createStudioAsset('clip'));
+function updateClipCostEstimate(){
+ const duration=Number($('#clipDuration')?.value||10);
+ const quality=$('#clipQuality')?.value||'720p';
+ const rates={'480p':0.20,'720p':0.30,'1080p':0.68,'4K':1.10};
+ const credits={'480p':20,'720p':30,'1080p':68,'4K':110};
+ const cost=duration*rates[quality];
+ const estimate=$('#clipCostEstimate');
+ if(estimate)estimate.textContent='Примерная стоимость: '+(duration*credits[quality])+' кредитов Runway (около 
+let photoPreviewUrl='';
+function clearAttachedPhoto(){
+ imageInput.value='';
+ if(photoPreviewUrl){URL.revokeObjectURL(photoPreviewUrl);photoPreviewUrl='';}
+ const preview=$('#photoPreview'),image=$('#photoPreviewImage'),attach=$('#attachPhoto');
+ if(preview)preview.hidden=true;
+ if(image)image.removeAttribute('src');
+ if(attach){attach.classList.remove('has-attachment');attach.title='Прикрепить фотографию';}
+ $('#selectedImage').textContent='';
+ const status=$('#attachedPhotoStatus');if(status)status.textContent='';
+}
+$('#attachPhoto')?.addEventListener('click',()=>imageInput.click());
+$('#removePhoto')?.addEventListener('click',()=>{clearAttachedPhoto();});
+imageInput.addEventListener('change',()=>{
+ const file=imageInput.files?.[0];
+ 
+ $('#selectedImage').textContent=file?file.name:'';
+ const preview=$('#photoPreview'),image=$('#photoPreviewImage'),attach=$('#attachPhoto');
+ if(photoPreviewUrl){URL.revokeObjectURL(photoPreviewUrl);photoPreviewUrl='';}
+ if(file&&preview&&image){
+  photoPreviewUrl=URL.createObjectURL(file);
+  image.src=photoPreviewUrl;
+  preview.hidden=false;
+ }
+ if(attach){attach.classList.toggle('has-attachment',!!file);attach.title=file?'Выбрано фото: '+file.name:'Прикрепить фотографию';}
+ const status=$('#attachedPhotoStatus');if(status)status.textContent=file?'Фото прикреплено. Опиши действие в поле сообщения.':'';
+});
+input.addEventListener('input',()=>{
+  input.style.height='auto';
+  input.style.height=Math.min(input.scrollHeight,130)+'px';
+});
+documentInput.addEventListener('change',()=>{
+  const file=documentInput.files?.[0];
+  $('#selectedDocument').textContent=file?file.name:'';
+  analyzeDocumentBtn.disabled=!file;
+});
+analyzeDocumentBtn.addEventListener('click',analyzeDocument);
+const toolsMenu=document.querySelector('.tool-menu');
+if(toolsMenu){
+  toolsMenu.querySelector('.tool-menu-panel').addEventListener('click',event=>{
+    if(event.target.closest('button:not(:disabled):not(.studio-primary)'))toolsMenu.open=false;
+  });
+  imageInput.addEventListener('change',()=>{if(imageInput.files?.length)toolsMenu.open=false});
+  documentInput.addEventListener('change',()=>{if(documentInput.files?.length)toolsMenu.open=false});
+}
+input.addEventListener('keydown',event=>{
+  if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send()}
+});
+rememberChat();
+renderChatList();
+loadHistory();
+loadMemory();
+const warmServer=config().server;
+if(warmServer){
+  fetch(warmServer+'/health',{cache:'no-store'}).catch(()=>{});
+}
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=43',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));+cost.toFixed(2)+'). Фактическое списание зависит от тарифа и ответа Runway.';
+}
+$('#clipDuration')?.addEventListener('change',updateClipCostEstimate);
+$('#clipQuality')?.addEventListener('change',updateClipCostEstimate);
+updateClipCostEstimate();
 let photoPreviewUrl='';
 function clearAttachedPhoto(){
  imageInput.value='';
