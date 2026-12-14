@@ -180,6 +180,19 @@ class SelfLearningTests(unittest.TestCase):
         self.assertIn("quality_score", columns)
         self.assertIn("validation_json", columns)
 
+    def test_experiment_suite_runs_and_records_regression_results(self):
+        result = learning.run_learning_experiment(learning.ReflectIn(session_id="session-a"))
+        self.assertEqual(result["passed"], result["total"])
+        self.assertEqual(result["total"], 6)
+        self.assertFalse(result["production_changed"])
+        history = learning.list_learning_experiments("session-a")
+        self.assertEqual(history["count"], 1)
+        self.assertEqual(history["items"][0]["score"], 1.0)
+
+    def test_experiments_are_isolated_by_session(self):
+        learning.run_learning_experiment(learning.ReflectIn(session_id="session-a"))
+        self.assertEqual(learning.list_learning_experiments("session-b")["count"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
