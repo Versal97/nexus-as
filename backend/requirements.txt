@@ -5,3 +5,4 @@ python-dotenv>=1.0
 python-multipart>=0.0.9,<1
 Pillow>=10.0,<13
 turso_serverless>=0.1.0,<1
+PyJWT[crypto]>=2.8,<3
