@@ -402,3 +402,7 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 .versal-media-studio .studio-divider{height:1px;background:rgba(255,255,255,.1);margin:4px 0}
 .versal-media-studio .studio-note{margin:0;color:#91a1bb;font-size:10px;line-height:1.5}
 @media(max-width:390px){.music-style-grid{gap:7px}.music-style-grid select{font-size:11px;padding:0 6px}}
+
+
+/* VERSAL AI 6 — optional web research control */
+.web-search-setting .web-search-control{display:flex;align-items:center;gap:9px;min-width:0;color:#aebbd0;font-size:11px;line-height:1.35}.web-search-setting input{width:18px;height:18px;flex:none;accent-color:#70d8ff}.web-search-setting small{display:block;color:#879ab7;font-size:10px}
