@@ -19,7 +19,7 @@ class CognitiveEngineTests(unittest.TestCase):
 
     def test_protocol_requires_confirmation_for_high_impact_actions(self):
         self.assertIn("без требуемого разрешения", COGNITIVE_PROTOCOL)
-        self.assertIn("необратимых", COGNITIVE_PROTOCOL)
+        self.assertIn("необратимые", COGNITIVE_PROTOCOL)
 
     def test_protocol_encourages_context_and_non_repetition(self):
         self.assertIn("Не заставляй повторять уже известное", COGNITIVE_PROTOCOL)
