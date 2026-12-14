@@ -9,6 +9,7 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
+import logging
 from openai import OpenAI
 from pydantic import BaseModel, Field
 
@@ -17,8 +18,10 @@ from .db import connect
 from .security import auth
 from .agent_orchestrator import CAPABILITIES
 from .model_json import parse_json_object
+from .provider_errors import provider_error_detail
 
 router = APIRouter(prefix="/v1/evolution/global", tags=["global-evolution"])
+logger = logging.getLogger(__name__)
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 
 
@@ -120,7 +123,8 @@ def global_strategy(body: GlobalStrategyIn):
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(502, "Не удалось сформировать проверяемый стратегический отчёт.") from exc
+        logger.exception("Global evolution strategy generation failed")
+        raise HTTPException(502, "Не удалось сформировать проверяемый стратегический отчёт. " + provider_error_detail(exc)) from exc
 
     assessment_id = str(uuid.uuid4())
     created_at = datetime.now(timezone.utc).isoformat()
