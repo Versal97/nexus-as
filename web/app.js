@@ -563,6 +563,36 @@ async function send(){
   input.value='';
   const waiting=bubble('VERSAL думает…','assistant');
   try{
+    // Use the VERSAL INTELLIGENCE 6 planner only for clearly multi-step requests.
+    const needsPlan=!imageData&&(
+      message.length>180 ||
+      /(?:разработай|создай проект|построй|организуй|подготовь|спланируй|составь план|масштабн|поэтапно|комплексн|автоматизируй|исследуй и|сравни и выбери)/i.test(message)
+    );
+    if(needsPlan){
+      waiting.textContent='VERSAL INTELLIGENCE 6 составляет план…';
+      try{
+        const planResponse=await fetch(server+'/v1/agent/plan',{
+          method:'POST',
+          headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'},
+          body:JSON.stringify({task:message,session_id:requestSession,constraints:['Работай только с реально доступными функциямии интеграциями.','Не выполняй внешние действия без отдельного подтверждения.']}),
+          signal:controller.signal
+        });
+        if(planResponse.ok){
+          const planData=await planResponse.json();
+          const plan=planData.plan;
+          if(plan&&Array.isArray(plan.steps)&&plan.steps.length){
+            const planText=[plan.title,plan.summary,...plan.steps.map(step=>step.number+'. '+step.description+(step.deliverable?' — результат: '+step.deliverable:'')),...(plan.risks||[]).map(risk=>'Важно: '+risk)].filter(Boolean).join('\\n');
+            bubble('План VERSAL INTELLIGENCE 6\\n'+planText,'assistant');
+          }
+        }else{
+          console.warn('Планировщик недоступен; продолжаю обычный чат:',planResponse.status);
+        }
+      }catch(planError){
+        if(planError.name==='AbortError')throw planError;
+        console.warn('Не удалось получить план; продолжаю обычный чат:',planError);
+      }
+      waiting.textContent='План готовлю/проверяю ответ…';
+    }
     const response=await fetch(server+'/v1/chat',{
       method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'text/event-stream'},
