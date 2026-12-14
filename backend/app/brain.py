@@ -55,6 +55,71 @@ def select_relevant_memories(items, query: str, limit: int = 18, max_chars: int 
     return selected
 
 
+def select_relevant_history(
+    items,
+    query: str,
+    max_messages: int = 20,
+    max_chars: int = 18000,
+    recent_messages: int = 8,
+) -> list[dict]:
+    """Keep recent dialogue and retrieve older turns relevant to the current request.
+
+    Input and output remain chronological. Message content and role are treated as
+    untrusted conversation data; this helper only selects context and never executes it.
+    """
+    normalized = []
+    for item in items or []:
+        if not isinstance(item, dict):
+            continue
+        role = item.get("role")
+        content = item.get("content")
+        if role not in {"user", "assistant"} or not isinstance(content, str):
+            continue
+        content = content.strip()
+        if content:
+            normalized.append({"role": role, "content": content[:6000]})
+
+    message_limit = max(0, max_messages)
+    char_limit = max(0, max_chars)
+    if not message_limit or not char_limit:
+        return []
+
+    recent_count = min(len(normalized), max(0, recent_messages), message_limit)
+    recent_start = len(normalized) - recent_count
+    recent_indices = list(range(recent_start, len(normalized)))
+    chosen = []
+    used = 0
+
+    # Reserve context for the newest messages first, so the active conversation
+    # is not displaced by an older keyword match.
+    for index in reversed(recent_indices):
+        message = normalized[index]
+        cost = len(message["content"]) + 16
+        if len(chosen) >= message_limit or used + cost > char_limit:
+            continue
+        chosen.append(index)
+        used += cost
+
+    query_tokens = _tokens(query)
+    candidates = []
+    for index, message in enumerate(normalized[:recent_start]):
+        overlap = len(_tokens(message["content"]) & query_tokens)
+        if overlap:
+            # Small recency tie-breaker; relevance remains the dominant signal.
+            score = overlap * 10 + index / max(1, len(normalized))
+            candidates.append((score, index))
+
+    for _, index in sorted(candidates, reverse=True):
+        if len(chosen) >= message_limit:
+            break
+        cost = len(normalized[index]["content"]) + 16
+        if used + cost <= char_limit:
+            chosen.append(index)
+            used += cost
+
+    return [normalized[index] for index in sorted(chosen)]
+
+
 def build_instructions(memory_items, preferred_styles=()) -> str:
     """Build the stable VERSAL AI behavior contract."""
     memory = "\n".join("- " + item for item in memory_items) or "Память пока пуста."
