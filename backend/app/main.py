@@ -23,10 +23,11 @@ from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories
 from .render_control import router as render_control_router
 from .self_learning import router as self_learning_router, init_learning_db
+from .learning_evaluation import router as learning_evaluation_router, init_learning_audit_db
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="VERSAL AI API", version="1.2.0")
+app = FastAPI(title="VERSAL AI API", version="1.3.0")
 # PWA front-end calls this API from a different origin.
 app.add_middleware(
     CORSMiddleware,
@@ -41,6 +42,7 @@ client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 def startup():
     init_db()
     init_learning_db()
+    init_learning_audit_db()
     if using_turso():
         logger.info("VERSAL AI database backend: Turso Cloud")
     else:
@@ -53,6 +55,7 @@ def startup():
 
 app.include_router(render_control_router)
 app.include_router(self_learning_router)
+app.include_router(learning_evaluation_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
@@ -104,7 +107,7 @@ def service_status():
         "service": "VERSAL AI",
         "model": MODEL,
         "openai_configured": bool(OPENAI_API_KEY),
-        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis", "music_generation", "music_video_generation", "self_learning_review"],
+        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis", "music_generation", "music_video_generation", "self_learning_review", "learning_quality_audit"],
         "storage": {
             "engine": "turso" if using_turso() else "sqlite",
             "cloud_configured": using_turso(),

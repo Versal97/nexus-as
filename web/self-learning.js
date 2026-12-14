@@ -9,6 +9,8 @@
   const autoEnabled=document.getElementById('learningAutoEnabled');
   const interval=document.getElementById('learningInterval');
   const saveSchedule=document.getElementById('saveLearningSchedule');
+  const auditButton=document.getElementById('runLearningAudit');
+  const auditReport=document.getElementById('learningAuditReport');
   const scheduleInfo=document.getElementById('learningScheduleInfo');
   const config=()=>({server:(localStorage.getItem('nexus_server')||'').replace(/\/+$/,''),token:localStorage.getItem('nexus_token')||''});
   const session=()=>typeof sessionId==='string'?sessionId:'';
@@ -98,6 +100,38 @@
   refresh.addEventListener('click',loadProposals);
   filter.addEventListener('change',loadProposals);
   document.querySelector('[data-nav="tools"]')?.addEventListener('click',()=>{if(!document.getElementById('toolsPanel').hidden)loadProposals();});
+  async function loadAuditHistory(){
+    try{
+      const data=await request('/v1/learning/evaluations?session_id='+encodeURIComponent(session())+'&limit=5');
+      auditReport.replaceChildren();
+      const items=Array.isArray(data.items)?data.items:[];
+      if(!items.length){const empty=document.createElement('p');empty.className='learning-empty';empty.textContent='Отчётов пока нет. Нажми «Проверить качество ответов».';auditReport.append(empty);return;}
+      for(const item of items){
+        const card=document.createElement('article');card.className='learning-proposal';
+        const title=document.createElement('strong');title.textContent='Общая оценка: '+item.overall_score+'/100';
+        const date=document.createElement('small');date.textContent=item.created_at?new Date(item.created_at+'Z').toLocaleString('ru-RU'):'';
+        const scores=document.createElement('p');scores.className='learning-content';
+        const labels={clarity:'Ясность',relevance:'Релевантность',reasoning:'Рассуждение',calibration:'Работа с неопределённостью',usefulness:'Полезность'};
+        scores.textContent=Object.entries(item.scores||{}).map(([key,value])=>(labels[key]||key)+': '+value+'/100').join(' · ');
+        card.append(title,date,scores);
+        if(item.summary){const summary=document.createElement('p');summary.className='learning-rationale';summary.textContent=item.summary;card.append(summary);}
+        for(const [key,label] of [['strengths','Сильные стороны'],['improvements','Что улучшить']]){
+          if(Array.isArray(item[key])&&item[key].length){const line=document.createElement('p');line.className='learning-rationale';line.textContent=label+': '+item[key].join('; ');card.append(line);}
+        }
+        auditReport.append(card);
+      }
+    }catch(error){auditReport.replaceChildren();const empty=document.createElement('p');empty.className='learning-empty';empty.textContent=error.message||'Не удалось загрузить отчёты.';auditReport.append(empty);}
+  }
+  auditButton?.addEventListener('click',async()=>{
+    auditButton.disabled=true;auditButton.textContent='Проверяю качество…';
+    try{
+      const data=await request('/v1/learning/evaluate',{method:'POST',body:JSON.stringify({session_id:session()})});
+      setStatus(data.note||'Проверка завершена.');
+      await loadAuditHistory();
+    }catch(error){setStatus(error.message||'Не удалось выполнить проверку.',true);}
+    finally{auditButton.disabled=false;auditButton.textContent='◎ Проверить качество ответов';}
+  });
   loadProposals();
   loadSchedule();
+  loadAuditHistory();
 })();
