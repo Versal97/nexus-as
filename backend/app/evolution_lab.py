@@ -440,8 +440,10 @@ def run_evolution_cycle(body: EvolutionCycleIn):
             (cycle_id, session_id, json.dumps(inventory, ensure_ascii=False)),
         )
         for idea in _ENGINE_IDEAS:
+            # A proposal key is a stable identity: once shown, never show it again,
+            # even if the user later approves or rejects it.
             existing = db.execute(
-                "SELECT id FROM evolution_engine_proposals WHERE session_id=? AND proposal_key=? AND status='pending'",
+                "SELECT id FROM evolution_engine_proposals WHERE session_id=? AND proposal_key=? LIMIT 1",
                 (session_id, idea["key"]),
             ).fetchone()
             if existing:
@@ -474,16 +476,24 @@ def evolution_engine_proposals(
     status: str = Query(default="all", pattern="^(all|pending|approved|rejected)$"),
     limit: int = Query(default=30, ge=1, le=100),
 ):
+    # Legacy databases may already contain repeated rows for one proposal_key.
+    # Return only the newest row for each key, regardless of its decision status.
     where = "session_id=?"
     params = [session_id]
     if status != "all":
-        where += " AND status=?"
+        where = "session_id=? AND status=?"
         params.append(status)
     params.append(limit)
     with connect() as db:
         rows = db.execute(
-            "SELECT id, cycle_id, proposal_key, title, problem, proposal, risk, acceptance_json, status, decision_note, created_at, decided_at FROM evolution_engine_proposals WHERE " + where + " ORDER BY created_at DESC LIMIT ?",
-            tuple(params),
+            "SELECT id, cycle_id, proposal_key, title, problem, proposal, risk, acceptance_json, status, decision_note, created_at, decided_at "
+            "FROM ("
+            " SELECT *, ROW_NUMBER() OVER (PARTITION BY proposal_key ORDER BY created_at DESC, rowid DESC) AS duplicate_rank "
+            " FROM evolution_engine_proposals WHERE session_id=?"
+            ") WHERE duplicate_rank=1"
+            + (" AND status=?" if status != "all" else "")
+            + " ORDER BY created_at DESC LIMIT ?",
+            (session_id, status, limit) if status != "all" else (session_id, limit),
         ).fetchall()
     items = []
     for row in rows:
