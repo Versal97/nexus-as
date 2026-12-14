@@ -19,6 +19,9 @@ sendBtn?.addEventListener('click',event=>{event.preventDefault();send()});
 const documentInput=$('#documentFile'), imageInput=$('#imageInput'), analyzeDocumentBtn=$('#analyzeDocument'), dlg=$('#settings');
 
 const modelSelect=$('#modelSelect'), reasoningSelect=$('#reasoningSelect');
+const webSearchToggle=$('#webSearchEnabled'),webSearchKey='versal_web_search_v1';
+if(webSearchToggle)webSearchToggle.checked=storageGet(webSearchKey)==='true';
+webSearchToggle?.addEventListener('change',()=>storageSet(webSearchKey,String(webSearchToggle.checked)));
 const voiceMic=$('#voiceMic'), voiceStatus=$('#voiceStatus'), voiceSelect=$('#voiceSelect'), voiceAutoSpeak=$('#voiceAutoSpeak');
 const voiceAutoKey='versal_voice_auto', voiceChoiceKey='versal_voice_choice';
 let voiceSessionActive=false, voiceRecorder=null, voiceStream=null, voiceChunks=[], voiceAudio=null, voiceBusy=false, voiceAudioContext=null, voiceAudioSource=null;
@@ -563,7 +566,7 @@ async function send(){
     const response=await fetch(server+'/v1/chat',{
       method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'text/event-stream'},
-      body:JSON.stringify({message,image_data:imageData,session_id:requestSession,model:modelSelect.value,reasoning_effort:reasoningSelect.value,memory:readMemoryItems().map(item=>item.content),feedback_preferences:readFeedbackPreferences()}),
+      body:JSON.stringify({message,image_data:imageData,session_id:requestSession,model:modelSelect.value,reasoning_effort:reasoningSelect.value,memory:readMemoryItems().map(item=>item.content),feedback_preferences:readFeedbackPreferences(),web_search:webSearchToggle?.checked===true}),
       signal:controller.signal
     });
     if(!response.ok)throw new Error((await responseJson(response)).detail||`Ошибка сервера: HTTP ${response.status}`);
