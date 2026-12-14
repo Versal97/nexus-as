@@ -452,3 +452,16 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 .music-chat-volume input{width:100%;max-width:190px;accent-color:#159cff}
 .music-chat-catalog-link{color:#9edbff;font-size:11px;text-decoration:none}
 @media(max-width:390px){.music-chat-player{padding:11px;border-radius:18px}.music-chat-player-main{grid-template-columns:88px minmax(0,1fr);gap:11px}.music-chat-cover{width:88px;height:88px}.music-chat-artist{font-size:13px}.music-chat-play{width:54px;height:54px}}
+
+
+/* VERSAL full-track Apple MusicKit cards */
+.apple-music-connect{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:1px solid rgba(255,255,255,.16);border-radius:13px;background:linear-gradient(135deg,#e83d62,#b90e38);color:#fff;font-weight:800;font-size:13px;cursor:pointer}
+.apple-music-note{margin:0;color:#aabbd4;font-size:12px;line-height:1.5}
+.apple-music-track{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;align-items:center;margin:10px 0;padding:12px;border:1px solid rgba(112,190,255,.22);border-radius:17px;background:linear-gradient(145deg,#132744,#091426)}
+.apple-music-track img{width:76px;height:76px;object-fit:cover;border-radius:11px;background:#1a2a43}
+.apple-music-track-info{display:grid;gap:5px;min-width:0}
+.apple-music-track-title{color:#f5f8ff;font-size:14px;overflow-wrap:anywhere}
+.apple-music-track-artist{color:#aebdd2;font-size:12px;overflow-wrap:anywhere}
+.apple-music-play{grid-column:1/-1;min-height:42px;border:1px solid rgba(69,166,255,.38);border-radius:12px;background:#102d4c;color:#d9f1ff;font-weight:800}
+.apple-music-play:disabled{opacity:.6}
+@media(max-width:390px){.apple-music-track{grid-template-columns:62px minmax(0,1fr);gap:9px;padding:10px}.apple-music-track img{width:62px;height:62px}}
