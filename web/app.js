@@ -581,7 +581,7 @@ async function send(){
           const planData=await planResponse.json();
           const plan=planData.plan;
           if(plan&&Array.isArray(plan.steps)&&plan.steps.length){
-            const planText=[plan.title,plan.summary,...plan.steps.map(step=>step.number+'. '+step.description+(step.deliverable?' — результат: '+step.deliverable:'')),...(plan.risks||[]).map(risk=>'Важно: '+risk)].filter(Boolean).join('\\n');
+            const planText=[plan.title,plan.summary,...plan.steps.map(step=>step.number+'. '+step.description+(step.deliverable?' — результат: '+step.deliverable:'')),...(plan.risks||[]).map(risk=>'Важно: '+risk),planData.task_id?'Задача сохранена в постоянном журнале ядра VERSAL.':''].filter(Boolean).join('\\n');
             bubble('План VERSAL INTELLIGENCE 6\\n'+planText,'assistant');
           }
         }else{
