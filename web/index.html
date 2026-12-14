@@ -181,7 +181,7 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget)document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
 <script src="app.js?v=124"></script><script src="self-learning.js?v=2"></script>
 <script src="evolution-lab.js?v=1"></script>
-<script src="wallpaper-studio.js?v=1"></script><script src="music-search.js?v=1"></script>
+<script src="wallpaper-studio.js?v=1"></script><script src="music-search.js?v=1"></script><script src="apple-music.js?v=1"></script>
 <script>
 (()=> {
  const panel=document.getElementById('serverControlPanel');
