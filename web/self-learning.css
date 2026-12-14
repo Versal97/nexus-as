@@ -14,3 +14,8 @@
 .learning-rationale{margin:6px 0;color:#91a4be;font-size:11px;line-height:1.45;overflow-wrap:anywhere}
 .learning-actions{display:flex;gap:8px;margin-top:11px}.learning-action{flex:1}.learning-action.approve{background:#164335;border-color:#72d7a455}.learning-action.reject{background:#42282c;border-color:#f29a9a44}
 .learning-safety{margin:12px 0 0;color:#8294ad;font-size:10px;line-height:1.45}
+.learning-schedule{margin:12px 0;padding:12px;border:1px solid #6cbcff2b;border-radius:13px;background:#0b1c31}
+.learning-auto{display:flex;align-items:center;gap:9px;color:#dcecff;font-size:12px;margin-bottom:10px}
+.learning-auto input{width:17px;height:17px;accent-color:#58a9ed}
+.learning-interval-label{color:#9eafc8;font-size:11px}
+.learning-schedule .learning-toolbar select{min-width:100px}
