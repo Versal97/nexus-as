@@ -34,6 +34,7 @@ from .evolution_lab import (router as evolution_router, init_evolution_db,
 from .capability_registry import build_capability_registry
 from .global_evolution import router as global_evolution_router, init_global_evolution_db
 from .evolution_lab_v4 import router as evolution_lab_v4_router, init_evolution_lab_db
+from .ci_evidence import router as ci_evidence_router, fetch_ci_status
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +75,7 @@ app.include_router(living_brain_router)
 app.include_router(evolution_router)
 app.include_router(global_evolution_router)
 app.include_router(evolution_lab_v4_router)
+app.include_router(ci_evidence_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
@@ -120,7 +122,8 @@ DOCX_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 @app.get("/v1/capabilities/registry", dependencies=[Depends(auth)])
 def capability_registry():
     """Return a live, evidence-backed view of registered VERSAL capabilities."""
-    return build_capability_registry(app.routes)
+    ci_status = fetch_ci_status()
+    return build_capability_registry(app.routes, ci_status=ci_status)
 
 
 @app.get("/health")
