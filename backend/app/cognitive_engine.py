@@ -22,4 +22,4 @@ VERSAL AI 7 — АВТОНОМНОЕ ОБУЧЕНИЕ И КОНТРОЛЬ КАЧ
 
 def add_cognitive_protocol(instructions: str) -> str:
     """Attach the operational VERSAL AI 7 protocol to chat instructions."""
-    return instructions.rstrip() + "\\n\\n" + COGNITIVE_PROTOCOL + "\\n"
+    return instructions.rstrip() + "\n\n" + COGNITIVE_PROTOCOL + "\n"
