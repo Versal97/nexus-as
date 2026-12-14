@@ -27,7 +27,7 @@ from .learning_evaluation import router as learning_evaluation_router, init_lear
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="VERSAL AI API", version="1.2.0")
+app = FastAPI(title="VERSAL AI API", version="1.3.0")
 # PWA front-end calls this API from a different origin.
 app.add_middleware(
     CORSMiddleware,
@@ -107,7 +107,7 @@ def service_status():
         "service": "VERSAL AI",
         "model": MODEL,
         "openai_configured": bool(OPENAI_API_KEY),
-        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis", "music_generation", "music_video_generation", "self_learning_review"],
+        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis", "music_generation", "music_video_generation", "self_learning_review", "learning_quality_audit"],
         "storage": {
             "engine": "turso" if using_turso() else "sqlite",
             "cloud_configured": using_turso(),
