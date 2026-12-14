@@ -382,3 +382,23 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 
 
 /* Message feedback controls */
+
+
+/* VERSAL AI 6 — expanded music studio */
+.versal-media-studio{grid-column:1/-1;min-width:0;margin-top:3px;padding:14px;border:1px solid rgba(112,190,255,.24);border-radius:17px;background:linear-gradient(145deg,rgba(23,65,112,.18),rgba(12,23,43,.78));display:grid;gap:11px}
+.versal-media-studio>.tools-section-label{margin:0;color:#9be7ff;letter-spacing:.13em}
+.music-style-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.music-style-grid label,.studio-controls label{display:grid;gap:6px;min-width:0;color:#c5d1e4;font-size:11px}
+.music-style-grid select,.studio-controls select{width:100%;min-width:0;min-height:39px;padding:0 9px;border:1px solid rgba(148,179,224,.22);border-radius:10px;background:#111e35;color:#f4f6ff;font-size:12px}
+.versal-media-studio .studio-controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.versal-media-studio .studio-controls>label{flex:1 1 125px}
+.versal-media-studio .studio-check{display:flex;align-items:center;gap:7px;min-height:39px}
+.versal-media-studio .studio-check input{accent-color:#70d8ff}
+.versal-media-studio .studio-primary{width:100%;min-height:45px;border:1px solid rgba(118,210,255,.35);border-radius:12px;background:linear-gradient(120deg,#2468a9,#5b68c7);color:white;font-weight:750}
+.versal-media-studio .studio-primary:disabled{opacity:.55}
+.versal-media-studio .studio-result{display:grid;gap:10px;overflow-wrap:anywhere;color:#b9c9e2;font-size:12px}
+.versal-media-studio .studio-result audio{width:100%;min-height:42px}
+.music-download-link{display:inline-flex;justify-content:center;align-items:center;min-height:40px;padding:0 14px;border:1px solid rgba(112,210,255,.35);border-radius:11px;color:#a8eaff;text-decoration:none;font-size:12px;font-weight:700}
+.versal-media-studio .studio-divider{height:1px;background:rgba(255,255,255,.1);margin:4px 0}
+.versal-media-studio .studio-note{margin:0;color:#91a1bb;font-size:10px;line-height:1.5}
+@media(max-width:390px){.music-style-grid{gap:7px}.music-style-grid select{font-size:11px;padding:0 6px}}
