@@ -624,10 +624,11 @@ async function send(){
       }
       waiting.textContent='План готов. Готовлю ответ…';
     }
+    const includeRuntimeDiagnostics = /(?:проверь|покажи|сообщи|диагностик|статус|состояни|возможност|работают ли|living brain|саморазвити|список задач|мои задачи)/i.test(message);
     const response=await fetch(server+'/v1/chat',{
       method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'text/event-stream'},
-      body:JSON.stringify({message,image_data:imageData,session_id:requestSession,model:modelSelect.value,reasoning_effort:reasoningSelect.value,memory:readMemoryItems().map(item=>item.content),feedback_preferences:readFeedbackPreferences(),web_search:webSearchToggle?.checked===true}),
+      body:JSON.stringify({message,image_data:imageData,session_id:requestSession,model:modelSelect.value,reasoning_effort:reasoningSelect.value,memory:readMemoryItems().map(item=>item.content),feedback_preferences:readFeedbackPreferences(),web_search:webSearchToggle?.checked===true,include_runtime_diagnostics:includeRuntimeDiagnostics}),
       signal:controller.signal
     });
     if(!response.ok)throw new Error((await responseJson(response)).detail||`Ошибка сервера: HTTP ${response.status}`);
