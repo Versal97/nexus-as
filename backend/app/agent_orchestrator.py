@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from .config import OPENAI_API_KEY, MODEL
 from .security import auth
+from .living_brain import save_planned_task
 
 router = APIRouter(prefix="/v1/agent", tags=["intelligence"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
@@ -115,4 +116,5 @@ def create_plan(body: PlanIn):
         raise HTTPException(502, "Не удалось сформировать корректный план задачи.") from exc
     except Exception as exc:
         raise HTTPException(502, "Ошибка планировщика: " + type(exc).__name__) from exc
-    return {"engine": "VERSAL INTELLIGENCE 6", "session_id": body.session_id, "plan": plan}
+    task_id = save_planned_task(body.session_id, body.task, plan)
+    return {"engine": "VERSAL INTELLIGENCE 6", "session_id": body.session_id, "task_id": task_id, "status": "planned", "plan": plan}
