@@ -19,3 +19,6 @@ RUNWAY_API_KEY = os.getenv("RUNWAY_API_KEY", "").strip()
 # Keep read-only and write-capable Render credentials separate.
 RENDER_API_KEY = os.getenv("RENDER_API_KEY", "").strip()
 RENDER_WRITE_API_KEY = os.getenv("RENDER_WRITE_API_KEY", "").strip()
+
+# Dedicated credential for the encrypted off-site backup endpoint.
+NEXUS_BACKUP_TOKEN = os.getenv("NEXUS_BACKUP_TOKEN", "").strip()

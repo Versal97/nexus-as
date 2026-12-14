@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
 <title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=51"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
-<link rel="stylesheet" href="bottom-nav-v60.css?v=64"><link rel="stylesheet" href="voice-mode.css?v=6"><style>
+<link rel="stylesheet" href="bottom-nav-v60.css?v=64"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><style>
 .server-control-panel{position:fixed;z-index:35;inset:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 86px);overflow:auto;padding:20px 16px 24px;border:1px solid rgba(115,183,255,.25);border-radius:24px;background:rgba(7,13,28,.97);color:#f4f8ff;box-shadow:0 18px 70px #000b;backdrop-filter:blur(22px)}
 .server-control-panel[hidden]{display:none}
 .server-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
@@ -78,6 +78,22 @@
    <p id="memoryStatus" class="memory-status" role="status" aria-live="polite"></p>
    <div id="memoryList" class="memory-list"><p class="memory-empty">Загружаю память…</p></div>
   </section>
+  <div class="tools-section-label">САМОOБУЧЕНИЕ VERSAL</div>
+  <section id="selfLearningPanel" class="self-learning-card" aria-label="Самообучение VERSAL">
+   <h3>Самообучение и развитие</h3>
+   <p class="learning-intro">VERSAL анализирует недавние диалоги и отзывы, предлагает полезные правила и ждёт твоего решения. Ничего не применяется без одобрения.</p>
+   <button id="runLearningReflection" class="learning-primary" type="button">✦ Проанализировать опыт</button>
+   <div class="learning-schedule">
+    <label class="learning-auto"><input id="learningAutoEnabled" type="checkbox"> Автоматически анализировать этот диалог</label>
+    <div class="learning-toolbar"><label class="learning-interval-label" for="learningInterval">Период</label><select id="learningInterval"><option value="24">Каждые 24 часа</option><option value="72">Каждые 3 дня</option><option value="168">Каждые 7 дней</option></select><button id="saveLearningSchedule" class="learning-action" type="button">Сохранить</button></div>
+    <p id="learningScheduleInfo" class="learning-rationale">Автоматический анализ создаёт только предложения — без одобрения они не попадут в память. Фоновый запуск заработает после слияния PR и настройки секретов планировщика GitHub Actions.</p>
+   </div>
+
+   <div class="learning-toolbar"><select id="learningFilter" aria-label="Фильтр предложений"><option value="pending">Ожидают проверки</option><option value="approved">Одобренные</option><option value="rejected">Отклонённые</option><option value="all">Все предложения</option></select><button id="refreshLearningProposals" class="learning-action" type="button">↻ Обновить</button></div>
+   <p id="learningStatus" class="learning-status" role="status" aria-live="polite"></p>
+   <div id="learningProposals" class="learning-proposals"><p class="learning-empty">Загружаю предложения…</p></div>
+   <p class="learning-safety">Одобренные знания сохраняются только в памяти текущего диалога. Это не переобучение весов модели и не изменение программного кода.</p>
+  </section>
   <div class="tools-section-label">ПАРАМЕТРЫ ИИ</div>
   <div class="tool-settings">
    <label class="tool-setting"><span>Модель</span><select id="modelSelect" aria-label="Модель ИИ"><option value="gpt-6.3-astra">GPT-6.3 Astra · максимум</option><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-6.1-terra">GPT-6.1 Terra</option><option value="gpt-6-luna">GPT-6 Luna</option></select></label>
@@ -128,7 +144,7 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
 <dialog id="featureConfirm" class="feature-confirm"><form method="dialog"><h2>Подтверждение изменения</h2><p id="featureConfirmText">Изменить настройку?</p><div class="actions"><button id="featureConfirmNo" type="button" class="secondary">Нет</button><button id="featureConfirmYes" type="button" class="send">Да</button></div></form></dialog>
 <dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Профиль</h2><button class="ghost" value="cancel">✕</button></div><label>Имя<input id="profileName" type="text" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться"></label><label>HTTPS-адрес сервера<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><label>Ключ API / токен<input id="token" type="password" autocomplete="off" placeholder="Вставь секретный токен"></label><p class="warning">Токен хранится в этом браузере. Не используйте общий или публичный токен.</p><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget||event.target.closest("button"))document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
-<script src="app.js?v=110"></script>
+<script src="app.js?v=110"></script><script src="self-learning.js?v=1"></script>
 <script>
 (()=> {
  const panel=document.getElementById('serverControlPanel');

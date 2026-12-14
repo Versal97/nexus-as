@@ -1,0 +1,21 @@
+.self-learning-card{margin:14px 0;padding:16px;border:1px solid rgba(115,183,255,.22);border-radius:18px;background:linear-gradient(145deg,rgba(18,36,61,.9),rgba(8,18,34,.96));color:#edf5ff}
+.self-learning-card h3{margin:0;font-size:16px}.learning-intro{margin:7px 0 13px;color:#9eafc8;font-size:12px;line-height:1.5}
+.learning-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.learning-toolbar select{flex:1;min-width:120px;padding:10px;border:1px solid #6cbcff44;border-radius:11px;background:#101e34;color:#eef6ff}
+.learning-primary,.learning-action{border:1px solid #6cbcff55;border-radius:11px;padding:10px 12px;background:#163553;color:#eff8ff;font-size:12px;font-weight:700}
+.learning-primary:disabled,.learning-action:disabled{opacity:.55}
+.learning-primary{width:100%;margin-bottom:10px;background:linear-gradient(110deg,#174b70,#254b79)}
+.learning-status{min-height:18px;margin:9px 0;color:#9fc9f4;font-size:11px;line-height:1.4}.learning-status[data-state="error"]{color:#ffb1a9}
+.learning-proposals{display:grid;gap:10px}.learning-empty{margin:10px 0;color:#91a2ba;font-size:12px;line-height:1.5}
+.learning-proposal{padding:12px;border:1px solid #ffffff18;border-radius:14px;background:#081629aa}
+.learning-proposal-top{display:flex;justify-content:space-between;align-items:center;gap:8px}.learning-proposal-top small{color:#8193ad;font-size:10px}
+.learning-state{padding:5px 8px;border-radius:20px;font-size:10px;font-weight:800;background:#3a3420;color:#ffdc91}
+.learning-state.state-approved{background:#123d32;color:#8ce4bf}.learning-state.state-rejected{background:#44252a;color:#ffaaa9}
+.learning-content{margin:10px 0 6px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.learning-rationale{margin:6px 0;color:#91a4be;font-size:11px;line-height:1.45;overflow-wrap:anywhere}
+.learning-actions{display:flex;gap:8px;margin-top:11px}.learning-action{flex:1}.learning-action.approve{background:#164335;border-color:#72d7a455}.learning-action.reject{background:#42282c;border-color:#f29a9a44}
+.learning-safety{margin:12px 0 0;color:#8294ad;font-size:10px;line-height:1.45}
+.learning-schedule{margin:12px 0;padding:12px;border:1px solid #6cbcff2b;border-radius:13px;background:#0b1c31}
+.learning-auto{display:flex;align-items:center;gap:9px;color:#dcecff;font-size:12px;margin-bottom:10px}
+.learning-auto input{width:17px;height:17px;accent-color:#58a9ed}
+.learning-interval-label{color:#9eafc8;font-size:11px}
+.learning-schedule .learning-toolbar select{min-width:100px}

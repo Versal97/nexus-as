@@ -1,5 +1,8 @@
 import base64
 import json
+import sqlite3
+import logging
+import os
 import uuid
 import zipfile
 import urllib.request
@@ -13,19 +16,22 @@ from fastapi.responses import StreamingResponse, Response
 from pydantic import BaseModel, Field
 from openai import OpenAI, RateLimitError
 from PIL import Image, ImageOps
-from .config import OPENAI_API_KEY, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY
-from .security import auth
+from .config import OPENAI_API_KEY, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY, DB_PATH
+from .security import auth, backup_auth
 from .db import init_db, connect
 from .brain import build_instructions, select_relevant_memories
 from .render_control import router as render_control_router
+from .self_learning import router as self_learning_router, init_learning_db
 
-app = FastAPI(title="VERSAL AI API", version="1.1.0")
+logger = logging.getLogger(__name__)
+
+app = FastAPI(title="VERSAL AI API", version="1.2.0")
 # PWA front-end calls this API from a different origin.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
@@ -33,8 +39,16 @@ client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 @app.on_event("startup")
 def startup():
     init_db()
+    init_learning_db()
+    db_location = os.path.abspath(DB_PATH)
+    if not db_location.startswith("/var/data/"):
+        logger.warning(
+            "SQLite database is not configured on Render's persistent disk. "
+            "Set NEXUS_DB_PATH=/var/data/nexus_memory.sqlite3 and attach a disk at /var/data."
+        )
 
 app.include_router(render_control_router)
+app.include_router(self_learning_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
@@ -86,8 +100,35 @@ def service_status():
         "service": "VERSAL AI",
         "model": MODEL,
         "openai_configured": bool(OPENAI_API_KEY),
-        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis", "music_generation", "music_video_generation"],
+        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis", "music_generation", "music_video_generation", "self_learning_review"],
+        "storage": {
+            "engine": "sqlite",
+            "persistent_disk_configured": os.path.abspath(DB_PATH).startswith("/var/data/"),
+            "recommended_path": "/var/data/nexus_memory.sqlite3",
+        },
     }
+
+
+@app.get("/v1/admin/backup", dependencies=[Depends(backup_auth)])
+def export_database_backup():
+    """Return a transactionally consistent SQLite snapshot for encrypted off-site backup."""
+    try:
+        with sqlite3.connect(DB_PATH, timeout=30) as source:
+            source.execute("PRAGMA busy_timeout = 30000")
+            with sqlite3.connect(":memory:") as target:
+                source.backup(target)
+                backup_bytes = target.serialize()
+    except sqlite3.Error as exc:
+        logger.exception("SQLite backup export failed")
+        raise HTTPException(503, "Не удалось создать резервную копию базы данных.") from exc
+    return Response(
+        content=backup_bytes,
+        media_type="application/vnd.sqlite3",
+        headers={
+            "Content-Disposition": 'attachment; filename="versal-ai-backup.sqlite3"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 @app.post("/v1/chat", dependencies=[Depends(auth)])
 def chat(body: ChatIn):

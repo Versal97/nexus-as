@@ -23,11 +23,16 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
       - name: Check Python syntax
-        run: python -m compileall -q backend/app
-      - name: Run brain context tests
+        run: python -m compileall -q backend/app backend/tests
+      - name: Run backend unit tests
         run: python -m unittest discover -s backend/tests -v
+      - name: Verify SQLite persistence settings
+        run: python -m unittest backend.tests.test_db_persistence -v
       - name: Check frontend JavaScript
         run: |
           node --check web/app.js
+          node --check web/self-learning.js
           node --check web/sw.js
