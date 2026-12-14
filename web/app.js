@@ -411,7 +411,7 @@ async function saveMemoryToCloud(content){
   const {server,token}=config();
   if(!server||!token){saveMemoryItem(content);return false;}
   const existing=readMemoryItems();
-  if(existing.some(item=>item.content.trim().toLocaleLowerCase('ru-RU')===content.trim().toLocaleLowerCase('ru-RU')))return true;
+  if(existing.some(item=>/^\\d+$/.test(String(item.id))&&item.content.trim().toLocaleLowerCase('ru-RU')===content.trim().toLocaleLowerCase('ru-RU')))return true;
   const response=await fetch(server+'/v1/memory',{
     method:'POST',
     headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
@@ -425,7 +425,6 @@ function readFeedbackPreferences(){
   try{const items=JSON.parse(storageGet(feedbackStorageKey)||'[]');return Array.isArray(items)?items.filter(item=>['concise','detailed','examples','steps','verify'].includes(item)).slice(0,10):[]}
   catch{return []}
 }
-async function loadMemoryLegacy(){renderMemoryItems(readMemoryItems())}
 $('#saveMemory')?.addEventListener('click',async()=>{
   const content=$('#memoryInput').value.trim();
   if(!content){$('#memoryStatus').textContent='Напиши, что нужно запомнить.';return;}
