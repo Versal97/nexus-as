@@ -408,19 +408,19 @@ async function loadMemory(){
   }
 }
 function extractMemoryCandidate(message){
-  const text=String(message||'').replace(/\\s+/g,' ').trim();
-  if(!text||text.length>1200||/^(?:запомни|сохрани в память)\\b/i.test(text))return '';
+  const text=String(message||'').replace(/\s+/g,' ').trim();
+  if(!text||text.length>1200||/^(?:запомни|сохрани в память)\b/i.test(text))return '';
   // Only suggest clearly durable preferences or project context stated by the user.
   const patterns=[
-    /(?:я предпочитаю|мне нравится|мне удобнее|мне комфортнее)\\s+[^.!?]{3,220}/i,
-    /(?:мой проект называется|название моего проекта\\s*[:—-]?)\\s*[^.!?]{2,180}/i,
-    /(?:я работаю над проектом|для моего проекта важно|в моём проекте важно)\\s+[^.!?]{3,220}/i
+    /(?:я предпочитаю|мне нравится|мне удобнее|мне комфортнее)\s+[^.!?]{3,220}/i,
+    /(?:мой проект называется|название моего проекта\s*[:—-]?)\s*[^.!?]{2,180}/i,
+    /(?:я работаю над проектом|для моего проекта важно|в моём проекте важно)\s+[^.!?]{3,220}/i
   ];
   const match=patterns.map(pattern=>text.match(pattern)).find(Boolean);
   if(!match)return '';
   const candidate=match[0].trim().replace(/[.,;:]+$/,'');
   // Never offer sensitive personal data or credentials for persistent storage.
-  if(/\\b(?:здоров|болезн|диагноз|лекарств|религи|политическ|сексуал|парол|токен|api.?key|секрет|банковск|номер карты|паспорт|домашний адрес|телефон|ssn)\\b/i.test(candidate))return '';
+  if(/\b(?:здоров|болезн|диагноз|лекарств|религи|политическ|сексуал|парол|токен|api.?key|секрет|банковск|номер карты|паспорт|домашний адрес|телефон|ssn)\b/i.test(candidate))return '';
   return candidate.slice(0,500);
 }
 function showMemoryCandidate(candidate,anchor){
@@ -447,6 +447,8 @@ function showMemoryCandidate(candidate,anchor){
   save.addEventListener('click',async()=>{
     save.disabled=true;dismiss.disabled=true;status.textContent='Сохраняю…';
     try{
+      const {server,token}=config();
+      if(!server||!token)throw new Error('Сначала подключи сервер в настройках — тогда запись сохранится в облако.');
       const cloudSaved=await saveMemoryToCloud(candidate);
       if(!cloudSaved)throw new Error('Сервер не подключён — запись не отправлена в облако.');
       status.textContent='Сохранено в облачной памяти.';
