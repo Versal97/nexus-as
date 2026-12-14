@@ -50,6 +50,33 @@ class AutonomousEvolutionEngineTests(unittest.TestCase):
         self.assertEqual(second["created_count"], 0)
         self.assertEqual(lab.evolution_engine_proposals(session_id="default", status="all", limit=30)["count"], first["created_count"])
 
+    def test_rejected_proposal_is_not_created_or_shown_again(self):
+        first = lab.run_evolution_cycle(lab.EvolutionCycleIn())
+        proposal_id = first["created_proposals"][0]["id"]
+        lab.decide_evolution_proposal(
+            proposal_id,
+            lab.EvolutionDecisionIn(decision="reject", note="Не подходит"),
+        )
+        second = lab.run_evolution_cycle(lab.EvolutionCycleIn())
+        self.assertEqual(second["created_count"], 0)
+        visible = lab.evolution_engine_proposals(session_id="default", status="all", limit=100)
+        self.assertEqual(visible["count"], first["created_count"])
+        self.assertEqual(sum(item["proposal_key"] == first["created_proposals"][0]["key"] for item in visible["items"]), 1)
+
+    def test_legacy_duplicate_rows_are_collapsed_to_latest_per_key(self):
+        cycle = lab.run_evolution_cycle(lab.EvolutionCycleIn())
+        item = cycle["created_proposals"][0]
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO evolution_engine_proposals(id, cycle_id, session_id, proposal_key, title, problem, proposal, risk, acceptance_json) "
+                "SELECT ?, cycle_id, session_id, proposal_key, title, problem, proposal, risk, acceptance_json "
+                "FROM evolution_engine_proposals WHERE id=?",
+                ("legacy-duplicate", item["id"]),
+            )
+        visible = lab.evolution_engine_proposals(session_id="default", status="all", limit=100)
+        self.assertEqual(visible["count"], cycle["created_count"])
+        self.assertEqual(sum(row["proposal_key"] == item["key"] for row in visible["items"]), 1)
+
     def test_approval_is_audited_but_does_not_execute_code(self):
         cycle = lab.run_evolution_cycle(lab.EvolutionCycleIn())
         proposal_id = cycle["created_proposals"][0]["id"]
