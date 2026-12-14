@@ -6,7 +6,7 @@
  if(!picker||!button||!status||!result)return;
  const setStatus=value=>{status.textContent=value;};
  const config=()=>{
-  const server=(localStorage.getItem('nexus_server')||'').replace(/\\/+$/,'');
+  const server=(localStorage.getItem('nexus_server')||'').replace(/\/+$/,'');
   const token=localStorage.getItem('nexus_token')||'';
   if(!server||!token)throw new Error('Сначала подключи сервер VERSAL в настройках.');
   return {server,token};
