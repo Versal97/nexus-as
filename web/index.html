@@ -99,13 +99,13 @@
    <p class="learning-safety">Кандидат проходит регрессионные проверки и не влияет на ответы, пока ты отдельно не включишь его. Предыдущая активная версия сохраняется для отката. Это изменение правил поведения, а не переобучение весов модели или автоматическое изменение исходного кода.</p>
    <div id="evolutionLab" class="evolution-lab">
     <h4>Лаборатория моделей</h4>
-    <p class="learning-rationale">Сравни основную модель с альтернативой на одинаковых задачах. Тест не меняет рабочую модель.</p>
+    <p class="learning-rationale">Сравни модели на практических заданиях, скорости, коде и извлечении из контекста. Рабочая модель не меняется.</p>
     <div class="learning-toolbar"><select id="evolutionCandidate" aria-label="Модель-кандидат"></select><button id="runEvolutionBenchmark" class="learning-action" type="button">Сравнить</button></div>
     <div class="learning-toolbar"><button id="refreshEvolutionLab" class="learning-action" type="button">↻ Обновить</button><span id="evolutionLabStatus" class="learning-status" role="status" aria-live="polite"></span></div>
     <div id="evolutionLatest" class="learning-proposals"></div>
     <div class="learning-toolbar"><strong>История сравнений</strong></div>
     <div id="evolutionHistory" class="learning-proposals"><p class="learning-empty">Загружаю историю…</p></div>
-    <p class="learning-safety">Один запуск выполняет до 10 запросов к модельному API и может расходовать оплачиваемый лимит. Оценка эвристическая, не измеряет общий интеллект. Обучение весов и автоматическое переключение модели не выполняются.</p>
+    <p class="learning-safety">Один запуск выполняет до 16 запросов к API (8 на модель) и может расходовать оплачиваемый лимит. Оценки эвристические. Код проверяется статически, без исполнения; извлечение из контекста не проверяет постоянную память. Рекомендация не переключает модель. Обучение весов не выполняется.</p>
    </div>
   </section>
   <div class="tools-section-label">ПАРАМЕТРЫ ИИ</div>
