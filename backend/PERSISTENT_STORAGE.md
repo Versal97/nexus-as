@@ -17,7 +17,7 @@ The API status response reports `storage.persistent_disk_configured`. It is true
 
 ## SQLite operating settings
 
-Connections use a 30-second busy timeout, foreign-key enforcement, and NORMAL synchronous mode. Database initialization enables WAL journaling. Keep the SQLite database and its WAL files together on the same persistent disk; do not put the database on an ephemeral filesystem and do not share one SQLite file across multiple independent service instances.
+Connections use a 30-second busy timeout, foreign-key enforcement, and FULL synchronous mode. Database initialization enables WAL journaling. Keep the SQLite database and its WAL files together on the same persistent disk; do not put the database on an ephemeral filesystem and do not share one SQLite file across multiple independent service instances.
 
 ## Important
 
