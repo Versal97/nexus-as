@@ -6,6 +6,9 @@
   const filter=document.getElementById('learningFilter');
   const run=document.getElementById('runLearningReflection');
   const refresh=document.getElementById('refreshLearningProposals');
+  const versionsList=document.getElementById('learningVersions');
+  const refreshVersions=document.getElementById('refreshLearningVersions');
+  const rollbackVersion=document.getElementById('rollbackLearningVersion');
   const autoEnabled=document.getElementById('learningAutoEnabled');
   const interval=document.getElementById('learningInterval');
   const saveSchedule=document.getElementById('saveLearningSchedule');
@@ -49,6 +52,10 @@
             makeButton('Одобрить','approve',()=>review(item.id,'approve')),
             makeButton('Отклонить','reject',()=>review(item.id,'reject'))
           );card.append(actions);
+        }else if(item.status==='approved'){
+          const actions=document.createElement('div');actions.className='learning-actions';
+          actions.append(makeButton('Создать тестовую версию','approve',()=>createCandidate(item.id)));
+          card.append(actions);
         }
         list.append(card);
       }
@@ -65,6 +72,63 @@
     }catch(error){setStatus(error.message||'Не удалось сохранить решение.',true);}
   }
 
+
+  async function createCandidate(id){
+    if(!window.confirm('Создать из одобренного предложения изолированную тестовую версию? Она не изменит ответы, пока ты отдельно её не включишь.'))return;
+    try{
+      setStatus('Создаю кандидата и запускаю проверки…');
+      const data=await request('/v1/learning/versions/candidates/'+encodeURIComponent(id),{
+        method:'POST',body:JSON.stringify({session_id:session()})
+      });
+      setStatus('Тестовая версия №'+data.version_id+': '+data.evaluation.passed+'/'+data.evaluation.total+' проверок пройдено.');
+      await loadVersions();
+    }catch(error){setStatus(error.message||'Не удалось создать тестовую версию.',true);}
+  }
+  async function loadVersions(){
+    if(!versionsList)return;
+    try{
+      const data=await request('/v1/learning/versions?session_id='+encodeURIComponent(session()));
+      versionsList.replaceChildren();
+      const items=Array.isArray(data.items)?data.items:[];
+      if(!items.length){const empty=document.createElement('p');empty.className='learning-empty';empty.textContent='Тестовых версий пока нет.';versionsList.append(empty);return;}
+      for(const item of items){
+        const card=document.createElement('article');card.className='learning-proposal';
+        const top=document.createElement('div');top.className='learning-proposal-top';
+        const badge=document.createElement('span');badge.className='learning-state state-'+(item.status==='active'?'approved':'pending');
+        badge.textContent=({candidate:'Тестовый кандидат',active:'Активная версия',archived:'Предыдущая версия',rolled_back:'Откат выполнен'})[item.status]||item.status;
+        const date=document.createElement('small');date.textContent='Версия #'+item.id;
+        top.append(badge,date);
+        const content=document.createElement('p');content.className='learning-content';content.textContent=item.content||'';
+        const score=document.createElement('p');score.className='learning-rationale';
+        score.textContent='Проверки: '+(item.evaluation?.passed??0)+'/'+(item.evaluation?.total??0);
+        card.append(top,content,score);
+        if(item.status==='candidate')card.append(makeButton('Включить эту версию','approve',()=>promoteVersion(item.id)));
+        versionsList.append(card);
+      }
+    }catch(error){versionsList.textContent=error.message||'Не удалось загрузить версии.';}
+  }
+  async function promoteVersion(id){
+    if(!window.confirm('Включить эту проверенную версию для текущего диалога? Предыдущая версия останется доступна для отката.'))return;
+    try{
+      setStatus('Проверяю кандидата и включаю версию…');
+      await request('/v1/learning/versions/'+encodeURIComponent(id)+'/promote',{
+        method:'POST',body:JSON.stringify({session_id:session()})
+      });
+      setStatus('Версия включена для новых ответов в этом диалоге.');
+      await loadVersions();
+    }catch(error){setStatus(error.message||'Не удалось включить версию.',true);}
+  }
+  rollbackVersion.addEventListener('click',async()=>{
+    if(!window.confirm('Вернуть предыдущую активную версию поведения?'))return;
+    try{
+      const data=await request('/v1/learning/versions/rollback',{
+        method:'POST',body:JSON.stringify({session_id:session()})
+      });
+      setStatus('Восстановлена версия №'+data.restored_version_id+'.');
+      await loadVersions();
+    }catch(error){setStatus(error.message||'Не удалось выполнить откат.',true);}
+  });
+  refreshVersions.addEventListener('click',loadVersions);
   async function loadSchedule(){
     try{
       const data=await request('/v1/learning/schedule?session_id='+encodeURIComponent(session()));
@@ -100,4 +164,5 @@
   document.querySelector('[data-nav="tools"]')?.addEventListener('click',()=>{if(!document.getElementById('toolsPanel').hidden)loadProposals();});
   loadProposals();
   loadSchedule();
+  loadVersions();
 })();
