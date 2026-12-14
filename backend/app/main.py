@@ -37,6 +37,7 @@ from .evolution_lab_v4 import router as evolution_lab_v4_router, init_evolution_
 from .ci_evidence import router as ci_evidence_router, fetch_ci_status
 from .meta_intelligence import router as meta_intelligence_router
 from .genesis_engine import router as genesis_router
+from .genesis_lab import router as genesis_lab_router
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,7 @@ def startup():
     init_evolution_engine_db()
     init_global_evolution_db()
     init_evolution_lab_db()
+    init_genesis_lab_db()
     if using_turso():
         logger.info("VERSAL AI database backend: Turso Cloud")
     else:
@@ -80,6 +82,7 @@ app.include_router(evolution_lab_v4_router)
 app.include_router(ci_evidence_router)
 app.include_router(meta_intelligence_router)
 app.include_router(genesis_router)
+app.include_router(genesis_lab_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
