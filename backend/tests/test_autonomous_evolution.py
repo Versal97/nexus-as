@@ -41,7 +41,7 @@ class AutonomousEvolutionEngineTests(unittest.TestCase):
         self.assertFalse(result["production_changed"])
         self.assertEqual(result["inventory"]["chat_messages"], 1)
         self.assertEqual(result["inventory"]["memories"], 1)
-        self.assertEqual(lab.evolution_engine_proposals()["count"], result["created_count"])
+        self.assertEqual(lab.evolution_engine_proposals(session_id="default", status="all", limit=30)["count"], result["created_count"])
 
     def test_repeated_cycle_does_not_duplicate_pending_proposals(self):
         first = lab.run_evolution_cycle(lab.EvolutionCycleIn())
@@ -60,8 +60,8 @@ class AutonomousEvolutionEngineTests(unittest.TestCase):
         self.assertEqual(result["status"], "approved")
         self.assertFalse(result["code_executed"])
         self.assertFalse(result["production_changed"])
-        self.assertEqual(lab.evolution_engine_status()["proposals"]["approved"], 1)
-        self.assertEqual(lab.evolution_engine_audit()["count"], 2)
+        self.assertEqual(lab.evolution_engine_status(session_id="default")["proposals"]["approved"], 1)
+        self.assertEqual(lab.evolution_engine_audit(session_id="default", limit=30)["count"], 2)
 
     def test_decision_is_session_scoped_and_single_use(self):
         cycle = lab.run_evolution_cycle(lab.EvolutionCycleIn(session_id="alpha"))
