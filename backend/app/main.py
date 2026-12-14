@@ -26,6 +26,7 @@ from .self_learning import (router as self_learning_router, init_learning_db,
                             get_active_learning_instruction)
 from .agent_orchestrator import router as agent_router
 from .living_brain import router as living_brain_router, init_brain_db
+from .evolution_lab import router as evolution_router, init_evolution_db
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,7 @@ def startup():
     init_db()
     init_learning_db()
     init_brain_db()
+    init_evolution_db()
     if using_turso():
         logger.info("VERSAL AI database backend: Turso Cloud")
     else:
@@ -59,6 +61,7 @@ app.include_router(render_control_router)
 app.include_router(self_learning_router)
 app.include_router(agent_router)
 app.include_router(living_brain_router)
+app.include_router(evolution_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
