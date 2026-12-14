@@ -136,6 +136,35 @@ class SelfLearningTests(unittest.TestCase):
         with self.assertRaises(Exception):
             learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=36)
 
+    def test_duplicate_proposals_include_rejected_and_reworded_items(self):
+        proposal_id = self.add_proposal()
+        learning.reject_proposal(
+            proposal_id, learning.ProposalActionIn(session_id="session-a")
+        )
+        with self.connect() as db:
+            self.assertTrue(learning._proposal_is_duplicate(
+                db, "session-a",
+                "Пользователь предпочитает пошаговые инструкции!"
+            ))
+            self.assertTrue(learning._proposal_is_duplicate(
+                db, "session-a",
+                "Пользователь предпочитает пошаговые инструкции при настройке приложений."
+            ))
+            self.assertFalse(learning._proposal_is_duplicate(
+                db, "session-b",
+                "Пользователь предпочитает пошаговые инструкции."
+            ))
+
+    def test_proposal_listing_collapses_legacy_reworded_duplicates(self):
+        self.add_proposal()
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO learning_proposals(session_id, content) VALUES (?, ?)",
+                ("session-a", "Пользователь предпочитает пошаговые инструкции!"),
+            )
+        result = learning.list_proposals(session_id="session-a", status="all")
+        self.assertEqual(len(result["items"]), 1)
+
     def test_reflection_requires_a_plain_json_array(self):
         self.assertEqual(learning._parse_proposals('[{"content":"ok"}]')[0]["content"], "ok")
         with self.assertRaises(ValueError):
