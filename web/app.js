@@ -574,7 +574,7 @@ async function send(){
         const planResponse=await fetch(server+'/v1/agent/plan',{
           method:'POST',
           headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'},
-          body:JSON.stringify({task:message,session_id:requestSession,constraints:['Работай только с реально доступными функциямии интеграциями.','Не выполняй внешние действия без отдельного подтверждения.']}),
+          body:JSON.stringify({task:message,session_id:requestSession,constraints:['Работай только с реально доступными функциями и интеграциями.','Не выполняй внешние действия без отдельного подтверждения.']}),
           signal:controller.signal
         });
         if(planResponse.ok){
@@ -591,7 +591,7 @@ async function send(){
         if(planError.name==='AbortError')throw planError;
         console.warn('Не удалось получить план; продолжаю обычный чат:',planError);
       }
-      waiting.textContent='План готовлю/проверяю ответ…';
+      waiting.textContent='План готов. Готовлю ответ…';
     }
     const response=await fetch(server+'/v1/chat',{
       method:'POST',
