@@ -23,8 +23,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
       - name: Check Python syntax
-        run: python -m compileall -q backend/app
+        run: python -m compileall -q backend/app backend/tests
       - name: Run brain context tests
         run: python -m unittest discover -s backend/tests -v
       - name: Check frontend JavaScript
