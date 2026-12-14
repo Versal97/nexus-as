@@ -661,78 +661,6 @@ function formatRuntimeDiagnostics(data){
   return lines.join('\n');
 }
 
-function isMusicChatRequest(message){
-  return /(?:найди|найти|ищи|поиск|включи|поставь|послушай|послушать|прослушай|прослушать|хочу\\s+послушать|подбери).{0,100}(?:песн|трек|музык|композиц|mp3|исполнител)|(?:песн|трек|музык|композиц|mp3).{0,100}(?:найди|найти|включи|поставь|послушать|прослушать|скажи|хочу)/i.test(String(message||''));
-}
-function musicSearchText(message){
-  return String(message||'').trim()
-    .replace(/^(?:версал[,:]?[ \\t]*)?(?:пожалуйста[ \\t]*)?(?:найди|найти|ищи|подбери|включи|поставь|послушай|послушать|прослушай|прослушать)[ \\t]+(?:мне[ \\t]+)?/i,'')
-    .replace(/^(?:песню|песня|трек|музыку|композицию)[ \\t]+/i,'')
-    .replace(/(?:для прослушивания|чтобы послушать|в формате mp3|mp3|полную версию)$/i,'')
-    .replace(/[«»"']/g,'').trim();
-}
-function renderChatMusicResults(container,items){
-  container.replaceChildren();
-  const intro=document.createElement('p');
-  intro.className='music-chat-intro';
-  intro.textContent=items.length?'Нашёл композиции. Воспроизведение — прямо здесь:':'Не нашёл композицию с доступным прослушиванием. Попробуй указать точное название или исполнителя.';
-  container.append(intro);
-  const tracks=items.slice(0,5);
-  tracks.forEach((track,index)=>{
-    const card=document.createElement('article');card.className='music-chat-player';
-    const top=document.createElement('div');top.className='music-chat-player-main';
-    const cover=document.createElement('img');cover.className='music-chat-cover';cover.alt='Обложка альбома';cover.loading='lazy';
-    if(track.artwork_url)cover.src=track.artwork_url;
-    const info=document.createElement('div');info.className='music-chat-info';
-    const title=document.createElement('strong');title.className='music-chat-title';title.textContent=track.title||'Без названия';
-    const artist=document.createElement('span');artist.className='music-chat-artist';artist.textContent=track.artist||'Исполнитель неизвестен';
-    const availability=document.createElement('span');availability.className='music-chat-availability';availability.textContent='♪ Доступен ознакомительный фрагмент';
-    info.append(title,artist,availability);top.append(cover,info);
-    const audio=document.createElement('audio');audio.preload='none';audio.src=track.preview_url||'';audio.hidden=true;
-    audio.setAttribute('aria-label','Прослушать фрагмент: '+(track.title||'композиция'));
-    const timeline=document.createElement('input');timeline.className='music-chat-seek';timeline.type='range';timeline.min='0';timeline.max='1000';timeline.value='0';timeline.setAttribute('aria-label','Позиция воспроизведения');
-    const times=document.createElement('div');times.className='music-chat-times';
-    const elapsed=document.createElement('span');elapsed.textContent='0:00';
-    const total=document.createElement('span');total.textContent=track.duration_ms?formatMusicTime(track.duration_ms/1000):'—:—';
-    times.append(elapsed,total);
-    const controls=document.createElement('div');controls.className='music-chat-controls';
-    const play=document.createElement('button');play.className='music-chat-play';play.type='button';play.textContent='▶';play.setAttribute('aria-label','Воспроизвести');
-    const volumeLabel=document.createElement('label');volumeLabel.className='music-chat-volume';volumeLabel.textContent='🔊';
-    const volume=document.createElement('input');volume.type='range';volume.min='0';volume.max='1';volume.step='.01';volume.value='1';volume.setAttribute('aria-label','Громкость');volumeLabel.append(volume);
-    controls.append(play,volumeLabel);
-    audio.addEventListener('play',()=>{container.querySelectorAll('audio').forEach(other=>{if(other!==audio)other.pause();});container.querySelectorAll('.music-chat-play').forEach(btn=>{if(btn!==play){btn.textContent='▶';btn.setAttribute('aria-label','Воспроизвести');}});play.textContent='Ⅱ';play.setAttribute('aria-label','Пауза');});
-    audio.addEventListener('pause',()=>{play.textContent='▶';play.setAttribute('aria-label','Воспроизвести');});
-    audio.addEventListener('timeupdate',()=>{if(Number.isFinite(audio.duration)&&audio.duration>0){timeline.value=String(Math.round(audio.currentTime/audio.duration*1000));elapsed.textContent=formatMusicTime(audio.currentTime);}});
-    audio.addEventListener('loadedmetadata',()=>{total.textContent=formatMusicTime(audio.duration);});
-    audio.addEventListener('ended',()=>{timeline.value='0';elapsed.textContent='0:00';});
-    play.addEventListener('click',async()=>{if(audio.paused){try{await audio.play();}catch{bubble('Не удалось запустить аудио. Попробуй ещё раз.','assistant');}}else audio.pause();});
-    timeline.addEventListener('input',()=>{if(Number.isFinite(audio.duration)&&audio.duration>0){audio.currentTime=Number(timeline.value)/1000*audio.duration;}});
-    volume.addEventListener('input',()=>{audio.volume=Number(volume.value);});
-    card.append(top,audio,timeline,times,controls);
-    if(track.track_url){const link=document.createElement('a');link.className='music-chat-catalog-link';link.href=track.track_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Открыть страницу композиции';card.append(link);}
-    container.append(card);
-  });
-}
-function formatMusicTime(seconds){
-  const value=Math.max(0,Math.floor(Number(seconds)||0));
-  return Math.floor(value/60)+':'+String(value%60).padStart(2,'0');
-}
-async function searchMusicInChat(message,container,server,token){
-  const query=musicSearchText(message)||String(message||'').trim();
-  if(/(?:мою музыку|мой mp3|мой файл|из моего файла|из файла)/i.test(message)){
-    if(typeof window.versalRenderLocalMusic!=='function'){
-      container.textContent='Локальный MP3-плеер ещё не загрузился. Обнови страницу.';
-      return;
-    }
-    window.versalRenderLocalMusic(container);
-    return;
-  }
-  if(typeof window.versalSearchFreeMusic!=='function'){
-    container.textContent='Бесплатный музыкальный модуль не загрузился. Обнови страницу и попробуй снова.';
-    return;
-  }
-  await window.versalSearchFreeMusic(query,container,server,token);
-}
 async function send(){
   unlockVoiceAudio();
   const featureCommand=parseFeatureCommand(input.value);
@@ -804,10 +732,6 @@ async function send(){
   input.value='';
   const waiting=bubble('VERSAL думает…','assistant');
   try{
-    if(isMusicChatRequest(message)){
-      await searchMusicInChat(message,waiting,server,token);
-      return;
-    }
     const diagnosticsIntent=/(?:living brain|диагностик|саморазвити|(?:проверь|покажи|сообщи).{0,60}(?:статус|состояни|возможност|задач|ядр|модул)|(?:статус|состояни|возможност|список задач|мои задачи).{0,60}(?:living brain|ядр|версал|модул|задач))/i.test(message);
     if(diagnosticsIntent){
       waiting.textContent='Получаю фактические данные Living Brain с backend…';
