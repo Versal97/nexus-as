@@ -14,6 +14,8 @@ window.addEventListener('error',event=>{
   if(status)status.textContent='Ошибка интерфейса. Обнови страницу; подробности доступны в консоли браузера.';
 });
 const chat=$('#chat'), input=$('#message'), sendBtn=$('#send'), imageBtn=$('#generateImage'), animateBtn=$('#animateImage');
+// Подключаем отправку сразу при запуске скрипта, до инициализации остальных модулей.
+sendBtn?.addEventListener('click',event=>{event.preventDefault();send()});
 const documentInput=$('#documentFile'), imageInput=$('#imageInput'), analyzeDocumentBtn=$('#analyzeDocument'), dlg=$('#settings');
 
 const modelSelect=$('#modelSelect'), reasoningSelect=$('#reasoningSelect');
@@ -848,7 +850,6 @@ async function createStudioAsset(kind){
  finally{button.disabled=false;}
 }
 
-sendBtn.addEventListener('click',send);
 imageBtn.addEventListener('click',generateImage);
 animateBtn.addEventListener('click',animateImage);
 $('#createImageStudio')?.addEventListener('click',generateStudioImage);
