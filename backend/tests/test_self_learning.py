@@ -145,6 +145,17 @@ class SelfLearningTests(unittest.TestCase):
         self.assertTrue(learning._contains_sensitive_data("api_key=secret-value"))
         self.assertFalse(learning._contains_sensitive_data("Предпочитает короткие ответы."))
 
+    def test_reflection_redacts_credentials_email_and_phone(self):
+        source = "Bearer abcdefghijklmnop mail user@example.com phone +1 202 555 0199"
+        redacted = learning._redact_sensitive_data(source)
+        self.assertNotIn("abcdefghijklmnop", redacted)
+        self.assertNotIn("user@example.com", redacted)
+        self.assertNotIn("202 555 0199", redacted)
+        self.assertGreaterEqual(redacted.count("[REDACTED]"), 3)
+
+    def test_reflection_does_not_accept_sensitive_rationale(self):
+        self.assertTrue(learning._contains_sensitive_data("contact me at user@example.com"))
+
 
 if __name__ == "__main__":
     unittest.main()
