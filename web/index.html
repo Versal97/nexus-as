@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
 <title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=57"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
-<link rel="stylesheet" href="bottom-nav-v60.css?v=64"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><style>
+<link rel="stylesheet" href="bottom-nav-v60.css?v=64"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=1"><style>
 .server-control-panel{position:fixed;z-index:35;inset:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 86px);overflow:auto;padding:20px 16px 24px;border:1px solid rgba(115,183,255,.25);border-radius:24px;background:rgba(7,13,28,.97);color:#f4f8ff;box-shadow:0 18px 70px #000b;backdrop-filter:blur(22px)}
 .server-control-panel[hidden]{display:none}
 .server-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
@@ -36,6 +36,19 @@
  <section class="tools-sheet" aria-label="Инструменты VERSAL">
   <div class="tools-sheet-grabber"></div>
   <div class="tools-sheet-header"><div><h2>Инструменты</h2><p>Создавай, загружай и настраивай</p></div><button id="closeTools" class="tools-close" type="button" aria-label="Закрыть инструменты">✕</button></div>
+  <section id="evolutionEnginePanel" class="versal-evolution-panel" aria-label="Эволюция ИИ">
+   <div class="evolution-heading"><div><span class="evolution-kicker">VERSAL AUTONOMOUS SYSTEM</span><h3>Эволюция ИИ</h3><p>Анализ системы, предложения по улучшению и журнал решений.</p></div><span id="evolutionEngineState" class="evolution-state">Проверка…</span></div>
+   <div class="evolution-stats">
+    <div><strong id="evolutionCycles">—</strong><small>Циклы</small></div>
+    <div><strong id="evolutionPending">—</strong><small>Ожидают</small></div>
+    <div><strong id="evolutionApproved">—</strong><small>Одобрено</small></div>
+   </div>
+   <div class="evolution-actions"><button id="runEvolutionCycle" type="button">✦ Запустить анализ</button><button id="refreshEvolutionEngine" type="button">↻ Обновить</button></div>
+   <p id="evolutionEngineMessage" class="evolution-message" role="status" aria-live="polite">Подключение к серверу…</p>
+   <h4>Предложения системы</h4><div id="evolutionEngineProposals" class="evolution-proposals-list"><p>Загружаю предложения…</p></div>
+   <details class="evolution-audit"><summary>Журнал действий</summary><div id="evolutionEngineAudit">Загружаю журнал…</div></details>
+   <p class="evolution-warning">Важно: сейчас движок анализирует состояние и создаёт предложения. Одобрение не запускает код и не публикует обновления. Изменения проходят отдельную проверку.</p>
+  </section>
   <div class="tools-section-label">ТВОРЧЕСТВО</div>
   <div class="tools-grid">
    <button id="generateImage" class="tool-menu-item" type="button"><span>✦</span><b>Создать изображение</b><small>Генерация по описанию</small></button>
@@ -316,4 +329,5 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
 
 
 
+<script src="./evolution-engine.js?v=1"></script>
 </body></html>
