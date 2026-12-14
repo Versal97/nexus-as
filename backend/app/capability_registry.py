@@ -182,7 +182,7 @@ def build_capability_registry(routes, checked_at=None, ci_status=None):
             "last_successful_test_at": last_success.get("updated_at"),
             "verification": {
                 "route_registration": "passed" if endpoints and not missing else ("partial" if present else "not_registered"),
-                "automated_test_result": "not_reported_by_runtime",
+                "automated_test_result": latest_result,
             },
             "conditions": list(definition["conditions"]),
         })
