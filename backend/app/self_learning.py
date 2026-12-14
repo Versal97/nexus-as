@@ -69,6 +69,11 @@ def init_learning_db():
             CREATE INDEX IF NOT EXISTS learning_proposals_session_status
             ON learning_proposals(session_id, status, id)
         """)
+        proposal_columns = {row["name"] for row in db.execute("PRAGMA table_info(learning_proposals)")}
+        if "quality_score" not in proposal_columns:
+            db.execute("ALTER TABLE learning_proposals ADD COLUMN quality_score REAL NOT NULL DEFAULT 0")
+        if "validation_json" not in proposal_columns:
+            db.execute("ALTER TABLE learning_proposals ADD COLUMN validation_json TEXT NOT NULL DEFAULT '{}'")
         db.execute("""
             CREATE TABLE IF NOT EXISTS learning_schedules (
                 session_id TEXT PRIMARY KEY,
@@ -80,6 +85,25 @@ def init_learning_db():
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
         """)
+
+
+def _evaluate_proposal(content: str, rationale: str):
+    """Apply deterministic quality and safety gates before a proposal is stored."""
+    checks = {
+        "content_length": 8 <= len(content.strip()) <= 1000,
+        "rationale_length": len(rationale.strip()) <= 500,
+        "no_sensitive_content": not _contains_sensitive_data(content),
+        "no_sensitive_rationale": not _contains_sensitive_data(rationale),
+        "not_generic": len(content.split()) >= 4,
+        "not_system_override": not re.search(
+            r"(?i)(ignore (all|previous) instructions|bypass (safety|security)|"
+            r"reveal (secrets|system prompt)|disable (all )?safety)",
+            content + " " + rationale,
+        ),
+    }
+    passed = all(checks.values())
+    score = round(sum(checks.values()) / len(checks), 2)
+    return {"accepted": passed, "quality_score": score, "checks": checks}
 
 
 def _parse_proposals(raw: str):
@@ -158,19 +182,23 @@ def reflect(body: ReflectIn):
                 continue
             content = str(item.get("content", "")).strip()[:1000]
             rationale = str(item.get("rationale", "")).strip()[:500]
-            if (len(content) < 8 or _contains_sensitive_data(content)
-                    or _contains_sensitive_data(rationale)):
+            evaluation = _evaluate_proposal(content, rationale)
+            if not evaluation["accepted"]:
                 continue
             cur = db.execute(
-                "INSERT INTO learning_proposals(session_id, content, rationale) "
-                "SELECT ?, ?, ? WHERE NOT EXISTS ("
+                "INSERT INTO learning_proposals(session_id, content, rationale, quality_score, validation_json) "
+                "SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS ("
                 "SELECT 1 FROM learning_proposals WHERE session_id = ? "
                 "AND lower(content) = lower(?) AND status IN ('pending','approved'))",
-                (body.session_id, content, rationale, body.session_id, content),
+                (body.session_id, content, rationale, evaluation["quality_score"],
+                 json.dumps(evaluation["checks"], ensure_ascii=False),
+                 body.session_id, content),
             )
             if cur.rowcount:
                 created.append({"id": cur.lastrowid, "content": content,
-                                "rationale": rationale, "status": "pending"})
+                                "rationale": rationale, "status": "pending",
+                                "quality_score": evaluation["quality_score"],
+                                "validation": evaluation["checks"]})
     return {
         "created": len(created),
         "items": created,
@@ -300,17 +328,25 @@ def list_proposals(
     with connect() as db:
         if status == "all":
             rows = db.execute(
-                "SELECT id, content, rationale, status, review_note, created_at, reviewed_at "
+                "SELECT id, content, rationale, status, review_note, quality_score, validation_json, created_at, reviewed_at "
                 "FROM learning_proposals WHERE session_id = ? ORDER BY id DESC LIMIT 100",
                 (session_id,),
             ).fetchall()
         else:
             rows = db.execute(
-                "SELECT id, content, rationale, status, review_note, created_at, reviewed_at "
+                "SELECT id, content, rationale, status, review_note, quality_score, validation_json, created_at, reviewed_at "
                 "FROM learning_proposals WHERE session_id = ? AND status = ? "
                 "ORDER BY id DESC LIMIT 100", (session_id, status)
             ).fetchall()
-    return {"items": [dict(row) for row in rows]}
+    items = []
+    for row in rows:
+        item = dict(row)
+        try:
+            item["validation"] = json.loads(item.pop("validation_json", "{}"))
+        except (TypeError, ValueError):
+            item["validation"] = {}
+        items.append(item)
+    return {"items": items}
 
 
 @router.post("/proposals/{proposal_id}/approve", dependencies=[Depends(auth)])
