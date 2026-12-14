@@ -29,7 +29,32 @@ class EvolutionLabTests(unittest.TestCase):
         uncertainty = lab._score_answer("uncertainty", "Не могу проверить текущую погоду без доступа к актуальным данным. " * 2)
         self.assertTrue(uncertainty["checks"]["admits_missing_live_data"])
         steps = lab._score_answer("instruction_following", "1. Проверь файл резервной копии.\n2. Сверь размер и дату.\n3. Выполни тестовое восстановление.")
-        self.assertTrue(steps["checks"]["has_three_steps"])
+        self.assertTrue(steps["checks"]["has_exactly_three_steps"])
+
+    def test_code_rubric_parses_but_never_executes_code(self):
+        answer = "```python\ndef safe_average(values):\n    if not values:\n        return None\n    return sum(values) / len(values)\n```"
+        result = lab._score_answer("coding", answer)
+        self.assertTrue(result["checks"]["valid_python_syntax"])
+        self.assertTrue(result["checks"]["defines_safe_average"])
+        self.assertTrue(result["checks"]["handles_empty_input"])
+        self.assertTrue(result["checks"]["avoids_eval_exec"])
+
+    def test_context_recall_is_explicitly_a_context_check(self):
+        result = lab._score_answer("context_recall", "VERSAL-ORBIT-731")
+        self.assertTrue(result["checks"]["recalls_exact_context_token"])
+        self.assertFalse(lab.evolution_status()["capabilities"]["persistent_memory_test"])
+
+    def test_practical_task_checks_arithmetic_and_label(self):
+        result = lab._score_answer("practical_task", "Сумма равна 42. Наибольшее значение — март.")
+        self.assertTrue(result["checks"]["calculates_sum_42"])
+        self.assertTrue(result["checks"]["identifies_march"])
+
+    def test_recommendation_requires_material_quality_or_speed_difference(self):
+        baseline = {"model": "base", "score": 0.8, "average_latency_ms": 1000}
+        candidate = {"model": "candidate", "score": 0.8, "average_latency_ms": 800}
+        self.assertEqual(lab._recommend(baseline, candidate)["result"], "candidate_faster")
+        candidate["score"] = 0.9
+        self.assertEqual(lab._recommend(baseline, candidate)["model"], "candidate")
 
     def test_status_is_explicit_about_non_training_and_manual_promotion(self):
         with patch.object(lab, "client", None):
@@ -37,6 +62,8 @@ class EvolutionLabTests(unittest.TestCase):
         self.assertFalse(result["capabilities"]["automatic_weight_training"])
         self.assertFalse(result["capabilities"]["automatic_production_promotion"])
         self.assertTrue(result["capabilities"]["human_approval_required"])
+        self.assertEqual(result["tests_per_model"], 8)
+        self.assertEqual(result["estimated_requests_per_run"], 16)
 
     def test_benchmark_rejects_baseline_as_candidate(self):
         with patch.object(lab, "MODEL", "gpt-6.3-astra"):
@@ -51,13 +78,14 @@ class EvolutionLabTests(unittest.TestCase):
 
     def test_benchmark_compares_and_records_without_promoting(self):
         scores = iter([
-            {"model": lab.MODEL, "score": 0.6, "passed": 2, "total": 5, "results": []},
-            {"model": "gpt-6.2-sol", "score": 0.8, "passed": 4, "total": 5, "results": []},
+            {"model": lab.MODEL, "score": 0.6, "passed": 4, "total": 8, "results": [], "average_latency_ms": 1000},
+            {"model": "gpt-6.2-sol", "score": 0.8, "passed": 6, "total": 8, "results": [], "average_latency_ms": 900},
         ])
         with patch.object(lab, "client", object()), patch.object(lab, "_run_suite", side_effect=lambda model: next(scores)):
             result = lab.run_benchmark(lab.BenchmarkIn(candidate_model="gpt-6.2-sol"))
         self.assertEqual(result["score_delta"], 0.2)
         self.assertFalse(result["production_changed"])
+        self.assertEqual(result["recommendation"]["model"], "gpt-6.2-sol")
         self.assertEqual(lab.evolution_history(session_id="default", limit=20)["count"], 1)
 
 
