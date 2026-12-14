@@ -607,7 +607,7 @@ async function send(){
   input.value='';
   const waiting=bubble('VERSAL думает…','assistant');
   try{
-    const diagnosticsIntent=/(?:проверь|покажи|сообщи|диагностик|статус|состояни|возможност|работают ли|living brain|саморазвити|список задач|мои задачи)/i.test(message);
+    const diagnosticsIntent=/(?:living brain|диагностик|саморазвити|(?:проверь|покажи|сообщи).{0,60}(?:статус|состояни|возможност|задач|ядр|модул)|(?:статус|состояни|возможност|список задач|мои задачи).{0,60}(?:living brain|ядр|версал|модул|задач))/i.test(message);
     if(diagnosticsIntent){
       waiting.textContent='Получаю фактические данные Living Brain с backend…';
       const diagnosticsUrl=server+'/v1/agent/diagnostics?session_id='+encodeURIComponent(requestSession)+'&task_limit=10';
@@ -619,6 +619,7 @@ async function send(){
       });
       const diagnostics=await responseJson(diagnosticsResponse);
       waiting.textContent=formatRuntimeDiagnostics(diagnostics);
+      waiting.style.whiteSpace='pre-wrap';
       await speakAnswer(waiting.textContent);
       return;
     }
@@ -683,7 +684,7 @@ async function send(){
       }
       waiting.textContent='План готов. Готовлю ответ…';
     }
-    const includeRuntimeDiagnostics = /(?:проверь|покажи|сообщи|диагностик|статус|состояни|возможност|работают ли|living brain|саморазвити|список задач|мои задачи)/i.test(message);
+    const includeRuntimeDiagnostics = /(?:living brain|диагностик|саморазвити|(?:проверь|покажи|сообщи).{0,60}(?:статус|состояни|возможност|задач|ядр|модул)|(?:статус|состояни|возможност|список задач|мои задачи).{0,60}(?:living brain|ядр|версал|модул|задач))/i.test(message);
     const response=await fetch(server+'/v1/chat',{
       method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'text/event-stream'},
