@@ -33,11 +33,12 @@ def select_relevant_memories(items, query: str, limit: int = 18, max_chars: int 
             unique.append(value)
 
     query_tokens = _tokens(query)
+    query_phrase = query.strip().casefold()
     ranked = []
     for index, value in enumerate(unique):
         tokens = _tokens(value)
         overlap = len(tokens & query_tokens)
-        phrase_bonus = 4 if query.strip() and query.casefold() in value.casefold() else 0
+        phrase_bonus = 4 if query_phrase and query_phrase in value.casefold() else 0
         ranked.append((overlap * 3 + phrase_bonus, index, value))
     ranked.sort(key=lambda row: (-row[0], row[1]))
 
