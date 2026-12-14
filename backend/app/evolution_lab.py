@@ -265,3 +265,284 @@ def evolution_history(
             (session_id, limit),
         ).fetchall()
     return {"items": [dict(row) for row in rows], "count": len(rows)}
+
+
+# ---------------------------------------------------------------------------
+# VERSAL AUTONOMOUS EVOLUTION ENGINE
+# Durable improvement cycles and human-reviewed proposals. This layer does
+# not execute generated code, alter production configuration, or deploy.
+# ---------------------------------------------------------------------------
+import uuid as _uuid
+from datetime import datetime, timezone
+from pydantic import BaseModel as _BaseModel, Field as _Field
+
+EVOLUTION_ENGINE_VERSION = "3.0.0"
+_ENGINE_IDEAS = [
+    {
+        "key": "persistent-memory-evaluation",
+        "title": "Добавить проверку долговременной памяти",
+        "problem": "Текущий benchmark проверяет только контекст одного запроса, а не сохранение и извлечение памяти между сессиями.",
+        "proposal": "Создать отдельные тесты записи, поиска, изоляции сессий, удаления и восстановления памяти на тестовой базе.",
+        "risk": "low",
+        "acceptance": ["Тесты используют изолированную временную БД", "Проверяется изоляция session_id", "Тесты не читают пользовательские секреты"],
+    },
+    {
+        "key": "api-regression-suite",
+        "title": "Расширить автоматические регрессионные проверки API",
+        "problem": "Изменения backend должны проверяться не только unit-тестами отдельных модулей.",
+        "proposal": "Добавить интеграционные smoke-тесты health, авторизации, Living Brain, evolution status и отказа в неразрешённых действиях.",
+        "risk": "low",
+        "acceptance": ["Тесты работают без production credentials", "Проверяются 401/503 и успешные ответы", "Никакие внешние сервисы не изменяются"],
+    },
+    {
+        "key": "isolated-code-validation",
+        "title": "Создать изолированный контур проверки изменений кода",
+        "problem": "Автоматически предложенный код нельзя считать безопасным только по успешному разбору синтаксиса.",
+        "proposal": "Подготовить временное рабочее окружение для линтинга, тестов и анализа diff без доступа к production secrets и без автоматического merge.",
+        "risk": "medium",
+        "acceptance": ["Секреты недоступны тестовому процессу", "Запрещён доступ к production данным", "Результаты и логи сохраняются", "Публикация требует отдельного разрешения"],
+    },
+    {
+        "key": "capability-truth-registry",
+        "title": "Вести проверяемый реестр возможностей VERSAL",
+        "problem": "Планируемые, частично доступные и реально исполняемые функции должны быть явно разделены.",
+        "proposal": "Сопоставить реестр возможностей с endpoint-ами и тестами; показывать доказательство последней успешной проверки.",
+        "risk": "low",
+        "acceptance": ["У каждой функции есть статус и проверка", "Planning-only не отображается как доступное исполнение", "Статус имеет дату и источник"],
+    },
+]
+
+
+def init_evolution_engine_db():
+    with connect() as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS evolution_engine_cycles (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL,
+                trigger_type TEXT NOT NULL DEFAULT 'manual',
+                status TEXT NOT NULL CHECK(status IN ('completed', 'failed')),
+                inventory_json TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS evolution_engine_proposals (
+                id TEXT PRIMARY KEY,
+                cycle_id TEXT NOT NULL,
+                session_id TEXT NOT NULL,
+                proposal_key TEXT NOT NULL,
+                title TEXT NOT NULL,
+                problem TEXT NOT NULL,
+                proposal TEXT NOT NULL,
+                risk TEXT NOT NULL CHECK(risk IN ('low', 'medium', 'high')),
+                acceptance_json TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK(status IN ('pending', 'approved', 'rejected')),
+                decision_note TEXT NOT NULL DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                decided_at DATETIME
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS evolution_engine_proposals_session ON evolution_engine_proposals(session_id, status, created_at)")
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS evolution_engine_audit (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL,
+                event TEXT NOT NULL,
+                subject_id TEXT NOT NULL,
+                details_json TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS evolution_engine_audit_session ON evolution_engine_audit(session_id, created_at)")
+
+
+class EvolutionCycleIn(_BaseModel):
+    session_id: str = _Field(default="default", min_length=1, max_length=128)
+
+
+class EvolutionDecisionIn(_BaseModel):
+    session_id: str = _Field(default="default", min_length=1, max_length=128)
+    decision: str = _Field(pattern="^(approve|reject)$")
+    note: str = _Field(default="", max_length=1000)
+
+
+def _table_exists(db, name: str) -> bool:
+    row = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone()
+    return bool(row)
+
+
+def _evolution_inventory(session_id: str) -> dict:
+    with connect() as db:
+        inventory = {
+            "session_id": session_id,
+            "chat_messages": None,
+            "memories": None,
+            "tasks": None,
+            "learning_proposals_pending": None,
+            "benchmark_runs": None,
+        }
+        if _table_exists(db, "chat_messages"):
+            row = db.execute("SELECT COUNT(*) AS n FROM chat_messages WHERE session_id=?", (session_id,)).fetchone()
+            inventory["chat_messages"] = row["n"]
+        if _table_exists(db, "memories"):
+            row = db.execute("SELECT COUNT(*) AS n FROM memories WHERE session_id IN (?, 'profile')", (session_id,)).fetchone()
+            inventory["memories"] = row["n"]
+        if _table_exists(db, "agent_tasks"):
+            row = db.execute("SELECT COUNT(*) AS n FROM agent_tasks WHERE session_id=?", (session_id,)).fetchone()
+            inventory["tasks"] = row["n"]
+        if _table_exists(db, "learning_proposals"):
+            row = db.execute("SELECT COUNT(*) AS n FROM learning_proposals WHERE session_id=? AND status='pending'", (session_id,)).fetchone()
+            inventory["learning_proposals_pending"] = row["n"]
+        if _table_exists(db, "evolution_benchmarks"):
+            row = db.execute("SELECT COUNT(*) AS n FROM evolution_benchmarks WHERE session_id=?", (session_id,)).fetchone()
+            inventory["benchmark_runs"] = row["n"]
+    return inventory
+
+
+@router.get("/engine/status", dependencies=[Depends(auth)])
+def evolution_engine_status(session_id: str = Query(default="default", min_length=1, max_length=128)):
+    with connect() as db:
+        cycles = db.execute("SELECT COUNT(*) AS n FROM evolution_engine_cycles WHERE session_id=?", (session_id,)).fetchone()["n"]
+        pending = db.execute("SELECT COUNT(*) AS n FROM evolution_engine_proposals WHERE session_id=? AND status='pending'", (session_id,)).fetchone()["n"]
+        approved = db.execute("SELECT COUNT(*) AS n FROM evolution_engine_proposals WHERE session_id=? AND status='approved'", (session_id,)).fetchone()["n"]
+        rejected = db.execute("SELECT COUNT(*) AS n FROM evolution_engine_proposals WHERE session_id=? AND status='rejected'", (session_id,)).fetchone()["n"]
+    return {
+        "engine": "VERSAL AUTONOMOUS EVOLUTION ENGINE",
+        "version": EVOLUTION_ENGINE_VERSION,
+        "state": "operational",
+        "cycles_completed": cycles,
+        "proposals": {"pending": pending, "approved": approved, "rejected": rejected},
+        "automation": {
+            "runtime_inventory": True,
+            "improvement_proposal_generation": True,
+            "persistent_audit_log": True,
+            "automatic_code_execution": False,
+            "automatic_production_changes": False,
+            "automatic_deployment": False,
+            "human_approval_required": True,
+        },
+        "next_step": "Connect approved proposals to an isolated code-builder and CI workflow; do not grant production write access.",
+    }
+
+
+@router.post("/engine/cycles", dependencies=[Depends(auth)])
+def run_evolution_cycle(body: EvolutionCycleIn):
+    """Run a bounded analysis cycle and persist improvement proposals; no code is executed."""
+    session_id = body.session_id
+    inventory = _evolution_inventory(session_id)
+    cycle_id = str(_uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    created = []
+    with connect() as db:
+        db.execute(
+            "INSERT INTO evolution_engine_cycles(id, session_id, trigger_type, status, inventory_json) VALUES (?, ?, 'manual', 'completed', ?)",
+            (cycle_id, session_id, json.dumps(inventory, ensure_ascii=False)),
+        )
+        for idea in _ENGINE_IDEAS:
+            existing = db.execute(
+                "SELECT id FROM evolution_engine_proposals WHERE session_id=? AND proposal_key=? AND status='pending'",
+                (session_id, idea["key"]),
+            ).fetchone()
+            if existing:
+                continue
+            proposal_id = str(_uuid.uuid4())
+            db.execute(
+                "INSERT INTO evolution_engine_proposals(id, cycle_id, session_id, proposal_key, title, problem, proposal, risk, acceptance_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (proposal_id, cycle_id, session_id, idea["key"], idea["title"], idea["problem"], idea["proposal"], idea["risk"], json.dumps(idea["acceptance"], ensure_ascii=False)),
+            )
+            created.append({"id": proposal_id, "key": idea["key"], "title": idea["title"], "risk": idea["risk"]})
+        db.execute(
+            "INSERT INTO evolution_engine_audit(id, session_id, event, subject_id, details_json) VALUES (?, ?, ?, ?, ?)",
+            (str(_uuid.uuid4()), session_id, "cycle_completed", cycle_id, json.dumps({"created": len(created), "inventory": inventory, "at": now}, ensure_ascii=False)),
+        )
+    return {
+        "cycle_id": cycle_id,
+        "status": "completed",
+        "inventory": inventory,
+        "created_proposals": created,
+        "created_count": len(created),
+        "code_executed": False,
+        "production_changed": False,
+        "note": "Созданы предложения по улучшению. Это не означает, что код уже написан или опубликован.",
+    }
+
+
+@router.get("/engine/proposals", dependencies=[Depends(auth)])
+def evolution_engine_proposals(
+    session_id: str = Query(default="default", min_length=1, max_length=128),
+    status: str = Query(default="all", pattern="^(all|pending|approved|rejected)$"),
+    limit: int = Query(default=30, ge=1, le=100),
+):
+    where = "session_id=?"
+    params = [session_id]
+    if status != "all":
+        where += " AND status=?"
+        params.append(status)
+    params.append(limit)
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id, cycle_id, proposal_key, title, problem, proposal, risk, acceptance_json, status, decision_note, created_at, decided_at FROM evolution_engine_proposals WHERE " + where + " ORDER BY created_at DESC LIMIT ?",
+            tuple(params),
+        ).fetchall()
+    items = []
+    for row in rows:
+        item = dict(row)
+        try:
+            item["acceptance_criteria"] = json.loads(item.pop("acceptance_json"))
+        except (TypeError, ValueError):
+            item["acceptance_criteria"] = []
+            item.pop("acceptance_json", None)
+        items.append(item)
+    return {"items": items, "count": len(items)}
+
+
+@router.post("/engine/proposals/{proposal_id}/decision", dependencies=[Depends(auth)])
+def decide_evolution_proposal(proposal_id: str, body: EvolutionDecisionIn):
+    new_status = "approved" if body.decision == "approve" else "rejected"
+    with connect() as db:
+        row = db.execute(
+            "SELECT id, status FROM evolution_engine_proposals WHERE id=? AND session_id=?",
+            (proposal_id, body.session_id),
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "Предложение не найдено.")
+        if row["status"] != "pending":
+            raise HTTPException(409, "Решение по этому предложению уже принято.")
+        db.execute(
+            "UPDATE evolution_engine_proposals SET status=?, decision_note=?, decided_at=CURRENT_TIMESTAMP WHERE id=? AND session_id=? AND status='pending'",
+            (new_status, body.note.strip(), proposal_id, body.session_id),
+        )
+        db.execute(
+            "INSERT INTO evolution_engine_audit(id, session_id, event, subject_id, details_json) VALUES (?, ?, ?, ?, ?)",
+            (str(_uuid.uuid4()), body.session_id, "proposal_" + new_status, proposal_id, json.dumps({"note": body.note.strip()}, ensure_ascii=False)),
+        )
+    return {
+        "proposal_id": proposal_id,
+        "status": new_status,
+        "code_executed": False,
+        "production_changed": False,
+        "note": "Решение сохранено. Одобрение означает разрешение на подготовку отдельного изменения, а не автоматическое выполнение или публикацию.",
+    }
+
+
+@router.get("/engine/audit", dependencies=[Depends(auth)])
+def evolution_engine_audit(
+    session_id: str = Query(default="default", min_length=1, max_length=128),
+    limit: int = Query(default=30, ge=1, le=100),
+):
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id, event, subject_id, details_json, created_at FROM evolution_engine_audit WHERE session_id=? ORDER BY created_at DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+    items = []
+    for row in rows:
+        item = dict(row)
+        try:
+            item["details"] = json.loads(item.pop("details_json"))
+        except (TypeError, ValueError):
+            item["details"] = {}
+            item.pop("details_json", None)
+        items.append(item)
+    return {"items": items, "count": len(items)}
