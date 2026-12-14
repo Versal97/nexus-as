@@ -493,6 +493,50 @@ $('#featureConfirmYes')?.addEventListener('click',()=>finishFeatureConfirmation(
 $('#featureConfirmNo')?.addEventListener('click',()=>finishFeatureConfirmation(false));
 
 applyFeatureState();
+function formatRuntimeDiagnostics(data){
+  const brain=data?.living_brain||{};
+  const activity=brain.activity||{};
+  const systems=brain.systems||{};
+  const capabilities=data?.capabilities||{};
+  const capabilityItems=Array.isArray(capabilities.items)?capabilities.items:[];
+  const tasks=Array.isArray(data?.tasks?.items)?data.tasks.items:[];
+  const lines=[
+    'ПРЯМАЯ ДИАГНОСТИКА VERSAL LIVING BRAIN',
+    'Источник: '+(data?.source||'не указан'),
+    'Проверено (UTC): '+(data?.verified_at||'время не указано'),
+    'Сессия: '+(data?.session_id||brain.session_id||'не указана'),
+    '',
+    'СОСТОЯНИЕ ЯДРА',
+    'Модуль: '+(brain.engine||'неизвестно'),
+    'Состояние: '+(brain.state||'неизвестно'),
+    'Сообщений в истории: '+(activity.chat_messages??'неизвестно'),
+    'Записей памяти: '+(activity.memories??'неизвестно'),
+    'Задачи: '+JSON.stringify(activity.tasks||{}),
+    'Ожидают проверки обучения: '+(activity.learning_proposals_pending??'неизвестно'),
+    '',
+    'СИСТЕМЫ'
+  ];
+  for(const [name,status] of Object.entries(systems))lines.push(name+': '+status);
+  lines.push('', 'ВОЗМОЖНОСТИ');
+  for(const item of capabilityItems){
+    lines.push((item.name||item.id||'Возможность')+' — '+(item.status||'статус неизвестен')+'; '+(item.execution||'режим не указан'));
+  }
+  lines.push('Можно выполнять сейчас: '+((capabilities.executable_now||[]).join(', ')||'не указано'));
+  lines.push('Только планирование: '+((capabilities.planning_only||[]).join(', ')||'нет данных'));
+  lines.push('', 'ЗАДАЧИ ('+tasks.length+')');
+  if(!tasks.length)lines.push('В этой сессии сохранённых задач нет.');
+  for(const task of tasks){
+    lines.push('• '+(task.task||'Задача без описания')+' — '+(task.status||'статус неизвестен')+'; создана: '+(task.created_at||'дата неизвестна'));
+    const steps=Array.isArray(task.plan?.steps)?task.plan.steps:[];
+    for(const step of steps)lines.push('  Шаг '+(step.number??'?')+': '+(step.description||'без описания')+' ['+(step.capability||'не указано')+']');
+  }
+  if(Array.isArray(data?.limitations)&&data.limitations.length){
+    lines.push('', 'ОГРАНИЧЕНИЯ');
+    for(const limitation of data.limitations)lines.push('• '+limitation);
+  }
+  return lines.join('\n');
+}
+
 async function send(){
   unlockVoiceAudio();
   const featureCommand=parseFeatureCommand(input.value);
@@ -563,6 +607,22 @@ async function send(){
   input.value='';
   const waiting=bubble('VERSAL думает…','assistant');
   try{
+    const diagnosticsIntent=/(?:living brain|диагностик|саморазвити|(?:проверь|покажи|сообщи).{0,60}(?:статус|состояни|возможност|задач|ядр|модул)|(?:статус|состояни|возможност|список задач|мои задачи).{0,60}(?:living brain|ядр|версал|модул|задач))/i.test(message);
+    if(diagnosticsIntent){
+      waiting.textContent='Получаю фактические данные Living Brain с backend…';
+      const diagnosticsUrl=server+'/v1/agent/diagnostics?session_id='+encodeURIComponent(requestSession)+'&task_limit=10';
+      const diagnosticsResponse=await fetch(diagnosticsUrl,{
+        method:'GET',
+        headers:{'Authorization':'Bearer '+token,'Accept':'application/json'},
+        cache:'no-store',
+        signal:controller.signal
+      });
+      const diagnostics=await responseJson(diagnosticsResponse);
+      waiting.textContent=formatRuntimeDiagnostics(diagnostics);
+      waiting.style.whiteSpace='pre-wrap';
+      await speakAnswer(waiting.textContent);
+      return;
+    }
     // Use the VERSAL INTELLIGENCE 6 planner only for clearly multi-step requests.
     const needsPlan=!imageData&&(
       message.length>180 ||
@@ -624,7 +684,7 @@ async function send(){
       }
       waiting.textContent='План готов. Готовлю ответ…';
     }
-    const includeRuntimeDiagnostics = /(?:проверь|покажи|сообщи|диагностик|статус|состояни|возможност|работают ли|living brain|саморазвити|список задач|мои задачи)/i.test(message);
+    const includeRuntimeDiagnostics = /(?:living brain|диагностик|саморазвити|(?:проверь|покажи|сообщи).{0,60}(?:статус|состояни|возможност|задач|ядр|модул)|(?:статус|состояни|возможност|список задач|мои задачи).{0,60}(?:living brain|ядр|версал|модул|задач))/i.test(message);
     const response=await fetch(server+'/v1/chat',{
       method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'text/event-stream'},
