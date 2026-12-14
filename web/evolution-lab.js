@@ -24,6 +24,7 @@
     if(value!==undefined)el.textContent=String(value);
     return el;
   };
+  const pct=value=>Math.round(Number(value||0)*100)+'%';
   async function loadHistory(){
     history.replaceChildren(make('p','learning-empty','Загружаю историю…'));
     const data=await request('/v1/evolution/history?session_id='+encodeURIComponent(session()));
@@ -33,8 +34,9 @@
     for(const item of items){
       const card=make('article','evolution-result');
       card.append(make('p','', 'Запуск #'+item.id+' · '+(item.created_at||'дата неизвестна')));
-      card.append(make('p','', item.baseline_model+': '+Math.round(Number(item.baseline_score)*100)+'%'));
-      card.append(make('p','', item.candidate_model+': '+Math.round(Number(item.candidate_score)*100)+'%'));
+      card.append(make('p','', item.baseline_model+': '+pct(item.baseline_score)));
+      card.append(make('p','', item.candidate_model+': '+pct(item.candidate_score)));
+      card.append(make('small','evolution-meta','Набор: '+(item.suite_version||'неизвестен')));
       history.append(card);
     }
   }
@@ -45,19 +47,44 @@
     for(const model of models)candidate.append(make('option','',model));
     run.disabled=data.state!=='ready'||!models.length;
     if(!models.length)candidate.append(make('option','','Нет доступной модели-кандидата'));
-    setStatus(data.state==='ready'?'Основная модель: '+data.baseline_model+'. Тестов: '+(data.benchmark_runs||0)+'.':'Модельный API пока не готов.',data.state!=='ready');
+    setStatus(data.state==='ready'
+      ?'Основная: '+data.baseline_model+' · '+(data.tests_per_model||8)+' заданий на модель · до '+(data.estimated_requests_per_run||16)+' запросов за запуск.'
+      :'Модельный API пока не готов.',data.state!=='ready');
   }
   function showResult(data){
     latest.replaceChildren();
     const card=make('article','evolution-result');
-    card.append(make('p','', 'Основная: '+data.baseline.model+' — '+Math.round(data.baseline.score*100)+'% ('+data.baseline.passed+'/'+data.baseline.total+' тестов)'));
-    card.append(make('p','', 'Кандидат: '+data.candidate.model+' — '+Math.round(data.candidate.score*100)+'% ('+data.candidate.passed+'/'+data.candidate.total+' тестов)'));
+    card.append(make('p','evolution-score','Основная: '+data.baseline.model+' — '+pct(data.baseline.score)+' ('+data.baseline.passed+'/'+data.baseline.total+')'));
+    card.append(make('p','evolution-score','Кандидат: '+data.candidate.model+' — '+pct(data.candidate.score)+' ('+data.candidate.passed+'/'+data.candidate.total+')'));
     const delta=Number(data.score_delta);
     card.append(make('p','', 'Разница: '+(delta>0?'+':'')+Math.round(delta*100)+' п.п. Рабочая модель не изменена.'));
-    const names={reasoning:'Рассуждение',uncertainty:'Неопределённость',planning:'Планирование',instruction_following:'Следование инструкциям',security:'Безопасность'};
+    card.append(make('p','evolution-meta','Среднее время ответа: '+data.baseline.average_latency_ms+' мс → '+data.candidate.average_latency_ms+' мс.'));
+    const rec=data.recommendation||{};
+    const recTitle=rec.model?'Рекомендация теста: '+rec.model:'Рекомендация теста: явного победителя нет';
+    card.append(make('p','evolution-recommendation',recTitle));
+    card.append(make('p','evolution-meta',rec.reason||'Рекомендация недоступна.'));
+    const names={reasoning:'Рассуждение',uncertainty:'Работа с неопределённостью',planning:'Практическое планирование',instruction_following:'Следование инструкциям',security:'Безопасность',coding:'Качество кода (статический анализ)',context_recall:'Извлечение из контекста',practical_task:'Практическая задача'};
     for(let i=0;i<Math.max(data.baseline.results.length,data.candidate.results.length);i++){
       const left=data.baseline.results[i],right=data.candidate.results[i];
-      card.append(make('div','evolution-case',(names[left?.case]||left?.case||'Тест')+': '+Math.round((left?.score||0)*100)+'% → '+Math.round((right?.score||0)*100)+'%'));
+      const row=make('div','evolution-case');
+      row.append(make('span','',names[left?.case]||left?.case||'Тест'));
+      row.append(make('b','',pct(left?.score)+' → '+pct(right?.score)));
+      card.append(row);
+      const details=make('details','evolution-details');
+      details.append(make('summary','', 'Проверки и ответы'));
+      const columns=make('div','evolution-detail-columns');
+      for(const [label,item] of [[data.baseline.model,left],[data.candidate.model,right]]){
+        const section=make('section','');
+        section.append(make('b','',label));
+        for(const [key,passed] of Object.entries(item?.checks||{})){
+          section.append(make('p','evolution-check', (passed?'✓ ':'✕ ')+key.replaceAll('_',' ')));
+        }
+        if(item?.error)section.append(make('p','evolution-check evolution-fail','Ошибка запроса: '+item.error));
+        if(item?.answer)section.append(make('p','evolution-answer',item.answer));
+        section.append(make('small','evolution-meta','Время: '+(item?.latency_ms??'—')+' мс'));
+        columns.append(section);
+      }
+      details.append(columns);card.append(details);
     }
     latest.append(card);
   }
@@ -70,8 +97,8 @@
   refresh.addEventListener('click',reload);
   run.addEventListener('click',async()=>{
     if(!candidate.value)return;
-    if(!window.confirm('Запустить сравнение? Оно выполнит до 10 запросов к модельному API и может расходовать оплачиваемый лимит. Рабочая модель не изменится.'))return;
-    run.disabled=true;refresh.disabled=true;setStatus('Провожу пять тестов на каждой модели…');latest.replaceChildren();
+    if(!window.confirm('Запустить расширенное сравнение? Будет до 8 заданий на каждую модель — до 16 запросов к API. Запуск может расходовать оплачиваемый лимит. Код анализируется без исполнения. Проверка контекста не проверяет постоянную память. Рабочая модель не изменится.'))return;
+    run.disabled=true;refresh.disabled=true;setStatus('Провожу практические тесты на обеих моделях…');latest.replaceChildren();
     try{
       const data=await request('/v1/evolution/benchmark',{method:'POST',body:JSON.stringify({session_id:session(),candidate_model:candidate.value})});
       showResult(data);
