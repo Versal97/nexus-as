@@ -870,7 +870,11 @@ function updateClipCostEstimate(){
  const credits={'480p':20,'720p':30,'1080p':68,'4K':110};
  const cost=duration*rates[quality];
  const estimate=$('#clipCostEstimate');
- if(estimate)estimate.textContent='Примерная стоимость: '+(duration*credits[quality])+' кредитов Runway (около 
+ if(estimate)estimate.textContent='Примерная стоимость: '+(duration*credits[quality])+' кредитов Runway (примерно '+cost.toFixed(2)+' USD). Фактическое списание зависит от тарифа Runway.';
+}
+$('#clipDuration')?.addEventListener('change',updateClipCostEstimate);
+$('#clipQuality')?.addEventListener('change',updateClipCostEstimate);
+updateClipCostEstimate();
 let photoPreviewUrl='';
 function clearAttachedPhoto(){
  imageInput.value='';
