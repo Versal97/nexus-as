@@ -20,7 +20,7 @@ client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 
 CAPABILITIES = [
     {"id": "conversation", "name": "Диалог и объяснения", "status": "available", "execution": "chat"},
-    {"id": "research", "name": "Исследование и проверка источников", "status": "conditional", "execution": "web_search"},
+    {"id": "research", "name": "Исследование и проверка источников", "status": "available", "execution": "read_only_web_search"},
     {"id": "coding", "name": "Разработка и анализ кода", "status": "planning", "execution": "requires_connected_workspace"},
     {"id": "documents", "name": "Анализ документов", "status": "available", "execution": "document_analysis"},
     {"id": "images", "name": "Генерация изображений", "status": "available", "execution": "image_generation"},
