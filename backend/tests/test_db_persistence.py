@@ -22,6 +22,10 @@ class DatabaseDurabilityTests(unittest.TestCase):
                         connection.execute("PRAGMA foreign_keys").fetchone()[0],
                         1,
                     )
+                    self.assertEqual(
+                        connection.execute("PRAGMA synchronous").fetchone()[0],
+                        2,
+                    )
                 db.init_db()
                 with db.connect() as connection:
                     mode = connection.execute("PRAGMA journal_mode").fetchone()[0]
