@@ -151,8 +151,9 @@ def meta_intelligence_status():
         "engine": "VERSAL META-INTELLIGENCE",
         "version": "1.1.0",
         "available": True,
-        "mode": "deterministic_offline_review",
+        "mode": "deterministic_multi_role_review",
         "provider_requests_per_review": 0,
+        "deliberation_roles": ["strategist", "researcher", "skeptic", "verifier", "governor"],
         "capabilities": [
             "task_classification", "strategy_selection", "evidence_overlap_triage",
             "conflict_awareness", "uncertainty_reporting", "human_review_gating",
