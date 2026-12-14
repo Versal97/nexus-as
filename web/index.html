@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#090c14"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
-<title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=56"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
+<title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=57"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
 <link rel="stylesheet" href="bottom-nav-v60.css?v=64"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><style>
 .server-control-panel{position:fixed;z-index:35;inset:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 86px);overflow:auto;padding:20px 16px 24px;border:1px solid rgba(115,183,255,.25);border-radius:24px;background:rgba(7,13,28,.97);color:#f4f8ff;box-shadow:0 18px 70px #000b;backdrop-filter:blur(22px)}
 .server-control-panel[hidden]{display:none}
@@ -58,16 +58,22 @@
     <div id="wallpaperResult" class="wallpaper-result" aria-live="polite"></div>
     <p class="studio-note">Генерируется вертикальное изображение 1024 × 1536. Чтобы установить его, сохрани картинку в Фото, затем открой её → Поделиться → Использовать как обои. iOS требует подтверждения пользователя.</p>
    </section>
-   <section class="versal-music-search" aria-label="Поиск и прослушивание музыки">
-    <div class="tools-section-label">ПОИСК МУЗЫКИ · MP3</div>
-    <p class="music-search-intro">Найди песню по названию или исполнителю и слушай доступное превью прямо здесь.</p>
+   <section class="versal-music-search" aria-label="Бесплатная музыка и MP3-плеер">
+    <div class="tools-section-label">БЕСПЛАТНАЯ МУЗЫКА · ПОЛНЫЕ ТРЕКИ</div>
+    <p class="music-search-intro">Ищи композиции в каталоге SoundFreely и слушай полные MP3 прямо в VERSAL AI. Каталог бесплатный, без Apple Developer и подписки; для опубликованных материалов показываем обязательное указание авторства.</p>
     <form id="musicSearchForm" class="music-search-form">
-     <label class="studio-field"><span>Название песни или исполнитель</span><input id="musicSearchQuery" type="search" maxlength="120" placeholder="Например: The Weeknd Blinding Lights" autocomplete="off" required></label>
-     <button id="musicSearchButton" class="studio-primary" type="submit">⌕ Найти музыку</button>
+     <label class="studio-field"><span>Название, жанр или настроение</span><input id="musicSearchQuery" type="search" maxlength="120" placeholder="Например: спокойный lo-fi, cinematic piano" autocomplete="off" required></label>
+     <button id="musicSearchButton" class="studio-primary" type="submit">⌕ Найти полные треки</button>
     </form>
     <p id="musicSearchStatus" class="music-search-status" role="status" aria-live="polite"></p>
     <div id="musicSearchResults" class="music-search-results"></div>
-    <p class="studio-note">Встроенное прослушивание доступно для коротких превью из каталога Apple. Полную песню можно открыть в Apple Music или iTunes, если она доступна. Это не загрузка полной MP3-копии.</p>
+    <div class="local-music-divider"></div>
+    <div class="tools-section-label">МОИ MP3-ФАЙЛЫ</div>
+    <p class="music-search-intro">Выбери аудиофайл на iPhone, Android или компьютере — он будет проигрываться локально в VERSAL и не загружается на сервер.</p>
+    <label class="studio-field"><span>Выбрать аудиофайл</span><input id="localMusicFile" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac"></label>
+    <p id="localMusicStatus" class="music-search-status" role="status" aria-live="polite">Файл ещё не выбран.</p>
+    <div id="localMusicPlayer" class="music-search-results"></div>
+    <p class="studio-note">SoundFreely предоставляет бесплатную музыку с лицензией и обязательной строкой авторства. Каталог не содержит полный коммерческий каталог известных исполнителей. Собственные файлы воспроизводятся только на этом устройстве.</p>
    </section>
    <section class="versal-media-studio" aria-label="Создание музыки и клипов">
     <div class="tools-section-label">МУЗЫКА И ВИДЕО</div>
@@ -179,9 +185,9 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
 <dialog id="featureConfirm" class="feature-confirm"><form method="dialog"><h2>Подтверждение изменения</h2><p id="featureConfirmText">Изменить настройку?</p><div class="actions"><button id="featureConfirmNo" type="button" class="secondary">Нет</button><button id="featureConfirmYes" type="button" class="send">Да</button></div></form></dialog>
 <dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Профиль</h2><button class="ghost" value="cancel">✕</button></div><label>Имя<input id="profileName" type="text" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться"></label><label>HTTPS-адрес сервера<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><label>Ключ API / токен<input id="token" type="password" autocomplete="off" placeholder="Вставь секретный токен"></label><p class="warning">Токен хранится в этом браузере. Не используйте общий или публичный токен.</p><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget)document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
-<script src="app.js?v=125"></script><script src="self-learning.js?v=2"></script>
+<script src="app.js?v=126"></script><script src="self-learning.js?v=2"></script>
 <script src="evolution-lab.js?v=1"></script>
-<script src="wallpaper-studio.js?v=1"></script><script src="music-search.js?v=1"></script><script src="apple-music.js?v=1"></script>
+<script src="wallpaper-studio.js?v=1"></script><script src="music-search.js?v=2"></script><script src="apple-music.js?v=1"></script>
 <script>
 (()=> {
  const panel=document.getElementById('serverControlPanel');
