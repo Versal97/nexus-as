@@ -52,13 +52,13 @@ def parse_audd_result(payload: object) -> dict:
 
 
 def _multipart(boundary: str, filename: str, mime: str, audio: bytes, token: str) -> bytes:
-    safe_name = filename.replace('"', "").replace("\\r", "").replace("\\n", "")[:120] or "audio.m4a"
+    safe_name = filename.replace('"', "").replace("\r", "").replace("\n", "")[:120] or "audio.m4a"
     parts = [
-        f"--{boundary}\\r\\nContent-Disposition: form-data; name=\"api_token\"\\r\\n\\r\\n{token}\\r\\n",
-        f"--{boundary}\\r\\nContent-Disposition: form-data; name=\"return\"\\r\\n\\r\\nspotify,apple_music\\r\\n",
-        f"--{boundary}\\r\\nContent-Disposition: form-data; name=\"file\"; filename=\"{safe_name}\"\\r\\nContent-Type: {mime}\\r\\n\\r\\n",
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"api_token\"\r\n\r\n{token}\r\n",
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"return\"\r\n\r\nspotify,apple_music\r\n",
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{safe_name}\"\r\nContent-Type: {mime}\r\n\r\n",
     ]
-    return "".join(parts).encode("utf-8") + audio + f"\\r\\n--{boundary}--\\r\\n".encode("ascii")
+    return "".join(parts).encode("utf-8") + audio + f"\r\n--{boundary}--\r\n".encode("ascii")
 
 
 @router.post("/identify", dependencies=[Depends(auth)])
@@ -66,7 +66,7 @@ def identify_song(file: UploadFile = File(...)):
     token = os.getenv("AUDD_API_TOKEN", "").strip()
     if not token:
         raise HTTPException(503, "Поиск песен пока не подключён: на сервере не настроен музыкальный провайдер.")
-    filename = (file.filename or "audio.m4a").replace("\\\\", "/").rsplit("/", 1)[-1]
+    filename = (file.filename or "audio.m4a").replace("\\", "/").rsplit("/", 1)[-1]
     mime = (file.content_type or "application/octet-stream").split(";", 1)[0].lower()
     if mime not in ALLOWED_MIME:
         raise HTTPException(415, "Этот формат аудио не поддерживается. Используй MP3, M4A, WAV, AAC, FLAC, OGG или WebM.")
