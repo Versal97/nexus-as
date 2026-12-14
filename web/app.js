@@ -836,13 +836,16 @@ async function createStudioAsset(kind){
   const task=await responseJson(response),taskId=task.id||task.task_id;
   if(!taskId)throw new Error('Runway не вернул ID задачи.');
   const ready=await pollRunwayTask(taskId,resultNode,isSong?'Создание песни':'Создание видео');
-  const output=Array.isArray(ready.output)?ready.output[0]:ready.output;
-  if(!output||typeof output!=='string')throw new Error('Задача завершилась, но ссылка на файл не найдена.');
+  const rawOutput=Array.isArray(ready.output)?ready.output[0]:ready.output;
+  const output=typeof rawOutput==='string'?rawOutput:(rawOutput&&typeof rawOutput==='object'?(rawOutput.url||rawOutput.audio_url||rawOutput.uri):'');
+  if(!output||typeof output!=='string'||!/^https:\/\//i.test(output))throw new Error('Генерация завершилась без доступной ссылки на аудиофайл. Попробуй ещё раз.');
   resultNode.textContent='';
   if(isSong){
-   const audio=document.createElement('audio');audio.controls=true;audio.preload='metadata';audio.src=output;audio.style.width='100%';
-   const link=document.createElement('a');link.href=output;link.target='_blank';link.rel='noopener';link.download='versal-song.mp3';link.className='music-download-link';link.textContent='Сохранить песню на iPhone';
-   resultNode.append(audio,link);
+   const heading=document.createElement('strong');heading.textContent='Готовая песня · MP3';
+   const audio=document.createElement('audio');audio.controls=true;audio.preload='metadata';audio.src=output;audio.style.width='100%';audio.setAttribute('aria-label','Прослушать готовую песню');
+   const link=document.createElement('a');link.href=output;link.target='_blank';link.rel='noopener noreferrer';link.download='VERSAL-AI-song.mp3';link.className='music-download-link';link.textContent='Скачать MP3 / сохранить на iPhone';
+   const tip=document.createElement('p');tip.className='studio-note';tip.textContent='Если файл открылся в отдельной вкладке Safari, нажми «Поделиться» → «Сохранить в Файлы».';
+   resultNode.append(heading,audio,link,tip);
   }else{
    const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='metadata';video.src=output;video.style.width='100%';video.style.borderRadius='14px';
    const link=document.createElement('a');link.href=output;link.target='_blank';link.rel='noopener';link.textContent='Открыть / сохранить MP4';
