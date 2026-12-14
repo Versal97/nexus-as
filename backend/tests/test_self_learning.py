@@ -193,6 +193,45 @@ class SelfLearningTests(unittest.TestCase):
         learning.run_learning_experiment(learning.ReflectIn(session_id="session-a"))
         self.assertEqual(learning.list_learning_experiments("session-b")["count"], 0)
 
+    def test_candidate_requires_approved_proposal_and_does_not_change_live_version(self):
+        proposal_id = self.add_proposal()
+        body = learning.ProposalActionIn(session_id="session-a")
+        with self.assertRaises(HTTPException):
+            learning.create_learning_version_candidate(proposal_id, body)
+        learning.approve_proposal(proposal_id, body)
+        candidate = learning.create_learning_version_candidate(proposal_id, body)
+        self.assertEqual(candidate["status"], "candidate")
+        self.assertFalse(candidate["production_changed"])
+        self.assertIsNone(learning.get_active_learning_instruction("session-a"))
+
+    def test_promote_and_rollback_are_session_scoped(self):
+        body = learning.ProposalActionIn(session_id="session-a")
+        first = self.add_proposal()
+        learning.approve_proposal(first, body)
+        candidate_one = learning.create_learning_version_candidate(first, body)
+        version_one = candidate_one["version_id"]
+        learning.promote_learning_version(version_one, body)
+        self.assertEqual(
+            learning.get_active_learning_instruction("session-a"),
+            "Пользователь предпочитает пошаговые инструкции.",
+        )
+
+        second = self.add_proposal()
+        learning.approve_proposal(second, body)
+        candidate_two = learning.create_learning_version_candidate(second, body)
+        version_two = candidate_two["version_id"]
+        learning.promote_learning_version(version_two, body)
+        with self.assertRaises(HTTPException):
+            learning.rollback_learning_version(
+                learning.ProposalActionIn(session_id="session-b")
+            )
+        rollback = learning.rollback_learning_version(body)
+        self.assertEqual(rollback["restored_version_id"], version_one)
+        self.assertEqual(
+            learning.get_active_learning_instruction("session-a"),
+            "Пользователь предпочитает пошаговые инструкции.",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
