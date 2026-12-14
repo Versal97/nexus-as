@@ -19,3 +19,12 @@
 .learning-auto input{width:17px;height:17px;accent-color:#58a9ed}
 .learning-interval-label{color:#9eafc8;font-size:11px}
 .learning-schedule .learning-toolbar select{min-width:100px}
+
+.evolution-lab{margin-top:16px;padding:13px;border:1px solid #6cbcff33;border-radius:14px;background:#071629aa}
+.evolution-lab h4{margin:0 0 6px;font-size:14px;color:#eaf5ff}
+.evolution-lab .learning-toolbar{margin-top:9px}
+.evolution-lab .learning-status{flex:1}
+.evolution-result{padding:11px;border:1px solid #ffffff1a;border-radius:12px;background:#0b1c31}
+.evolution-result p{margin:5px 0;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.evolution-case{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid #ffffff12;color:#c9d8ec;font-size:11px}
+.evolution-lab button:disabled,.evolution-lab select:disabled{opacity:.5}
