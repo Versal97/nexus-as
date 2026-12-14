@@ -119,7 +119,7 @@ def service_status():
         "service": "VERSAL AI",
         "model": MODEL,
         "openai_configured": bool(OPENAI_API_KEY),
-        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis", "music_generation", "music_catalog_search", "music_video_generation", "self_learning_review", "autonomous_learning_overview"],
+        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis", "music_generation", "music_catalog_search", "free_full_track_music", "local_mp3_playback", "music_video_generation", "self_learning_review", "autonomous_learning_overview"],
         "storage": {
             "engine": "turso" if using_turso() else "sqlite",
             "cloud_configured": using_turso(),
@@ -393,6 +393,49 @@ def search_music(q: str = Query(..., min_length=2, max_length=120)):
             "preview_url": preview,
             "track_url": track.get("trackViewUrl") or "",
             "duration_ms": track.get("trackTimeMillis"),
+        })
+    return {"query": term, "count": len(items), "items": items}
+
+
+@app.get("/v1/music/free/search", dependencies=[Depends(auth)])
+def search_free_music(q: str = Query(..., min_length=2, max_length=120)):
+    """Search SoundFreely's openly licensed catalog and return full-track MP3 streams."""
+    term = q.strip()
+    if len(term) < 2:
+        raise HTTPException(422, "Введи название композиции или настроение.")
+    params = urllib.parse.urlencode({"q": term, "limit": 20, "sort": "relevance"})
+    request = urllib.request.Request(
+        "https://soundfreely.com/api/v1/tracks?" + params,
+        headers={"User-Agent": "VERSAL-AI/1.0", "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 429:
+            raise HTTPException(429, "Каталог временно ограничил частоту поиска. Подожди немного и повтори.")
+        raise HTTPException(502, "Бесплатный музыкальный каталог временно недоступен.") from exc
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+        raise HTTPException(502, "Не удалось связаться с бесплатным музыкальным каталогом.")
+    source_items = payload.get("data") or payload.get("tracks") or []
+    items = []
+    for raw in source_items:
+        track = raw.get("track") if isinstance(raw.get("track"), dict) else raw
+        stream_url = track.get("streamUrl") or track.get("stream_url")
+        if not isinstance(stream_url, str) or not stream_url.startswith("https://"):
+            continue
+        slug = track.get("slug") or ""
+        items.append({
+            "track_id": str(track.get("id") or slug or len(items)),
+            "title": track.get("title") or "Без названия",
+            "artist": track.get("artist") or track.get("artistName") or "SoundFreely",
+            "album": track.get("category") or track.get("genre") or "",
+            "artwork_url": track.get("artworkUrl") or track.get("artwork_url") or track.get("coverUrl") or "",
+            "stream_url": stream_url,
+            "track_url": track.get("url") or ("https://soundfreely.com/music/" + slug if slug else "https://soundfreely.com/music"),
+            "duration_seconds": track.get("durationSeconds") or track.get("duration") or None,
+            "credit": track.get("credit") or "Music by SoundFreely — soundfreely.com",
+            "license_url": "https://soundfreely.com/license",
         })
     return {"query": term, "count": len(items), "items": items}
 
