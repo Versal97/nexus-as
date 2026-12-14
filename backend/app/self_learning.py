@@ -39,7 +39,7 @@ def _contains_sensitive_data(value: str) -> bool:
 
 def _normalize_proposal_text(value: str) -> str:
     normalized = unicodedata.normalize("NFKC", value or "").casefold()
-    normalized = re.sub(r"[^\\w\\s]", " ", normalized, flags=re.UNICODE)
+    normalized = re.sub(r"[^\w\s]", " ", normalized, flags=re.UNICODE)
     return " ".join(normalized.split())
 
 
