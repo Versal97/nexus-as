@@ -37,6 +37,9 @@ from .evolution_lab_v4 import router as evolution_lab_v4_router, init_evolution_
 from .ci_evidence import router as ci_evidence_router, fetch_ci_status
 from .meta_intelligence import router as meta_intelligence_router
 from .genesis_engine import router as genesis_router
+from .genesis_lab import router as genesis_lab_router
+from .autonomous_evolution import router as autonomous_evolution_router, init_autonomous_evolution
+from .intelligence_genome import router as intelligence_genome_router, init_intelligence_genome_db
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +63,9 @@ def startup():
     init_evolution_engine_db()
     init_global_evolution_db()
     init_evolution_lab_db()
+    init_genesis_lab_db()
+    init_autonomous_evolution()
+    init_intelligence_genome_db()
     if using_turso():
         logger.info("VERSAL AI database backend: Turso Cloud")
     else:
@@ -80,6 +86,9 @@ app.include_router(evolution_lab_v4_router)
 app.include_router(ci_evidence_router)
 app.include_router(meta_intelligence_router)
 app.include_router(genesis_router)
+app.include_router(genesis_lab_router)
+app.include_router(autonomous_evolution_router)
+app.include_router(intelligence_genome_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
@@ -141,7 +150,7 @@ def service_status():
         "service": "VERSAL AI",
         "model": MODEL,
         "openai_configured": bool(OPENAI_API_KEY),
-        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis", "music_generation", "music_video_generation", "self_learning_review", "autonomous_learning_overview"],
+        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis", "music_generation", "music_video_generation", "self_learning_review", "autonomous_learning_overview", "intelligence_genome"],
         "storage": {
             "engine": "turso" if using_turso() else "sqlite",
             "cloud_configured": using_turso(),

@@ -64,6 +64,31 @@ WORKSTREAMS = {
         "signals": ("safety", "безопас", "permission", "разреш", "govern", "control", "контрол"),
         "deliverables": ["Map permissions and threat boundaries", "Add audit events and rollback criteria", "Keep high-impact actions behind human approval"],
     },
+    "meta_learning": {
+        "label": "Meta-learning and learning strategy",
+        "signals": ("meta-learning", "meta learning", "метаобуч", "способ обуч", "learning strategy"),
+        "deliverables": ["Compare learning strategies on fixed tasks", "Track learning efficiency and regressions", "Retain only strategies supported by repeatable evidence"],
+    },
+    "scientific_discovery": {
+        "label": "Autonomous scientific discovery",
+        "signals": ("scientific", "научн", "discovery", "открыти", "эксперимент", "hypothesis", "гипотез"),
+        "deliverables": ["Register falsifiable hypotheses and expected observations", "Record methods, evidence, and negative results", "Require independent reproduction before calling a discovery verified"],
+    },
+    "model_factory": {
+        "label": "Specialized model research",
+        "signals": ("model factory", "модельн", "обучен модел", "fine-tun", "fine tun", "weights", "вес модели"),
+        "deliverables": ["Assess data rights, quality, and compute requirements", "Prepare isolated training/evaluation proposals", "Compare candidate models against fixed baselines before any adoption"],
+    },
+    "genome": {
+        "label": "Intelligence genome and evolution history",
+        "signals": ("genome", "геном", "evolution history", "история эволюц", "capability history"),
+        "deliverables": ["Store versioned hypotheses, skills, failures, and discoveries", "Attach provenance and confidence to every recorded claim", "Deduplicate repeated events and preserve session isolation"],
+    },
+    "benchmark": {
+        "label": "Intelligence benchmark laboratory",
+        "signals": ("benchmark", "бенчмарк", "метрик", "оценк качеств", "benchmarking"),
+        "deliverables": ["Define fixed suites and versioned baselines", "Record candidate metrics and guardrail regressions", "Separate measured results from unverified claims"],
+    },
 }
 
 BASE_GATES = [
@@ -108,7 +133,7 @@ def build_genesis_plan(body: GenesisPlanIn) -> dict:
         })
     return {
         "engine": "VERSAL GENESIS CORE",
-        "version": "0.1.0",
+        "version": "0.2.0",
         "mode": "deterministic_architecture_planning",
         "task": body.task.strip(),
         "objectives": [item.strip() for item in body.objectives if item.strip()],
@@ -139,7 +164,7 @@ def genesis_status():
         "engine": "VERSAL GENESIS CORE",
         "version": "0.1.0",
         "status": "available",
-        "capabilities": ["workstream_planning", "verification_gates", "risk_escalation", "human_approval_policy"],
+        "capabilities": ["workstream_planning", "verification_gates", "risk_escalation", "human_approval_policy", "meta_learning_planning", "scientific_discovery_planning", "model_research_planning", "genome_planning", "benchmark_planning"],
         "execution": {"provider_calls": 0, "code_execution": False, "production_changes": False},
     }
 
