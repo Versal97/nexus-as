@@ -14,12 +14,25 @@ from .security import auth
 router = APIRouter(prefix="/v1/learning", tags=["self-learning"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 
-# Obvious credential patterns are rejected even if the model mistakenly proposes them.
-SENSITIVE_PATTERNS = (
+# Redact secrets and direct contact details before any reflection request leaves the DB.
+REDACTION_PATTERNS = (
     re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]{12,}"),
     re.compile(r"(?i)\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,})\b"),
     re.compile(r"(?i)\b(?:password|пароль|api[_ -]?key|токен)\s*[:=]\s*\S+"),
+    re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b"),
+    re.compile(r"(?<!\w)(?:\+?\d[\d ()-]{7,}\d)(?!\w)"),
 )
+SENSITIVE_PATTERNS = REDACTION_PATTERNS
+
+
+def _redact_sensitive_data(value: str) -> str:
+    for pattern in REDACTION_PATTERNS:
+        value = pattern.sub("[REDACTED]", value)
+    return value
+
+
+def _contains_sensitive_data(value: str) -> bool:
+    return any(pattern.search(value) for pattern in SENSITIVE_PATTERNS)
 
 
 class ReflectIn(BaseModel):
@@ -35,7 +48,6 @@ class ScheduleIn(BaseModel):
     session_id: str = Field(min_length=1, max_length=128)
     enabled: bool = False
     interval_hours: Literal[24, 72, 168] = 24
-
 
 
 def init_learning_db():
@@ -80,10 +92,6 @@ def _parse_proposals(raw: str):
     return value
 
 
-def _contains_sensitive_data(value: str) -> bool:
-    return any(pattern.search(value) for pattern in SENSITIVE_PATTERNS)
-
-
 @router.post("/reflect", dependencies=[Depends(auth)])
 def reflect(body: ReflectIn):
     """Analyze recent interactions and create reviewable, session-scoped proposals."""
@@ -95,8 +103,9 @@ def reflect(body: ReflectIn):
             "SELECT role, content FROM chat_messages WHERE session_id = ? "
             "ORDER BY id DESC LIMIT 30", (body.session_id,)
         ).fetchall()
+        # Feedback comments are deliberately excluded: they can contain identifiers or secrets.
         ratings = db.execute(
-            "SELECT rating, preference, comment FROM feedback "
+            "SELECT rating, preference FROM feedback "
             "WHERE session_id = ? ORDER BY id DESC LIMIT 30", (body.session_id,)
         ).fetchall()
 
@@ -104,11 +113,11 @@ def reflect(body: ReflectIn):
         return {"created": 0, "items": [], "note": "Пока нет диалогов для анализа."}
 
     transcript = "\n".join(
-        f"{row['role']}: {row['content'][:2500]}" for row in reversed(messages)
+        f"{row['role']}: {_redact_sensitive_data(row['content'][:2500])}"
+        for row in reversed(messages)
     )[:24000]
     feedback = [
-        {"rating": row["rating"], "preference": row["preference"],
-         "comment": row["comment"]}
+        {"rating": row["rating"], "preference": row["preference"]}
         for row in ratings
     ]
 
@@ -124,7 +133,7 @@ def reflect(body: ReflectIn):
         "Верни только JSON-массив объектов вида "
         '[{"content":"...","rationale":"..."}].\n\n'
         f"Оценки: {json.dumps(feedback, ensure_ascii=False)}\n"
-        f"История:\n{transcript}"
+        f"История (секреты и контакты предварительно скрыты):\n{transcript}"
     )
     try:
         response = client.responses.create(
@@ -149,7 +158,8 @@ def reflect(body: ReflectIn):
                 continue
             content = str(item.get("content", "")).strip()[:1000]
             rationale = str(item.get("rationale", "")).strip()[:500]
-            if len(content) < 8 or _contains_sensitive_data(content):
+            if (len(content) < 8 or _contains_sensitive_data(content)
+                    or _contains_sensitive_data(rationale)):
                 continue
             cur = db.execute(
                 "INSERT INTO learning_proposals(session_id, content, rationale) "
@@ -166,7 +176,6 @@ def reflect(body: ReflectIn):
         "items": created,
         "note": "Предложения ожидают проверки. Они не влияют на ответы до одобрения."
     }
-
 
 
 @router.get("/overview", dependencies=[Depends(auth)])
@@ -323,7 +332,6 @@ def approve_proposal(proposal_id: int, body: ProposalActionIn):
         )
         if updated.rowcount != 1:
             raise HTTPException(409, "Предложение уже рассмотрено.")
-        # Keep learned knowledge scoped to this session; never promote it globally.
         db.execute(
             "INSERT INTO memories(session_id, content) VALUES (?, ?)",
             (body.session_id, row["content"]),
