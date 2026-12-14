@@ -36,19 +36,7 @@
  <section class="tools-sheet" aria-label="Инструменты VERSAL">
   <div class="tools-sheet-grabber"></div>
   <div class="tools-sheet-header"><div><h2>Инструменты</h2><p>Создавай, загружай и настраивай</p></div><button id="closeTools" class="tools-close" type="button" aria-label="Закрыть инструменты">✕</button></div>
-  <section id="evolutionEnginePanel" class="versal-evolution-panel" aria-label="Эволюция ИИ">
-   <div class="evolution-heading"><div><span class="evolution-kicker">VERSAL AUTONOMOUS SYSTEM</span><h3>Эволюция ИИ</h3><p>Анализ системы, предложения по улучшению и журнал решений.</p></div><span id="evolutionEngineState" class="evolution-state">Проверка…</span></div>
-   <div class="evolution-stats">
-    <div><strong id="evolutionCycles">—</strong><small>Циклы</small></div>
-    <div><strong id="evolutionPending">—</strong><small>Ожидают</small></div>
-    <div><strong id="evolutionApproved">—</strong><small>Одобрено</small></div>
-   </div>
-   <div class="evolution-actions"><button id="runEvolutionCycle" type="button">✦ Запустить анализ</button><button id="refreshEvolutionEngine" type="button">↻ Обновить</button></div>
-   <p id="evolutionEngineMessage" class="evolution-message" role="status" aria-live="polite">Подключение к серверу…</p>
-   <h4>Предложения системы</h4><div id="evolutionEngineProposals" class="evolution-proposals-list"><p>Загружаю предложения…</p></div>
-   <details class="evolution-audit"><summary>Журнал действий</summary><div id="evolutionEngineAudit">Загружаю журнал…</div></details>
-   <p class="evolution-warning">Важно: сейчас движок анализирует состояние и создаёт предложения. Одобрение не запускает код и не публикует обновления. Изменения проходят отдельную проверку.</p>
-  </section>
+
   <div class="tools-section-label">ТВОРЧЕСТВО</div>
   <div class="tools-grid">
    <button id="generateImage" class="tool-menu-item" type="button"><span>✦</span><b>Создать изображение</b><small>Генерация по описанию</small></button>
@@ -146,6 +134,19 @@
  <div id="renderServicesList" class="render-services-list"></div>
  <p class="server-panel-note">Перезапуск и деплой выполняются только после отдельного подтверждения. Деплой запускает последний подключённый commit.</p>
 </section>
+  <section id="evolutionEnginePanel" class="versal-evolution-panel" hidden aria-label="Эволюция ИИ">
+   <div class="evolution-heading"><div><span class="evolution-kicker">VERSAL AUTONOMOUS SYSTEM</span><h3>Эволюция ИИ</h3><p>Анализ системы, предложения по улучшению и журнал решений.</p></div><span id="evolutionEngineState" class="evolution-state">Проверка…</span></div>
+   <div class="evolution-stats">
+    <div><strong id="evolutionCycles">—</strong><small>Циклы</small></div>
+    <div><strong id="evolutionPending">—</strong><small>Ожидают</small></div>
+    <div><strong id="evolutionApproved">—</strong><small>Одобрено</small></div>
+   </div>
+   <div class="evolution-actions"><button id="runEvolutionCycle" type="button">✦ Запустить анализ</button><button id="refreshEvolutionEngine" type="button">↻ Обновить</button></div>
+   <p id="evolutionEngineMessage" class="evolution-message" role="status" aria-live="polite">Подключение к серверу…</p>
+   <h4>Предложения системы</h4><div id="evolutionEngineProposals" class="evolution-proposals-list"><p>Загружаю предложения…</p></div>
+   <details class="evolution-audit"><summary>Журнал действий</summary><div id="evolutionEngineAudit">Загружаю журнал…</div></details>
+   <p class="evolution-warning">Важно: сейчас движок анализирует состояние и создаёт предложения. Одобрение не запускает код и не публикует обновления. Изменения проходят отдельную проверку.</p>
+  </section>
 <div class="composer"><button id="attachPhoto" class="attach-photo" type="button" aria-label="Прикрепить фотографию" title="Прикрепить фотографию">📎</button><div id="photoPreview" class="photo-preview" hidden><img id="photoPreviewImage" alt="Выбранное фото"><button id="removePhoto" type="button" aria-label="Убрать фото" title="Убрать фото">×</button></div><textarea id="message" rows="1" placeholder="Опиши, что сделать с фото..." aria-label="Сообщение"></textarea><button id="send" class="send" aria-label="Отправить">↑</button></div><p id="attachedPhotoStatus" class="attached-photo-status" role="status" aria-live="polite"></p><p class="media-note">Фото PNG/JPG/WEBP до 10 МБ: редактирование, генерация и короткая GIF-анимация. Напиши, что изменить или как оживить фото.</p>
 <nav class="versal-bottom-nav" aria-label="Основная навигация">
 <button type="button" class="nav-active" data-nav="home"><span class="nav-icon crown-icon">♛</span><span>Главная</span></button>
@@ -159,11 +160,11 @@
 document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>button.addEventListener('click',()=>{
  const nav=button.dataset.nav;
  document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(item=>item.classList.toggle('nav-active',item===button));
- if(nav==='home'){document.getElementById('chat').scrollTo({top:0,behavior:'smooth'});document.getElementById('toolsPanel').hidden=true;}
- if(nav==='tools'){const panel=document.getElementById('toolsPanel');panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden));}
- if(nav==='history')document.getElementById('toolsPanel').hidden=true;
- if(nav==='servers'){document.getElementById('toolsPanel').hidden=true;document.getElementById('historyPanel').hidden=true;const panel=document.getElementById('serverControlPanel');panel.hidden=!panel.hidden;if(!panel.hidden)window.versalLoadRenderServices?.();}
- if(nav==='profile')document.getElementById('toolsPanel').hidden=true;
+ if(nav==='home'){document.getElementById('toolsPanel').hidden=true;document.getElementById('historyPanel').hidden=true;const evolution=document.getElementById('evolutionEnginePanel');evolution.hidden=!evolution.hidden;if(!evolution.hidden){document.getElementById('chat').scrollTo({top:0,behavior:'smooth'});document.getElementById('refreshEvolutionEngine')?.click();}}
+ if(nav==='tools'){document.getElementById('evolutionEnginePanel').hidden=true;const panel=document.getElementById('toolsPanel');panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden));}
+ if(nav==='history'){document.getElementById('toolsPanel').hidden=true;document.getElementById('evolutionEnginePanel').hidden=true;}
+ if(nav==='servers'){document.getElementById('evolutionEnginePanel').hidden=true;document.getElementById('toolsPanel').hidden=true;document.getElementById('historyPanel').hidden=true;const panel=document.getElementById('serverControlPanel');panel.hidden=!panel.hidden;if(!panel.hidden)window.versalLoadRenderServices?.();}
+ if(nav==='profile'){document.getElementById('evolutionEnginePanel').hidden=true;document.getElementById('toolsPanel').hidden=true;}
  if(nav!=='tools')document.querySelector('[data-nav="tools"]').setAttribute('aria-expanded','false');
  if(nav==='history'){const history=document.getElementById('historyPanel');history.hidden=!history.hidden;if(!history.hidden){window.renderHistoryList?.();document.getElementById('historySearch')?.focus();}}
  if(nav==='profile'){
