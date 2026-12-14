@@ -114,6 +114,60 @@
   }catch(error){root.replaceChildren(el('p','',error.message||'Не удалось сформировать стратегический отчёт.'));}
   finally{button.disabled=false;}
  }
+
+ async function loadExperiments(){
+  const root=$('evolutionExperiments');if(!root)return;
+  try{
+   const data=await request('/v1/evolution/lab/experiments?limit=20');
+   renderExperiments(data.items||[]);
+  }catch(error){root.replaceChildren(el('p','',error.message||'Не удалось загрузить эксперименты.'));}
+ }
+ function renderExperiments(items){
+  const root=$('evolutionExperiments');if(!root)return;root.replaceChildren();
+  if(!items.length){root.append(el('p','evolution-registry-note','Экспериментов пока нет. Запусти совет специалистов.'));return;}
+  for(const item of items){
+   const card=el('article','evolution-registry-item');
+   card.append(el('strong','',item.name+' · '+item.status),el('p','',item.hypothesis),el('p','','Метрика: '+item.metric),el('p','','Метод: '+item.method),el('small','','Критерий успеха: '+item.success_threshold));
+   if(item.status==='proposed'||item.status==='testing'){
+    const evidence=el('textarea','evolution-evidence-input');evidence.placeholder='Что фактически произошло?';evidence.rows=2;
+    const metric=el('input','evolution-metric-input');metric.placeholder='Измеренное значение метрики';
+    const note=el('textarea','evolution-evidence-input');note.placeholder='Доказательство: ссылка на CI, лог или отчёт';note.rows=2;
+    const actions=el('div','evolution-proposal-actions');
+    for(const [status,label] of [['testing','Идёт проверка'],['validated','Подтвердить'],['rejected','Отклонить']]){
+     const button=el('button',status==='rejected'?'reject':'',label);button.type='button';
+     button.addEventListener('click',async()=>{
+      if(evidence.value.trim().length<3||note.value.trim().length<3){message('Добавь наблюдаемый результат и доказательство.');return;}
+      if(status!=='testing'&&!metric.value.trim()){message('Для итогового решения нужна измеренная метрика.');return;}
+      button.disabled=true;
+      try{
+       await request('/v1/evolution/lab/experiments/'+encodeURIComponent(item.id)+'/result',{method:'POST',body:JSON.stringify({status,observed_result:evidence.value,evidence:note.value,metric_value:metric.value})});
+       message('Результат эксперимента сохранён. Следующий совет учтёт это доказательство.');await loadExperiments();
+      }catch(error){message(error.message||'Не удалось сохранить результат.');button.disabled=false;}
+     });
+     actions.append(button);
+    }
+    card.append(evidence,metric,note,actions);
+   }else{
+    card.append(el('p','', 'Наблюдение: '+(item.observed_result||'—')),el('small','','Метрика: '+(item.metric_value||'—')+' · Доказательство: '+(item.evidence||'—')));
+   }
+   root.append(card);
+  }
+ }
+ async function runEvolutionCouncil(){
+  const button=$('runEvolutionCouncil'),root=$('evolutionCouncilResult');if(!button||!root)return;
+  button.disabled=true;root.replaceChildren(el('p','evolution-registry-note','Три независимых специалиста анализируют задачу; затем председатель сопоставит выводы…'));
+  try{
+   const data=await request('/v1/evolution/lab/council/review',{method:'POST',body:JSON.stringify({objective:'Развивать VERSAL как глобально масштабную, проверяемую и безопасную интеллектуальную систему'})});
+   const report=data.report||{};
+   root.replaceChildren(el('h4','',report.title||'Совет специалистов'),el('p','',report.consensus||''));
+   for(const role of report.perspectives||[]){const card=el('article','evolution-registry-item');card.append(el('strong','',role.name),el('p','',role.assessment));if(role.risks?.length)card.append(el('small','','Риски: '+role.risks.join(' · ')));root.append(card);}
+   if(report.disagreements?.length)root.append(el('p','evolution-registry-note','Разногласия: '+report.disagreements.join(' · ')));
+   const experiment=report.experiment||{};
+   root.append(el('p','evolution-registry-note','Создан проверяемый эксперимент: '+(experiment.name||'—')+'. Он пока только предложен; выполнение не запускалось.'));
+   await loadExperiments();
+   message('Совет завершён. Эксперимент сохранён со статусом «предложен».');
+  }catch(error){root.replaceChildren(el('p','',error.message||'Не удалось завершить совет специалистов.'));}
+  finally{button.disabled=false;}
  }
  function renderAudit(items){
   const root=$('evolutionEngineAudit');root.replaceChildren();
@@ -127,5 +181,7 @@
   finally{button.disabled=false;}
  });
  $('refreshEvolutionEngine')?.addEventListener('click',load);
+ $('runEvolutionCouncil')?.addEventListener('click',runEvolutionCouncil);
+ loadExperiments();
  load();
 })();

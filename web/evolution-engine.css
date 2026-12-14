@@ -19,3 +19,5 @@
 .evolution-registry-condition{color:#e2c98f!important}
 
 .global-evolution-tools{margin:14px 0}.global-evolution-tools>button{width:100%;padding:12px;border:1px solid var(--border,#777);border-radius:12px;background:var(--surface,#222);color:inherit;font:inherit}.global-evolution-tools>button:disabled{opacity:.6}.global-evolution-tools h4{margin:14px 0 8px}
+
+.evolution-evidence-input,.evolution-metric-input{width:100%;box-sizing:border-box;margin:5px 0;padding:9px;border:1px solid #ffffff25;border-radius:10px;background:#0b1930;color:#f3f7ff;font:inherit;font-size:11px}.evolution-evidence-input::placeholder,.evolution-metric-input::placeholder{color:#8fa4bf}
