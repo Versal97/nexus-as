@@ -183,6 +183,6 @@ import { HumanAvatar, loadHumanPackage } from 'humanforge/human';
     avatar?.dispose();
     renderer?.dispose();
   };
-  window.addEventListener('pagehide', cleanup, { once: true });
+  window.addEventListener('pagehide', event => { if (!event.persisted) cleanup(); }, { once: true });
   start();
 })();
