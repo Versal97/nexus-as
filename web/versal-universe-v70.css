@@ -46,3 +46,9 @@
 .vu-avatar-stage.is-listening .vu-avatar-head{animation:vu-head-listen 1.8s ease-in-out infinite}.vu-avatar-stage.is-listening .vu-avatar-halo{animation:vu-halo .8s ease-in-out infinite}
 @keyframes vu-head-float{0%,100%{transform:translateY(0) rotateY(-7deg)}50%{transform:translateY(-5px) rotateY(7deg)}}@keyframes vu-head-listen{0%,100%{transform:translateY(0) rotateY(-5deg) rotateX(0)}50%{transform:translateY(-4px) rotateY(7deg) rotateX(2deg)}}@keyframes vu-halo{50%{transform:scale(1.14);opacity:.65}}
 @media(prefers-reduced-motion:reduce){.vu-avatar-head,.vu-avatar-halo,.vu-avatar-stage.is-listening .vu-avatar-head{animation:none}}
+/* Avatar speech feedback: mouth animation follows the actual VERSAL TTS status. */
+.vu-avatar-stage.is-speaking .vu-mouth{height:15px;border-bottom:0;border-radius:0 0 45% 45%;background:linear-gradient(#542b35,#a94c58 55%,#e8a39b);box-shadow:0 1px 5px #361a2a99;animation:vu-mouth-talk .22s ease-in-out infinite alternate}
+.vu-avatar-stage.is-speaking .vu-mouth i{height:4px;margin-top:3px;background:#f8d5ca;border-radius:50%}
+.vu-avatar-stage.is-speaking .vu-avatar-head{animation:vu-head-listen 1.8s ease-in-out infinite}
+@keyframes vu-mouth-talk{from{transform:scaleY(.55) scaleX(.9)}to{transform:scaleY(1.25) scaleX(1.04)}}
+@media(prefers-reduced-motion:reduce){.vu-avatar-stage.is-speaking .vu-mouth{animation:none}}
