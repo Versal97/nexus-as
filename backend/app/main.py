@@ -49,6 +49,7 @@ from .advanced_intelligence import router as advanced_intelligence_router
 from .cognitive_council import router as cognitive_council_router
 from .model_hub import router as model_hub_router
 from .proactive_dialogue import router as proactive_dialogue_router
+from .mind_forge import router as mind_forge_router, init_mind_forge_db
 
 logger = logging.getLogger(__name__)
 
@@ -119,6 +120,7 @@ def startup():
     init_patch_proposals_db()
     init_memory_evaluation_db()
     init_knowledge_auditor_db()
+    init_mind_forge_db()
     if using_turso():
         logger.info("VERSAL AI database backend: Turso Cloud")
     else:
@@ -149,6 +151,7 @@ app.include_router(advanced_intelligence_router)
 app.include_router(cognitive_council_router)
 app.include_router(model_hub_router)
 app.include_router(proactive_dialogue_router)
+app.include_router(mind_forge_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
