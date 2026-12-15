@@ -56,7 +56,7 @@
 
   const withTimeout = (promise, label, ms = 45000) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(label + ' — превышено время ожидания (' + Math.round(ms / 1000) + ' сек). Проверь интернет и доступ к CDN.')), ms))]);
 
-  let renderer, observer, raf = 0, avatar, scene, camera, head, neck, spine, chest, leftShoulder, rightShoulder, jawBone, leftEyeBone, rightEyeBone, customMixer = null, customMorphs = [], idleActions = [], walkAction = null, rightUpperArm = null, rightForeArm = null;
+  let renderer, observer, raf = 0, avatar, scene, camera, head, neck, spine, chest, leftShoulder, rightShoulder, jawBone, leftEyeBone, rightEyeBone, customMixer = null, customMorphs = [], idleActions = [], walkAction = null, rightUpperArm = null, rightForeArm = null, leftUpperArm = null, leftForeArm = null;
   let cameraCenter = null, cameraBaseDistance = 1, cameraZoom = 1, cameraTargetZoom = 1;
   let disposed = false;
   const start = async () => {
@@ -247,7 +247,15 @@
         const n = boneKey(b);
         return n.endsWith('rightforearm') || n.endsWith('rightlowerarm') || n.endsWith('forearmr') || n.endsWith('lowerarmr') || n.endsWith('rforearm');
       });
-      stage.dataset.vu3dArmBones = [rightUpperArm?.name || 'upper-arm-not-found', rightForeArm?.name || 'forearm-not-found'].join('|');
+      leftUpperArm = avatar.bones.find(b => {
+        const n = boneKey(b);
+        return n.endsWith('leftarm') || n.endsWith('leftupperarm') || n.endsWith('upperarml') || n.endsWith('lupperarm');
+      });
+      leftForeArm = avatar.bones.find(b => {
+        const n = boneKey(b);
+        return n.endsWith('leftforearm') || n.endsWith('leftlowerarm') || n.endsWith('forearml') || n.endsWith('lowerarml') || n.endsWith('lforearm');
+      });
+      stage.dataset.vu3dArmBones = [rightUpperArm?.name || 'upper-arm-not-found', rightForeArm?.name || 'forearm-not-found', leftUpperArm?.name || 'left-upper-arm-not-found', leftForeArm?.name || 'left-forearm-not-found'].join('|');
       console.info('[VERSAL avatar] Right arm rig:', stage.dataset.vu3dArmBones, rightArmCandidates.map(b => b.name));
       // Lock a calm, forward-facing head baseline; suppress large turns from the idle clip.
       const calmHeadRotation = head?.rotation.clone();
@@ -304,10 +312,12 @@
 
       // Procedural idle motion remains visible even when the generated GLB has no embedded animation clips.
       // Voice-controlled camera distance: closer = zoom toward the avatar; farther = return to full-body view.
-      let moveTargetZ = 0, handHip = false, handHipBlend = 0, walkBlend = 0;
+      let moveTargetZ = 0, handHip = true, handHipBlend = 0, walkBlend = 0;
       const baseAvatarZ = avatar.group.position.z;
       const baseRightArmRot = rightUpperArm?.rotation.clone();
       const baseRightForeArmRot = rightForeArm?.rotation.clone();
+      const baseLeftArmRot = leftUpperArm?.rotation.clone();
+      const baseLeftForeArmRot = leftForeArm?.rotation.clone();
       window.__versalAvatarMove = direction => {
         if (direction === 'closer') moveTargetZ = Math.min(0.72, moveTargetZ + 0.42);
         else if (direction === 'farther') moveTargetZ = Math.max(0, moveTargetZ - 0.42);
@@ -316,7 +326,7 @@
         else if (direction === 'relax') handHip = false;
         return true;
       };
-      stage.dataset.vu3dPose = 'relaxed';
+      stage.dataset.vu3dPose = 'hand-hip-transition';
       const baseAvatarY = avatar.group.position.y;
       const baseAvatarRotY = avatar.group.rotation.y;
       const baseAvatarRotZ = avatar.group.rotation.z;
@@ -360,8 +370,10 @@
         if (moving && !walkAction) {
           avatar.group.position.y += Math.abs(Math.sin(t * 9.5)) * 0.008;
         }
-        // Keep the right arm lowered naturally at her side by default; raise it only on an explicit pose command.
+        // Signature pose: right hand rests on the hip; left arm stays relaxed at her side.
         handHipBlend += ((handHip ? 1 : 0) - handHipBlend) * Math.min(1, delta * 0.65);
+        if (leftUpperArm && baseLeftArmRot) leftUpperArm.rotation.copy(baseLeftArmRot);
+        if (leftForeArm && baseLeftForeArmRot) leftForeArm.rotation.copy(baseLeftForeArmRot);
         if (rightUpperArm && rightForeArm && baseRightArmRot && baseRightForeArmRot) {
           const blend = handHipBlend;
           rightUpperArm.rotation.x = baseRightArmRot.x - 0.12 * blend;
@@ -377,12 +389,12 @@
         // Keep her gaze naturally toward the viewer; only allow tiny breathing-like motion.
         if (head && calmHeadRotation) {
           head.rotation.x = calmHeadRotation.x + Math.sin(t * 0.22) * 0.003;
-          head.rotation.y = calmHeadRotation.y + Math.sin(t * 0.18) * 0.004;
+          head.rotation.y = calmHeadRotation.y + Math.sin(t * 0.42) * 0.045 + Math.sin(t * 0.19) * 0.008;
           head.rotation.z = calmHeadRotation.z + Math.sin(t * 0.16) * 0.002;
         }
         if (neck && calmNeckRotation) {
           neck.rotation.x = calmNeckRotation.x + Math.sin(t * 0.2) * 0.002;
-          neck.rotation.y = calmNeckRotation.y + Math.sin(t * 0.17) * 0.0025;
+          neck.rotation.y = calmNeckRotation.y + Math.sin(t * 0.42 - 0.22) * 0.018;
           neck.rotation.z = calmNeckRotation.z;
         }
         // Drive real facial rig bones only when the imported GLB actually contains them.
@@ -397,7 +409,7 @@
           rightEyeBone.rotation.y += pointerX * 0.055;
           rightEyeBone.rotation.x += pointerY * 0.035;
         }
-        // The calm head/neck baseline above is the final pose for this frame.
+        // The calm head/neck baseline above includes gentle, slow side glances.
         // Do not add a second idle rotation after damping the imported animation.
         cameraZoom += (cameraTargetZoom - cameraZoom) * Math.min(1, delta * 2.4);
         if (camera && cameraCenter) {
