@@ -69,7 +69,7 @@
         if (gltf.animations?.length) customMixer = new THREE.AnimationMixer(customScene);
         gltf.animations?.forEach(clip => customMixer?.clipAction(clip).play());
       } catch (assetError) {
-        console.info('VERSAL custom GLB is not installed yet; using current rigged fallback.', assetError);
+        console.info('VERSAL custom GLB failed to load; using fallback avatar.', assetError);
       }
       if (disposed || !stage.isConnected) return;
 
@@ -187,12 +187,21 @@
       };
       const frameCamera = () => {
         if (!avatar || !camera || !renderer) return;
-        const metrics = avatar.metrics();
-        const targetY = metrics.headY - 0.19;
-        const viewHeight = 0.58;
-        const distance = (viewHeight / 2) / Math.tan(camera.fov * Math.PI / 360) / Math.min(1, camera.aspect * 1.1);
-        camera.position.set(0, targetY + 0.015, distance);
-        camera.lookAt(0, targetY, 0);
+        // Fit the complete character, not only the head/shoulders, on narrow iPhone screens.
+        avatar.group.updateMatrixWorld(true);
+        const bounds = new THREE.Box3().setFromObject(avatar.group);
+        const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+        const center = sphere.center;
+        const radius = Math.max(sphere.radius, 0.25);
+        const verticalFov = camera.fov * Math.PI / 180;
+        const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * Math.max(camera.aspect, 0.35));
+        const limitingFov = Math.max(0.2, Math.min(verticalFov, horizontalFov));
+        const distance = (radius / Math.sin(limitingFov / 2)) * 1.18;
+        camera.position.set(center.x, center.y, center.z + distance);
+        camera.near = Math.max(0.01, distance / 100);
+        camera.far = Math.max(40, distance * 10);
+        camera.updateProjectionMatrix();
+        camera.lookAt(center);
       };
       observer = new ResizeObserver(resize);
       observer.observe(stage);
