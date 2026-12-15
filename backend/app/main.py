@@ -41,6 +41,7 @@ from .meta_intelligence import router as meta_intelligence_router
 from .genesis_engine import router as genesis_router
 from .research_knowledge import router as knowledge_router, init_knowledge_db
 from .code_review_skill import router as skills_router
+from .patch_proposals import router as patch_proposals_router, init_patch_proposals_db
 
 logger = logging.getLogger(__name__)
 
@@ -108,6 +109,7 @@ def startup():
     init_global_evolution_db()
     init_evolution_lab_db()
     init_knowledge_db()
+    init_patch_proposals_db()
     if using_turso():
         logger.info("VERSAL AI database backend: Turso Cloud")
     else:
@@ -130,6 +132,7 @@ app.include_router(meta_intelligence_router)
 app.include_router(genesis_router)
 app.include_router(knowledge_router)
 app.include_router(skills_router)
+app.include_router(patch_proposals_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
