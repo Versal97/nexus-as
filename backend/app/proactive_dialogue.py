@@ -21,7 +21,7 @@ def _clean_items(value):
     if not isinstance(value, list):
         return []
     cleaned = []
-    for item in value[:4]:
+    for item in value[:3]:
         if isinstance(item, str) and item.strip():
             cleaned.append(item.strip()[:500])
     return cleaned
