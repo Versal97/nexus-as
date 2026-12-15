@@ -8,8 +8,10 @@ import { HumanAvatar, loadHumanPackage } from 'humanforge/human';
 
 (() => {
   'use strict';
-  const stage = document.querySelector('.vu-avatar-stage');
-  if (!stage || stage.dataset.vu3dInit) return;
+  let stage = null;
+  const initialize = () => {
+  stage = document.querySelector('.vu-avatar-stage');
+  if (!stage || stage.dataset.vu3dInit) return false;
   stage.dataset.vu3dInit = 'loading';
 
   const ASSETS = 'https://cdn.jsdelivr.net/gh/abdulrehman043/humanforge@b629cbc9106f0565c909c4fa15cd91e5c98b38cf/assets/human';
@@ -197,4 +199,11 @@ import { HumanAvatar, loadHumanPackage } from 'humanforge/human';
   };
   window.addEventListener('pagehide', event => { if (!event.persisted) cleanup(); }, { once: true });
   start();
+  return true;
+  };
+
+  // VERSAL UNIVERS builds its panel dynamically after the launcher is tapped.
+  // Wait for that DOM node instead of exiting during the initial page load.
+  window.addEventListener('versal-universe-open', initialize);
+  if (document.querySelector('.vu-avatar-stage')) initialize();
 })();
