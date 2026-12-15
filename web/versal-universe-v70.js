@@ -1,0 +1,68 @@
+/* VERSAL AVATAR + APP UNIVERSE v7.0 */
+(()=> {
+ if(window.__versalUniverseV70)return;window.__versalUniverseV70=true;
+ const style=document.createElement('link');style.rel='stylesheet';style.href='versal-universe-v70.css?v=1';document.head.append(style);
+ const launcher=document.createElement('button');launcher.type='button';launcher.className='versal-universe-launcher';launcher.innerHTML='<span class="vu-spark" aria-hidden="true">✦</span><span>VERSAL UNIVERSE</span>';launcher.setAttribute('aria-haspopup','dialog');launcher.setAttribute('aria-expanded','false');
+ const panel=document.createElement('section');panel.className='versal-universe';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','VERSAL Avatar и App Universe');
+ panel.innerHTML=`
+ <div class="vu-shell">
+  <header class="vu-top"><div><div class="vu-kicker">VERSAL AI · VERSION 7.0</div><h2>Твоя цифровая экосистема</h2></div><button class="vu-close" type="button" aria-label="Закрыть">×</button></header>
+  <div class="vu-tabs" role="tablist" aria-label="Разделы"><button class="vu-tab" type="button" role="tab" aria-selected="true" data-vu-tab="avatar">Аватар</button><button class="vu-tab" type="button" role="tab" aria-selected="false" data-vu-tab="apps">Приложения</button></div>
+  <section data-vu-page="avatar">
+   <div class="vu-avatar-card"><div class="vu-orb" aria-hidden="true">✦</div><h3>VERSAL AVATAR</h3><p>Голосовой интерфейс твоего помощника. Скажи задачу — распознавание речи передаст её в основной чат VERSAL.</p><div class="vu-actions"><button class="vu-action" type="button" data-vu-listen>🎙 Начать разговор</button><button class="vu-action secondary" type="button" data-vu-stop>Остановить</button></div><p class="vu-status" role="status" aria-live="polite">Готов к разговору</p></div>
+  </section>
+  <section data-vu-page="apps" hidden><h3 class="vu-app-heading">Приложения VERSAL</h3><div class="vu-app-grid">
+   <button class="vu-app" data-vu-app="browser"><span class="vu-app-icon">⌕</span><b>VERSAL Browser</b><small>Открыть веб-поиск</small></button>
+   <button class="vu-app" data-vu-app="studio"><span class="vu-app-icon">✧</span><b>VERSAL Studio</b><small>Изображения, музыка и видео</small></button>
+   <button class="vu-app" data-vu-app="developer"><span class="vu-app-icon">⌘</span><b>VERSAL Developer</b><small>Создание и разбор кода</small></button>
+   <button class="vu-app" data-vu-app="research"><span class="vu-app-icon">◎</span><b>VERSAL Research</b><small>Исследования и анализ</small></button>
+   <button class="vu-app" data-vu-app="memory"><span class="vu-app-icon">▤</span><b>VERSAL Memory</b><small>Память и сохранённый контекст</small></button>
+   <button class="vu-app" data-vu-app="control"><span class="vu-app-icon">◈</span><b>VERSAL Control</b><small>Подключённые серверы</small></button>
+   <button class="vu-app" data-vu-app="voice"><span class="vu-app-icon">♫</span><b>VERSAL Voice</b><small>Голосовой режим</small></button>
+   <button class="vu-app" data-vu-app="games"><span class="vu-app-icon">▣</span><b>VERSAL Games</b><small>Идеи и разработка игр</small></button>
+  </div></section>
+  <p class="vu-footnote">Это первая интеграция интерфейса. Карточки используют существующие функции VERSAL; отдельные приложения, 3D-персонаж и полноценный realtime-голос требуют последующей разработки и подключённых сервисов.</p>
+ </div>`;
+ document.body.append(launcher,panel);
+ const status=panel.querySelector('.vu-status'),orb=panel.querySelector('.vu-orb'),listen=panel.querySelector('[data-vu-listen]');
+ let recognition=null;
+ const setStatus=t=>status.textContent=t;
+ const stop=()=>{try{recognition?.stop()}catch{};recognition=null;orb.classList.remove('is-listening');listen.disabled=false;};
+ const open=()=>{panel.hidden=false;launcher.setAttribute('aria-expanded','true');};
+ const close=()=>{stop();panel.hidden=true;launcher.setAttribute('aria-expanded','false');launcher.focus();};
+ launcher.addEventListener('click',open);panel.querySelector('.vu-close').addEventListener('click',close);
+ panel.addEventListener('click',e=>{if(e.target===panel)close()});
+ panel.querySelectorAll('[data-vu-tab]').forEach(tab=>tab.addEventListener('click',()=>{
+  const page=tab.dataset.vuTab;panel.querySelectorAll('[data-vu-tab]').forEach(x=>x.setAttribute('aria-selected',String(x===tab)));
+  panel.querySelectorAll('[data-vu-page]').forEach(x=>x.hidden=x.dataset.vuPage!==page);
+ }));
+ panel.querySelector('[data-vu-stop]').addEventListener('click',()=>{stop();setStatus('Голосовой ввод остановлен.');});
+ listen.addEventListener('click',()=>{
+  const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SpeechRecognition){setStatus('Голосовой ввод не поддерживается этим браузером. Используй кнопку микрофона в VERSAL.');return;}
+  stop();recognition=new SpeechRecognition();recognition.lang='ru-RU';recognition.interimResults=false;recognition.maxAlternatives=1;
+  recognition.onstart=()=>{orb.classList.add('is-listening');listen.disabled=true;setStatus('Слушаю… Говори.');};
+  recognition.onerror=e=>{setStatus(e.error==='not-allowed'?'Разреши доступ к микрофону в настройках Safari.':'Не удалось распознать речь: '+e.error);stop();};
+  recognition.onresult=e=>{
+   const transcript=e.results?.[0]?.[0]?.transcript||'';stop();
+   if(!transcript){setStatus('Речь не распознана. Попробуй ещё раз.');return;}
+   const input=document.getElementById('message');if(input){input.value=transcript;input.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('send')?.click();setStatus('Передаю запрос в основной чат VERSAL.');}
+   else setStatus('Распознано: '+transcript);
+  };
+  recognition.onend=()=>{orb.classList.remove('is-listening');listen.disabled=false;};
+  try{recognition.start();}catch(e){setStatus('Не удалось запустить микрофон.');stop();}
+ });
+ const openTools=()=>{const p=document.getElementById('toolsPanel');if(p)p.hidden=false;};
+ const ask=(prompt)=>{const input=document.getElementById('message');if(input){input.value=prompt;input.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('send')?.click();}close();};
+ panel.querySelectorAll('[data-vu-app]').forEach(button=>button.addEventListener('click',()=>{
+  const app=button.dataset.vuApp;
+  if(app==='browser'){ask('Помоги выполнить веб-поиск по моей задаче: ');return;}
+  if(app==='studio'){openTools();close();document.querySelector('[data-nav="tools"]')?.classList.add('nav-active');return;}
+  if(app==='memory'){openTools();close();document.getElementById('memoryInput')?.scrollIntoView({behavior:'smooth',block:'center'});return;}
+  if(app==='control'){close();document.querySelector('[data-nav="servers"]')?.click();return;}
+  if(app==='voice'){close();document.getElementById('voiceMic')?.click();return;}
+  const prompts={developer:'Помоги разработать программный проект: ',research:'Проведи исследование по теме: ',games:'Помоги разработать игру: '};
+  ask(prompts[app]||'Помоги с задачей: ');
+ }));
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)close();});
+})();
