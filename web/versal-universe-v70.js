@@ -26,7 +26,7 @@
  document.body.append(launcher,panel);
  const status=panel.querySelector('.vu-status'),orb=panel.querySelector('.vu-avatar-stage'),listen=panel.querySelector('[data-vu-listen]');
  const setStatus=t=>status.textContent=t;
- const open=()=>{panel.hidden=false;launcher.setAttribute('aria-expanded','true');};
+ const open=()=>{panel.hidden=false;launcher.setAttribute('aria-expanded','true');window.dispatchEvent(new Event('versal-universe-open'));};
  const close=()=>{panel.hidden=true;launcher.setAttribute('aria-expanded','false');launcher.focus();};
  launcher.addEventListener('click',open);panel.querySelector('.vu-close').addEventListener('click',close);
  panel.addEventListener('click',e=>{if(e.target===panel)close()});
