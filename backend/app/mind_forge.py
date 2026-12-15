@@ -196,7 +196,7 @@ def synthesize_from_approved_knowledge(body: KnowledgeForgeIn):
             sources = json.loads(row["sources_json"])
         except (TypeError, ValueError):
             raise HTTPException(500, "У одного из исследований повреждены сведения об источниках.")
-        source_lines = "\\n".join(
+        source_lines = "\n".join(
             "- " + str(source.get("title", "Источник"))[:240]
             + " (" + str(source.get("domain", "unknown"))[:253] + "): "
             + str(source.get("url", ""))[:2000]
@@ -204,8 +204,8 @@ def synthesize_from_approved_knowledge(body: KnowledgeForgeIn):
         )
         content = (
             "Исследовательский вопрос: " + row["question"][:3000]
-            + "\\nСводка: " + row["summary"][:14000]
-            + "\\nИсточники:\\n" + source_lines
+            + "\nСводка: " + row["summary"][:14000]
+            + "\nИсточники:\n" + source_lines
         )
         materials.append(MaterialIn(
             title=("Одобренное исследование #" + str(row["id"]))[:240],
