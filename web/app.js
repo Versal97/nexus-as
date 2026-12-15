@@ -175,8 +175,9 @@ voiceMic?.addEventListener('click',async(event)=>{
  unlockVoiceAudio();
  if(voiceBusy)return;
  if(voiceRecorder&&voiceRecorder.state==='recording'){
-  setVoiceStatus('Обрабатываю запись…');
-  try{voiceRecorder.stop()}catch(error){setVoiceStatus('Не удалось остановить запись: '+error.message)}
+  voiceSessionActive=false;
+  setVoiceStatus('Голосовой режим остановлен');
+  stopVoiceCapture();
   return;
  }
  if(voiceSessionActive){
