@@ -31,7 +31,8 @@ from .self_learning import (router as self_learning_router, init_learning_db,
 from .agent_orchestrator import router as agent_router, CAPABILITIES
 from .living_brain import router as living_brain_router, init_brain_db, brain_status, list_brain_tasks
 from .evolution_lab import (router as evolution_router, init_evolution_db,
-                             init_evolution_engine_db)
+                             init_evolution_engine_db, _evolution_inventory)
+from .self_analysis import build_self_analysis_report
 from .capability_registry import build_capability_registry
 from .global_evolution import router as global_evolution_router, init_global_evolution_db
 from .evolution_lab_v4 import router as evolution_lab_v4_router, init_evolution_lab_db
@@ -174,6 +175,17 @@ def capability_registry():
     # Use the canonical OpenAPI path table; it is the same live route
     # inventory exposed to clients through /openapi.json.
     return build_capability_registry(app.openapi().get("paths", {}).keys(), ci_status=ci_status)
+
+
+@app.get("/v1/self-analysis/report", dependencies=[Depends(auth)])
+def self_analysis_report(session_id: str = Query(default="default", min_length=1, max_length=128)):
+    """Read-only, evidence-backed report of runtime capabilities and improvement gaps."""
+    ci_status = fetch_ci_status()
+    registry = build_capability_registry(
+        app.openapi().get("paths", {}).keys(), ci_status=ci_status
+    )
+    inventory = _evolution_inventory(session_id)
+    return build_self_analysis_report(registry, inventory)
 
 
 @app.get("/health")
