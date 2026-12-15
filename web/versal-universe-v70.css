@@ -170,3 +170,11 @@
 .vu-avatar-stage > :not(.vu-avatar-inline-fallback){display:none!important;visibility:hidden!important}
 .vu-avatar-stage::before,.vu-avatar-stage::after{content:none!important;display:none!important}
 .vu-avatar-stage .vu-avatar-inline-fallback{display:block!important;visibility:visible!important;opacity:1!important;z-index:10!important}
+
+/* VERSAL UNIVERSE 8.9 — honest integration states and iPhone-friendly cards. */
+.vu-avatar-note{margin:5px auto 13px!important;color:#c5a9ed!important;font-size:11px!important;}
+.vu-app{display:flex;flex-direction:column;align-items:flex-start;gap:0;min-height:150px;}
+.vu-app-state{display:inline-flex;align-items:center;margin-top:10px;padding:4px 8px;border:1px solid #78d7b455;border-radius:999px;background:#1a493b66;color:#9be7c8;font-size:9px;font-weight:800;letter-spacing:.03em;}
+.vu-app-state:where(:not(:empty)){max-width:100%;}
+.vu-footnote{padding:10px 12px;border:1px solid #ffffff14;border-radius:13px;background:#ffffff08;}
+@media(max-width:390px){.vu-app{min-height:158px;padding:12px}.vu-app b{font-size:12px}.vu-app small{font-size:10px}}
