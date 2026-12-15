@@ -122,18 +122,22 @@
           bones: [],
           metrics: () => ({ headY: 1.43 }),
           setExpression: (name, value) => {
+            // Accept common glTF, ARKit, Ready Player Me and Blender naming conventions.
             const aliases = {
-              jawOpen: ['jawOpen', 'mouthOpen', 'viseme_aa'],
-              mouthSmile: ['mouthSmile', 'mouthSmileLeft', 'mouthSmileRight'],
-              browInnerUp: ['browInnerUp', 'browsUp'],
-              eyeBlinkLeft: ['eyeBlinkLeft', 'blinkLeft'],
-              eyeBlinkRight: ['eyeBlinkRight', 'blinkRight']
+              jawOpen: ['jawOpen', 'mouthOpen', 'viseme_aa', 'viseme_AA', 'jaw_open'],
+              mouthSmile: ['mouthSmile', 'mouthSmileLeft', 'mouthSmileRight', 'mouth_smile', 'smile'],
+              browInnerUp: ['browInnerUp', 'browsUp', 'brow_inner_up'],
+              eyeBlinkLeft: ['eyeBlinkLeft', 'blinkLeft', 'EyeBlink_L', 'eye_blink_l', 'blink_left', 'eyesClosedLeft'],
+              eyeBlinkRight: ['eyeBlinkRight', 'blinkRight', 'EyeBlink_R', 'eye_blink_r', 'blink_right', 'eyesClosedRight']
             };
+            const normalize = key => String(key).toLowerCase().replace(/[^a-z0-9]/g, '');
+            const wanted = new Set((aliases[name] || [name]).map(normalize));
             for (const mesh of customMorphs) {
               const dict = mesh.morphTargetDictionary || {};
-              for (const alias of (aliases[name] || [name])) {
-                const index = dict[alias];
-                if (index !== undefined && mesh.morphTargetInfluences) mesh.morphTargetInfluences[index] = value;
+              for (const [key, index] of Object.entries(dict)) {
+                if (wanted.has(normalize(key)) && mesh.morphTargetInfluences && Number.isInteger(index)) {
+                  mesh.morphTargetInfluences[index] = Math.max(0, Math.min(1, value));
+                }
               }
             }
           },
@@ -152,6 +156,10 @@
           if (node.isBone) avatar.bones.push(node);
           if (node.isMesh && node.morphTargetDictionary) customMorphs.push(node);
         });
+        const availableFacialShapes = [...new Set(customMorphs.flatMap(mesh => Object.keys(mesh.morphTargetDictionary || {})))];
+        stage.dataset.facialRig = availableFacialShapes.length ? 'blendshapes' : 'not-detected';
+        stage.dataset.facialShapeCount = String(availableFacialShapes.length);
+        console.info('[VERSAL avatar] Facial blendshapes:', availableFacialShapes.length, availableFacialShapes);
       }
       if (disposed || !stage.isConnected) { avatar.dispose(); return; }
 
