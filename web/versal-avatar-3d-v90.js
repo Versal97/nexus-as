@@ -71,7 +71,7 @@
       try {
         const { GLTFLoader } = await withTimeout(import('https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js'), 'Загрузка GLTFLoader');
         const loader = new GLTFLoader();
-        const modelUrl = "https://v3b.fal.media/files/b/0ab685e3/8vj-LW_ApEqH4In26Cdnu_animation.glb";
+        const modelUrl = "https://nexus-ai-api-5zcj.onrender.com/v1/avatar/model.glb";
         loadingNote.textContent = 'Соединяюсь с сервером 3D-модели VERSAL…';
         const gltf = await withTimeout(new Promise((resolve, reject) => {
           loader.load(modelUrl, resolve, progress => {
@@ -82,7 +82,7 @@
               ? 'Загружаю 3D-модель VERSAL… ' + Math.round(loaded / total * 100) + '% (' + mb + ' МБ)'
               : 'Загружаю 3D-модель VERSAL… ' + mb + ' МБ';
           }, reject);
-        }), 'Загрузка 3D-модели с fal CDN', 180000);
+        }), 'Загрузка 3D-модели через VERSAL API', 180000);
         customScene = gltf.scene;
         let hasMesh = false;
         customScene.traverse(node => { if (node.isMesh) hasMesh = true; });
