@@ -44,6 +44,7 @@ from .code_review_skill import router as skills_router
 from .patch_proposals import router as patch_proposals_router, init_patch_proposals_db
 from .github_patch_publish import router as github_patch_publish_router
 from .advanced_intelligence import router as advanced_intelligence_router
+from .cognitive_council import router as cognitive_council_router
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +138,7 @@ app.include_router(skills_router)
 app.include_router(patch_proposals_router)
 app.include_router(github_patch_publish_router)
 app.include_router(advanced_intelligence_router)
+app.include_router(cognitive_council_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)

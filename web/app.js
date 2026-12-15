@@ -13,7 +13,7 @@ window.addEventListener('error',event=>{
   const status=$('#status');
   if(status)status.textContent='Ошибка интерфейса. Обнови страницу; подробности доступны в консоли браузера.';
 });
-const chat=$('#chat'), input=$('#message'), sendBtn=$('#send'), imageBtn=$('#generateImage'), animateBtn=$('#animateImage');
+const chat=$('#chat'), input=$('#message'), sendBtn=$('#send'), imageBtn=$('#generateImage'), animateBtn=$('#animateImage'), councilBtn=$('#cognitiveCouncil');
 // Подключаем отправку сразу при запуске скрипта, до инициализации остальных модулей.
 sendBtn?.addEventListener('click',event=>{event.preventDefault();send()});
 const documentInput=$('#documentFile'), imageInput=$('#imageInput'), analyzeDocumentBtn=$('#analyzeDocument'), dlg=$('#settings');
@@ -332,6 +332,48 @@ async function responseJson(response){
   if(!response.ok)throw new Error(data.detail||`Ошибка сервера: HTTP ${response.status}`);
   return data;
 }
+
+async function runCognitiveCouncil(){
+ const question=input.value.trim();
+ if(!question){bubble('Сначала напиши вопрос для глубокого анализа.','assistant');input.focus();return;}
+ if(councilBtn.disabled)return;
+ const {server,token}=config();
+ if(!server||!token){openSettings();setSettingsStatus('Сначала укажи адрес backend и токен.');return;}
+ const context=[...chat.querySelectorAll('.bubble')].slice(-8).map(node=>node.textContent.trim()).filter(Boolean).join('\n').slice(-10000);
+ councilBtn.disabled=true;
+ const waiting=bubble('Совет экспертов VERSAL анализирует вопрос…','assistant');
+ try{
+  const response=await fetch(server+'/v1/cognitive/council',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'},
+   body:JSON.stringify({question,context,evidence:[]}),
+   cache:'no-store'
+  });
+  const data=await responseJson(response);
+  const perspectives=(data.perspectives||[]).map(item=>{
+   const title={analyst:'АНАЛИТИК',skeptic:'КРИТИК',verifier:'ПРОВЕРЯЮЩИЙ'}[item.role]||item.role;
+   return [title,item.summary||'',...(item.findings||[]).map(value=>'• '+value),...(item.risks||[]).map(value=>'Риск: '+value),...(item.unknowns||[]).map(value=>'Неизвестно: '+value)].filter(Boolean).join('\\n');
+  });
+  const synthesis=data.synthesis||{};
+  waiting.textContent=[
+   'VERSAL · ГЛУБОКИЙ АНАЛИЗ',
+   ...perspectives,
+   'ОБЩИЙ ВЫВОД\n'+(synthesis.answer||'Вывод не сформирован.'),
+   ...(synthesis.caveats||[]).map(value=>'Оговорка: '+value),
+   ...(synthesis.next_steps||[]).map(value=>'Следующий шаг: '+value),
+   'Статус: '+(synthesis.decision||'не определён'),
+   'Примечание: четыре прохода используют одну настроенную модель, а не четыре независимые модели.'
+  ].join('\n\n');
+  waiting.style.whiteSpace='pre-wrap';
+  input.value='';
+ }catch(error){
+  waiting.textContent='Глубокий анализ не завершён: '+(error.message||'ошибка сервера');
+ }finally{
+  councilBtn.disabled=false;
+  chat.scrollTop=chat.scrollHeight;
+ }
+}
+councilBtn?.addEventListener('click',runCognitiveCouncil);
 async function loadHistory(){
   const {server,token}=config();
   const requestedSession=sessionId;
