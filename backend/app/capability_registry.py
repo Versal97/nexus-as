@@ -39,6 +39,16 @@ CAPABILITY_DEFINITIONS = [
         "conditions": ["Изменение репозитория выполняется отдельным подтверждённым workflow."],
     },
     {
+        "id": "code_review",
+        "name": "Анализ и улучшение кода",
+        "status": "partial",
+        "source": "backend/app/code_review_skill.py",
+        "endpoints": ["/v1/skills/catalog", "/v1/skills/code-review"],
+        "tests": ["backend/tests/test_code_review_skill.py"],
+        "execution": "Статический анализ и черновик исправления; исходный код не исполняется и файлы не меняются.",
+        "conditions": ["Применение патча требует отдельной проверки и подтверждения человека."],
+    },
+    {
         "id": "documents",
         "name": "Анализ документов",
         "status": "available",
