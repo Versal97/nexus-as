@@ -13,7 +13,7 @@ window.addEventListener('error',event=>{
   const status=$('#status');
   if(status)status.textContent='Ошибка интерфейса. Обнови страницу; подробности доступны в консоли браузера.';
 });
-const chat=$('#chat'), input=$('#message'), sendBtn=$('#send'), imageBtn=$('#generateImage'), animateBtn=$('#animateImage'), councilBtn=$('#cognitiveCouncil');
+const chat=$('#chat'), input=$('#message'), sendBtn=$('#send'), imageBtn=$('#generateImage'), animateBtn=$('#animateImage'), councilBtn=$('#cognitiveCouncil'), modelCouncilBtn=$('#modelCouncil'), nextStepsBtn=$('#nextSteps');
 // Подключаем отправку сразу при запуске скрипта, до инициализации остальных модулей.
 sendBtn?.addEventListener('click',event=>{event.preventDefault();send()});
 const documentInput=$('#documentFile'), imageInput=$('#imageInput'), analyzeDocumentBtn=$('#analyzeDocument'), dlg=$('#settings');
@@ -352,7 +352,7 @@ async function runCognitiveCouncil(){
   const data=await responseJson(response);
   const perspectives=(data.perspectives||[]).map(item=>{
    const title={analyst:'АНАЛИТИК',skeptic:'КРИТИК',verifier:'ПРОВЕРЯЮЩИЙ'}[item.role]||item.role;
-   return [title,item.summary||'',...(item.findings||[]).map(value=>'• '+value),...(item.risks||[]).map(value=>'Риск: '+value),...(item.unknowns||[]).map(value=>'Неизвестно: '+value)].filter(Boolean).join('\\n');
+   return [title,item.summary||'',...(item.findings||[]).map(value=>'• '+value),...(item.risks||[]).map(value=>'Риск: '+value),...(item.unknowns||[]).map(value=>'Неизвестно: '+value)].filter(Boolean).join('\n');
   });
   const synthesis=data.synthesis||{};
   waiting.textContent=[
@@ -373,7 +373,65 @@ async function runCognitiveCouncil(){
   chat.scrollTop=chat.scrollHeight;
  }
 }
+
 councilBtn?.addEventListener('click',runCognitiveCouncil);
+async function runIndependentModelCouncil(){
+ const task=input.value.trim();
+ if(!task){bubble('Сначала напиши задачу для независимых моделей.','assistant');input.focus();return;}
+ if(modelCouncilBtn.disabled)return;
+ const {server,token}=config();
+ if(!server||!token){openSettings();setSettingsStatus('Сначала укажи адрес backend и токен.');return;}
+ modelCouncilBtn.disabled=true;
+ const waiting=bubble('VERSAL обращается к настроенным независимым моделям…','assistant');
+ try{
+  const response=await fetch(server+'/v1/brain/council',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'},
+   body:JSON.stringify({task,providers:['openai','claude','gemini']}),
+   cache:'no-store'
+  });
+  const data=await responseJson(response);
+  const blocks=(data.results||[]).map(item=>{
+   const label={openai:'OPENAI',claude:'CLAUDE',gemini:'GEMINI'}[item.provider]||item.provider;
+   return label+' · '+item.status+(item.model?' · '+item.model:'')+'\n'+(item.status==='completed'?item.answer:item.status==='not_configured'?'Провайдер не настроен на сервере.':'Ответ не получен: '+(item.error||item.status));
+  });
+  waiting.textContent=['VERSAL · НЕЗАВИСИМЫЕ МОДЕЛИ',...blocks,
+   'Получено ответов: '+(data.comparison?.completed?.length||0)+' из '+(data.comparison?.requested?.length||0)+'.',
+   'Это разные провайдеры, только если они настроены на сервере. Согласие моделей не гарантирует истинность.'
+  ].join('\n\n');
+  waiting.style.whiteSpace='pre-wrap';
+  input.value='';
+ }catch(error){waiting.textContent='Совет независимых моделей не завершён: '+(error.message||'ошибка сервера');}
+ finally{modelCouncilBtn.disabled=false;chat.scrollTop=chat.scrollHeight;}
+}
+modelCouncilBtn?.addEventListener('click',runIndependentModelCouncil);
+
+async function runNextSteps(){
+ const recent=[...chat.querySelectorAll('.bubble')].slice(-10).map(node=>node.textContent.trim()).filter(Boolean).join('\n').slice(-9500);
+ const current=input.value.trim();
+ const dialogue=[recent,current].filter(Boolean).join('\nТекущий запрос: ');
+ if(dialogue.length<3){bubble('Сначала начни диалог — тогда VERSAL сможет предложить следующие шаги.','assistant');return;}
+ if(nextStepsBtn.disabled)return;
+ const {server,token}=config();
+ if(!server||!token){openSettings();setSettingsStatus('Сначала укажи адрес backend и токен.');return;}
+ nextStepsBtn.disabled=true;
+ const waiting=bubble('VERSAL ищет полезные следующие шаги…','assistant');
+ try{
+  const response=await fetch(server+'/v1/cognitive/next-steps',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'},
+   body:JSON.stringify({recent_dialogue:dialogue,current_goal:current}),
+   cache:'no-store'
+  });
+  const data=await responseJson(response);
+  waiting.textContent=data.suggestions?.length
+   ? 'VERSAL · ПОЛЕЗНЫЕ СЛЕДУЮЩИЕ ШАГИ\n'+data.suggestions.map((item,index)=>(index+1)+'. '+item).join('\n')+(data.reason?'\n\nПочему: '+data.reason:'')+'\n\nНичего не выполнено автоматически.'
+   : 'Сейчас нет очевидного полезного следующего шага. VERSAL не будет придумывать задачу.';
+  waiting.style.whiteSpace='pre-wrap';
+ }catch(error){waiting.textContent='Не удалось сформировать предложения: '+(error.message||'ошибка сервера');}
+ finally{nextStepsBtn.disabled=false;chat.scrollTop=chat.scrollHeight;}
+}
+nextStepsBtn?.addEventListener('click',runNextSteps);
 async function loadHistory(){
   const {server,token}=config();
   const requestedSession=sessionId;
