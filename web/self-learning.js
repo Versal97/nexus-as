@@ -13,7 +13,7 @@
   const interval=document.getElementById('learningInterval');
   const saveSchedule=document.getElementById('saveLearningSchedule');
   const scheduleInfo=document.getElementById('learningScheduleInfo');
-  const config=()=>({server:(localStorage.getItem('nexus_server')||'').replace(/\/+$/,''),token:localStorage.getItem('nexus_token')||''});
+  const config=()=>({server:(localStorage.getItem('nexus_server')||'https://nexus-ai-api-5zcj.onrender.com').replace(/\/+$/,''),token:localStorage.getItem('nexus_token')||''});
   const session=()=>typeof sessionId==='string'?sessionId:'';
   const setStatus=(message,isError=false)=>{status.textContent=message;status.dataset.state=isError?'error':'ok';};
   const request=async(path,options={})=>{
