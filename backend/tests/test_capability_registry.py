@@ -17,6 +17,32 @@ class CapabilityRegistryTests(unittest.TestCase):
         self.assertEqual(items["documents"]["status"], "available")
         self.assertEqual(items["conversation"]["verification"]["route_registration"], "passed")
 
+    def test_mind_forge_and_research_cycle_routes_are_visible(self):
+        paths = [
+            "/v1/knowledge/research",
+            "/v1/knowledge/items",
+            "/v1/knowledge/items/{item_id}/decision",
+            "/v1/mind-forge/status",
+            "/v1/mind-forge/synthesize",
+            "/v1/mind-forge/from-knowledge",
+            "/v1/mind-forge/items",
+            "/v1/mind-forge/items/{item_id}/critique",
+            "/v1/mind-forge/items/{item_id}/decision",
+            "/v1/mind-forge/research-cycle",
+        ]
+        snapshot = build_capability_registry(paths)
+        items = {item["id"]: item for item in snapshot["items"]}
+        for capability in ("knowledge_research", "mind_forge", "research_cycle"):
+            self.assertEqual(items[capability]["status"], "available")
+            self.assertEqual(items[capability]["missing_endpoints"], [])
+            self.assertEqual(items[capability]["verification"]["route_registration"], "passed")
+
+    def test_missing_research_cycle_route_is_not_reported_as_available(self):
+        snapshot = build_capability_registry([])
+        cycle = next(item for item in snapshot["items"] if item["id"] == "research_cycle")
+        self.assertEqual(cycle["status"], "planned")
+        self.assertEqual(cycle["verification"]["route_registration"], "not_registered")
+
     def test_successful_ci_is_exposed_as_external_evidence(self):
         snapshot = build_capability_registry(
             [SimpleNamespace(path="/v1/evolution/engine/status")],
