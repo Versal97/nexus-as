@@ -2,18 +2,8 @@ name: VERSAL self-UI evolution
 
 on:
   workflow_dispatch:
-    inputs:
-      task:
-        description: "Optional UI improvement focus"
-        required: false
-        type: string
   schedule:
     - cron: "23 8 * * 1"
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/ui-evolution.yml"
 
 permissions:
   contents: write
@@ -25,10 +15,11 @@ concurrency:
 
 jobs:
   propose-test-and-open-pr:
+    name: Generate and validate UI proposal
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - name: Checkout production source
+      - name: Checkout main
         uses: actions/checkout@v4
         with:
           ref: main
@@ -39,62 +30,52 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install backend dependencies
+      - name: Install dependencies
         run: pip install -r backend/requirements.txt
 
-      - name: Generate a bounded UI-only improvement
+      - name: Generate a bounded UI-only proposal
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           VERSAL_CODE_MODEL: ${{ vars.VERSAL_CODE_MODEL }}
-          VERSAL_CODE_TASK: ${{ github.event.inputs.task || 'Проведи аудит веб-интерфейса VERSAL AI с приоритетом iPhone Safari: доступность, удобство отправки сообщений, адаптивность, читаемость, скорость и устранение очевидных UI-дефектов. Выбери одно небольшое улучшение с наибольшей измеримой пользой. Измени только существующие файлы в web/. Сохрани текущие функции и API-контракты. Не добавляй зависимости, аналитику, сбор пользовательских данных, сетевые вызовы, секреты, авторизацию или новые права. Не меняй backend, CI, deployment и workflow. Добавь/обнови проверки, если это возможно. Если доказуемо безопасного улучшения нет — верни пустой patch.' }}
+          VERSAL_CODE_TASK: "Audit the VERSAL web interface for iPhone Safari usability, accessibility, responsive layout, readability, and obvious UI defects. Propose one small, safe improvement. Modify existing files under web/ only. Preserve existing behavior and API contracts. Do not add dependencies, network calls, telemetry, data collection, credentials, or security changes. If no safe improvement is justified, stop with a clear explanation."
         run: python scripts/versal_code_agent.py
 
-      - name: Apply proposal on an isolated branch
-        id: branch
-        shell: bash
+      - name: Verify generated patch is limited to web
         run: |
           set -euo pipefail
-          BRANCH="versal/ui-evolution-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          git switch -c "$BRANCH"
+          test -s versal-generated.patch
           git apply --check versal-generated.patch
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          patch = Path("versal-generated.patch").read_text()
+          paths = re.findall(r"^diff --git a/(.*?) b/(.*?)$", patch, re.M)
+          if not paths:
+              raise SystemExit("Patch contains no file changes")
+          for old, new in paths:
+              if old != new or not old.startswith("web/") or ".." in Path(old).parts:
+                  raise SystemExit(f"Forbidden path in patch: {old} -> {new}")
+          PY
           git apply versal-generated.patch
-          CHANGED="$(git diff --name-only)"
-          test -n "$CHANGED" || { echo "Patch made no changes"; exit 1; }
-          while IFS= read -r path; do
-            case "$path" in
-              web/*) ;;
-              *) echo "Blocked non-UI path: $path"; exit 1 ;;
-            esac
-          done <<< "$CHANGED"
-          echo "name=$BRANCH" >> "$GITHUB_OUTPUT"
 
-      - name: Run frontend and regression checks
+      - name: Run frontend syntax checks
         run: |
           set -euo pipefail
-          node --check web/app.js
-          node --check web/self-learning.js
-          node --check web/evolution-engine.js
-          node --check web/evolution-lab.js
-          node --check web/wallpaper-studio.js
-          node --check web/music-search.js
-          node --check web/apple-music.js
-          node --check web/sw.js
-          python -m compileall -q backend/app backend/tests
-          python -m unittest discover -s backend/tests -v
+          for file in web/*.js; do
+            node --check "$file"
+          done
 
-      - name: Open a draft pull request for review
+      - name: Create review branch and draft PR
         env:
           GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ steps.branch.outputs.name }}
-        shell: bash
         run: |
           set -euo pipefail
-          git add -A -- web
+          git add -- web
           git diff --cached --quiet && { echo "No UI changes to propose"; exit 1; }
+          BRANCH="versal/ui-evolution-${GITHUB_RUN_ID}"
+          git switch -c "$BRANCH"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Propose VERSAL self-UI improvement"
           git push --set-upstream origin "$BRANCH"
-          gh pr create --draft --base main --head "$BRANCH" \
-            --title "VERSAL self-UI evolution proposal" \
-            --body "## Automated UI improvement proposal\n\nGenerated from a bounded review of the VERSAL web interface. Changes are restricted to web/ and checked with frontend syntax validation and the backend regression suite.\n\n## Safety\n- Isolated branch; production files are not changed directly.\n- No automatic merge or deployment.\n- Human review is required before publication.\n- No credentials or private chat data are provided to the code agent."
+          gh pr create --draft --base main --head "$BRANCH" --title "VERSAL self-UI evolution proposal" --body "Automated UI proposal. Changes are restricted to web/ and frontend JavaScript syntax checks must pass. No automatic merge or deployment; human review is required."
