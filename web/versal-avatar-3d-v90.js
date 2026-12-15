@@ -304,7 +304,7 @@
 
       // Procedural idle motion remains visible even when the generated GLB has no embedded animation clips.
       // Voice-controlled camera distance: closer = zoom toward the avatar; farther = return to full-body view.
-      let moveTargetZ = 0, handHip = true, handHipBlend = 0, walkBlend = 0;
+      let moveTargetZ = 0, handHip = false, handHipBlend = 0, walkBlend = 0;
       const baseAvatarZ = avatar.group.position.z;
       const baseRightArmRot = rightUpperArm?.rotation.clone();
       const baseRightForeArmRot = rightForeArm?.rotation.clone();
@@ -316,7 +316,7 @@
         else if (direction === 'relax') handHip = false;
         return true;
       };
-      stage.dataset.vu3dPose = 'hand-hip';
+      stage.dataset.vu3dPose = 'relaxed';
       const baseAvatarY = avatar.group.position.y;
       const baseAvatarRotY = avatar.group.rotation.y;
       const baseAvatarRotZ = avatar.group.rotation.z;
@@ -360,7 +360,7 @@
         if (moving && !walkAction) {
           avatar.group.position.y += Math.abs(Math.sin(t * 9.5)) * 0.008;
         }
-        // Automatically ease into the signature hand-on-hip pose after the avatar appears.
+        // Keep the right arm lowered naturally at her side by default; raise it only on an explicit pose command.
         handHipBlend += ((handHip ? 1 : 0) - handHipBlend) * Math.min(1, delta * 0.65);
         if (rightUpperArm && rightForeArm && baseRightArmRot && baseRightForeArmRot) {
           const blend = handHipBlend;
@@ -372,7 +372,7 @@
           // Keep the forearm bend in the same rotational direction as the upper arm.
           // The previous opposite-sign offsets almost cancelled each other in the T-pose rig.
           rightForeArm.rotation.z = baseRightForeArmRot.z + 0.78 * blend;
-          stage.dataset.vu3dPose = blend > 0.92 ? 'hand-hip' : 'hand-hip-transition';
+          stage.dataset.vu3dPose = handHip ? (blend > 0.92 ? 'hand-hip' : 'hand-hip-transition') : (blend < 0.08 ? 'relaxed' : 'lowering');
         }
         // Keep her gaze naturally toward the viewer; only allow tiny breathing-like motion.
         if (head && calmHeadRotation) {
