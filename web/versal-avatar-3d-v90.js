@@ -56,7 +56,7 @@
 
   const withTimeout = (promise, label, ms = 45000) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(label + ' — превышено время ожидания (' + Math.round(ms / 1000) + ' сек). Проверь интернет и доступ к CDN.')), ms))]);
 
-  let renderer, observer, raf = 0, avatar, scene, camera, head, neck, spine, chest, leftShoulder, rightShoulder, customMixer = null, customMorphs = [];
+  let renderer, observer, raf = 0, avatar, scene, camera, head, neck, spine, chest, leftShoulder, rightShoulder, jawBone, leftEyeBone, rightEyeBone, customMixer = null, customMorphs = [];
   let cameraCenter = null, cameraBaseDistance = 1, cameraZoom = 1, cameraTargetZoom = 1;
   let disposed = false;
   const start = async () => {
@@ -217,6 +217,13 @@
       chest = avatar.bones.find(b => /(?:^|:)Spine2$/.test(b.name) || /Chest$/.test(b.name)) || avatar.bones.find(b => /Spine2$/.test(b.name));
       leftShoulder = avatar.bones.find(b => /LeftShoulder$/.test(b.name));
       rightShoulder = avatar.bones.find(b => /RightShoulder$/.test(b.name));
+      const findFaceBone = patterns => avatar.bones.find(b => patterns.some(pattern => pattern.test(b.name)));
+      jawBone = findFaceBone([/(?:^|[:_])jaw(?:$|[_:.])/i, /jawbone/i, /mandible/i]);
+      leftEyeBone = findFaceBone([/(?:^|[:_])lefteye(?:$|[_:.])/i, /eyeleft/i, /eyeball_l/i]);
+      rightEyeBone = findFaceBone([/(?:^|[:_])righteye(?:$|[_:.])/i, /eyeright/i, /eyeball_r/i]);
+      const facialBoneNames = avatar.bones.filter(b => /jaw|eye|lid|eyelid|brow|mouth|lip/i.test(b.name)).map(b => b.name);
+      stage.dataset.facialBones = facialBoneNames.length ? facialBoneNames.join(',') : 'not-detected';
+      console.info('[VERSAL avatar] Facial bones:', facialBoneNames);
 
       const resize = () => {
         if (!renderer || !stage.isConnected) return;
@@ -294,6 +301,18 @@
         const delta = Math.min(clock.getDelta(), 0.05);
         const t = clock.elapsedTime;
         customMixer?.update(delta);
+        // Drive real facial rig bones only when the imported GLB actually contains them.
+        // Mixamo body rigs commonly omit these bones, so never invent face motion on the head mesh.
+        const faceSpeaking = stage.classList.contains('is-speaking');
+        if (jawBone) jawBone.rotation.x += faceSpeaking ? 0.035 + Math.abs(Math.sin(t * 9.5)) * 0.085 : 0;
+        if (leftEyeBone) {
+          leftEyeBone.rotation.y += pointerX * 0.055;
+          leftEyeBone.rotation.x += pointerY * 0.035;
+        }
+        if (rightEyeBone) {
+          rightEyeBone.rotation.y += pointerX * 0.055;
+          rightEyeBone.rotation.x += pointerY * 0.035;
+        }
         // Add tiny, non-accumulating head/neck micro-movements after the rig animation.
         // AnimationMixer writes the base bone pose each frame; these offsets add life without replacing it.
         if (customMixer && head) {
