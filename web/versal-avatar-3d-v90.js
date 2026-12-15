@@ -216,6 +216,10 @@
       }, { passive: true });
       stage.addEventListener('pointerleave', () => { targetX = 0; targetY = 0; }, { passive: true });
 
+      // Procedural idle motion remains visible even when the generated GLB has no embedded animation clips.
+      const baseAvatarY = avatar.group.position.y;
+      const baseAvatarRotY = avatar.group.rotation.y;
+      const baseAvatarRotZ = avatar.group.rotation.z;
       let nextBlink = 2.3 + Math.random() * 1.5;
       let blinkStart = -1;
       const clock = new THREE.Clock();
@@ -231,6 +235,11 @@
         const delta = Math.min(clock.getDelta(), 0.05);
         const t = clock.elapsedTime;
         customMixer?.update(delta);
+        // Gentle breathing and natural weight shift for unrigged/static candidate meshes.
+        // If a real animation mixer is present, this adds only a restrained idle layer.
+        avatar.group.position.y = baseAvatarY + Math.sin(t * 1.65) * 0.006;
+        avatar.group.rotation.y = baseAvatarRotY + Math.sin(t * 0.32) * 0.022;
+        avatar.group.rotation.z = baseAvatarRotZ + Math.sin(t * 0.78) * 0.004;
         pointerX += (targetX - pointerX) * 0.035;
         pointerY += (targetY - pointerY) * 0.035;
         if (head) {
