@@ -1,7 +1,7 @@
 /* VERSAL AVATAR + APP UNIVERSE v8.0 */
 (()=> {
  if(window.__versalUniverseV70)return;window.__versalUniverseV70=true;
- const style=document.createElement('link');style.rel='stylesheet';style.href='versal-universe-v70.css?v=5';document.head.append(style);
+ // Stylesheet is loaded statically in index.html so the female avatar fallback is ready before this module runs.
  const launcher=document.createElement('button');launcher.type='button';launcher.className='versal-universe-launcher';launcher.innerHTML='<span class="vu-spark" aria-hidden="true">✦</span><span>VERSAL UNIVERSE</span>';launcher.setAttribute('aria-haspopup','dialog');launcher.setAttribute('aria-expanded','false');
  const panel=document.createElement('section');panel.className='versal-universe';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','VERSAL Avatar и App Universe');
  panel.innerHTML=`
