@@ -31,6 +31,7 @@ CAPABILITY_DEFINITIONS = [
     {
         "id": "knowledge_research",
         "name": "Доказательное веб-исследование",
+        "requires_provider": True,
         "status": "available",
         "source": "backend/app/research_knowledge.py",
         "endpoints": [
@@ -46,6 +47,7 @@ CAPABILITY_DEFINITIONS = [
     {
         "id": "mind_forge",
         "name": "VERSAL Mind Forge",
+        "requires_provider": True,
         "status": "available",
         "source": "backend/app/mind_forge.py",
         "endpoints": [
@@ -64,6 +66,7 @@ CAPABILITY_DEFINITIONS = [
     {
         "id": "research_cycle",
         "name": "Автоматизированный цикл исследования",
+        "requires_provider": True,
         "status": "available",
         "source": "backend/app/research_cycle.py",
         "endpoints": ["/v1/mind-forge/research-cycle"],
@@ -187,7 +190,7 @@ STATUS_LABELS = {
 }
 
 
-def build_capability_registry(routes, checked_at=None, ci_status=None):
+def build_capability_registry(routes, checked_at=None, ci_status=None, provider_configured=None):
     """Build a truthful snapshot from registered API paths and static test evidence."""
     # Accept both FastAPI route objects and canonical OpenAPI path strings.
     # The registry endpoint passes app.openapi()["paths"].keys(), ensuring the
@@ -212,6 +215,15 @@ def build_capability_registry(routes, checked_at=None, ci_status=None):
             status = "partial"
         else:
             status = "available"
+        requires_provider = bool(definition.get("requires_provider"))
+        provider_state = (
+            "not_required" if not requires_provider else
+            "not_checked" if provider_configured is None else
+            "configured_not_connectivity_tested" if provider_configured else
+            "missing"
+        )
+        if requires_provider and provider_configured is False and status == "available":
+            status = "partial"
         ci_status = ci_status or {"state": "unavailable", "latest_run": None, "last_successful_run": None}
         latest_run = ci_status.get("latest_run") or {}
         latest_result = (
@@ -230,6 +242,7 @@ def build_capability_registry(routes, checked_at=None, ci_status=None):
             "status": status,
             "status_label": STATUS_LABELS[status],
             "execution": definition["execution"],
+            "provider_state": provider_state,
             "source": definition["source"],
             "endpoints": endpoints,
             "registered_endpoints": present,
@@ -255,6 +268,6 @@ def build_capability_registry(routes, checked_at=None, ci_status=None):
         "note": (
             "Проверка подтверждает регистрацию маршрутов API и отдельно показывает "
             "последний результат GitHub Actions. Успешный CI не гарантирует доступность "
-            "внешних провайдеров в production."
+            "внешних провайдеров в production. Наличие ключа провайдера не подтверждает баланс, квоты или успешность реального запроса."
         ),
     }
