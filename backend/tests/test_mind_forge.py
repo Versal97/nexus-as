@@ -158,8 +158,9 @@ class MindForgeTests(unittest.TestCase):
             item_id,
             mind_forge.DecisionIn(session_id="session-a", decision="reject"),
         )
-        with self.assertRaises(HTTPException) as raised:
-            mind_forge.critique_mind_forge_item(item_id, session_id="session-a")
+        with patch.object(mind_forge, "client", FakeClient(CRITIQUE)):
+            with self.assertRaises(HTTPException) as raised:
+                mind_forge.critique_mind_forge_item(item_id, session_id="session-a")
         self.assertEqual(raised.exception.status_code, 409)
 
     def test_from_knowledge_uses_only_approved_records_in_same_session(self):
