@@ -64,7 +64,9 @@
  panel.querySelector('[data-vu-stop]').addEventListener('click',stopVoice);
  listen.addEventListener('click',()=>{
   if(!voiceButton){setStatus('Голосовой модуль ещё не загружен. Обнови страницу.');return;}
+  if(!window.confirm('Разрешаешь VERSAL включить микрофон и начать голосовой разговор?'))return;
   setStatus('Голосовой режим запускается. Разреши доступ к микрофону, если Safari спросит.');
+  window.__versalVoiceUserApproved=true;
   voiceButton.click();
   syncVoiceState();
  });
@@ -76,7 +78,7 @@
   if(app==='studio'){openTools();close();document.querySelector('[data-nav="tools"]')?.classList.add('nav-active');return;}
   if(app==='memory'){openTools();close();document.getElementById('memoryInput')?.scrollIntoView({behavior:'smooth',block:'center'});return;}
   if(app==='control'){close();document.querySelector('[data-nav="servers"]')?.click();return;}
-  if(app==='voice'){close();document.getElementById('voiceMic')?.click();return;}
+  if(app==='voice'){close();const mic=document.getElementById('voiceMic');if(mic&&window.confirm('Разрешаешь VERSAL включить микрофон и начать голосовой разговор?')){window.__versalVoiceUserApproved=true;mic.click();}return;}
   const prompts={developer:'Помоги разработать программный проект: ',research:'Проведи исследование по теме: ',games:'Помоги разработать игру: '};
   ask(prompts[app]||'Помоги с задачей: ');
  }));
