@@ -203,7 +203,11 @@ def capability_registry():
     ci_status = fetch_ci_status()
     # Use the canonical OpenAPI path table; it is the same live route
     # inventory exposed to clients through /openapi.json.
-    return build_capability_registry(app.openapi().get("paths", {}).keys(), ci_status=ci_status)
+    return build_capability_registry(
+        app.openapi().get("paths", {}).keys(),
+        ci_status=ci_status,
+        provider_configured=bool(OPENAI_API_KEY),
+    )
 
 
 @app.get("/v1/self-analysis/report", dependencies=[Depends(auth)])
@@ -211,7 +215,9 @@ def self_analysis_report(session_id: str = Query(default="default", min_length=1
     """Read-only, evidence-backed report of runtime capabilities and improvement gaps."""
     ci_status = fetch_ci_status()
     registry = build_capability_registry(
-        app.openapi().get("paths", {}).keys(), ci_status=ci_status
+        app.openapi().get("paths", {}).keys(),
+        ci_status=ci_status,
+        provider_configured=bool(OPENAI_API_KEY),
     )
     inventory = _evolution_inventory(session_id)
     return build_self_analysis_report(registry, inventory)

@@ -43,6 +43,38 @@ class CapabilityRegistryTests(unittest.TestCase):
         self.assertEqual(cycle["status"], "planned")
         self.assertEqual(cycle["verification"]["route_registration"], "not_registered")
 
+    def test_provider_dependent_capabilities_are_downgraded_when_unconfigured(self):
+        paths = [
+            "/v1/knowledge/research",
+            "/v1/knowledge/items",
+            "/v1/knowledge/items/{item_id}/decision",
+            "/v1/mind-forge/status",
+            "/v1/mind-forge/synthesize",
+            "/v1/mind-forge/from-knowledge",
+            "/v1/mind-forge/items",
+            "/v1/mind-forge/items/{item_id}/critique",
+            "/v1/mind-forge/items/{item_id}/decision",
+            "/v1/mind-forge/research-cycle",
+        ]
+        snapshot = build_capability_registry(paths, provider_configured=False)
+        items = {item["id"]: item for item in snapshot["items"]}
+        for capability in ("knowledge_research", "mind_forge", "research_cycle"):
+            self.assertEqual(items[capability]["status"], "partial")
+            self.assertEqual(items[capability]["provider_state"], "missing")
+            self.assertEqual(items[capability]["verification"]["route_registration"], "passed")
+
+    def test_provider_key_is_not_misreported_as_live_connectivity(self):
+        paths = [
+            "/v1/mind-forge/status", "/v1/mind-forge/synthesize",
+            "/v1/mind-forge/from-knowledge", "/v1/mind-forge/items",
+            "/v1/mind-forge/items/{item_id}/critique",
+            "/v1/mind-forge/items/{item_id}/decision",
+        ]
+        snapshot = build_capability_registry(paths, provider_configured=True)
+        item = next(item for item in snapshot["items"] if item["id"] == "mind_forge")
+        self.assertEqual(item["provider_state"], "configured_not_connectivity_tested")
+        self.assertEqual(item["status"], "available")
+
     def test_successful_ci_is_exposed_as_external_evidence(self):
         snapshot = build_capability_registry(
             [SimpleNamespace(path="/v1/evolution/engine/status")],
