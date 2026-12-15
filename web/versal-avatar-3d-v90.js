@@ -68,7 +68,7 @@
       try {
         const { GLTFLoader } = await import('https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js');
         const loader = new GLTFLoader();
-        const gltf = await loader.loadAsync("https://v3b.fal.media/files/b/0ab683fb/U8djEjdo9T8oHQfhL6Cvi_base_basic_pbr.glb");
+        const gltf = await loader.loadAsync("https://v3b.fal.media/files/b/0ab68406/1Kwk3R7zbNHuKieiewVAW_animation.glb");
         customScene = gltf.scene;
         let hasMesh = false;
         customScene.traverse(node => { if (node.isMesh) hasMesh = true; });
