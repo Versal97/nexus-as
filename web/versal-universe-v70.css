@@ -156,3 +156,15 @@
 @media(prefers-reduced-motion:reduce){
  .vu-avatar-purple-female .vu-avatar-halo{animation:none}
 }
+
+/* VERSAL AVATAR 8.1 — WebGL 3D scene, adaptive for iPhone Safari */
+.vu-avatar-stage{height:310px;min-height:270px;overflow:hidden}
+.vu-avatar-3d-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:5;touch-action:pan-y}
+.vu-avatar-3d-ready>.vu-avatar-halo,
+.vu-avatar-3d-ready>.vu-avatar-head,
+.vu-avatar-3d-ready>.vu-avatar-neck,
+.vu-avatar-3d-ready>.vu-avatar-shoulders{visibility:hidden}
+.vu-avatar-3d-ready{background:radial-gradient(ellipse at 50% 58%,#7b39b82a,transparent 58%)}
+.vu-avatar-3d-ready .vu-avatar-3d-canvas{filter:drop-shadow(0 10px 24px #a04fff25)}
+@media(max-width:390px){.vu-avatar-stage{height:285px;min-height:260px}}
+@media(prefers-reduced-motion:reduce){.vu-avatar-3d-canvas{filter:none}}
