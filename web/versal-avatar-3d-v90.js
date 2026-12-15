@@ -383,7 +383,7 @@
           neck.rotation.x += Math.sin(t * 0.26 + 1.7) * 0.0025;
         }
         cameraZoom += (cameraTargetZoom - cameraZoom) * Math.min(1, delta * 2.4);
-        if (camera && cameraCenter && Math.abs(cameraZoom - cameraTargetZoom) > 0.001) {
+        if (camera && cameraCenter) {
           camera.position.z = cameraCenter.z + cameraBaseDistance * cameraZoom + nextOffsetZ * 0.42;
           const lookTarget = cameraCenter.clone();
           if (Math.abs(nextOffsetZ) > 0.04) lookTarget.y += 0.16;
