@@ -1,24 +1,27 @@
 {
   "name": "VERSAL Purple Intelligence",
-  "asset": "https://v3b.fal.media/files/b/0ab684f7/HJB2WlRfmPbZ8htpQDoL4_model.glb",
-  "riggedModel": "https://v3b.fal.media/files/b/0ab68404/vsGBPVVJ-9Zt8f5HAxl4R_rigged_character.glb",
-  "walking": "https://v3b.fal.media/files/b/0ab68405/Y0GWCFVJzJBQH5CZEfMn8_walking.glb",
-  "running": "https://v3b.fal.media/files/b/0ab68404/MWZHH3EBdaYcXNjnFEP5i_running.glb",
-  "preview": "https://v3b.fal.media/files/b/0ab684f7/O9Hp7en_lqngCctZy9pdB_preview.png",
+  "asset": "https://v3b.fal.media/files/b/0ab685bf/GoTrCkeMPamV_iikbaf7o_animation.glb",
+  "riggedModel": "https://v3b.fal.media/files/b/0ab685be/FuGRVGt4I7Tb-bu5Ak63g_rigged_character.glb",
+  "walking": "https://v3b.fal.media/files/b/0ab685be/_M1hElxFmt2_ODJYI-5Nj_walking.glb",
+  "running": "https://v3b.fal.media/files/b/0ab685be/T-Dv4_TI_QGB3GqOzv5Ft_running.glb",
+  "preview": "https://v3b.fal.media/files/b/0ab685b1/4sllVa2CsDKSMkXKbcpWM_preview.png",
   "identityReference": "https://v3b.fal.media/files/b/0ab6823b/rjIrRB1VUTv3b24hGGyVb_C2frs1e3.png",
-  "status": "installed-external-cdn-pending-browser-verification",
+  "status": "installed-rigged-animation-pending-browser-verification",
   "format": "glb",
-  "fileSizeBytes": 76250424,
-  "generation": "fal-ai/hunyuan-3d/v3.1/pro/image-to-3d",
+  "fileSizeBytes": 5975824,
+  "generation": "Tripo3D remesh of Hunyuan 3D Pro reference model",
   "rigging": "fal-ai/meshy/rigging",
-  "riggingRequestId": "01a27984-535b-7ff2-af98-83e4fe83cc5b",
-  "skeleton": "Mixamo humanoid; fingers requested",
+  "riggingRequestId": "01a279c7-a4ea-7463-a269-e0f3807f2be9",
+  "skeleton": "Mixamo humanoid; fingers included",
   "animations": [
-    "procedural-idle-breathing-and-weight-shift"
+    "idle-animation-glb",
+    "walking-glb",
+    "running-glb"
   ],
-  "facialMorphTargets": "not yet verified; expression controls activate only when matching morph targets exist",
-  "identityVerification": "New Hunyuan 3D Pro single-image reconstruction installed as candidate; facial likeness and iPhone Safari loading require visual/browser verification.",
-  "notes": "Latest Hunyuan candidate now has procedural idle motion in the browser loader. Walking/running clips are not claimed as connected: the older rigged GLBs are separate assets and must not be assumed compatible with this mesh. Facial morph targets remain unverified.",
-  "proceduralIdleMotion": true,
-  "walkingRunningStatus": "pending-compatible-rig-and-retarget-verification"
+  "facialMorphTargets": "not verified; dedicated eye tracking and facial blendshapes not included in this rigging result",
+  "identityVerification": "Remeshed candidate rigged successfully; facial likeness and iPhone Safari loading require visual/browser verification.",
+  "notes": "The active asset is the newly rigged idle animation GLB. Compatible walking and running GLBs from the same rigging job are recorded. Original high-resolution Hunyuan GLB is retained as source/fallback. Nose and eye geometry were not sculpted by the rigging pass.",
+  "proceduralIdleMotion": false,
+  "walkingRunningStatus": "generated-from-same-rig-awaiting-runtime-integration",
+  "remeshRequestId": "01a279be-9cca-7ea1-aa1f-48a2da332e89"
 }
