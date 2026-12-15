@@ -237,8 +237,18 @@
       chest = avatar.bones.find(b => /(?:^|:)Spine2$/.test(b.name) || /Chest$/.test(b.name)) || avatar.bones.find(b => /Spine2$/.test(b.name));
       leftShoulder = avatar.bones.find(b => /LeftShoulder$/.test(b.name));
       rightShoulder = avatar.bones.find(b => /RightShoulder$/.test(b.name));
-      rightUpperArm = avatar.bones.find(b => /RightArm$/.test(b.name)) || avatar.bones.find(b => /RightUpperArm$/.test(b.name));
-      rightForeArm = avatar.bones.find(b => /RightForeArm$/.test(b.name)) || avatar.bones.find(b => /RightLowerArm$/.test(b.name));
+      const boneKey = bone => String(bone?.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const rightArmCandidates = avatar.bones.filter(b => /right|arm|forearm|upperarm|lowerarm/i.test(b.name));
+      rightUpperArm = avatar.bones.find(b => {
+        const n = boneKey(b);
+        return n.endsWith('rightarm') || n.endsWith('rightupperarm') || n.endsWith('upperarmr') || n.endsWith('rupperarm');
+      });
+      rightForeArm = avatar.bones.find(b => {
+        const n = boneKey(b);
+        return n.endsWith('rightforearm') || n.endsWith('rightlowerarm') || n.endsWith('forearmr') || n.endsWith('lowerarmr') || n.endsWith('rforearm');
+      });
+      stage.dataset.vu3dArmBones = [rightUpperArm?.name || 'upper-arm-not-found', rightForeArm?.name || 'forearm-not-found'].join('|');
+      console.info('[VERSAL avatar] Right arm rig:', stage.dataset.vu3dArmBones, rightArmCandidates.map(b => b.name));
       // Lock a calm, forward-facing head baseline; suppress large turns from the idle clip.
       const calmHeadRotation = head?.rotation.clone();
       const calmNeckRotation = neck?.rotation.clone();
@@ -385,20 +395,8 @@
           rightEyeBone.rotation.y += pointerX * 0.055;
           rightEyeBone.rotation.x += pointerY * 0.035;
         }
-        // Add tiny, non-accumulating head/neck micro-movements after the rig animation.
-        // AnimationMixer writes the base bone pose each frame; these offsets add life without replacing it.
-        if (customMixer && head) {
-          const headYaw = Math.sin(t * 0.37) * 0.012 + Math.sin(t * 0.19 + 1.1) * 0.006;
-          const headPitch = Math.sin(t * 0.29 + 0.7) * 0.006;
-          const headTilt = Math.sin(t * 0.23 + 2.0) * 0.004;
-          head.rotation.y += headYaw;
-          head.rotation.x += headPitch;
-          head.rotation.z += headTilt;
-        }
-        if (customMixer && neck) {
-          neck.rotation.y += Math.sin(t * 0.31 + 0.4) * 0.004;
-          neck.rotation.x += Math.sin(t * 0.26 + 1.7) * 0.0025;
-        }
+        // The calm head/neck baseline above is the final pose for this frame.
+        // Do not add a second idle rotation after damping the imported animation.
         cameraZoom += (cameraTargetZoom - cameraZoom) * Math.min(1, delta * 2.4);
         if (camera && cameraCenter) {
           camera.position.z = cameraCenter.z + cameraBaseDistance * cameraZoom + nextOffsetZ * 0.42;
