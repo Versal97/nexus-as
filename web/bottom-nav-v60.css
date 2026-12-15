@@ -40,3 +40,7 @@ main{grid-template-rows:minmax(0,1fr) auto auto auto auto!important}
 .history-search-wrap input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#f4f7ff;font:inherit;font-size:13px}
 .history-search-wrap input::placeholder{color:#879ab5}
 .history-search-wrap:focus-within{border-color:rgba(112,211,255,.62);box-shadow:0 0 0 3px rgba(64,171,255,.10)}
+/* Avoid automatic input focus zoom in iPhone Safari. */
+@media (pointer:coarse){
+ .history-search-wrap input{font-size:16px}
+}
