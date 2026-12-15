@@ -171,7 +171,9 @@ DOCX_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 def capability_registry():
     """Return a live, evidence-backed view of registered VERSAL capabilities."""
     ci_status = fetch_ci_status()
-    return build_capability_registry(app.routes, ci_status=ci_status)
+    # Use the canonical OpenAPI path table; it is the same live route
+    # inventory exposed to clients through /openapi.json.
+    return build_capability_registry(app.openapi().get("paths", {}).keys(), ci_status=ci_status)
 
 
 @app.get("/health")
