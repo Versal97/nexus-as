@@ -1,0 +1,24 @@
+.versal-code-skill{display:grid;gap:11px;margin:14px 0;padding:15px;border:1px solid rgba(112,190,255,.25);border-radius:18px;background:linear-gradient(145deg,rgba(18,45,77,.55),rgba(7,16,32,.92));color:#eef5ff}
+.versal-code-skill h3{margin:0;font-size:17px}.versal-code-skill h4{margin:4px 0;font-size:13px;color:#dcecff}
+.code-skill-intro,.code-skill-status,.code-skill-safety{margin:0;color:#9fb1cc;font-size:11px;line-height:1.5}
+.code-skill-actions,.code-patch-actions{display:flex;flex-wrap:wrap;gap:8px}
+.versal-code-skill button{min-height:38px;padding:8px 11px;border:1px solid rgba(112,190,255,.3);border-radius:11px;background:#15304f;color:#eaf6ff;font-size:11px;font-weight:700}
+.versal-code-skill button:disabled{opacity:.5}
+.code-skill-form{display:grid;gap:9px;padding:12px;border:1px solid rgba(148,179,224,.15);border-radius:14px;background:rgba(255,255,255,.035)}
+.code-skill-form label{display:grid;gap:6px;color:#bdcce1;font-size:11px}
+.code-skill-form input,.code-skill-form select,.code-skill-form textarea{box-sizing:border-box;width:100%;min-width:0;border:1px solid rgba(148,179,224,.22);border-radius:10px;padding:10px;background:#0b172b;color:#f4f7ff;font:inherit;font-size:12px}
+.code-skill-form textarea{resize:vertical;min-height:88px;line-height:1.45;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.code-skill-form button{background:linear-gradient(120deg,#205c91,#395b9b)}
+.code-skill-review{display:grid;gap:9px;min-width:0}
+.code-review-summary,.code-review-check{margin:0;color:#bdcce1;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.code-review-findings{display:grid;gap:8px}
+.code-review-finding,.code-patch-card{padding:11px;border:1px solid rgba(148,179,224,.16);border-radius:12px;background:rgba(255,255,255,.035);min-width:0}
+.code-review-finding b{font-size:11px;color:#f1d8a7}.code-review-finding p{margin:6px 0;color:#b8c8de;font-size:11px;line-height:1.5;overflow-wrap:anywhere}.code-review-finding small,.code-patch-meta{color:#879dbb;font-size:10px}
+.code-review-patch{padding:10px;border:1px solid rgba(112,190,255,.2);border-radius:11px}.code-review-patch summary{color:#a9dfff;font-size:11px;font-weight:700;cursor:pointer}
+.code-review-patch pre,.code-patch-diff{max-width:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;border-radius:9px;background:#050d19;color:#cfe4ff;font-size:10px;line-height:1.5}
+.code-patch-proposals{display:grid;gap:9px}.code-skill-empty{margin:0;color:#8fa4c2;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.code-patch-card{display:grid;gap:8px}.code-patch-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.code-patch-card-head b{min-width:0;overflow-wrap:anywhere;font-size:11px}
+.code-patch-state{flex:none;padding:5px 8px;border-radius:20px;background:#26344b;color:#c7d7ee;font-size:9px;font-weight:800}.code-patch-state.state-approved{background:#123d32;color:#9de8cc}.code-patch-state.state-rejected{background:#44252b;color:#ffb7bd}
+.code-patch-card>p{margin:0;color:#aabbd2;font-size:10px;line-height:1.45}.code-patch-actions button{min-height:34px;padding:7px 9px;font-size:10px}.code-patch-actions .approve{border-color:#55c79a55;background:#123d32}.code-patch-actions .reject{border-color:#f18a8a55;background:#42242a}.code-patch-actions .publish{border-color:#82c8ff66;background:#17436a}
+.code-patch-link{color:#9edbff;font-size:11px;text-decoration:none}
+@media(max-width:390px){.versal-code-skill{padding:12px}.code-skill-form{padding:10px}.code-patch-actions button{flex:1 1 auto}}
