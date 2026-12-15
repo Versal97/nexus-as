@@ -16,7 +16,7 @@ class SelfAnalysisTests(unittest.TestCase):
             },
             {"chat_messages": 2, "memories": 1, "tasks": 0, "learning_proposals_pending": 0, "benchmark_runs": 0},
         )
-        self.assertEqual(report["state"], "reviewed")
+        self.assertEqual(report["state"], "attention_required")
         self.assertEqual(report["summary"]["capabilities_partial"], 1)
         self.assertEqual(report["summary"]["capabilities_planned"], 1)
         self.assertIn("benchmark_baseline_missing", [item["id"] for item in report["findings"]])
