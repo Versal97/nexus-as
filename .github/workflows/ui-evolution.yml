@@ -9,6 +9,11 @@ on:
         type: string
   schedule:
     - cron: "23 8 * * 1"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/ui-evolution.yml"
 
 permissions:
   contents: write
