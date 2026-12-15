@@ -1,5 +1,5 @@
-const CACHE='nexus-pwa-v140';
-const FILES=['./','./index.html','./style.css?v=57','./versal-theme-v56.css?v=56','./bottom-nav-v60.css?v=64','./IMG_3535.png?v=56','./app.js?v=127','./self-learning.js?v=1','./self-learning.css?v=1','./evolution-engine.css?v=5','./evolution-engine.js?v=5','./versal-modules.css?v=1','./versal-modules.js?v=4','./versal-universe-v70.css?v=17','./versal-universe-v70.js?v=15','./versal-avatar-3d-v90.js?v=38','./manifest.webmanifest?v=42','./icon.svg?v=42','./assets/versal-purple-girl.manifest.json'];
+const CACHE='nexus-pwa-v141';
+const FILES=['./','./index.html','./style.css?v=57','./versal-theme-v56.css?v=56','./bottom-nav-v60.css?v=64','./IMG_3535.png?v=56','./app.js?v=127','./self-learning.js?v=1','./self-learning.css?v=1','./evolution-engine.css?v=5','./evolution-engine.js?v=5','./versal-modules.css?v=1','./versal-modules.js?v=4','./versal-universe-v70.css?v=17','./versal-universe-v70.js?v=15','./versal-avatar-3d-v90.js?v=39','./manifest.webmanifest?v=42','./icon.svg?v=42','./assets/versal-purple-girl.manifest.json'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)));
   self.skipWaiting();
