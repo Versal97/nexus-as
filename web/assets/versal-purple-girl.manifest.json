@@ -1,0 +1,14 @@
+{
+  "name": "VERSAL Purple Intelligence",
+  "asset": "./assets/versal-purple-girl.glb",
+  "status": "awaiting-custom-rigged-model",
+  "requirements": {
+    "format": "glb",
+    "character": "female, long black hair, vivid violet irises, delicate facial features, gentle natural expression, dark futuristic outfit with subtle violet accents",
+    "rig": "humanoid skeleton with head and neck bones",
+    "animations": ["idle breathing/head movement", "optional blink"],
+    "morphTargets": ["jawOpen", "mouthSmile", "browInnerUp", "eyeBlinkLeft", "eyeBlinkRight"],
+    "scale": "full-body, upright, floor at y=0"
+  },
+  "notes": "The web app loads this asset before the generic fallback. A still portrait image is not a rigged 3D model and cannot replace this GLB."
+}
