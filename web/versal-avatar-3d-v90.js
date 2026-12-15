@@ -141,8 +141,9 @@
 
       scene = new THREE.Scene();
       camera = new THREE.PerspectiveCamera(26, 1, 0.05, 40);
-      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: 'high-performance' });
+      // Keep GPU work bounded on laptops and phones; the avatar remains sharp enough at this scale.
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
       renderer.setClearColor(0x000000, 0);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -252,7 +253,9 @@
       let nextBlink = 2.3 + Math.random() * 1.5;
       let blinkStart = -1;
       const clock = new THREE.Clock();
-      const animate = () => {
+      const frameInterval = 1000 / 30;
+      let lastFrameTime = 0;
+      const animate = (now = 0) => {
         if (disposed || !stage.isConnected) {
           observer?.disconnect();
           avatar?.dispose();
@@ -260,7 +263,9 @@
           return;
         }
         raf = requestAnimationFrame(animate);
-        if (document.hidden || stage.closest('.versal-universe')?.hidden) return;
+        if (document.hidden || stage.closest('.versal-universe')?.hidden) { lastFrameTime = now; return; }
+        if (now - lastFrameTime < frameInterval) return;
+        lastFrameTime = now;
         const delta = Math.min(clock.getDelta(), 0.05);
         const t = clock.elapsedTime;
         customMixer?.update(delta);
@@ -276,18 +281,20 @@
         avatar.group.rotation.z = baseAvatarRotZ + Math.sin(t * 0.78) * 0.004;
         pointerX += (targetX - pointerX) * 0.035;
         pointerY += (targetY - pointerY) * 0.035;
-        if (head) {
-          head.rotation.y = Math.sin(t * 0.31) * 0.035 + pointerX;
-          head.rotation.x = Math.sin(t * 0.43) * 0.012 + pointerY;
-          head.rotation.z = Math.sin(t * 0.22) * 0.008;
+        // Do not overwrite bones driven by the imported skeletal idle clip.
+        // Procedural head/torso motion is only used when the GLB has no animation tracks.
+        if (!customMixer) {
+          if (head) {
+            head.rotation.y = Math.sin(t * 0.31) * 0.035 + pointerX;
+            head.rotation.x = Math.sin(t * 0.43) * 0.012 + pointerY;
+            head.rotation.z = Math.sin(t * 0.22) * 0.008;
+          }
+          if (neck) neck.rotation.y = Math.sin(t * 0.28) * 0.018 + pointerX * 0.22;
+          if (spine) spine.rotation.x = baseSpineRotX + Math.sin(t * 1.65) * 0.0025;
+          if (chest) chest.rotation.x = baseChestRotX + Math.sin(t * 1.65 + 0.35) * 0.0035;
+          if (leftShoulder) leftShoulder.rotation.z = baseLeftShoulderRotZ + Math.sin(t * 0.82) * 0.002;
+          if (rightShoulder) rightShoulder.rotation.z = baseRightShoulderRotZ - Math.sin(t * 0.82) * 0.002;
         }
-        if (neck) neck.rotation.y = Math.sin(t * 0.28) * 0.018 + pointerX * 0.22;
-        // A very small additive breathing layer on the rigged torso and shoulders.
-        // It is intentionally subtle so it does not distort the generated body or idle clip.
-        if (spine) spine.rotation.x = baseSpineRotX + Math.sin(t * 1.65) * 0.0025;
-        if (chest) chest.rotation.x = baseChestRotX + Math.sin(t * 1.65 + 0.35) * 0.0035;
-        if (leftShoulder) leftShoulder.rotation.z = baseLeftShoulderRotZ + Math.sin(t * 0.82) * 0.002;
-        if (rightShoulder) rightShoulder.rotation.z = baseRightShoulderRotZ - Math.sin(t * 0.82) * 0.002;
 
         if (t >= nextBlink && blinkStart < 0) blinkStart = t;
         let blink = 0;
