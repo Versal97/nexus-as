@@ -6,7 +6,7 @@
   "running": "https://v3b.fal.media/files/b/0ab685e2/wbovJEGqRLIu2uY5wXE3k_running.glb",
   "preview": "https://v3b.fal.media/files/b/0ab685d8/mOLqBJPfC2qAOvb5qY67y_preview.webp",
   "identityReference": "https://v3b.fal.media/files/b/0ab6823b/rjIrRB1VUTv3b24hGGyVb_C2frs1e3.png",
-  "status": "new-rigged-idle-animation-deployed-pending-browser-verification",
+  "status": "rigged-idle-animation-with-procedural-breathing-deployed-pending-iphone-safari-verification",
   "format": "glb",
   "fileSizeBytes": 12092000,
   "generation": "Rodin v2.5 identity-reference model; Meshy Mixamo rigging",
@@ -20,8 +20,8 @@
   ],
   "facialMorphTargets": "not verified; dedicated eye tracking and facial blendshapes not included in this rigging result",
   "identityVerification": "New full-body model generated from the identity reference and rigged successfully. Facial likeness and iPhone Safari runtime still require visual verification.",
-  "notes": "New rigged idle animation GLB is the active candidate. Walking and running GLBs are generated from the same rig and recorded for later runtime integration. Previous model remains available in git history as rollback.",
-  "proceduralIdleMotion": false,
+  "notes": "Active avatar uses the rigged idle-animation GLB. Added subtle additive torso breathing, shoulder motion, head/neck movement, blinking, and voice-state facial expression hooks. Walking and running GLBs are available but not yet integrated into runtime controls. iPhone Safari loading and visual likeness still require browser verification.",
+  "proceduralIdleMotion": true,
   "walkingRunningStatus": "generated-from-same-rig-awaiting-runtime-integration",
   "remeshRequestId": null
 }
