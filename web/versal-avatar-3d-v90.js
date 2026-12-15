@@ -87,8 +87,24 @@
         let hasMesh = false;
         customScene.traverse(node => { if (node.isMesh) hasMesh = true; });
         if (!hasMesh) throw new Error('Файл открылся, но в нём не найдена геометрия 3D-модели.');
-        if (gltf.animations?.length) customMixer = new THREE.AnimationMixer(customScene);
-        gltf.animations?.forEach(clip => customMixer?.clipAction(clip).play());
+        if (gltf.animations?.length) {
+          customMixer = new THREE.AnimationMixer(customScene);
+          const playbackRate = 1.15;
+          gltf.animations.forEach(clip => {
+            const action = customMixer.clipAction(clip);
+            action.setEffectiveTimeScale(playbackRate);
+            action.setEffectiveWeight(1);
+            action.play();
+            console.info('[VERSAL avatar] animation:', clip.name || 'unnamed',
+              'duration:', Number(clip.duration.toFixed(2)), 's',
+              'speed:', playbackRate + 'x');
+          });
+          stage.dataset.vu3dAnimationCount = String(gltf.animations.length);
+          stage.dataset.vu3dPlaybackRate = String(playbackRate);
+        } else {
+          stage.dataset.vu3dAnimationCount = '0';
+          console.warn('[VERSAL avatar] GLB has no embedded animation clips');
+        }
       } catch (assetError) {
         throw new Error('Не удалось загрузить выбранную модель с fal CDN: ' + String(assetError?.message || assetError).slice(0, 180));
       }
@@ -143,7 +159,8 @@
       camera = new THREE.PerspectiveCamera(26, 1, 0.05, 40);
       renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: 'high-performance' });
       // Keep GPU work bounded on laptops and phones; the avatar remains sharp enough at this scale.
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+      const isTouchDevice = window.matchMedia?.('(pointer: coarse)').matches;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.0 : 1.25));
       renderer.setClearColor(0x000000, 0);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
