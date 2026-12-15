@@ -113,7 +113,7 @@ import { HumanAvatar, loadHumanPackage } from 'humanforge/human';
         if (!avatar || !camera || !renderer) return;
         const metrics = avatar.metrics();
         const targetY = metrics.headY - 0.19;
-        const viewHeight = 0.76;
+        const viewHeight = 0.68;
         const distance = (viewHeight / 2) / Math.tan(camera.fov * Math.PI / 360) / Math.min(1, camera.aspect * 1.1);
         camera.position.set(0, targetY + 0.015, distance);
         camera.lookAt(0, targetY, 0);

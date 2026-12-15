@@ -186,3 +186,13 @@
 .vu-avatar-stage[data-vu3d-init="loading"]>.vu-avatar-inline-fallback{display:block!important}
 .vu-avatar-3d-canvas{touch-action:pan-y;cursor:grab}
 @media(prefers-reduced-motion:reduce){.vu-avatar-3d-canvas{filter:none}}
+
+
+/* VERSAL UNIVERS — clean unframed avatar presentation */
+.vu-avatar-card{border:0!important;border-radius:0!important;padding:0!important;background:transparent!important;box-shadow:none!important}
+.vu-avatar-stage{height:430px!important;min-height:380px!important;border:0!important;border-radius:0!important;background:transparent!important}
+.vu-avatar-stage[data-vu3d-init="ready"]{background:radial-gradient(ellipse at 50% 55%,#8c45d72b 0%,#28134512 42%,transparent 72%)!important}
+.vu-avatar-stage .vu-avatar-inline-fallback{display:none!important;visibility:hidden!important}
+.vu-avatar-3d-canvas{filter:drop-shadow(0 12px 30px #a04fff30)}
+.vu-avatar-card h3,.vu-avatar-card .vu-avatar-note{display:none!important}
+@media(max-width:390px){.vu-avatar-stage{height:390px!important;min-height:350px!important}}
