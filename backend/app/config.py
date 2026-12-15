@@ -24,3 +24,8 @@ RENDER_WRITE_API_KEY = os.getenv("RENDER_WRITE_API_KEY", "").strip()
 
 # Dedicated credential for the encrypted off-site backup endpoint.
 NEXUS_BACKUP_TOKEN = os.getenv("NEXUS_BACKUP_TOKEN", "").strip()
+
+# Optional, least-privilege GitHub integration for reviewed patch draft PRs.
+VERSAL_GITHUB_TOKEN = os.getenv("VERSAL_GITHUB_TOKEN", "").strip()
+VERSAL_GITHUB_REPOSITORY = os.getenv("VERSAL_GITHUB_REPOSITORY", "").strip()
+VERSAL_GITHUB_BASE_BRANCH = os.getenv("VERSAL_GITHUB_BASE_BRANCH", "main").strip() or "main"
