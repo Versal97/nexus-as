@@ -29,3 +29,20 @@
 .vu-footnote{font-size:10px;line-height:1.5;color:#8294ae;margin:15px 3px}
 @media(min-width:620px){.vu-app-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.vu-avatar-card{padding:30px}}
 @media(prefers-reduced-motion:reduce){.vu-orb,.vu-orb.is-listening{animation:none}}
+
+/* VERSAL AVATAR v7.1 — layered CSS 3D character */
+.vu-avatar-stage{height:250px;position:relative;display:grid;place-items:center;perspective:900px;overflow:hidden;isolation:isolate}
+.vu-avatar-halo{position:absolute;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,#61caff30,#3b83c322 42%,transparent 72%);filter:blur(8px);animation:vu-halo 5s ease-in-out infinite}
+.vu-avatar-head{position:absolute;z-index:3;top:34px;width:126px;height:158px;border-radius:48% 48% 46% 46%/42% 42% 54% 54%;background:linear-gradient(105deg,#81513e,#d49a78 23%,#f0c4a4 48%,#bd8063 76%,#714331);box-shadow:inset 9px 0 15px #47291f88,inset -8px 0 15px #ffdab877,0 16px 35px #02081799;transform:rotateY(-7deg);animation:vu-head-float 5s ease-in-out infinite}
+.vu-hair{position:absolute;left:-3px;top:-12px;width:132px;height:65px;border-radius:58% 55% 25% 20%;background:linear-gradient(110deg,#111827,#303a4d 45%,#101521 78%);box-shadow:inset 0 8px 12px #8997aa55,0 5px 8px #0008;clip-path:polygon(0 0,100% 0,98% 75%,83% 62%,75% 100%,62% 66%,50% 91%,37% 66%,24% 94%,15% 65%,2% 83%)}
+.vu-brow{position:absolute;top:63px;width:31px;height:7px;border-radius:100%;background:#493027;box-shadow:0 2px 3px #442a2288}.vu-brow-left{left:23px;transform:rotate(-5deg)}.vu-brow-right{right:23px;transform:rotate(5deg)}
+.vu-eye{position:absolute;top:76px;width:25px;height:12px;border-radius:50%;background:linear-gradient(#fff,#d5e0e8);box-shadow:0 1px 3px #39251f;overflow:hidden}.vu-eye-left{left:22px}.vu-eye-right{right:22px}.vu-eye i{display:block;width:9px;height:10px;margin:1px auto;border-radius:50%;background:radial-gradient(circle at 35% 30%,#7da9ba 0 15%,#31566a 35%,#101d2d 70%);box-shadow:0 0 0 2px #1c2c3a}
+.vu-nose{position:absolute;left:59px;top:82px;width:11px;height:38px;border-right:2px solid #9a5e4d88;border-bottom:2px solid #9a5e4d55;border-radius:0 0 9px 0;transform:rotate(5deg)}
+.vu-cheek{position:absolute;top:104px;width:25px;height:12px;border-radius:50%;background:#e58e7e55;filter:blur(6px)}.vu-cheek-left{left:8px}.vu-cheek-right{right:8px}
+.vu-mouth{position:absolute;top:128px;left:49px;width:29px;height:9px;border-bottom:3px solid #844c4a;border-radius:0 0 50% 50%;overflow:hidden}.vu-mouth i{display:block;width:100%;height:2px;background:#f4c5b7;margin-top:1px}
+.vu-jaw{position:absolute;left:39px;bottom:2px;width:48px;height:22px;border-bottom:2px solid #8e5849aa;border-radius:50%}
+.vu-avatar-neck{position:absolute;z-index:2;top:168px;width:47px;height:51px;border-radius:8px 8px 20px 20px;background:linear-gradient(90deg,#86543f,#d19a77 45%,#87533f);box-shadow:inset 5px 0 7px #42251f77}
+.vu-avatar-shoulders{position:absolute;z-index:1;top:199px;width:188px;height:85px;border-radius:60% 60% 0 0;background:linear-gradient(100deg,#111d32,#42617c 48%,#101a2d);box-shadow:inset 0 7px 14px #9dc9e755,0 -8px 25px #55a9e622}
+.vu-avatar-stage.is-listening .vu-avatar-head{animation:vu-head-listen 1.8s ease-in-out infinite}.vu-avatar-stage.is-listening .vu-avatar-halo{animation:vu-halo .8s ease-in-out infinite}
+@keyframes vu-head-float{0%,100%{transform:translateY(0) rotateY(-7deg)}50%{transform:translateY(-5px) rotateY(7deg)}}@keyframes vu-head-listen{0%,100%{transform:translateY(0) rotateY(-5deg) rotateX(0)}50%{transform:translateY(-4px) rotateY(7deg) rotateX(2deg)}}@keyframes vu-halo{50%{transform:scale(1.14);opacity:.65}}
+@media(prefers-reduced-motion:reduce){.vu-avatar-head,.vu-avatar-halo,.vu-avatar-stage.is-listening .vu-avatar-head{animation:none}}
