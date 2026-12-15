@@ -219,7 +219,9 @@
         }
         raf = requestAnimationFrame(animate);
         if (document.hidden || stage.closest('.versal-universe')?.hidden) return;
-        const delta = Math.min(clock.getDelta(), 0.05);\n        const t = clock.elapsedTime;\n        customMixer?.update(delta);
+        const delta = Math.min(clock.getDelta(), 0.05);
+        const t = clock.elapsedTime;
+        customMixer?.update(delta);
         pointerX += (targetX - pointerX) * 0.035;
         pointerY += (targetY - pointerY) * 0.035;
         if (head) {
