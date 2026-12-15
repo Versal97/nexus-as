@@ -78,16 +78,24 @@ def init_mind_forge_db():
         )
 
 
-def _extract_json(text: str) -> dict:
+def _extract_object(text: str, error_message: str) -> dict:
     value = (text or "").strip()
     if value.startswith("```"):
         value = value.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
     try:
         result = json.loads(value)
     except (TypeError, json.JSONDecodeError):
-        raise HTTPException(502, "Система синтеза вернула некорректную структуру. Материал не сохранён.")
+        raise HTTPException(502, error_message)
     if not isinstance(result, dict):
-        raise HTTPException(502, "Результат синтеза должен быть JSON-объектом.")
+        raise HTTPException(502, "Результат должен быть JSON-объектом.")
+    return result
+
+
+def _extract_json(text: str) -> dict:
+    result = _extract_object(
+        text,
+        "Система синтеза вернула некорректную структуру. Материал не сохранён.",
+    )
     required = (
         "core_principles", "cross_domain_connections", "new_hypotheses",
         "reasoning_methods", "algorithm_designs", "experiments",
@@ -307,7 +315,10 @@ def critique_mind_forge_item(
             max_output_tokens=3000,
             store=False,
         )
-        critique = _extract_json(response.output_text or "")
+        critique = _extract_object(
+            response.output_text or "",
+            "Критик вернул некорректный JSON.",
+        )
         if critique.get("verdict") not in {"promising", "weak", "rejected"}:
             raise HTTPException(502, "Критик вернул неизвестный verdict.")
         score = critique.get("score")
