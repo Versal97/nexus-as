@@ -25,12 +25,31 @@ a{color:#c6a5ff}@media(max-width:720px){.layout{grid-template-columns:1fr}.stage
 </section></div>
 <p class="status">Модель: <a href="https://nexus-ai-api-5zcj.onrender.com/v1/avatar/model.glb">текущий GLB VERSAL</a> · Лаборатория работает локально в браузере и не отправляет модель на сторонние сервисы.</p>
 </main>
+<script>
+window.__versalFaceRigBooted = false;
+window.addEventListener('error', event => {
+  const status = document.getElementById('status');
+  if (status && !window.__versalFaceRigBooted) status.textContent = 'Ошибка запуска лаборатории: ' + (event.message || 'не удалось загрузить JavaScript-модуль');
+});
+window.addEventListener('unhandledrejection', event => {
+  const status = document.getElementById('status');
+  if (status) status.textContent = 'Ошибка JavaScript: ' + String(event.reason?.message || event.reason || 'неизвестная ошибка');
+});
+setTimeout(() => {
+  const status = document.getElementById('status');
+  if (!window.__versalFaceRigBooted && status && status.textContent.includes('Подготавливаю')) {
+    status.textContent = 'Скрипт лаборатории не запустился. Вероятно, Safari или сеть заблокировали загрузку Three.js с CDN. Нажми «Загрузить модель» после обновления страницы.';
+    document.getElementById('summary').textContent = 'Не удалось запустить модуль 3D-просмотра. Проверь подключение к CDN и обнови страницу.';
+  }
+}, 12000);
+</script>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js"}}
 </script>
 <script type="module">
 import * as THREE from 'three';
 import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js';
+window.__versalFaceRigBooted = true;
 const $=id=>document.getElementById(id), stage=$('stage'), status=$('status');
 let renderer,scene,camera,model,raf=0,controls=[],observer;
 function say(t){status.textContent=t}
