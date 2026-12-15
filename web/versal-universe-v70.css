@@ -202,3 +202,10 @@
 
 /* Visible, actionable diagnostics when the 3D avatar's CDN/model cannot load. */
 .vu-avatar-load-error{position:absolute;inset:12px;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;border:1px solid rgba(190,150,255,.35);border-radius:16px;background:rgba(12,8,24,.94);color:#fff;text-align:center;font:13px/1.45 system-ui,sans-serif;overflow-wrap:anywhere}.vu-avatar-load-error p{margin:0;max-width:34ch}.vu-avatar-load-error button{border:1px solid #b78cff88;border-radius:12px;padding:10px 16px;background:#321b50;color:#fff;font-weight:700}
+
+
+/* VERSAL avatar diagnostics: loading and failure must be visible on iPhone. */
+.vu-avatar-loading,.vu-avatar-load-error{position:absolute;z-index:20;left:12px;right:12px;top:50%;transform:translateY(-50%);padding:14px 12px;border:1px solid #a875ff66;border-radius:14px;background:#100d1deF;color:#f5eaff;text-align:center;font:600 12px/1.5 system-ui;box-shadow:0 8px 28px #0008}
+.vu-avatar-load-error{top:auto;bottom:12px;transform:none;color:#ffe9ed;border-color:#ff8c9b88}
+.vu-avatar-load-error p{margin:0 auto 10px!important;color:inherit!important}
+.vu-avatar-load-error button{border:1px solid #c59cff88;border-radius:10px;padding:9px 13px;background:#34204f;color:#fff;font-weight:700}
