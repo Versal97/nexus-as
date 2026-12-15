@@ -316,8 +316,6 @@
       const baseAvatarZ = avatar.group.position.z;
       const baseRightArmRot = rightUpperArm?.rotation.clone();
       const baseRightForeArmRot = rightForeArm?.rotation.clone();
-      const baseLeftArmRot = leftUpperArm?.rotation.clone();
-      const baseLeftForeArmRot = leftForeArm?.rotation.clone();
       window.__versalAvatarMove = direction => {
         if (direction === 'closer') moveTargetZ = Math.min(0.72, moveTargetZ + 0.42);
         else if (direction === 'farther') moveTargetZ = Math.max(0, moveTargetZ - 0.42);
@@ -372,8 +370,8 @@
         }
         // Signature pose: right hand rests on the hip; left arm stays relaxed at her side.
         handHipBlend += ((handHip ? 1 : 0) - handHipBlend) * Math.min(1, delta * 0.65);
-        if (leftUpperArm && baseLeftArmRot) leftUpperArm.rotation.copy(baseLeftArmRot);
-        if (leftForeArm && baseLeftForeArmRot) leftForeArm.rotation.copy(baseLeftForeArmRot);
+        // Leave the left arm under the rigged idle animation; copying its bind pose here
+        // forced it back into the original T-pose instead of allowing a relaxed lowered pose.
         if (rightUpperArm && rightForeArm && baseRightArmRot && baseRightForeArmRot) {
           const blend = handHipBlend;
           rightUpperArm.rotation.x = baseRightArmRot.x - 0.12 * blend;
@@ -389,12 +387,12 @@
         // Keep her gaze naturally toward the viewer; only allow tiny breathing-like motion.
         if (head && calmHeadRotation) {
           head.rotation.x = calmHeadRotation.x + Math.sin(t * 0.22) * 0.003;
-          head.rotation.y = calmHeadRotation.y + Math.sin(t * 0.42) * 0.045 + Math.sin(t * 0.19) * 0.008;
+          head.rotation.y = calmHeadRotation.y + Math.sin(t * 0.34) * 0.12 + Math.sin(t * 0.16) * 0.018;
           head.rotation.z = calmHeadRotation.z + Math.sin(t * 0.16) * 0.002;
         }
         if (neck && calmNeckRotation) {
           neck.rotation.x = calmNeckRotation.x + Math.sin(t * 0.2) * 0.002;
-          neck.rotation.y = calmNeckRotation.y + Math.sin(t * 0.42 - 0.22) * 0.018;
+          neck.rotation.y = calmNeckRotation.y + Math.sin(t * 0.34 - 0.22) * 0.045;
           neck.rotation.z = calmNeckRotation.z;
         }
         // Drive real facial rig bones only when the imported GLB actually contains them.
