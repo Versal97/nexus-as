@@ -43,6 +43,8 @@ from .research_knowledge import router as knowledge_router, init_knowledge_db
 from .code_review_skill import router as skills_router
 from .patch_proposals import router as patch_proposals_router, init_patch_proposals_db
 from .github_patch_publish import router as github_patch_publish_router
+from .memory_evaluation import router as memory_evaluation_router, init_memory_evaluation_db
+from .knowledge_auditor import router as knowledge_auditor_router, init_knowledge_auditor_db
 from .advanced_intelligence import router as advanced_intelligence_router
 from .cognitive_council import router as cognitive_council_router
 from .model_hub import router as model_hub_router
@@ -115,6 +117,8 @@ def startup():
     init_evolution_lab_db()
     init_knowledge_db()
     init_patch_proposals_db()
+    init_memory_evaluation_db()
+    init_knowledge_auditor_db()
     if using_turso():
         logger.info("VERSAL AI database backend: Turso Cloud")
     else:
@@ -139,6 +143,8 @@ app.include_router(knowledge_router)
 app.include_router(skills_router)
 app.include_router(patch_proposals_router)
 app.include_router(github_patch_publish_router)
+app.include_router(memory_evaluation_router)
+app.include_router(knowledge_auditor_router)
 app.include_router(advanced_intelligence_router)
 app.include_router(cognitive_council_router)
 app.include_router(model_hub_router)
