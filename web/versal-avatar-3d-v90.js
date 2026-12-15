@@ -366,10 +366,12 @@
           const blend = handHipBlend;
           rightUpperArm.rotation.x = baseRightArmRot.x - 0.12 * blend;
           rightUpperArm.rotation.y = baseRightArmRot.y;
-          rightUpperArm.rotation.z = baseRightArmRot.z + 0.48 * blend;
+          rightUpperArm.rotation.z = baseRightArmRot.z + 0.95 * blend;
           rightForeArm.rotation.x = baseRightForeArmRot.x + 0.12 * blend;
-          rightForeArm.rotation.y = baseRightForeArmRot.y;
-          rightForeArm.rotation.z = baseRightForeArmRot.z - 0.72 * blend;
+          rightForeArm.rotation.y = baseRightForeArmRot.y + 0.22 * blend;
+          // Keep the forearm bend in the same rotational direction as the upper arm.
+          // The previous opposite-sign offsets almost cancelled each other in the T-pose rig.
+          rightForeArm.rotation.z = baseRightForeArmRot.z + 0.78 * blend;
           stage.dataset.vu3dPose = blend > 0.92 ? 'hand-hip' : 'hand-hip-transition';
         }
         // Keep her gaze naturally toward the viewer; only allow tiny breathing-like motion.
