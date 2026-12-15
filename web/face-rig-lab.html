@@ -25,8 +25,11 @@ a{color:#c6a5ff}@media(max-width:720px){.layout{grid-template-columns:1fr}.stage
 </section></div>
 <p class="status">Модель: <a href="https://nexus-ai-api-5zcj.onrender.com/v1/avatar/model.glb">текущий GLB VERSAL</a> · Лаборатория работает локально в браузере и не отправляет модель на сторонние сервисы.</p>
 </main>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js"}}
+</script>
 <script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js';
+import * as THREE from 'three';
 import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js';
 const $=id=>document.getElementById(id), stage=$('stage'), status=$('status');
 let renderer,scene,camera,model,raf=0,controls=[],observer;
