@@ -245,6 +245,10 @@
       const baseAvatarY = avatar.group.position.y;
       const baseAvatarRotY = avatar.group.rotation.y;
       const baseAvatarRotZ = avatar.group.rotation.z;
+      const baseSpineRotX = spine?.rotation.x || 0;
+      const baseChestRotX = chest?.rotation.x || 0;
+      const baseLeftShoulderRotZ = leftShoulder?.rotation.z || 0;
+      const baseRightShoulderRotZ = rightShoulder?.rotation.z || 0;
       let nextBlink = 2.3 + Math.random() * 1.5;
       let blinkStart = -1;
       const clock = new THREE.Clock();
@@ -280,10 +284,10 @@
         if (neck) neck.rotation.y = Math.sin(t * 0.28) * 0.018 + pointerX * 0.22;
         // A very small additive breathing layer on the rigged torso and shoulders.
         // It is intentionally subtle so it does not distort the generated body or idle clip.
-        if (spine) spine.rotation.x += Math.sin(t * 1.65) * 0.0025;
-        if (chest) chest.rotation.x += Math.sin(t * 1.65 + 0.35) * 0.0035;
-        if (leftShoulder) leftShoulder.rotation.z += Math.sin(t * 0.82) * 0.002;
-        if (rightShoulder) rightShoulder.rotation.z -= Math.sin(t * 0.82) * 0.002;
+        if (spine) spine.rotation.x = baseSpineRotX + Math.sin(t * 1.65) * 0.0025;
+        if (chest) chest.rotation.x = baseChestRotX + Math.sin(t * 1.65 + 0.35) * 0.0035;
+        if (leftShoulder) leftShoulder.rotation.z = baseLeftShoulderRotZ + Math.sin(t * 0.82) * 0.002;
+        if (rightShoulder) rightShoulder.rotation.z = baseRightShoulderRotZ - Math.sin(t * 0.82) * 0.002;
 
         if (t >= nextBlink && blinkStart < 0) blinkStart = t;
         let blink = 0;
