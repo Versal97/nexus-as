@@ -23,17 +23,31 @@
     african: 0.05,
     asian: 0.05,
     caucasian: 0.9,
-    detail: {},
+    detail: {
+      headOval: 0.72,
+      headWidth: -0.08,
+      faceFat: -0.12,
+      cheekBones: 0.16,
+      eyeSize: 0.08,
+      eyeOpening: 0.12,
+      eyeTilt: 0.04,
+      browHeight: 0.08,
+      noseWidth: -0.08,
+      noseTip: 0.06,
+      upperLip: 0.08,
+      lowerLip: 0.1,
+      mouthCorners: 0.12
+    },
     skin: 'young_caucasian_female',
     skinTint: '#fff7f1',
     eyes: 'deepblue',
     eyebrows: 'eyebrow001',
     eyebrowColor: '#17101f',
     eyelashes: 'eyelashes01',
-    hair: 'long01',
-    hairColor: '#07050d',
+    hair: 'culturalibre_hair_01',
+    hairColor: '#100b18',
     clothes: ['gown01'],
-    garmentColors: { outfit: '#321347' }
+    garmentColors: { outfit: '#191020' }
   };
 
   let renderer, observer, raf = 0, avatar, scene, camera, head, neck;
@@ -114,7 +128,7 @@
         if (!avatar || !camera || !renderer) return;
         const metrics = avatar.metrics();
         const targetY = metrics.headY - 0.19;
-        const viewHeight = 0.68;
+        const viewHeight = 0.58;
         const distance = (viewHeight / 2) / Math.tan(camera.fov * Math.PI / 360) / Math.min(1, camera.aspect * 1.1);
         camera.position.set(0, targetY + 0.015, distance);
         camera.lookAt(0, targetY, 0);
