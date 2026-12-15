@@ -196,7 +196,7 @@
         const verticalFov = camera.fov * Math.PI / 180;
         const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * Math.max(camera.aspect, 0.35));
         const limitingFov = Math.max(0.2, Math.min(verticalFov, horizontalFov));
-        const distance = (radius / Math.sin(limitingFov / 2)) * 0.88;
+        const distance = (radius / Math.sin(limitingFov / 2)) * 0.66;
         camera.position.set(center.x, center.y, center.z + distance);
         camera.near = Math.max(0.01, distance / 100);
         camera.far = Math.max(40, distance * 10);
