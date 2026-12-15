@@ -199,3 +199,6 @@
 .vu-avatar-stage>.vu-avatar-3d-canvas{display:block!important;visibility:visible!important;opacity:1!important;position:absolute!important;inset:0!important;width:100%!important;height:100%!important;z-index:12!important}
 .vu-avatar-stage[data-vu3d-init="loading"]{background:radial-gradient(ellipse at 50% 52%,#8c45d72b 0%,transparent 72%)!important}
 .vu-avatar-stage[data-vu3d-init="fallback"]{background:transparent!important}
+
+/* Visible, actionable diagnostics when the 3D avatar's CDN/model cannot load. */
+.vu-avatar-load-error{position:absolute;inset:12px;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;border:1px solid rgba(190,150,255,.35);border-radius:16px;background:rgba(12,8,24,.94);color:#fff;text-align:center;font:13px/1.45 system-ui,sans-serif;overflow-wrap:anywhere}.vu-avatar-load-error p{margin:0;max-width:34ch}.vu-avatar-load-error button{border:1px solid #b78cff88;border-radius:12px;padding:10px 16px;background:#321b50;color:#fff;font-weight:700}
