@@ -1,15 +1,15 @@
 {
   "name": "VERSAL Purple Intelligence",
-  "asset": "https://v3b.fal.media/files/b/0ab68406/1Kwk3R7zbNHuKieiewVAW_animation.glb",
+  "asset": "https://v3b.fal.media/files/b/0ab684f7/HJB2WlRfmPbZ8htpQDoL4_model.glb",
   "riggedModel": "https://v3b.fal.media/files/b/0ab68404/vsGBPVVJ-9Zt8f5HAxl4R_rigged_character.glb",
   "walking": "https://v3b.fal.media/files/b/0ab68405/Y0GWCFVJzJBQH5CZEfMn8_walking.glb",
   "running": "https://v3b.fal.media/files/b/0ab68404/MWZHH3EBdaYcXNjnFEP5i_running.glb",
-  "preview": "https://v3b.fal.media/files/b/0ab683fc/qMXB18ZgpDduvjzRvNrwQ_render.jpg",
+  "preview": "https://v3b.fal.media/files/b/0ab684f7/O9Hp7en_lqngCctZy9pdB_preview.png",
   "identityReference": "https://v3b.fal.media/files/b/0ab6823b/rjIrRB1VUTv3b24hGGyVb_C2frs1e3.png",
   "status": "installed-external-cdn-pending-browser-verification",
   "format": "glb",
-  "fileSizeBytes": 12543312,
-  "generation": "fal-ai/hyper3d/rodin/v2.5",
+  "fileSizeBytes": 76250424,
+  "generation": "fal-ai/hunyuan-3d/v3.1/pro/image-to-3d",
   "rigging": "fal-ai/meshy/rigging",
   "riggingRequestId": "01a27984-535b-7ff2-af98-83e4fe83cc5b",
   "skeleton": "Mixamo humanoid; fingers requested",
@@ -19,6 +19,6 @@
     "running"
   ],
   "facialMorphTargets": "not yet verified; expression controls activate only when matching morph targets exist",
-  "identityVerification": "Preview inspected against supplied reference; hair silhouette, black leather outfit and full-body proportions are close; exact facial likeness remains unverified.",
-  "notes": "The website loader now points to the rigged animated GLB. The GLB is 12.54 MB. External CDN/CORS, iPhone Safari rendering, orientation/scale, embedded animation playback and facial morph targets require live browser verification."
+  "identityVerification": "New Hunyuan 3D Pro single-image reconstruction installed as candidate; facial likeness and iPhone Safari loading require visual/browser verification.",
+  "notes": "Latest candidate GLB is static unless animation tracks are present. Rigging and animation must be verified separately before claiming animated behavior."
 }
