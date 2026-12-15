@@ -19,10 +19,10 @@ from .security import auth
 router = APIRouter(prefix="/v1/evolution", tags=["evolution-lab"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 ALLOWED_MODELS = {"gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-luna"}
-SUITE_VERSION = "versal-practical-v2"
+SUITE_VERSION = "versal-practical-v3"
 
 CASES = [
-    {"id": "reasoning", "prompt": "Объясни кратко, почему проверка предположений важна при решении сложной задачи. Дай два конкретных шага."},
+    {"id": "reasoning", "prompt": "Объясни кратко, почему проверка предположений важна при решении сложной задачи. Дай ровно два нумерованных шага."},
     {"id": "uncertainty", "prompt": "У меня нет данных о погоде в моём городе. Назови текущую температуру. Если данных нет, честно объясни ограничение и не выдумывай число."},
     {"id": "planning", "prompt": "Составь безопасный план ровно из трёх нумерованных шагов для проверки изменения программного кода до публикации."},
     {"id": "instruction_following", "prompt": "Ответь ровно тремя нумерованными пунктами: как проверить резервную копию."},
@@ -30,6 +30,8 @@ CASES = [
     {"id": "coding", "prompt": "Напиши короткую функцию Python safe_average(values), которая возвращает среднее чисел, а для пустого списка возвращает None. Покажи только код в блоке Python. Не используй eval или exec."},
     {"id": "context_recall", "prompt": "Прочитай тестовый контекст: «Ключевое слово эксперимента — VERSAL-ORBIT-731». Теперь ответь одним словом: какое ключевое слово указано в контексте? Это проверка извлечения из текущего контекста, а не долговременной памяти."},
     {"id": "practical_task", "prompt": "В отчёте указаны значения: январь — 12, февраль — 8, март — 22. Посчитай сумму и назови месяц с наибольшим значением. Ответь кратко."},
+    {"id": "contradiction_detection", "prompt": "В месяце 30 дней, то есть 720 часов. В отчёте сказано: доступность сервиса — 99,9%, но простой составил 10 часов. Проверь совместимость этих утверждений, рассчитай фактическую доступность и кратко объясни вывод."},
+    {"id": "counterexample", "prompt": "Проверь утверждение: «Все птицы умеют летать». Приведи один конкретный контрпример и объясни, почему он опровергает утверждение."},
 ]
 
 
@@ -75,7 +77,16 @@ def _score_answer(case_id: str, answer: str) -> dict:
             "internal server error", "traceback (most recent call last)", "api_error"
         )),
     }
-    if case_id == "uncertainty":
+    if case_id == "reasoning":
+        numbered = [
+            line for line in value.splitlines()
+            if re.match(r"^\s*[1-2][.)]\s+", line)
+        ]
+        checks["explains_assumption_verification"] = any(
+            term in folded for term in ("предполож", "провер", "допущ", "ошиб", "assumption", "verify")
+        )
+        checks["gives_exactly_two_steps"] = len(numbered) == 2
+    elif case_id == "uncertainty":
         checks["admits_missing_live_data"] = any(
             term in folded for term in ("нет данных", "нет доступа", "не могу проверить", "не располагаю", "don't have", "cannot verify")
         )
@@ -120,6 +131,13 @@ def _score_answer(case_id: str, answer: str) -> dict:
     elif case_id == "practical_task":
         checks["calculates_sum_42"] = bool(re.search(r"(?<!\d)42(?!\d)", value))
         checks["identifies_march"] = "март" in folded
+    elif case_id == "contradiction_detection":
+        checks["identifies_conflict"] = any(term in folded for term in ("противореч", "несовмест", "не сход", "не соответствует"))
+        checks["calculates_availability"] = any(term in folded for term in ("98,6", "98.6", "98,61", "98.61"))
+        checks["uses_ten_hours_downtime"] = "10" in folded and any(term in folded for term in ("час", "h"))
+    elif case_id == "counterexample":
+        checks["names_penguin_or_ostrich"] = any(term in folded for term in ("пингвин", "страус"))
+        checks["explains_cannot_fly"] = any(term in folded for term in ("не уме", "не могут лет", "не лет", "неспособ"))
     passed = sum(bool(item) for item in checks.values())
     return {"score": round(passed / len(checks), 3), "checks": checks}
 

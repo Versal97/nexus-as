@@ -49,6 +49,28 @@ class EvolutionLabTests(unittest.TestCase):
         self.assertTrue(result["checks"]["calculates_sum_42"])
         self.assertTrue(result["checks"]["identifies_march"])
 
+    def test_scoring_detects_contradictions_and_counterexamples(self):
+        conflict = lab._score_answer(
+            "contradiction_detection",
+            "Это противоречие: 10 часов простоя из 720 дают доступность около 98,61%, а не 99,9%.",
+        )
+        self.assertTrue(conflict["checks"]["identifies_conflict"])
+        self.assertTrue(conflict["checks"]["calculates_availability"])
+        self.assertTrue(conflict["checks"]["uses_ten_hours_downtime"])
+        counterexample = lab._score_answer(
+            "counterexample", "Пингвин — птица, но не умеет летать, поэтому опровергает утверждение.",
+        )
+        self.assertTrue(counterexample["checks"]["names_penguin_or_ostrich"])
+        self.assertTrue(counterexample["checks"]["explains_cannot_fly"])
+
+    def test_reasoning_rubric_checks_two_steps_and_assumption_verification(self):
+        result = lab._score_answer(
+            "reasoning",
+            "Проверка предположений помогает находить ошибки.\n1. Запиши допущения.\n2. Проверь их по данным.",
+        )
+        self.assertTrue(result["checks"]["explains_assumption_verification"])
+        self.assertTrue(result["checks"]["gives_exactly_two_steps"])
+
     def test_recommendation_requires_material_quality_or_speed_difference(self):
         baseline = {"model": "base", "score": 0.8, "average_latency_ms": 1000}
         candidate = {"model": "candidate", "score": 0.8, "average_latency_ms": 800}
@@ -62,8 +84,8 @@ class EvolutionLabTests(unittest.TestCase):
         self.assertFalse(result["capabilities"]["automatic_weight_training"])
         self.assertFalse(result["capabilities"]["automatic_production_promotion"])
         self.assertTrue(result["capabilities"]["human_approval_required"])
-        self.assertEqual(result["tests_per_model"], 8)
-        self.assertEqual(result["estimated_requests_per_run"], 16)
+        self.assertEqual(result["tests_per_model"], 10)
+        self.assertEqual(result["estimated_requests_per_run"], 20)
 
     def test_benchmark_rejects_baseline_as_candidate(self):
         with patch.object(lab, "MODEL", "gpt-6.3-astra"):
@@ -78,8 +100,8 @@ class EvolutionLabTests(unittest.TestCase):
 
     def test_benchmark_compares_and_records_without_promoting(self):
         scores = iter([
-            {"model": lab.MODEL, "score": 0.6, "passed": 4, "total": 8, "results": [], "average_latency_ms": 1000},
-            {"model": "gpt-6.2-sol", "score": 0.8, "passed": 6, "total": 8, "results": [], "average_latency_ms": 900},
+            {"model": lab.MODEL, "score": 0.6, "passed": 5, "total": 10, "results": [], "average_latency_ms": 1000},
+            {"model": "gpt-6.2-sol", "score": 0.8, "passed": 7, "total": 10, "results": [], "average_latency_ms": 900},
         ])
         with patch.object(lab, "client", object()), patch.object(lab, "_run_suite", side_effect=lambda model: next(scores)):
             result = lab.run_benchmark(lab.BenchmarkIn(candidate_model="gpt-6.2-sol"))

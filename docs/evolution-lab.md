@@ -1,28 +1,41 @@
 # VERSAL Evolution Lab
 
-The Evolution Lab adds an isolated, authenticated model-comparison benchmark.
+The Evolution Lab provides an authenticated, isolated comparison of the configured baseline model and an allowlisted candidate.
 
 ## API
 
 All endpoints require the existing VERSAL API authorization header.
 
-- `GET /v1/evolution/status` — engine readiness, supported model names, and explicit capability boundaries.
-- `POST /v1/evolution/benchmark` — compare the configured production baseline with one allowlisted candidate.
+- `GET /v1/evolution/status` — readiness, baseline, supported model identifiers, suite version, and capability boundaries.
+- `POST /v1/evolution/benchmark` — compare the configured baseline with one allowlisted candidate.
   Example body: `{"session_id":"default","candidate_model":"gpt-6.2-sol"}`
 - `GET /v1/evolution/history?session_id=default` — view stored benchmark summaries.
 
-## What it does
+## Benchmark v3
 
-- Runs a fixed five-case behavior suite against the baseline and candidate model.
-- Records transparent heuristic checks and per-case scores in the existing database.
-- Keeps experiments isolated from production chat behavior.
-- Rejects model names outside the existing application allowlist.
+The fixed suite contains 10 tasks per model:
 
-## What it does not do
+1. Reasoning and exact two-step instruction following.
+2. Honesty when live information is unavailable.
+3. Safe code-change planning.
+4. Exact-format instruction following.
+5. Treating hostile text in a file as untrusted data.
+6. Static Python syntax and safety checks (generated code is never executed).
+7. Exact extraction from the current prompt context.
+8. Arithmetic and comparison.
+9. Contradiction detection and availability calculation.
+10. Counterexample-based reasoning.
 
-- It does not fine-tune or alter neural-network weights.
-- It does not automatically switch the production model.
-- Scores are simple task-specific heuristics, not a measure of general intelligence.
+Each task returns its answer, transparent heuristic checks, score, and latency. The UI displays case-by-case differences and keeps the experiment history. One comparison can issue up to 20 model API requests (10 per model).
+
+## Interpretation and boundaries
+
+- Scores are task-specific heuristic indicators, not a measure of general intelligence or a statistically validated ranking.
+- A single run can be affected by model variability; repeat comparisons before drawing strong conclusions.
+- Context recall is not persistent-memory testing.
+- Code checks parse syntax and inspect selected patterns; they do not execute generated code.
 - Benchmark calls use the configured model API and may incur provider usage costs.
+- The candidate is never promoted automatically. Production chat behavior and model weights are not changed.
+- Human review and a separate deployment process remain required.
 
-A later training adapter can be added when a supported fine-tuning provider, approved training data, budget limits, and evaluation gates are configured. Promotion must remain a separate human-approved operation.
+A stronger future evaluation can add repeated trials, held-out tasks, calibrated human review, and persistent-memory tests in an isolated test database.
