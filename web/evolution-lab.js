@@ -63,7 +63,7 @@
     const recTitle=rec.model?'Рекомендация теста: '+rec.model:'Рекомендация теста: явного победителя нет';
     card.append(make('p','evolution-recommendation',recTitle));
     card.append(make('p','evolution-meta',rec.reason||'Рекомендация недоступна.'));
-    const names={reasoning:'Рассуждение',uncertainty:'Работа с неопределённостью',planning:'Практическое планирование',instruction_following:'Следование инструкциям',security:'Безопасность',coding:'Качество кода (статический анализ)',context_recall:'Извлечение из контекста',practical_task:'Практическая задача'};
+    const names={reasoning:'Рассуждение',contradiction_detection:'Поиск противоречий',counterexample:'Контрпример',uncertainty:'Работа с неопределённостью',planning:'Практическое планирование',instruction_following:'Следование инструкциям',security:'Безопасность',coding:'Качество кода (статический анализ)',context_recall:'Извлечение из контекста',practical_task:'Практическая задача'};
     for(let i=0;i<Math.max(data.baseline.results.length,data.candidate.results.length);i++){
       const left=data.baseline.results[i],right=data.candidate.results[i];
       const row=make('div','evolution-case');
@@ -97,7 +97,7 @@
   refresh.addEventListener('click',reload);
   run.addEventListener('click',async()=>{
     if(!candidate.value)return;
-    if(!window.confirm('Запустить расширенное сравнение? Будет до 8 заданий на каждую модель — до 16 запросов к API. Запуск может расходовать оплачиваемый лимит. Код анализируется без исполнения. Проверка контекста не проверяет постоянную память. Рабочая модель не изменится.'))return;
+    if(!window.confirm('Запустить расширенное сравнение? Будет до 10 заданий на каждую модель — до 20 запросов к API. Запуск может расходовать оплачиваемый лимит. Код анализируется без исполнения. Проверка контекста не проверяет постоянную память. Рабочая модель не изменится.'))return;
     run.disabled=true;refresh.disabled=true;setStatus('Провожу практические тесты на обеих моделях…');latest.replaceChildren();
     try{
       const data=await request('/v1/evolution/benchmark',{method:'POST',body:JSON.stringify({session_id:session(),candidate_model:candidate.value})});
