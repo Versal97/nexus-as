@@ -82,7 +82,7 @@
               ? 'Загружаю 3D-модель VERSAL… ' + Math.round(loaded / total * 100) + '% (' + mb + ' МБ)'
               : 'Загружаю 3D-модель VERSAL… ' + mb + ' МБ';
           }, reject);
-        }), 'Загрузка 3D-модели с fal CDN', 120000);
+        }), 'Загрузка 3D-модели с fal CDN', 180000);
         customScene = gltf.scene;
         let hasMesh = false;
         customScene.traverse(node => { if (node.isMesh) hasMesh = true; });
