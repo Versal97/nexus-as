@@ -1,7 +1,7 @@
 /* VERSAL AVATAR + APP UNIVERSE v8.0 */
 (()=> {
  if(window.__versalUniverseV70)return;window.__versalUniverseV70=true;
- const style=document.createElement('link');style.rel='stylesheet';style.href='versal-universe-v70.css?v=4';document.head.append(style);
+ const style=document.createElement('link');style.rel='stylesheet';style.href='versal-universe-v70.css?v=5';document.head.append(style);
  const launcher=document.createElement('button');launcher.type='button';launcher.className='versal-universe-launcher';launcher.innerHTML='<span class="vu-spark" aria-hidden="true">✦</span><span>VERSAL UNIVERSE</span>';launcher.setAttribute('aria-haspopup','dialog');launcher.setAttribute('aria-expanded','false');
  const panel=document.createElement('section');panel.className='versal-universe';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','VERSAL Avatar и App Universe');
  panel.innerHTML=`
@@ -64,7 +64,9 @@
  panel.querySelector('[data-vu-stop]').addEventListener('click',stopVoice);
  listen.addEventListener('click',()=>{
   if(!voiceButton){setStatus('Голосовой модуль ещё не загружен. Обнови страницу.');return;}
+  if(!window.confirm('Разрешаешь VERSAL включить микрофон и начать голосовой разговор?'))return;
   setStatus('Голосовой режим запускается. Разреши доступ к микрофону, если Safari спросит.');
+  window.__versalVoiceUserApproved=true;
   voiceButton.click();
   syncVoiceState();
  });
@@ -76,7 +78,7 @@
   if(app==='studio'){openTools();close();document.querySelector('[data-nav="tools"]')?.classList.add('nav-active');return;}
   if(app==='memory'){openTools();close();document.getElementById('memoryInput')?.scrollIntoView({behavior:'smooth',block:'center'});return;}
   if(app==='control'){close();document.querySelector('[data-nav="servers"]')?.click();return;}
-  if(app==='voice'){close();document.getElementById('voiceMic')?.click();return;}
+  if(app==='voice'){close();const mic=document.getElementById('voiceMic');if(mic&&window.confirm('Разрешаешь VERSAL включить микрофон и начать голосовой разговор?')){window.__versalVoiceUserApproved=true;mic.click();}return;}
   const prompts={developer:'Помоги разработать программный проект: ',research:'Проведи исследование по теме: ',games:'Помоги разработать игру: '};
   ask(prompts[app]||'Помоги с задачей: ');
  }));
