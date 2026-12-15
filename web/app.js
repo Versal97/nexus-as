@@ -599,7 +599,7 @@ async function saveMemoryToCloud(content){
   const {server,token}=config();
   if(!server||!token){saveMemoryItem(content);return false;}
   const existing=readMemoryItems();
-  if(existing.some(item=>/^\\d+$/.test(String(item.id))&&item.content.trim().toLocaleLowerCase('ru-RU')===content.trim().toLocaleLowerCase('ru-RU')))return true;
+  if(existing.some(item=>/^\d+$/.test(String(item.id))&&item.content.trim().toLocaleLowerCase('ru-RU')===content.trim().toLocaleLowerCase('ru-RU')))return true;
   const response=await fetch(server+'/v1/memory',{
     method:'POST',
     headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
