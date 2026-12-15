@@ -52,3 +52,28 @@
 .vu-avatar-stage.is-speaking .vu-avatar-head{animation:vu-head-listen 1.8s ease-in-out infinite}
 @keyframes vu-mouth-talk{from{transform:scaleY(.55) scaleX(.9)}to{transform:scaleY(1.25) scaleX(1.04)}}
 @media(prefers-reduced-motion:reduce){.vu-avatar-stage.is-speaking .vu-mouth{animation:none}}
+
+/* VERSAL AVATAR v7.3 — natural idle movement and expression states. */
+.vu-eye{transform:translateZ(1px);animation:vu-eye-blink 5.4s infinite}
+.vu-eye::after{content:"";position:absolute;inset:-1px 0 0;background:linear-gradient(180deg,#d9a183 0%,#edbea0 68%,#9d6657 100%);border-radius:50%;transform:scaleY(0);transform-origin:top;animation:vu-blink-lid 5.4s infinite}
+.vu-eye i{animation:vu-pupil-drift 7s ease-in-out infinite alternate}
+.vu-eye-right i{animation-delay:-2.3s}
+.vu-brow{transition:transform .28s ease,top .28s ease}
+.vu-mouth{transition:all .22s ease}
+.vu-avatar-stage.is-ready .vu-mouth{height:8px;border-bottom:3px solid #995956;border-radius:0 0 50% 50%}
+.vu-avatar-stage.is-ready .vu-brow-left{transform:translateY(-1px) rotate(-3deg)}
+.vu-avatar-stage.is-ready .vu-brow-right{transform:translateY(-1px) rotate(3deg)}
+.vu-avatar-stage.is-listening .vu-brow{top:59px}
+.vu-avatar-stage.is-listening .vu-brow-left{transform:rotate(-9deg)}
+.vu-avatar-stage.is-listening .vu-brow-right{transform:rotate(9deg)}
+.vu-avatar-stage.is-thinking .vu-eye i{transform:translate(-3px,-1px)}
+.vu-avatar-stage.is-thinking .vu-brow-left{transform:translateY(-2px) rotate(-12deg)}
+.vu-avatar-stage.is-thinking .vu-brow-right{transform:translateY(2px) rotate(8deg)}
+.vu-avatar-stage.is-concerned .vu-brow-left{transform:translateY(3px) rotate(9deg)}
+.vu-avatar-stage.is-concerned .vu-brow-right{transform:translateY(3px) rotate(-9deg)}
+.vu-avatar-stage.is-concerned .vu-mouth{border-bottom-color:#a45c62;transform:scaleX(.82)}
+.vu-avatar-stage.is-speaking .vu-eye::after{animation-duration:4.1s}
+@keyframes vu-blink-lid{0%,43%,46%,88%,91%,100%{transform:scaleY(0)}44.5%,89.5%{transform:scaleY(1)}}
+@keyframes vu-eye-blink{0%,43%,46%,88%,91%,100%{filter:brightness(1)}44.5%,89.5%{filter:brightness(.92)}}
+@keyframes vu-pupil-drift{0%,100%{transform:translate(0,0)}35%{transform:translate(2px,0)}70%{transform:translate(-1px,1px)}}
+@media(prefers-reduced-motion:reduce){.vu-eye,.vu-eye::after,.vu-eye i{animation:none}.vu-eye::after{display:none}.vu-brow,.vu-mouth{transition:none}}
