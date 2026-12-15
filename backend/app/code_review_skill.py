@@ -15,9 +15,9 @@ router = APIRouter(prefix="/v1/skills", tags=["skills"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 
 SECRET_PATTERNS = [
-    re.compile(r"(?i)(api[_-]?key|secret|password|token)\\s*[:=]\\s*['\"]?[^\\s,'\";]+"),
-    re.compile(r"(?i)bearer\\s+[a-z0-9._~+/-]{12,}"),
-    re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"),
+    re.compile(r"(?i)(api[_-]?key|secret|password|token)\s*[:=]\s*['\"]?[^\s,'\";]+"),
+    re.compile(r"(?i)bearer\s+[a-z0-9._~+/-]{12,}"),
+    re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),
 ]
 
 class CodeReviewIn(BaseModel):
