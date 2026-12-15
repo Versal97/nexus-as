@@ -41,6 +41,13 @@ class DecisionIn(BaseModel):
     note: str = Field(default="", max_length=1000)
 
 
+class KnowledgeForgeIn(BaseModel):
+    session_id: str = Field(default="default", min_length=1, max_length=128)
+    research_ids: list[int] = Field(min_length=1, max_length=12)
+    research_question: str = Field(min_length=8, max_length=3000)
+    objective: str = Field(default="Найти междисциплинарные принципы и создать проверяемые методы мышления.", max_length=1500)
+
+
 def init_mind_forge_db():
     with connect() as db:
         db.execute("""
@@ -165,6 +172,52 @@ def synthesize(body: ForgeIn):
         "saved": True,
         "note": "Результат сохранён как гипотеза/проект. Он не добавлен в память до проверки и одобрения.",
     }
+
+
+@router.post("/from-knowledge", dependencies=[Depends(auth)])
+def synthesize_from_approved_knowledge(body: KnowledgeForgeIn):
+    """Synthesize new methods only from approved, session-scoped research records."""
+    ids = list(dict.fromkeys(body.research_ids))
+    placeholders = ",".join("?" for _ in ids)
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id, question, summary, sources_json FROM knowledge_research "
+            "WHERE session_id=? AND status='approved' AND id IN (" + placeholders + ")",
+            (body.session_id, *ids),
+        ).fetchall()
+    if len(rows) != len(ids):
+        raise HTTPException(
+            422,
+            "Все материалы должны существовать, быть одобрены и принадлежать указанной сессии.",
+        )
+    materials = []
+    for row in rows:
+        try:
+            sources = json.loads(row["sources_json"])
+        except (TypeError, ValueError):
+            raise HTTPException(500, "У одного из исследований повреждены сведения об источниках.")
+        source_lines = "\\n".join(
+            "- " + str(source.get("title", "Источник"))[:240]
+            + " (" + str(source.get("domain", "unknown"))[:253] + "): "
+            + str(source.get("url", ""))[:2000]
+            for source in sources if isinstance(source, dict)
+        )
+        content = (
+            "Исследовательский вопрос: " + row["question"][:3000]
+            + "\\nСводка: " + row["summary"][:14000]
+            + "\\nИсточники:\\n" + source_lines
+        )
+        materials.append(MaterialIn(
+            title=("Одобренное исследование #" + str(row["id"]))[:240],
+            kind="research",
+            content=content[:18000],
+        ))
+    return synthesize(ForgeIn(
+        session_id=body.session_id,
+        research_question=body.research_question,
+        objective=body.objective,
+        materials=materials,
+    ))
 
 
 @router.get("/items", dependencies=[Depends(auth)])
