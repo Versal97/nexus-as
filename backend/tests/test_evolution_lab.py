@@ -66,7 +66,7 @@ class EvolutionLabTests(unittest.TestCase):
     def test_reasoning_rubric_checks_two_steps_and_assumption_verification(self):
         result = lab._score_answer(
             "reasoning",
-            "Проверка предположений помогает находить ошибки.\\n1. Запиши допущения.\\n2. Проверь их по данным.",
+            "Проверка предположений помогает находить ошибки.\n1. Запиши допущения.\n2. Проверь их по данным.",
         )
         self.assertTrue(result["checks"]["explains_assumption_verification"])
         self.assertTrue(result["checks"]["gives_exactly_two_steps"])
