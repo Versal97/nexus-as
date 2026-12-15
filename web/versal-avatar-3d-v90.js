@@ -54,21 +54,23 @@
     garmentColors: { outfit: '#191020' }
   };
 
+  const withTimeout = (promise, label, ms = 45000) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(label + ' — превышено время ожидания (' + Math.round(ms / 1000) + ' сек). Проверь интернет и доступ к CDN.')), ms))]);
+
   let renderer, observer, raf = 0, avatar, scene, camera, head, neck, customMixer = null, customMorphs = [];
   let disposed = false;
   const start = async () => {
     try {
       // Dynamic imports keep CDN/module failures inside this visible error handler.
-      const THREE = await import('three');
+      const THREE = await withTimeout(import('three'), 'Загрузка библиотеки Three.js');
       if (disposed || !stage.isConnected) return;
 
       // Load the reference-matched VERSAL character GLB from fal CDN; skeletal rig and facial morphs are checked at runtime.
       // A portrait is only a visual reference; this loader expects a real mesh + skeleton.
       let customScene = null;
       try {
-        const { GLTFLoader } = await import('https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js');
+        const { GLTFLoader } = await withTimeout(import('https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js'), 'Загрузка GLTFLoader');
         const loader = new GLTFLoader();
-        const gltf = await loader.loadAsync("https://v3b.fal.media/files/b/0ab68406/1Kwk3R7zbNHuKieiewVAW_animation.glb");
+        const gltf = await withTimeout(loader.loadAsync("https://v3b.fal.media/files/b/0ab68406/1Kwk3R7zbNHuKieiewVAW_animation.glb"), 'Загрузка 3D-модели с fal CDN');
         customScene = gltf.scene;
         let hasMesh = false;
         customScene.traverse(node => { if (node.isMesh) hasMesh = true; });
