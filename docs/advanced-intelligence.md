@@ -42,3 +42,22 @@ This release does not crawl the web, ingest books, store verified research, fine
 3. Link concepts across domains and detect stale or conflicting claims.
 4. Evaluate retrieval quality with held-out questions and human review.
 5. Propose improvements to specialized skills only after evidence-backed tests.
+
+
+## Domain-aware research integration
+
+The research endpoint accepts an optional `domain_id` from the seven-domain catalog. When supplied, the selected domain's description, topics, and learning objectives guide the research prompt without restricting cross-domain findings. Unknown domain IDs are rejected.
+
+Research records retain their domain tag. Existing databases are migrated additively by adding a nullable `domain_id` column, so older records remain readable and unclassified. The knowledge list endpoint supports an optional `domain_id` filter.
+
+Example request:
+
+```json
+{
+  "session_id": "your-session",
+  "question": "Исследуй современные методы обучения робототехнике",
+  "domain_id": "robotics"
+}
+```
+
+A research result remains pending review and is not added to session memory until the existing explicit approval action is used. Domain tagging is classification and retrieval support, not proof of correctness or model training.
