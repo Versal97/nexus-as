@@ -220,7 +220,7 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
  const status=document.getElementById('serverControlStatus');
  const refresh=document.getElementById('refreshRenderServices');
  const close=document.getElementById('closeServerPanel');
- const cfg=()=>({server:(localStorage.getItem('nexus_server')||'').replace(/\/+$/,''),token:localStorage.getItem('nexus_token')||''});
+ const cfg=()=>({server:(localStorage.getItem('nexus_server')||'https://nexus-ai-api-5zcj.onrender.com').replace(/\/+$/,''),token:localStorage.getItem('nexus_token')||''});
  const request=async(path,options={})=>{
   const {server,token}=cfg();
   if(!server||!token)throw new Error('Сначала сохрани адрес API и токен в профиле.');
