@@ -1,0 +1,61 @@
+name: VERSAL Render runtime smoke test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/app/capability_registry.py"
+      - "backend/app/main.py"
+      - ".github/workflows/render-runtime-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check authenticated Render capability registry
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+
+          base_url="${VERSAL_API_URL%/}"
+          curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            "$base_url/health" >/dev/null
+
+          registry_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/capabilities/registry")"
+
+          printf '%s' "$registry_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          items = {item["id"]: item for item in payload.get("items", [])}
+          required = {"knowledge_research", "mind_forge", "research_cycle"}
+          missing = sorted(required - items.keys())
+          if missing:
+              raise SystemExit("Missing runtime capabilities: " + ", ".join(missing))
+
+          for capability in sorted(required):
+              item = items[capability]
+              if item.get("verification", {}).get("route_registration") != "passed":
+                  raise SystemExit("Route registration failed: " + capability)
+              provider_state = item.get("provider_state")
+              if provider_state not in {"missing", "configured_not_connectivity_tested"}:
+                  raise SystemExit("Unexpected provider readiness state: " + capability)
+              if provider_state == "missing" and item.get("status") != "partial":
+                  raise SystemExit("Missing provider must be reported as partial: " + capability)
+
+          print("PASS: Render is reachable; authenticated registry and all required routes are present.")
+          print("Provider keys are reported separately from live connectivity and credit availability.")
+          '
