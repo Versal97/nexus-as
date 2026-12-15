@@ -77,3 +77,82 @@
 @keyframes vu-eye-blink{0%,43%,46%,88%,91%,100%{filter:brightness(1)}44.5%,89.5%{filter:brightness(.92)}}
 @keyframes vu-pupil-drift{0%,100%{transform:translate(0,0)}35%{transform:translate(2px,0)}70%{transform:translate(-1px,1px)}}
 @media(prefers-reduced-motion:reduce){.vu-eye,.vu-eye::after,.vu-eye i{animation:none}.vu-eye::after{display:none}.vu-brow,.vu-mouth{transition:none}}
+
+
+/* VERSAL AVATAR 8.0 — concept 28: Purple Intelligence, female presentation.
+   CSS-rendered character prototype; not a photorealistic rigged 3D model. */
+.vu-avatar-purple-female .vu-avatar-halo{
+ width:250px;height:250px;
+ background:radial-gradient(circle,#a45cff38 0,#7438c52b 42%,#32145a12 62%,transparent 73%);
+ box-shadow:0 0 46px #9b55ff24;
+}
+.vu-avatar-purple-female .vu-avatar-head{
+ width:128px;height:160px;top:32px;
+ border-radius:49% 49% 46% 46%/42% 42% 55% 55%;
+ background:linear-gradient(105deg,#704535 0%,#bd8468 20%,#efc0a3 47%,#d99b7d 69%,#754735 100%);
+ box-shadow:inset 9px 0 16px #42251f88,inset -8px 0 16px #ffe0c477,0 16px 35px #020817aa;
+}
+.vu-avatar-purple-female .vu-hair{
+ left:-7px;top:-14px;width:142px;height:82px;z-index:1;
+ border-radius:58% 58% 22% 22%;
+ background:linear-gradient(100deg,#05050c 0%,#171326 22%,#302044 43%,#090912 66%,#21132d 84%,#05050b 100%);
+ clip-path:polygon(0 0,100% 0,100% 78%,84% 66%,72% 100%,59% 68%,48% 88%,36% 66%,22% 100%,13% 68%,0 83%);
+ box-shadow:inset 9px 0 14px #b58bff30, inset -8px 0 15px #000;
+}
+.vu-avatar-purple-female .vu-hair::before,
+.vu-avatar-purple-female .vu-hair::after{
+ content:"";position:absolute;top:38px;width:25px;height:144px;z-index:0;
+ border-radius:0 0 55% 55%;
+ background:linear-gradient(90deg,#05050a,#241a34 48%,#08070d);
+}
+.vu-avatar-purple-female .vu-hair::before{left:0;transform:rotate(4deg)}
+.vu-avatar-purple-female .vu-hair::after{right:0;transform:rotate(-4deg)}
+.vu-avatar-purple-female .vu-brow,
+.vu-avatar-purple-female .vu-eye,
+.vu-avatar-purple-female .vu-nose,
+.vu-avatar-purple-female .vu-cheek,
+.vu-avatar-purple-female .vu-mouth,
+.vu-avatar-purple-female .vu-jaw{z-index:2}
+.vu-avatar-purple-female .vu-brow{background:#38252b;height:5px}
+.vu-avatar-purple-female .vu-eye{
+ top:77px;width:27px;height:13px;
+ background:linear-gradient(#fff,#e7dce9);
+ box-shadow:0 0 9px #bd78ff66,0 1px 3px #39251f;
+}
+.vu-avatar-purple-female .vu-eye i{
+ width:11px;height:11px;
+ background:radial-gradient(circle at 35% 28%,#f4dfff 0 10%,#c77aff 22%,#7d36c7 48%,#21102f 75%);
+ box-shadow:0 0 7px 2px #b45cffaa,0 0 0 1px #35164f;
+}
+.vu-avatar-purple-female .vu-eye::after{
+ background:linear-gradient(180deg,#bd8d83 0%,#efc0a3 68%,#9d6657 100%);
+}
+.vu-avatar-purple-female .vu-nose{
+ border-right-color:#a66e6388;border-bottom-color:#a66e6355;
+}
+.vu-avatar-purple-female .vu-cheek{
+ background:#e889a366;filter:blur(7px);
+}
+.vu-avatar-purple-female .vu-mouth{
+ width:31px;left:48px;top:129px;height:8px;
+ border-bottom:3px solid #a34f68;
+}
+.vu-avatar-purple-female .vu-avatar-neck{
+ background:linear-gradient(90deg,#81513f,#e3ae91 48%,#80503e);
+}
+.vu-avatar-purple-female .vu-avatar-shoulders{
+ width:204px;height:91px;top:198px;
+ background:linear-gradient(100deg,#160d27,#49305f 48%,#100b1d);
+ box-shadow:inset 0 7px 15px #d5a5ff44,0 -8px 28px #a45cff2b;
+}
+.vu-avatar-purple-female .vu-avatar-stage{filter:saturate(1.06)}
+.vu-avatar-purple-female.is-listening .vu-avatar-halo,
+.vu-avatar-purple-female.is-speaking .vu-avatar-halo{
+ box-shadow:0 0 55px #a75cff55;
+}
+.vu-avatar-purple-female.is-speaking .vu-mouth{
+ background:linear-gradient(#4b233d,#b54b82 55%,#f1a9c5);
+}
+@media(prefers-reduced-motion:reduce){
+ .vu-avatar-purple-female .vu-avatar-halo{animation:none}
+}
