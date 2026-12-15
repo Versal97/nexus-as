@@ -76,6 +76,16 @@ CAPABILITY_DEFINITIONS = [
                        "Результат остаётся pending; одобрение, исполнение кода и production-изменения не выполняются."],
     },
     {
+        "id": "mathematical_reasoning",
+        "name": "Математическое и количественное рассуждение",
+        "status": "available",
+        "source": "backend/app/reasoning_lab.py",
+        "endpoints": ["/v1/reasoning/status", "/v1/reasoning/calculate"],
+        "tests": ["backend/tests/test_reasoning_lab.py"],
+        "execution": "Детерминированные ограниченные вычисления, подстановка переменных, математические функции и логические сравнения без вызова AI-провайдера.",
+        "conditions": ["Поддерживается ограниченный набор выражений; это не автоматическое доказательство произвольных теорем."],
+    },
+    {
         "id": "coding",
         "name": "Разработка и изменение кода",
         "status": "planned",
