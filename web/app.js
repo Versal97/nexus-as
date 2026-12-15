@@ -352,10 +352,7 @@ async function runCognitiveCouncil(){
   const data=await responseJson(response);
   const perspectives=(data.perspectives||[]).map(item=>{
    const title={analyst:'АНАЛИТИК',skeptic:'КРИТИК',verifier:'ПРОВЕРЯЮЩИЙ'}[item.role]||item.role;
-   return title+'\n'+(item.summary||'')+
-    ...(item.findings||[]).map(value=>'• '+value)+
-    ...(item.risks||[]).map(value=>'Риск: '+value)+
-    ...(item.unknowns||[]).map(value=>'Неизвестно: '+value);
+   return [title,item.summary||'',...(item.findings||[]).map(value=>'• '+value),...(item.risks||[]).map(value=>'Риск: '+value),...(item.unknowns||[]).map(value=>'Неизвестно: '+value)].filter(Boolean).join('\\n');
   });
   const synthesis=data.synthesis||{};
   waiting.textContent=[
