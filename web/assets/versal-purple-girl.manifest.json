@@ -14,11 +14,11 @@
   "riggingRequestId": "01a27984-535b-7ff2-af98-83e4fe83cc5b",
   "skeleton": "Mixamo humanoid; fingers requested",
   "animations": [
-    "idle",
-    "walking",
-    "running"
+    "procedural-idle-breathing-and-weight-shift"
   ],
   "facialMorphTargets": "not yet verified; expression controls activate only when matching morph targets exist",
   "identityVerification": "New Hunyuan 3D Pro single-image reconstruction installed as candidate; facial likeness and iPhone Safari loading require visual/browser verification.",
-  "notes": "Latest candidate GLB is static unless animation tracks are present. Rigging and animation must be verified separately before claiming animated behavior."
+  "notes": "Latest Hunyuan candidate now has procedural idle motion in the browser loader. Walking/running clips are not claimed as connected: the older rigged GLBs are separate assets and must not be assumed compatible with this mesh. Facial morph targets remain unverified.",
+  "proceduralIdleMotion": true,
+  "walkingRunningStatus": "pending-compatible-rig-and-retarget-verification"
 }
