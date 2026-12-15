@@ -16,3 +16,7 @@
 - The current configured VERSAL model generates the suggestions.
 
 Both APIs are authenticated and read-only with respect to user data and external systems.
+
+## Provider model defaults
+
+Default model IDs are refreshed to current documented API models: `gpt-6-luna`, `claude-sonnet-5-5`, and `gemini-3.8-flash`. Override them with the environment variables above if an account does not have access to a default model.
