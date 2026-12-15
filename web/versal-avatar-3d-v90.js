@@ -71,7 +71,7 @@
       try {
         const { GLTFLoader } = await withTimeout(import('https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js'), 'Загрузка GLTFLoader');
         const loader = new GLTFLoader();
-        const modelUrl = "https://nexus-ai-api-5zcj.onrender.com/v1/avatar/model.glb";
+        const modelUrl = "https://nexus-ai-api-5zcj.onrender.com/v1/avatar/model.glb?v=2";
         loadingNote.textContent = 'Соединяюсь с сервером 3D-модели VERSAL…';
         const gltf = await withTimeout(new Promise((resolve, reject) => {
           loader.load(modelUrl, resolve, progress => {
