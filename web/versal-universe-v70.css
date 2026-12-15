@@ -165,3 +165,8 @@
 .vu-avatar-3d-ready .vu-avatar-3d-canvas{filter:drop-shadow(0 10px 24px #a04fff25)}
 @media(max-width:390px){.vu-avatar-stage{height:285px;min-height:260px}}
 @media(prefers-reduced-motion:reduce){.vu-avatar-3d-canvas{filter:none}}
+
+/* VERSAL v8.8: only the single inline female avatar is allowed in the avatar stage. */
+.vu-avatar-stage > :not(.vu-avatar-inline-fallback){display:none!important;visibility:hidden!important}
+.vu-avatar-stage::before,.vu-avatar-stage::after{content:none!important;display:none!important}
+.vu-avatar-stage .vu-avatar-inline-fallback{display:block!important;visibility:visible!important;opacity:1!important;z-index:10!important}
