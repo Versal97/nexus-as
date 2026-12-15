@@ -37,7 +37,7 @@ if(voiceSelect){
 }
 function setVoiceStatus(text){if(voiceStatus)voiceStatus.textContent=text}
 function handleAvatarVoiceCommand(rawText){
- const phrase=String(rawText||'').toLowerCase().replace(/ё/g,'е').replace(/[.,!?;:]/g,' ').replace(/\\s+/g,' ').trim();
+ const phrase=String(rawText||'').toLowerCase().replace(/ё/g,'е').replace(/[.,!?;:]/g,' ').replace(/\s+/g,' ').trim();
  if(/подойди ближе|приблизься|подвинься ближе|подойди ко мне|стань ближе|ближе ко мне/.test(phrase)){
   if(window.__versalAvatarMove){window.__versalAvatarMove('closer');setVoiceStatus('Подхожу ближе.');return true;}
  }
