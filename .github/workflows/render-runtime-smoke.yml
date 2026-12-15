@@ -36,6 +36,26 @@ jobs:
             -H "Accept: application/json" \
             "$base_url/v1/capabilities/registry")"
 
+          status_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/status")"
+
+          printf '%s' "$status_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          storage = payload.get("storage") or {}
+          engine = storage.get("engine")
+          if engine == "turso" or storage.get("cloud_configured"):
+              print("PASS: persistent Turso cloud storage is configured.")
+          elif storage.get("persistent_disk_configured"):
+              print("PASS: Render persistent disk is configured for SQLite.")
+          else:
+              print("WARNING: storage is not confirmed persistent; memory may be lost after restart or redeploy.")
+              print("Storage engine:", engine or "unknown")
+          '
+
           printf '%s' "$registry_json" | python -c '
           import json, sys
 
