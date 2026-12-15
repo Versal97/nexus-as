@@ -302,7 +302,8 @@ $('#historySearch')?.addEventListener('input',renderChatList);
 $('#historyBtn')?.addEventListener('click',()=>{historyPanel.hidden=!historyPanel.hidden;renderChatList()});
 $('#closeHistory').onclick=()=>historyPanel.hidden=true;
 
-const getServer=()=>storageGet('nexus_server')||'';
+const DEFAULT_API_SERVER='https://nexus-ai-api-5zcj.onrender.com';
+const getServer=()=>storageGet('nexus_server')||DEFAULT_API_SERVER;
 const getToken=()=>storageGet('nexus_token')||'';
 
 function createSessionId(){
