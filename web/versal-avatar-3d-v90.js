@@ -1,0 +1,188 @@
+/* VERSAL AI — realistic human avatar v9.0.
+ * HumanForge MakeHuman-based rigged human, CC0 model assets.
+ * Long black hair, violet-tinted eyes, dark violet outfit, ARKit facial expressions.
+ * Microphone access is not requested here; animation follows existing voice UI state only.
+ */
+import * as THREE from 'three';
+import { HumanAvatar, loadHumanPackage } from 'humanforge/human';
+
+(() => {
+  'use strict';
+  const stage = document.querySelector('.vu-avatar-stage');
+  if (!stage || stage.dataset.vu3dInit) return;
+  stage.dataset.vu3dInit = 'loading';
+
+  const ASSETS = 'https://cdn.jsdelivr.net/gh/abdulrehman043/humanforge@b629cbc9106f0565c909c4fa15cd91e5c98b38cf/assets/human';
+  const CONFIG = {
+    gender: 0,
+    age: 0.16,
+    muscle: 0.46,
+    weight: 0.47,
+    height: 0.5,
+    proportions: 0.5,
+    cupSize: 0.5,
+    firmness: 0.5,
+    african: 0.05,
+    asian: 0.05,
+    caucasian: 0.9,
+    detail: {},
+    skin: 'young_caucasian_female',
+    skinTint: '#fff7f1',
+    eyes: 'deepblue',
+    eyebrows: 'eyebrow001',
+    eyebrowColor: '#17101f',
+    eyelashes: 'eyelashes01',
+    hair: 'long01',
+    hairColor: '#090711',
+    clothes: ['gown01'],
+    garmentColors: { outfit: '#21132f' }
+  };
+
+  let renderer, observer, raf = 0, avatar, scene, camera, head, neck;
+  let disposed = false;
+  const start = async () => {
+    try {
+      const pkg = await loadHumanPackage(ASSETS);
+      if (disposed || !stage.isConnected) return;
+      avatar = new HumanAvatar(pkg);
+      avatar.textureSize = '1k';
+      avatar.anisotropy = 2;
+      avatar.normalMaps = false;
+      await avatar.setConfig(CONFIG);
+      if (disposed || !stage.isConnected) { avatar.dispose(); return; }
+
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(26, 1, 0.05, 40);
+      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.setClearColor(0x000000, 0);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      renderer.domElement.className = 'vu-avatar-3d-canvas';
+      renderer.domElement.setAttribute('role', 'img');
+      renderer.domElement.setAttribute('aria-label', 'Реалистичный женский 3D-аватар VERSAL: длинные чёрные волосы, фиолетовые глаза и живая мимика');
+      renderer.domElement.style.touchAction = 'pan-y';
+      stage.append(renderer.domElement);
+
+      scene.add(avatar.group);
+      scene.add(new THREE.HemisphereLight(0xfff1e8, 0x211329, 1.8));
+      const key = new THREE.DirectionalLight(0xffe6d9, 2.6);
+      key.position.set(-2.8, 3.8, 4.5);
+      scene.add(key);
+      const fill = new THREE.DirectionalLight(0xc9a7ff, 1.05);
+      fill.position.set(3.2, 1.4, 3.2);
+      scene.add(fill);
+      const rim = new THREE.DirectionalLight(0x8e4cff, 1.7);
+      rim.position.set(-2, 2.4, -3);
+      scene.add(rim);
+
+      // A restrained violet tint keeps the iris texture readable rather than turning the whole eye purple.
+      const eyeMesh = avatar.group.getObjectByName('eyes-high-poly');
+      const eyeMaterials = eyeMesh ? (Array.isArray(eyeMesh.material) ? eyeMesh.material : [eyeMesh.material]) : [];
+      eyeMaterials.forEach(material => {
+        if (material.color) material.color.set('#e5d4ff');
+        if (material.emissive) {
+          material.emissive.set('#351052');
+          material.emissiveIntensity = 0.12;
+        }
+      });
+
+      head = avatar.bones.find(b => b.name.endsWith(':Head')) || avatar.bones.find(b => b.name.endsWith('Head'));
+      neck = avatar.bones.find(b => b.name.endsWith(':Neck')) || avatar.bones.find(b => b.name.endsWith('Neck'));
+
+      const resize = () => {
+        if (!renderer || !stage.isConnected) return;
+        const width = Math.max(1, stage.clientWidth);
+        const height = Math.max(1, stage.clientHeight);
+        renderer.setSize(width, height, false);
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+        frameCamera();
+      };
+      const frameCamera = () => {
+        if (!avatar || !camera || !renderer) return;
+        const metrics = avatar.metrics();
+        const targetY = metrics.headY - 0.19;
+        const viewHeight = 0.76;
+        const distance = (viewHeight / 2) / Math.tan(camera.fov * Math.PI / 360) / Math.min(1, camera.aspect * 1.1);
+        camera.position.set(0, targetY + 0.015, distance);
+        camera.lookAt(0, targetY, 0);
+      };
+      observer = new ResizeObserver(resize);
+      observer.observe(stage);
+      resize();
+
+      let pointerX = 0, targetX = 0, pointerY = 0, targetY = 0;
+      stage.addEventListener('pointermove', event => {
+        if (event.pointerType === 'touch') return;
+        const rect = stage.getBoundingClientRect();
+        targetX = ((event.clientX - rect.left) / rect.width - 0.5) * 0.12;
+        targetY = ((event.clientY - rect.top) / rect.height - 0.5) * 0.055;
+      }, { passive: true });
+      stage.addEventListener('pointerleave', () => { targetX = 0; targetY = 0; }, { passive: true });
+
+      let nextBlink = 2.3 + Math.random() * 1.5;
+      let blinkStart = -1;
+      const clock = new THREE.Clock();
+      const animate = () => {
+        if (disposed || !stage.isConnected) {
+          observer?.disconnect();
+          avatar?.dispose();
+          renderer?.dispose();
+          return;
+        }
+        raf = requestAnimationFrame(animate);
+        if (document.hidden || stage.closest('.versal-universe')?.hidden) return;
+        const t = clock.getElapsedTime();
+        pointerX += (targetX - pointerX) * 0.035;
+        pointerY += (targetY - pointerY) * 0.035;
+        if (head) {
+          head.rotation.y = Math.sin(t * 0.31) * 0.035 + pointerX;
+          head.rotation.x = Math.sin(t * 0.43) * 0.012 + pointerY;
+          head.rotation.z = Math.sin(t * 0.22) * 0.008;
+        }
+        if (neck) neck.rotation.y = Math.sin(t * 0.28) * 0.018 + pointerX * 0.22;
+
+        if (t >= nextBlink && blinkStart < 0) blinkStart = t;
+        let blink = 0;
+        if (blinkStart >= 0) {
+          const p = (t - blinkStart) / 0.16;
+          blink = p < 0.5 ? p * 2 : Math.max(0, (1 - p) * 2);
+          if (p >= 1) {
+            blinkStart = -1;
+            nextBlink = t + 2.8 + Math.random() * 2.4;
+          }
+        }
+        avatar.setExpression('eyeBlinkLeft', blink);
+        avatar.setExpression('eyeBlinkRight', blink);
+
+        const speaking = stage.classList.contains('is-speaking');
+        const listening = stage.classList.contains('is-listening');
+        avatar.setExpression('jawOpen', speaking ? 0.055 + Math.abs(Math.sin(t * 10.5)) * 0.24 : 0);
+        avatar.setExpression('mouthSmile', speaking ? 0.08 : (listening ? 0.12 : 0.18));
+        avatar.setExpression('browInnerUp', listening ? 0.12 : 0.035);
+        renderer.render(scene, camera);
+      };
+      stage.dataset.vu3dInit = 'ready';
+      stage.classList.add('vu-avatar-3d-ready');
+      stage.querySelector('.vu-avatar-inline-fallback')?.setAttribute('aria-hidden', 'true');
+      animate();
+    } catch (error) {
+      stage.dataset.vu3dInit = 'fallback';
+      stage.classList.remove('vu-avatar-3d-ready');
+      stage.querySelector('.vu-avatar-3d-canvas')?.remove();
+      console.warn('VERSAL realistic 3D avatar fallback:', error);
+    }
+  };
+
+  const cleanup = () => {
+    disposed = true;
+    if (raf) cancelAnimationFrame(raf);
+    observer?.disconnect();
+    avatar?.dispose();
+    renderer?.dispose();
+  };
+  window.addEventListener('pagehide', event => { if (!event.persisted) cleanup(); }, { once: true });
+  start();
+})();
