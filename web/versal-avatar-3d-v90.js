@@ -14,7 +14,7 @@ import { HumanAvatar, loadHumanPackage } from 'humanforge/human';
 
   const ASSETS = 'https://cdn.jsdelivr.net/gh/abdulrehman043/humanforge@b629cbc9106f0565c909c4fa15cd91e5c98b38cf/assets/human';
   const CONFIG = {
-    gender: 0,
+    gender: 0.9,
     age: 0.16,
     muscle: 0.36,
     weight: 0.44,
@@ -174,12 +174,15 @@ import { HumanAvatar, loadHumanPackage } from 'humanforge/human';
         renderer.render(scene, camera);
       };
       stage.dataset.vu3dInit = 'ready';
+      stage.removeAttribute('data-vu3d-error');
       stage.classList.add('vu-avatar-3d-ready');
       stage.querySelector('.vu-avatar-inline-fallback')?.setAttribute('aria-hidden', 'true');
       animate();
     } catch (error) {
       stage.dataset.vu3dInit = 'fallback';
       stage.classList.remove('vu-avatar-3d-ready');
+      stage.setAttribute('data-vu3d-error', String(error?.message || error).slice(0,180));
+      console.error('VERSAL 3D avatar initialization failed:', error);
       stage.querySelector('.vu-avatar-3d-canvas')?.remove();
       console.warn('VERSAL realistic 3D avatar fallback:', error);
     }

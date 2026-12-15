@@ -166,10 +166,7 @@
 @media(max-width:390px){.vu-avatar-stage{height:330px!important;min-height:300px!important}}
 @media(prefers-reduced-motion:reduce){.vu-avatar-3d-canvas{filter:none}}
 
-/* VERSAL v8.8: only the single inline female avatar is allowed in the avatar stage. */
-.vu-avatar-stage > :not(.vu-avatar-inline-fallback){display:none!important;visibility:hidden!important}
-.vu-avatar-stage::before,.vu-avatar-stage::after{content:none!important;display:none!important}
-.vu-avatar-stage .vu-avatar-inline-fallback{display:block!important;visibility:visible!important;opacity:1!important;z-index:10!important}
+/* Removed legacy rule that hid the WebGL canvas. */
 
 /* VERSAL UNIVERSE 8.9 — honest integration states and iPhone-friendly cards. */
 .vu-avatar-note{margin:5px auto 13px!important;color:#c5a9ed!important;font-size:11px!important;}
@@ -196,3 +193,9 @@
 .vu-avatar-3d-canvas{filter:drop-shadow(0 12px 30px #a04fff30)}
 .vu-avatar-card h3,.vu-avatar-card .vu-avatar-note{display:none!important}
 @media(max-width:390px){.vu-avatar-stage{height:390px!important;min-height:350px!important}}
+
+
+/* Critical rendering fix: the real 3D canvas must never be hidden by legacy fallback selectors. */
+.vu-avatar-stage>.vu-avatar-3d-canvas{display:block!important;visibility:visible!important;opacity:1!important;position:absolute!important;inset:0!important;width:100%!important;height:100%!important;z-index:12!important}
+.vu-avatar-stage[data-vu3d-init="loading"]{background:radial-gradient(ellipse at 50% 52%,#8c45d72b 0%,transparent 72%)!important}
+.vu-avatar-stage[data-vu3d-init="fallback"]{background:transparent!important}
