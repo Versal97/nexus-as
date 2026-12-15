@@ -1,6 +1,6 @@
 """Isolated, reversible checks for VERSAL long-term memory storage.
 
-The probe uses a unique synthetic session and always removes its probe rows.
+The probe uses a unique synthetic session and always attempts to remove its probe rows.
 It never reads, exports, or modifies a user's real memories.
 """
 import json
@@ -28,6 +28,8 @@ def _run_probe() -> dict:
     marker_one = "VERSAL-MEMORY-PROBE-" + probe_id + "-ONE"
     marker_two = "VERSAL-MEMORY-PROBE-" + probe_id + "-TWO"
     checks = {}
+    error_type = None
+    cleanup_confirmed = False
     try:
         with connect() as db:
             if not _table_exists(db, "memories"):
@@ -40,6 +42,9 @@ def _run_probe() -> dict:
                 "INSERT INTO memories(session_id, content) VALUES (?, ?)",
                 (session_a, marker_two),
             )
+        # Read through a fresh connection: this verifies committed persistence,
+        # not merely visibility inside the writer's transaction.
+        with connect() as db:
             own = db.execute(
                 "SELECT content FROM memories WHERE session_id=? ORDER BY id ASC",
                 (session_a,),
@@ -48,25 +53,30 @@ def _run_probe() -> dict:
                 "SELECT content FROM memories WHERE session_id=? ORDER BY id ASC",
                 (session_b,),
             ).fetchall()
-            checks["write_and_read"] = [row["content"] for row in own] == [marker_one, marker_two]
+            values = [row["content"] for row in own]
+            checks["committed_write_and_read"] = values == [marker_one, marker_two]
             checks["session_isolation"] = len(other) == 0
-            checks["ordered_retrieval"] = [row["content"] for row in own] == [marker_one, marker_two]
-            db.execute("DELETE FROM memories WHERE session_id IN (?, ?)", (session_a, session_b))
-            remaining = db.execute(
-                "SELECT COUNT(*) AS n FROM memories WHERE session_id IN (?, ?)",
-                (session_a, session_b),
-            ).fetchone()["n"]
-            checks["cleanup"] = remaining == 0
+            checks["ordered_retrieval"] = values == [marker_one, marker_two]
     except Exception as exc:
+        error_type = type(exc).__name__
         checks["probe_completed"] = False
-        return {
-            "status": "failed",
-            "checks": checks,
-            "error_type": type(exc).__name__,
-            "note": "The probe uses synthetic session IDs only; inspect the database if cleanup could not be confirmed.",
-        }
+    finally:
+        try:
+            with connect() as db:
+                db.execute(
+                    "DELETE FROM memories WHERE session_id IN (?, ?)",
+                    (session_a, session_b),
+                )
+                remaining = db.execute(
+                    "SELECT COUNT(*) AS n FROM memories WHERE session_id IN (?, ?)",
+                    (session_a, session_b),
+                ).fetchone()["n"]
+                cleanup_confirmed = remaining == 0
+        except Exception as exc:
+            error_type = error_type or type(exc).__name__
+    checks["cleanup"] = cleanup_confirmed
     passed = sum(bool(value) for value in checks.values())
-    return {
+    result = {
         "status": "passed" if passed == len(checks) and checks else "failed",
         "checks": checks,
         "passed": passed,
@@ -76,6 +86,9 @@ def _run_probe() -> dict:
         "user_memory_read": False,
         "user_memory_modified": False,
     }
+    if error_type:
+        result["error_type"] = error_type
+    return result
 
 
 def init_memory_evaluation_db():
@@ -99,30 +112,23 @@ def memory_evaluation_status():
         latest = db.execute(
             "SELECT status, created_at FROM memory_evaluation_runs ORDER BY id DESC LIMIT 1"
         ).fetchone()
+        memory_ready = _table_exists(db, "memories")
     return {
         "engine": "VERSAL LONG-TERM MEMORY EVALUATION",
-        "state": "ready" if _table_exists_safe() else "memory_table_missing",
+        "state": "ready" if memory_ready else "memory_table_missing",
         "runs": count,
         "latest": dict(latest) if latest else None,
         "coverage": [
-            "write_and_read",
+            "committed_write_and_read",
             "session_isolation",
             "ordered_retrieval",
             "cleanup",
         ],
         "limitations": [
-            "This checks storage behavior, not whether recalled facts are semantically correct.",
+            "This checks storage persistence, not whether recalled facts are semantically correct.",
             "It does not measure model learning or change model weights.",
         ],
     }
-
-
-def _table_exists_safe() -> bool:
-    try:
-        with connect() as db:
-            return _table_exists(db, "memories")
-    except Exception:
-        return False
 
 
 @router.post("/run", dependencies=[Depends(auth)])
