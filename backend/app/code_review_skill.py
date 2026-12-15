@@ -106,6 +106,8 @@ def skill_catalog():
             "status": "available",
             "endpoint": "/v1/skills/code-review",
             "patch_proposals_endpoint": "/v1/skills/patch-proposals",
+            "publish_approved_patch_endpoint": "/v1/skills/patch-proposals/{proposal_id}/apply",
+            "publish_mode": "new_branch_and_draft_pull_request_only",
             "approval_endpoint": "/v1/skills/patch-proposals/{proposal_id}/decision",
             "execution": "read_only_review",
             "can_modify_files": False,
