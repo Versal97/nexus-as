@@ -1,0 +1,31 @@
+/* VERSAL AVATAR + APP UNIVERSE v7.0 — progressive enhancement */
+.versal-universe-launcher{position:fixed;z-index:42;right:14px;bottom:calc(env(safe-area-inset-bottom) + 82px);border:1px solid rgba(126,190,255,.5);border-radius:999px;padding:11px 15px;background:linear-gradient(135deg,#193a62,#101a35);color:#eff7ff;font:700 12px system-ui;box-shadow:0 8px 28px #0008;display:flex;align-items:center;gap:8px}
+.versal-universe-launcher .vu-spark{font-size:17px;color:#8bd5ff}
+.versal-universe{position:fixed;z-index:80;inset:0;background:rgba(3,7,17,.88);backdrop-filter:blur(18px);color:#eef5ff;overflow:auto;padding:calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 28px);font-family:system-ui,-apple-system,sans-serif}
+.versal-universe[hidden]{display:none}
+.vu-shell{max-width:760px;margin:0 auto}
+.vu-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.vu-kicker{font-size:10px;letter-spacing:.2em;color:#82c9ff;font-weight:800}
+.vu-top h2{margin:4px 0;font-size:23px}
+.vu-close{width:40px;height:40px;border:1px solid #ffffff25;border-radius:14px;background:#ffffff0d;color:white;font-size:21px}
+.vu-tabs{display:flex;gap:8px;margin:18px 0}
+.vu-tab{flex:1;padding:11px;border:1px solid #ffffff20;border-radius:13px;background:#ffffff09;color:#c7d7ed;font-weight:700}
+.vu-tab[aria-selected=true]{background:#17375b;border-color:#76bfff88;color:#fff}
+.vu-avatar-card{border:1px solid #78bfff38;border-radius:24px;padding:22px;background:radial-gradient(ellipse at 50% 0%,#1d4b77 0,#111d36 52%,#0b1222 100%);text-align:center}
+.vu-orb{width:124px;height:124px;margin:6px auto 16px;border-radius:50%;display:grid;place-items:center;font-size:46px;color:#dff5ff;background:radial-gradient(circle at 35% 30%,#e6fbff,#73caff 18%,#2665a5 48%,#101b38 72%);box-shadow:0 0 30px #58baff77,inset 0 0 22px #ffffff80;animation:vu-breathe 3s ease-in-out infinite}
+.vu-orb.is-listening{animation:vu-listen 1s ease-in-out infinite}
+@keyframes vu-breathe{50%{transform:scale(1.045);box-shadow:0 0 48px #58baffaa,inset 0 0 22px #fff9}}
+@keyframes vu-listen{50%{transform:scale(1.09);filter:hue-rotate(25deg);box-shadow:0 0 60px #7ce9ff}}
+.vu-avatar-card h3{margin:0;font-size:19px}.vu-avatar-card p{color:#aabbd3;font-size:12px;line-height:1.55;max-width:440px;margin:8px auto 15px}
+.vu-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:9px}
+.vu-action{border:1px solid #79bfff55;border-radius:13px;padding:11px 14px;background:#183858;color:#f4f9ff;font-weight:750}
+.vu-action.secondary{background:#ffffff0b;border-color:#ffffff24}
+.vu-status{min-height:18px;margin:12px 0 0!important;color:#83d7ff!important}
+.vu-app-heading{margin:22px 2px 10px;font-size:15px}
+.vu-app-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.vu-app{min-width:0;text-align:left;border:1px solid #ffffff1c;border-radius:17px;padding:14px;background:linear-gradient(145deg,#172943,#0e1729);color:#f2f7ff}
+.vu-app-icon{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:#234b72;color:#a9e2ff;font-size:19px;margin-bottom:9px}
+.vu-app b{display:block;font-size:13px}.vu-app small{display:block;margin-top:5px;color:#9eafc7;font-size:10px;line-height:1.4}
+.vu-footnote{font-size:10px;line-height:1.5;color:#8294ae;margin:15px 3px}
+@media(min-width:620px){.vu-app-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.vu-avatar-card{padding:30px}}
+@media(prefers-reduced-motion:reduce){.vu-orb,.vu-orb.is-listening{animation:none}}
