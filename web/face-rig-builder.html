@@ -25,7 +25,22 @@ import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/js
 import {GLTFExporter} from 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/exporters/GLTFExporter.js';
 import {OrbitControls} from 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/controls/OrbitControls.js';
 const MODEL='https://nexus-ai-api-5zcj.onrender.com/v1/avatar/model.glb';
-const DATA={"points":{"brow_left":{"localPosition":{"x":0.023752,"y":1.567779,"z":0.09084}},"brow_right":{"localPosition":{"x":-0.017062,"y":1.566813,"z":0.09368}},"eye_left_inner":{"localPosition":{"x":0.057119,"y":1.571369,"z":0.073312}},"eye_left_outer":{"localPosition":{"x":-0.049687,"y":1.571792,"z":0.08339}},"eye_right_inner":{"localPosition":{"x":0.005208,"y":1.538753,"z":0.120947}},"eye_right_outer":{"localPosition":{"x":-0.022168,"y":1.503477,"z":0.091003}},"mouth_left":{"localPosition":{"x":0.005686,"y":1.498884,"z":0.101787}},"mouth_right":{"localPosition":{"x":0.002578,"y":1.472273,"z":0.092003}},"upper_lip":{"localPosition":{"x":0.004231,"y":1.501563,"z":0.096805},"estimated":true},"lower_lip":{"localPosition":{"x":0.004428,"y":1.488524,"z":0.096624}},"chin":{"localPosition":{"x":0.004231,"y":1.463524,"z":0.094805},"estimated":true}}};
+const DATA={"points":{
+"forehead_center":{"localPosition":{"x":0.002638,"y":1.574499,"z":0.104776}},
+"brow_left":{"localPosition":{"x":0.023752,"y":1.567779,"z":0.09084}},
+"brow_right":{"localPosition":{"x":-0.017062,"y":1.566813,"z":0.09368}},
+"eye_left_inner":{"localPosition":{"x":0.057119,"y":1.571369,"z":0.073312}},
+"eye_left_outer":{"localPosition":{"x":-0.049687,"y":1.571792,"z":0.08339}},
+"eye_right_inner":{"localPosition":{"x":0.005208,"y":1.538753,"z":0.120947}},
+"eye_right_outer":{"localPosition":{"x":-0.022168,"y":1.503477,"z":0.091003}},
+"nose_bridge":{"localPosition":{"x":0.030797,"y":1.505744,"z":0.08762}},
+"nose_tip":{"localPosition":{"x":0.00372,"y":1.517282,"z":0.107741}},
+"mouth_left":{"localPosition":{"x":0.005686,"y":1.498884,"z":0.101787}},
+"mouth_right":{"localPosition":{"x":0.002578,"y":1.472273,"z":0.092003}},
+"upper_lip":{"localPosition":{"x":0.004231,"y":1.501563,"z":0.096805},"estimated":true},
+"lower_lip":{"localPosition":{"x":0.004428,"y":1.488524,"z":0.096624}},
+"chin":{"localPosition":{"x":0.004231,"y":1.463524,"z":0.094805},"estimated":true}
+}};
 const $=id=>document.getElementById(id);let scene,camera,renderer,controls,root,meshes=[],morphMeshes=[],sourceAnimations=[],morphNames=['Blink_Left','Blink_Right','Mouth_Open','Smile','Brows_Up'];
 const point=k=>DATA.points[k]?.localPosition;
 const dist2=(a,b)=>{const x=a.x-b.x,y=a.y-b.y,z=a.z-b.z;return x*x+y*y+z*z};
