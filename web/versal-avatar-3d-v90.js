@@ -62,13 +62,13 @@
       const THREE = await import('three');
       if (disposed || !stage.isConnected) return;
 
-      // Load the temporarily selected VERSAL character GLB from fal CDN; this draft may be static and unrigged.
+      // Load the reference-matched VERSAL character GLB from fal CDN; skeletal rig and facial morphs are checked at runtime.
       // A portrait is only a visual reference; this loader expects a real mesh + skeleton.
       let customScene = null;
       try {
         const { GLTFLoader } = await import('https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js');
         const loader = new GLTFLoader();
-        const gltf = await loader.loadAsync("https://v3b.fal.media/files/b/0ab68291/4Q5G5uczpVxtQjl6nLsQN_base_basic_pbr.glb");
+        const gltf = await loader.loadAsync("https://v3b.fal.media/files/b/0ab683fb/U8djEjdo9T8oHQfhL6Cvi_base_basic_pbr.glb");
         customScene = gltf.scene;
         let hasMesh = false;
         customScene.traverse(node => { if (node.isMesh) hasMesh = true; });
