@@ -36,6 +36,19 @@ if(voiceSelect){
  voiceSelect.value=storageGet(voiceChoiceKey)||'coral';
 }
 function setVoiceStatus(text){if(voiceStatus)voiceStatus.textContent=text}
+function handleAvatarVoiceCommand(rawText){
+ const phrase=String(rawText||'').toLowerCase().replace(/ё/g,'е').replace(/[.,!?;:]/g,' ').replace(/\\s+/g,' ').trim();
+ if(/подойди ближе|приблизься|подвинься ближе|подойди ко мне|стань ближе|ближе ко мне/.test(phrase)){
+  if(window.__versalAvatarMove){window.__versalAvatarMove('closer');setVoiceStatus('Подхожу ближе.');return true;}
+ }
+ if(/отодвинься дальше|отойди дальше|отодвинься|отойди|шагни назад|назад подальше|дальше от меня|стань дальше/.test(phrase)){
+  if(window.__versalAvatarMove){window.__versalAvatarMove('farther');setVoiceStatus('Отхожу дальше.');return true;}
+ }
+ if(/вернись на место|обычное расстояние|верни исходное расстояние|покажи полностью/.test(phrase)){
+  if(window.__versalAvatarMove){window.__versalAvatarMove('reset');setVoiceStatus('Возвращаюсь на обычное расстояние.');return true;}
+ }
+ return false;
+}
 function unlockVoiceAudio(){
  try{
   const AudioContextClass=window.AudioContext||window.webkitAudioContext;
@@ -139,6 +152,7 @@ async function startVoiceCapture(){
    const data=await response.json();
    if(!voiceSessionActive||captureSessionId!==voiceSessionId)return;
    if(!data.text?.trim())throw new Error('Не удалось распознать слова. Попробуй говорить громче и повторить.');
+   if(handleAvatarVoiceCommand(data.text))return;
    input.value=data.text.trim();input.dispatchEvent(new Event('input',{bubbles:true}));
    setVoiceStatus('Речь распознана — отправляю запрос…');
    if(!voiceSessionActive||captureSessionId!==voiceSessionId)return;
