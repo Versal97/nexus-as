@@ -382,7 +382,7 @@ def decide_mind_forge_item(item_id: int, body: DecisionIn):
         db.execute(
             "UPDATE mind_forge_items SET status=?, decision_note=?, reviewed_at=CURRENT_TIMESTAMP "
             "WHERE id=? AND session_id=? AND status='pending'",
-            (body.decision, body.note, item_id, body.session_id),
+            ("approved" if body.decision == "approve" else "rejected", body.note, item_id, body.session_id),
         )
     return {
         "id": item_id,
