@@ -10,7 +10,7 @@ class CapabilityRegistryTests(unittest.TestCase):
             [SimpleNamespace(path="/v1/chat"), SimpleNamespace(path="/v1/documents/analyze")],
             checked_at="2026-12-14T18:00:00+00:00",
         )
-        self.assertEqual(snapshot["source"], "live_fastapi_route_table_and_github_actions")
+        self.assertEqual(snapshot["source"], "live_openapi_path_table_and_github_actions")
         self.assertEqual(snapshot["checked_at"], "2026-12-14T18:00:00+00:00")
         items = {item["id"]: item for item in snapshot["items"]}
         self.assertEqual(items["conversation"]["status"], "available")
