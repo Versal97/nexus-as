@@ -28,6 +28,8 @@ def redact(text):
 
 def tracked_context():
     names = run(["git", "ls-files"]).stdout.splitlines()
+    # Put the actual frontend entry points first so backend files cannot consume the context budget.
+    names.sort(key=lambda name: (0 if name in {"web/index.html", "web/app.js"} else 1 if name.startswith("web/") else 2, name))
     chunks, total = [], 0
     for name in names:
         if not name.startswith(ALLOWED_PREFIXES):
@@ -35,9 +37,11 @@ def tracked_context():
         path = Path(name)
         if path.suffix not in {".py", ".js", ".html", ".css"}:
             continue
-        if not path.is_file() or path.stat().st_size > 18000:
+        if not path.is_file():
             continue
         content = redact(path.read_text(encoding="utf-8", errors="replace"))
+        if len(content) > 18000:
+            content = content[:18000] + "\\n[FILE TRUNCATED FOR CONTEXT]\n"
         piece = f"\n--- FILE: {name} ---\n{content}\n"
         if total + len(piece) > MAX_CONTEXT_CHARS:
             break
