@@ -25,6 +25,7 @@ webSearchToggle?.addEventListener('change',()=>storageSet(webSearchKey,String(we
 const voiceMic=$('#voiceMic'), voiceStatus=$('#voiceStatus'), voiceSelect=$('#voiceSelect'), voiceAutoSpeak=$('#voiceAutoSpeak');
 const voiceAutoKey='versal_voice_auto', voiceChoiceKey='versal_voice_choice';
 let voiceSessionActive=false, voiceRecorder=null, voiceStream=null, voiceChunks=[], voiceAudio=null, voiceBusy=false, voiceAudioContext=null, voiceAudioSource=null;
+let voiceSessionId=0,voiceTranscribeController=null;
 let voiceMonitorTimer=null, voiceAnalyser=null, voiceAnalyserSource=null, voiceAnalyserData=null, voiceSpeechDetectedAt=0, voiceLastSoundAt=0, voiceStarting=false;
 if(voiceAutoSpeak)voiceAutoSpeak.checked=storageGet(voiceAutoKey)!=='false';
 const voiceOptions=[['coral','Coral — мягкий'],['alloy','Alloy — нейтральный'],['ash','Ash — низкий'],['ballad','Ballad — выразительный'],['echo','Echo'],['fable','Fable'],['onyx','Onyx — глубокий'],['nova','Nova'],['sage','Sage'],['shimmer','Shimmer'],['verse','Verse']];
@@ -100,9 +101,12 @@ function stopVoiceCapture(){
  voiceMic?.classList.remove('listening');
 }
 async function startVoiceCapture(){
+ const captureSessionId=voiceSessionId;
  if(!navigator.mediaDevices?.getUserMedia)throw new Error('Safari не предоставил доступ к микрофону. Разреши микрофон для этого сайта в настройках iPhone.');
  if(!window.MediaRecorder)throw new Error('Запись аудио не поддерживается этой версией Safari. Обнови iOS.');
- voiceStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+ const acquiredStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+ if(!voiceSessionActive||captureSessionId!==voiceSessionId){acquiredStream.getTracks().forEach(track=>track.stop());return;}
+ voiceStream=acquiredStream;
  const supported=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(type=>window.MediaRecorder.isTypeSupported?.(type));
  let recorder;
  try{recorder=supported?new MediaRecorder(voiceStream,{mimeType:supported}):new MediaRecorder(voiceStream)}
@@ -112,6 +116,11 @@ async function startVoiceCapture(){
  recorder.onerror=event=>{voiceSessionActive=false;stopVoiceCapture();setVoiceStatus(event.error?.message||'Ошибка записи микрофона')};
  recorder.onstop=async()=>{
   stopVoiceMonitor();
+  if(!voiceSessionActive||captureSessionId!==voiceSessionId){
+   if(voiceRecorder===recorder)voiceRecorder=null;
+   if(voiceStream){voiceStream.getTracks().forEach(track=>track.stop());voiceStream=null;}
+   voiceMic?.classList.remove('listening');return;
+  }
   const heardSpeech=voiceSpeechDetectedAt>0;voiceSpeechDetectedAt=0;
   const mime=recorder.mimeType||voiceChunks[0]?.type||'audio/mp4';
   const extension=mime.includes('webm')?'webm':mime.includes('wav')?'wav':'m4a';
@@ -124,17 +133,21 @@ async function startVoiceCapture(){
    voiceBusy=true;setVoiceStatus('Распознаю речь…');
    const {server,token}=voiceConfig(),form=new FormData();
    form.append('file',audioBlob,'voice.'+extension);
-   const response=await fetch(server+'/v1/audio/transcribe',{method:'POST',headers:{Authorization:'Bearer '+token},body:form});
+   const controller=new AbortController();voiceTranscribeController=controller;
+   const response=await fetch(server+'/v1/audio/transcribe',{method:'POST',headers:{Authorization:'Bearer '+token},body:form,signal:controller.signal});
    if(!response.ok){let detail='Ошибка распознавания: HTTP '+response.status;try{detail=(await response.json()).detail||detail}catch{}throw new Error(detail)}
    const data=await response.json();
+   if(!voiceSessionActive||captureSessionId!==voiceSessionId)return;
    if(!data.text?.trim())throw new Error('Не удалось распознать слова. Попробуй говорить громче и повторить.');
    input.value=data.text.trim();input.dispatchEvent(new Event('input',{bubbles:true}));
    setVoiceStatus('Речь распознана — отправляю запрос…');
+   if(!voiceSessionActive||captureSessionId!==voiceSessionId)return;
    await send();
-  }catch(error){setVoiceStatus(error.message||'Ошибка голосового ввода')}
+  }catch(error){if(voiceSessionActive&&captureSessionId===voiceSessionId&&error.name!=='AbortError')setVoiceStatus(error.message||'Ошибка голосового ввода')}
   finally{
    voiceBusy=false;
-   if(voiceSessionActive)resumeVoiceCapture();
+   voiceTranscribeController=null;
+   if(voiceSessionActive&&captureSessionId===voiceSessionId)resumeVoiceCapture();
   }
  };
  try{recorder.start()}catch(error){stopVoiceCapture();throw new Error('Не удалось начать запись: '+(error.message||'ошибка Safari'))}
@@ -173,24 +186,19 @@ voiceMic?.addEventListener('click',async(event)=>{
  if(!event.isTrusted&&window.__versalVoiceUserApproved!==true){setVoiceStatus('Для запуска голосового режима требуется твоё явное подтверждение.');return;}
  window.__versalVoiceUserApproved=false;
  unlockVoiceAudio();
- if(voiceBusy)return;
- if(voiceRecorder&&voiceRecorder.state==='recording'){
-  voiceSessionActive=false;
-  setVoiceStatus('Голосовой режим остановлен');
-  stopVoiceCapture();
-  return;
- }
- if(voiceSessionActive){
-  voiceSessionActive=false;
-  if(voiceAudioSource){try{voiceAudioSource.stop()}catch{}voiceAudioSource=null}
-  if(voiceAudio){voiceAudio.pause();voiceAudio=null}
+ if(voiceSessionActive||voiceRecorder||voiceBusy||voiceStarting){
+  voiceSessionActive=false;voiceSessionId++;
+  voiceTranscribeController?.abort();voiceTranscribeController=null;
+  if(voiceAudioSource){try{voiceAudioSource.stop()}catch{}voiceAudioSource=null;}
+  if(voiceAudio){voiceAudio.pause();voiceAudio=null;}
   stopVoiceCapture();setVoiceStatus('Голосовой режим остановлен');return;
  }
  try{
-  voiceConfig();voiceSessionActive=true;
-  if(voiceAudio){voiceAudio.pause();voiceAudio=null}
+  voiceConfig();voiceSessionId++;voiceSessionActive=true;
+  if(voiceAudio){voiceAudio.pause();voiceAudio=null;}
   voiceStarting=true;await startVoiceCapture();voiceStarting=false;
- }catch(error){voiceStarting=false;voiceSessionActive=false;stopVoiceCapture();setVoiceStatus(error.message||'Не удалось запустить микрофон')}
+  if(voiceSessionActive)setVoiceStatus('Слушаю… Говори — отправлю фразу автоматически после паузы');
+ }catch(error){voiceStarting=false;if(voiceSessionActive){voiceSessionActive=false;voiceSessionId++;stopVoiceCapture();setVoiceStatus(error.message||'Не удалось запустить микрофон');}}
 });
 const modelKey='nexus_model', reasoningKey='nexus_reasoning';
 modelSelect.value=storageGet(modelKey)||'gpt-6.3-astra';

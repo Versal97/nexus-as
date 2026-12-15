@@ -1,4 +1,4 @@
-/* VERSAL AVATAR 8.1 — real-time Three.js 3D bust prototype.
+/* VERSAL AVATAR 8.2 — resilient Three.js bust with always-visible CSS female fallback.
  * Graceful CSS fallback remains active if WebGL or the CDN is unavailable.
  * No external model files, trackers, or backend changes. */
 (()=> {
@@ -131,6 +131,8 @@
  };
  loadThree().then(start).catch(error=>{
   stage.dataset.vu3dInit='fallback';
+  stage.classList.add('vu-avatar-fallback-visible');
+  stage.querySelector('.vu-avatar-3d-canvas')?.remove();
   console.warn('VERSAL 3D avatar fallback:',error);
  });
 })();
