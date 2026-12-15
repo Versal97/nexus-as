@@ -1,15 +1,18 @@
 {
   "name": "VERSAL Purple Intelligence",
-  "asset": "https://v3b.fal.media/files/b/0ab68040/y6DL47eyuZ5B8fjZ9iRLx_rigged_character.glb",
+  "asset": "https://v3b.fal.media/files/b/0ab683fb/U8djEjdo9T8oHQfhL6Cvi_base_basic_pbr.glb",
+  "preview": "https://v3b.fal.media/files/b/0ab683fc/qMXB18ZgpDduvjzRvNrwQ_render.jpg",
+  "identityReference": "https://v3b.fal.media/files/b/0ab6823b/rjIrRB1VUTv3b24hGGyVb_C2frs1e3.png",
   "status": "installed-external-cdn-pending-browser-verification",
   "format": "glb",
-  "rig": "rigged humanoid model; runtime bone discovery enabled",
-  "animations": [
-    "walking",
-    "running",
-    "additional animation (separate GLB output)"
-  ],
+  "fileSizeBytes": 11115788,
+  "generation": "fal-ai/hyper3d/rodin/v2.5",
+  "requestId": "01a27980-ca8c-7db2-9feb-9ef12c934551",
+  "mesh": "50K Quad",
+  "materials": "PBR high textures",
+  "rig": "A/T-pose generation requested; skeletal rig not yet verified",
+  "animations": [],
   "facialMorphTargets": "not yet verified; expression controls activate only when matching morph targets exist",
-  "identityReference": "Original approved portrait remains the visual identity anchor; exact likeness is not guaranteed by automated rigging.",
-  "notes": "The website loader now requests this selected rigged GLB directly from fal CDN. External CDN availability and CORS, iPhone Safari rendering, model orientation/scale, and facial morph targets still require live browser verification."
+  "identityVerification": "Preview inspected against supplied reference; overall outfit, hair silhouette and full-body proportions are close, exact face likeness remains unverified.",
+  "notes": "The website loader points to this reference-derived GLB. External CDN availability/CORS, iPhone Safari rendering, orientation/scale, skeletal bones and facial morph targets require live browser verification. This is a static 3D mesh until rigging and animation are verified."
 }
