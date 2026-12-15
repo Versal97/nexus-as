@@ -3,6 +3,7 @@ services:
     name: nexus-ai-api
     runtime: docker
     rootDir: backend
+    autoDeploy: true
     plan: free
     healthCheckPath: /health
     envVars:
