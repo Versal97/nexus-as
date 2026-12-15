@@ -76,7 +76,12 @@ def apply_approved_patch(proposal_id: str, body: ApplyPatchIn):
         }
     if not row["proposed_source"]:
         raise HTTPException(409, "В заявке нет сохранённого текста исправления. Создайте новую заявку.")
+    proposed_hash = hashlib.sha256(row["proposed_source"].encode("utf-8")).hexdigest()
+    if proposed_hash != row["proposed_sha256"]:
+        raise HTTPException(409, "Сохранённый текст исправления не совпадает с контрольной суммой заявки.")
     base_branch = VERSAL_GITHUB_BASE_BRANCH
+    if not re.fullmatch(r"[A-Za-z0-9._/-]{1,120}", base_branch) or ".." in base_branch:
+        raise HTTPException(503, "Некорректно настроено имя основной ветки GitHub.")
     encoded_path = urllib.parse.quote(row["file_path"], safe="/")
     encoded_base = urllib.parse.quote(base_branch, safe="")
     current = github_request("GET", f"/repos/{repo}/contents/{encoded_path}?ref={encoded_base}")
