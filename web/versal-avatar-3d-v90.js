@@ -114,8 +114,10 @@
       // Load the matching walk cycle generated for this exact Mixamo-rigged character.
       // It is optional: if the CDN is unavailable, the character still moves physically with a subtle step cycle.
       try {
+        const { GLTFLoader: WalkingGLTFLoader } = await withTimeout(import('https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js'), 'Подключение загрузчика анимации ходьбы');
+        const walkLoader = new WalkingGLTFLoader();
         const walkingUrl = 'https://v3b.fal.media/files/b/0ab685e1/1Xo1co51MFIsPb3OjbxG9_walking.glb';
-        const walkingGltf = await withTimeout(new Promise((resolve, reject) => loader.load(walkingUrl, resolve, undefined, reject)), 'Загрузка анимации ходьбы VERSAL', 60000);
+        const walkingGltf = await withTimeout(new Promise((resolve, reject) => walkLoader.load(walkingUrl, resolve, undefined, reject)), 'Загрузка анимации ходьбы VERSAL', 60000);
         if (walkingGltf.animations?.length && customMixer) {
           walkAction = customMixer.clipAction(walkingGltf.animations[0]);
           walkAction.setLoop(THREE.LoopRepeat);
