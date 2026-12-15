@@ -58,7 +58,10 @@
  if(voiceButton)voiceObserver.observe(voiceButton,{attributes:true,attributeFilter:['class']});
  if(voiceStatus)voiceObserver.observe(voiceStatus,{childList:true,subtree:true,characterData:true});
  const stopVoice=()=>{
-  if(voiceButton?.classList.contains('listening'))voiceButton.click();
+  if(voiceButton?.classList.contains('listening')){
+   window.__versalVoiceUserApproved=true;
+   voiceButton.click();
+  }
   orb.classList.remove('is-listening','is-speaking');listen.disabled=false;setStatus('Голосовой режим остановлен.');
  };
  panel.querySelector('[data-vu-stop]').addEventListener('click',stopVoice);
