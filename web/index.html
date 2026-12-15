@@ -29,7 +29,7 @@
 .server-panel-note,.server-empty{color:#8fa0b8;font-size:11px;line-height:1.5;margin:14px 2px}
 @media(max-width:390px){.server-control-panel{inset:calc(env(safe-area-inset-top) + 6px) 6px calc(env(safe-area-inset-bottom) + 82px);padding:16px 12px}.server-panel-head h2{font-size:19px}.server-panel-toolbar{font-size:10px}}
 </style><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js","humanforge/human":"https://esm.sh/gh/abdulrehman043/humanforge@b629cbc9106f0565c909c4fa15cd91e5c98b38cf/src/human/index.ts?external=three"}}</script>
-</head>
+<link rel="stylesheet" href="versal-modules.css?v=1"></head>
 <body>
 <aside id="historyPanel" class="history-panel" aria-label="История чатов" hidden><div class="history-heading"><b>История</b><button id="closeHistory" class="ghost" type="button" aria-label="Закрыть">✕</button></div><label class="history-search-wrap"><span aria-hidden="true">⌕</span><input id="historySearch" type="search" autocomplete="off" placeholder="Поиск запросов и диалогов" aria-label="Поиск запросов и диалогов"></label><div id="historyList" class="history-list"></div></aside>
 <main><section id="chat" class="chat"><div class="welcome"><div class="orb">✦</div><h1>Привет. Я VERSAL.</h1><p>Задай вопрос — начнём.</p></div></section>
@@ -38,7 +38,7 @@
   <div class="tools-sheet-grabber"></div>
   <div class="tools-sheet-header"><div><h2>Инструменты</h2><p>Создавай, загружай и настраивай</p></div><button id="closeTools" class="tools-close" type="button" aria-label="Закрыть инструменты">✕</button></div>
 
-  <div class="tools-section-label">ТВОРЧЕСТВО</div>
+  <section class="versal-modules" aria-label="Центр модулей VERSAL"><h3>Центр модулей</h3><p class="versal-modules-intro">Пять направлений VERSAL AI. Диагностика работает в режиме чтения; изменения серверов по-прежнему требуют отдельного подтверждения.</p><div class="versal-module-grid"><button class="versal-module-card" type="button" data-versal-module="avatar"><span class="versal-module-icon">🧍</span><b>3D-мир VERSAL</b><small>Открыть виртуального персонажа и VERSAL UNIVERS</small></button><button class="versal-module-card" type="button" data-versal-module="security"><span class="versal-module-icon">🛡️</span><b>Кибербезопасность</b><small>Проверить API и реестр защищённых возможностей</small></button><button class="versal-module-card" type="button" data-versal-module="analytics"><span class="versal-module-icon">📊</span><b>Аналитика</b><small>Сводка состояния API и доступных функций</small></button><button class="versal-module-card" type="button" data-versal-module="creative"><span class="versal-module-icon">🎨</span><b>Творческая студия</b><small>Изображения, музыка, видео и заставки</small></button><button class="versal-module-card" type="button" data-versal-module="servers"><span class="versal-module-icon">☁️</span><b>Управление серверами</b><small>Мониторинг Render, история деплоев и подтверждаемые действия</small></button></div><div id="versalModulesStatus" class="versal-module-status" role="status" aria-live="polite">Модули готовы. Выбери направление.</div><div class="versal-module-actions"><button type="button" data-versal-module="security">Проверить безопасность</button><button type="button" data-versal-module="analytics">Обновить аналитику</button></div></section><div class="tools-section-label">ТВОРЧЕСТВО</div>
   <div class="tools-grid">
    <button id="generateImage" class="tool-menu-item" type="button"><span>✦</span><b>Создать изображение</b><small>Генерация по описанию</small></button>
    <label class="tool-menu-item file-picker"><span>＋</span><b>Добавить фото</b><small>Выбрать изображение</small><input id="imageInput" type="file" accept="image/png,image/jpeg,image/webp"></label>
@@ -333,7 +333,7 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
 
 
 
-<script src="./evolution-engine.js?v=5"></script>
+<script src="versal-modules.js?v=1"></script><script src="./evolution-engine.js?v=5"></script>
 <script src="versal-universe-v70.js?v=15"></script>
 <script type="module" src="versal-avatar-3d-v90.js?v=35"></script>
 </body></html>
