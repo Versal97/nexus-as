@@ -160,7 +160,7 @@
       renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: 'high-performance' });
       // Keep GPU work bounded on laptops and phones; the avatar remains sharp enough at this scale.
       const isTouchDevice = window.matchMedia?.('(pointer: coarse)').matches;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.0 : 1.25));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice ? 0.85 : 1.0));
       renderer.setClearColor(0x000000, 0);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -287,15 +287,17 @@
         const t = clock.elapsedTime;
         customMixer?.update(delta);
         cameraZoom += (cameraTargetZoom - cameraZoom) * Math.min(1, delta * 2.4);
-        if (camera && cameraCenter) {
+        if (camera && cameraCenter && Math.abs(cameraZoom - cameraTargetZoom) > 0.001) {
           camera.position.z = cameraCenter.z + cameraBaseDistance * cameraZoom;
           camera.lookAt(cameraCenter);
         }
-        // Gentle breathing and natural weight shift for unrigged/static candidate meshes.
-        // If a real animation mixer is present, this adds only a restrained idle layer.
-        avatar.group.position.y = baseAvatarY + Math.sin(t * 1.65) * 0.006;
-        avatar.group.rotation.y = baseAvatarRotY + Math.sin(t * 0.32) * 0.022;
-        avatar.group.rotation.z = baseAvatarRotZ + Math.sin(t * 0.78) * 0.004;
+        // Avoid adding a second procedural sway on top of the imported rig animation.
+        // Procedural idle motion is reserved for static/unrigged fallback models.
+        if (!customMixer) {
+          avatar.group.position.y = baseAvatarY + Math.sin(t * 1.65) * 0.006;
+          avatar.group.rotation.y = baseAvatarRotY + Math.sin(t * 0.32) * 0.022;
+          avatar.group.rotation.z = baseAvatarRotZ + Math.sin(t * 0.78) * 0.004;
+        }
         pointerX += (targetX - pointerX) * 0.035;
         pointerY += (targetY - pointerY) * 0.035;
         // Do not overwrite bones driven by the imported skeletal idle clip.
