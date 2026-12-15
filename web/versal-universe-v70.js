@@ -1,7 +1,7 @@
 /* VERSAL AVATAR + APP UNIVERSE v7.0 */
 (()=> {
  if(window.__versalUniverseV70)return;window.__versalUniverseV70=true;
- const style=document.createElement('link');style.rel='stylesheet';style.href='versal-universe-v70.css?v=1';document.head.append(style);
+ const style=document.createElement('link');style.rel='stylesheet';style.href='versal-universe-v70.css?v=2';document.head.append(style);
  const launcher=document.createElement('button');launcher.type='button';launcher.className='versal-universe-launcher';launcher.innerHTML='<span class="vu-spark" aria-hidden="true">✦</span><span>VERSAL UNIVERSE</span>';launcher.setAttribute('aria-haspopup','dialog');launcher.setAttribute('aria-expanded','false');
  const panel=document.createElement('section');panel.className='versal-universe';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','VERSAL Avatar и App Universe');
  panel.innerHTML=`
@@ -25,9 +25,7 @@
  </div>`;
  document.body.append(launcher,panel);
  const status=panel.querySelector('.vu-status'),orb=panel.querySelector('.vu-avatar-stage'),listen=panel.querySelector('[data-vu-listen]');
- let recognition=null;
  const setStatus=t=>status.textContent=t;
- const stop=()=>{try{recognition?.stop()}catch{};recognition=null;orb.classList.remove('is-listening');listen.disabled=false;};
  const open=()=>{panel.hidden=false;launcher.setAttribute('aria-expanded','true');};
  const close=()=>{panel.hidden=true;launcher.setAttribute('aria-expanded','false');launcher.focus();};
  launcher.addEventListener('click',open);panel.querySelector('.vu-close').addEventListener('click',close);
