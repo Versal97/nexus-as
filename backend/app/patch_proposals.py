@@ -1,8 +1,12 @@
 """Human-reviewed, non-applying code patch proposals."""
+import base64
 import difflib
 import hashlib
 import json
 import re
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import PurePosixPath
 from typing import Literal, Optional
 from uuid import uuid4
@@ -11,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from .db import connect
+from .config import VERSAL_GITHUB_TOKEN, VERSAL_GITHUB_REPOSITORY, VERSAL_GITHUB_BASE_BRANCH
 from .security import auth
 
 router = APIRouter(prefix="/v1/skills", tags=["skills"])
@@ -74,15 +79,28 @@ def init_patch_proposals_db():
                 language TEXT NOT NULL,
                 base_sha256 TEXT NOT NULL,
                 proposed_sha256 TEXT NOT NULL,
+                proposed_source TEXT NOT NULL DEFAULT '',
                 diff_text TEXT NOT NULL,
                 rationale TEXT NOT NULL DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'pending'
                     CHECK(status IN ('pending', 'approved', 'rejected')),
                 review_note TEXT NOT NULL DEFAULT '',
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                reviewed_at DATETIME
+                reviewed_at DATETIME,
+                application_branch TEXT NOT NULL DEFAULT '',
+                application_pr_url TEXT NOT NULL DEFAULT '',
+                applied_at DATETIME
             )
         """)
+        columns = {row['name'] for row in db.execute('PRAGMA table_info(code_patch_proposals)')}
+        for name, definition in {
+            'proposed_source': "TEXT NOT NULL DEFAULT ''",
+            'application_branch': "TEXT NOT NULL DEFAULT ''",
+            'application_pr_url': "TEXT NOT NULL DEFAULT ''",
+            'applied_at': 'DATETIME',
+        }.items():
+            if name not in columns:
+                db.execute('ALTER TABLE code_patch_proposals ADD COLUMN ' + name + ' ' + definition)
         db.execute("""
             CREATE INDEX IF NOT EXISTS code_patch_proposals_session_status
             ON code_patch_proposals(session_id, status, created_at)
@@ -100,10 +118,10 @@ def create_patch_proposal(body: PatchProposalIn):
     with connect() as db:
         db.execute(
             "INSERT INTO code_patch_proposals "
-            "(id, session_id, file_path, language, base_sha256, proposed_sha256, diff_text, rationale) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "(id, session_id, file_path, language, base_sha256, proposed_sha256, proposed_source, diff_text, rationale) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (proposal_id, body.session_id, body.file_path, body.language,
-             base_hash, proposed_hash, diff, body.rationale.strip()),
+             base_hash, proposed_hash, body.proposed_source, diff, body.rationale.strip()),
         )
     return {
         "proposal_id": proposal_id,
