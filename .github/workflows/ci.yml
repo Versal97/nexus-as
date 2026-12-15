@@ -46,6 +46,7 @@ jobs:
       - name: Check frontend JavaScript
         run: |
           node --check web/app.js
+          node --check web/versal-avatar-3d-v90.js
           node --check web/self-learning.js
           node --check web/evolution-engine.js
           node --check web/evolution-lab.js
