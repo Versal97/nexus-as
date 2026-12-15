@@ -62,17 +62,17 @@
       const THREE = await import('three');
       if (disposed || !stage.isConnected) return;
 
-      // Load the selected VERSAL Purple Intelligence rigged GLB from fal CDN.
+      // Load the temporarily selected VERSAL character GLB from fal CDN; this draft may be static and unrigged.
       // A portrait is only a visual reference; this loader expects a real mesh + skeleton.
       let customScene = null;
       try {
         const { GLTFLoader } = await import('https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js');
         const loader = new GLTFLoader();
-        const gltf = await loader.loadAsync("https://v3b.fal.media/files/b/0ab68040/y6DL47eyuZ5B8fjZ9iRLx_rigged_character.glb");
+        const gltf = await loader.loadAsync("https://v3b.fal.media/files/b/0ab68291/4Q5G5uczpVxtQjl6nLsQN_base_basic_pbr.glb");
         customScene = gltf.scene;
-        let hasSkinnedMesh = false;
-        customScene.traverse(node => { if (node.isSkinnedMesh) hasSkinnedMesh = true; });
-        if (!hasSkinnedMesh) throw new Error('Файл открылся, но в нём не найдена скелетная 3D-модель.');
+        let hasMesh = false;
+        customScene.traverse(node => { if (node.isMesh) hasMesh = true; });
+        if (!hasMesh) throw new Error('Файл открылся, но в нём не найдена геометрия 3D-модели.');
         if (gltf.animations?.length) customMixer = new THREE.AnimationMixer(customScene);
         gltf.animations?.forEach(clip => customMixer?.clipAction(clip).play());
       } catch (assetError) {
