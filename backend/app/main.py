@@ -56,7 +56,7 @@ app = FastAPI(title="VERSAL AI API", version="1.2.1")
 
 # Public, fixed-source proxy for the VERSAL avatar asset.
 # The upstream URL is intentionally hard-coded (not user-controlled) to avoid SSRF.
-VERSAL_AVATAR_MODEL_URL = "https://v3b.fal.media/files/b/0ab685e3/8vj-LW_ApEqH4In26Cdnu_animation.glb"
+VERSAL_AVATAR_MODEL_URL = "https://v3b.fal.media/files/b/0ab685e1/FzXeMx9nDzL6Ol0DSAD5L_rigged_character.glb"
 
 @app.get("/v1/avatar/model.glb")
 def serve_versal_avatar_model():
@@ -73,7 +73,7 @@ def serve_versal_avatar_model():
 
     headers = {
         "Content-Type": upstream.headers.get("Content-Type", "model/gltf-binary"),
-        "Cache-Control": "public, max-age=3600",
+        "Cache-Control": "no-store, max-age=0",
         "Access-Control-Allow-Origin": "*",
     }
     content_length = upstream.headers.get("Content-Length")
