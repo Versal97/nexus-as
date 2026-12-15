@@ -34,20 +34,34 @@
   const page=tab.dataset.vuTab;panel.querySelectorAll('[data-vu-tab]').forEach(x=>x.setAttribute('aria-selected',String(x===tab)));
   panel.querySelectorAll('[data-vu-page]').forEach(x=>x.hidden=x.dataset.vuPage!==page);
  }));
- const voiceButton=document.getElementById('voiceMic');
- const stopVoice=()=>{if(voiceButton?.classList.contains('listening'))voiceButton.click();orb.classList.remove('is-listening');listen.disabled=false;setStatus('Голосовой режим остановлен.');};
+ const voiceButton=document.getElementById('voiceMic'),voiceStatus=document.getElementById('voiceStatus');
+ const syncVoiceState=()=>{
+  const micActive=!!voiceButton?.classList.contains('listening');
+  const message=voiceStatus?.textContent||'';
+  const speaking=message.includes('VERSAL отвечает голосом');
+  const active=micActive||speaking||/запускается|обрабатываю|Распознаю|отправляю запрос|Готовлю голосовой ответ/i.test(message);
+  orb.classList.toggle('is-listening',micActive);
+  orb.classList.toggle('is-speaking',speaking);
+  listen.disabled=active;
+  if(speaking)setStatus('VERSAL говорит. Можно слушать ответ.');
+  else if(micActive)setStatus('Слушаю тебя. Говори — VERSAL обработает запрос.');
+  else if(active)setStatus(message||'Обрабатываю голосовой запрос…');
+  else if(/остановлен|ошибка|не удалось|не поддерживается|не предоставил/i.test(message))setStatus(message);
+  else setStatus('Готов к разговору');
+ };
+ const voiceObserver=new MutationObserver(syncVoiceState);
+ if(voiceButton)voiceObserver.observe(voiceButton,{attributes:true,attributeFilter:['class']});
+ if(voiceStatus)voiceObserver.observe(voiceStatus,{childList:true,subtree:true,characterData:true});
+ const stopVoice=()=>{
+  if(voiceButton?.classList.contains('listening'))voiceButton.click();
+  orb.classList.remove('is-listening','is-speaking');listen.disabled=false;setStatus('Голосовой режим остановлен.');
+ };
  panel.querySelector('[data-vu-stop]').addEventListener('click',stopVoice);
  listen.addEventListener('click',()=>{
   if(!voiceButton){setStatus('Голосовой модуль ещё не загружен. Обнови страницу.');return;}
-  voiceButton.click();orb.classList.add('is-listening');listen.disabled=true;
   setStatus('Голосовой режим запускается. Разреши доступ к микрофону, если Safari спросит.');
-  const observer=new MutationObserver(()=>{
-   const active=voiceButton.classList.contains('listening');
-   if(active)setStatus('Слушаю тебя. Говори — VERSAL обработает запрос и ответит голосом.');
-   else{orb.classList.remove('is-listening');listen.disabled=false;setStatus('Голосовой режим завершён.');observer.disconnect();}
-  });
-  observer.observe(voiceButton,{attributes:true,attributeFilter:['class']});
-  setTimeout(()=>observer.disconnect(),120000);
+  voiceButton.click();
+  syncVoiceState();
  });
  const openTools=()=>{const p=document.getElementById('toolsPanel');if(p)p.hidden=false;};
  const ask=(prompt)=>{const input=document.getElementById('message');if(input){input.value=prompt;input.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('send')?.click();}close();};
