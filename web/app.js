@@ -169,7 +169,9 @@ async function speakAnswer(text){
   }
  }catch(error){setVoiceStatus(error.message||'Не удалось озвучить ответ')}
 }
-voiceMic?.addEventListener('click',async()=>{
+voiceMic?.addEventListener('click',async(event)=>{
+ if(!event.isTrusted&&window.__versalVoiceUserApproved!==true){setVoiceStatus('Для запуска голосового режима требуется твоё явное подтверждение.');return;}
+ window.__versalVoiceUserApproved=false;
  unlockVoiceAudio();
  if(voiceBusy)return;
  if(voiceRecorder&&voiceRecorder.state==='recording'){
