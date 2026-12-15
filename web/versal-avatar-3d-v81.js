@@ -3,7 +3,8 @@
  * No external model files, trackers, or backend changes. */
 (()=> {
  const stage=document.querySelector('.vu-avatar-stage');
- if(!stage||stage.dataset.vu3dInit)return;
+ // The inline SVG is the single source of truth for the visible avatar; do not stack a second 3D face over it.
+ if(!stage||stage.querySelector('.vu-avatar-inline-fallback')||stage.dataset.vu3dInit)return;
  stage.dataset.vu3dInit='loading';
  const loadThree=()=>new Promise((resolve,reject)=>{
   if(window.THREE){resolve(window.THREE);return;}
