@@ -108,11 +108,11 @@ def research_knowledge(body: ResearchIn):
     domain_context = ""
     if domain:
         domain_context = (
-            "\\n\\nНаправление VERSAL: " + domain["name"]
-            + "\\nОписание: " + domain["description"]
-            + "\\nРекомендуемые темы: " + ", ".join(domain["topics"])
-            + "\\nЦели анализа: " + "; ".join(domain["objectives"])
-            + "\\nИспользуй это направление для фокуса, но отмечай междисциплинарные связи "
+            "\n\nНаправление VERSAL: " + domain["name"]
+            + "\nОписание: " + domain["description"]
+            + "\nРекомендуемые темы: " + ", ".join(domain["topics"])
+            + "\nЦели анализа: " + "; ".join(domain["objectives"])
+            + "\nИспользуй это направление для фокуса, но отмечай междисциплинарные связи "
               "и не подгоняй выводы под выбранную категорию."
         )
     prompt = (
