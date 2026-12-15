@@ -11,7 +11,7 @@
  const localPlayer=document.getElementById('localMusicPlayer');
  let selectedFile=null,selectedUrl=null;
  const config=()=>{
-  const server=(localStorage.getItem('nexus_server')||'').trim().replace(/\/+$/,'');
+  const server=(localStorage.getItem('nexus_server')||'https://nexus-ai-api-5zcj.onrender.com').trim().replace(/\/+$/,'');
   const token=(localStorage.getItem('nexus_token')||'').trim();
   return {server,token};
  };
