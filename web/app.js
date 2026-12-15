@@ -488,7 +488,7 @@ function renderMemoryItems(items){
     remove.addEventListener('click',async()=>{
       const {server,token}=config();
       try{
-        if(server&&token&&/^\\d+$/.test(String(item.id))){
+        if(server&&token&&/^\d+$/.test(String(item.id))){
           const response=await fetch(server+'/v1/memory/'+encodeURIComponent(item.id),{method:'DELETE',headers:{'Authorization':'Bearer '+token}});
           await responseJson(response);
         }
@@ -599,7 +599,7 @@ async function saveMemoryToCloud(content){
   const {server,token}=config();
   if(!server||!token){saveMemoryItem(content);return false;}
   const existing=readMemoryItems();
-  if(existing.some(item=>/^\\d+$/.test(String(item.id))&&item.content.trim().toLocaleLowerCase('ru-RU')===content.trim().toLocaleLowerCase('ru-RU')))return true;
+  if(existing.some(item=>/^\d+$/.test(String(item.id))&&item.content.trim().toLocaleLowerCase('ru-RU')===content.trim().toLocaleLowerCase('ru-RU')))return true;
   const response=await fetch(server+'/v1/memory',{
     method:'POST',
     headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
