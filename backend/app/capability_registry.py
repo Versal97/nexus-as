@@ -135,11 +135,14 @@ STATUS_LABELS = {
 
 def build_capability_registry(routes, checked_at=None, ci_status=None):
     """Build a truthful snapshot from registered API paths and static test evidence."""
-    registered = {
-        getattr(route, "path", None)
-        for route in routes
-        if getattr(route, "path", None)
-    }
+    # Accept both FastAPI route objects and canonical OpenAPI path strings.
+    # The registry endpoint passes app.openapi()["paths"].keys(), ensuring the
+    # diagnostic uses the same path table that clients see in /openapi.json.
+    registered = set()
+    for route in routes:
+        path = route if isinstance(route, str) else getattr(route, "path", None)
+        if path:
+            registered.add(path)
     timestamp = checked_at or datetime.now(timezone.utc).isoformat()
     items = []
     for definition in CAPABILITY_DEFINITIONS:
@@ -191,7 +194,7 @@ def build_capability_registry(routes, checked_at=None, ci_status=None):
     return {
         "registry_version": "1.0.0",
         "checked_at": timestamp,
-        "source": "live_fastapi_route_table_and_github_actions",
+        "source": "live_openapi_path_table_and_github_actions",
         "ci": ci_status,
         "counts": counts,
         "items": items,
