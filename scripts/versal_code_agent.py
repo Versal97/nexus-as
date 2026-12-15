@@ -41,7 +41,7 @@ def tracked_context():
             continue
         content = redact(path.read_text(encoding="utf-8", errors="replace"))
         if len(content) > 18000:
-            content = content[:18000] + "\\n[FILE TRUNCATED FOR CONTEXT]\n"
+            content = content[:18000] + "\n[FILE TRUNCATED FOR CONTEXT]\n"
         piece = f"\n--- FILE: {name} ---\n{content}\n"
         if total + len(piece) > MAX_CONTEXT_CHARS:
             break
