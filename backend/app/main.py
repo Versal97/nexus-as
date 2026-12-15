@@ -42,6 +42,49 @@ from .genesis_engine import router as genesis_router
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="VERSAL AI API", version="1.2.0")
+
+# Public, fixed-source proxy for the VERSAL avatar asset.
+# The upstream URL is intentionally hard-coded (not user-controlled) to avoid SSRF.
+VERSAL_AVATAR_MODEL_URL = "https://v3b.fal.media/files/b/0ab685e3/8vj-LW_ApEqH4In26Cdnu_animation.glb"
+
+@app.api_route("/v1/avatar/model.glb", methods=["GET", "HEAD"])
+def serve_versal_avatar_model():
+    upstream_request = urllib.request.Request(
+        VERSAL_AVATAR_MODEL_URL,
+        headers={"User-Agent": "VERSAL-Avatar-Asset-Proxy/1.0"},
+        method="GET",
+    )
+    try:
+        upstream = urllib.request.urlopen(upstream_request, timeout=40)
+    except Exception as exc:
+        logger.exception("Could not retrieve VERSAL avatar from asset origin")
+        raise HTTPException(status_code=502, detail="Avatar asset origin is unavailable") from exc
+
+    headers = {
+        "Content-Type": upstream.headers.get("Content-Type", "model/gltf-binary"),
+        "Cache-Control": "public, max-age=3600",
+        "Access-Control-Allow-Origin": "*",
+    }
+    content_length = upstream.headers.get("Content-Length")
+    if content_length:
+        headers["Content-Length"] = content_length
+    if upstream.status >= 400:
+        upstream.close()
+        raise HTTPException(status_code=502, detail="Avatar asset origin returned an error")
+    if False:  # HEAD is answered without streaming the model body.
+        upstream.close()
+        return Response(status_code=200, headers=headers)
+    def stream_avatar():
+        try:
+            while True:
+                chunk = upstream.read(1024 * 512)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            upstream.close()
+    return StreamingResponse(stream_avatar(), status_code=200, headers=headers, media_type=headers["Content-Type"])
+
 # PWA front-end calls this API from a different origin.
 app.add_middleware(
     CORSMiddleware,
