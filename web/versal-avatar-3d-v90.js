@@ -316,6 +316,8 @@
       const baseAvatarZ = avatar.group.position.z;
       const baseRightArmRot = rightUpperArm?.rotation.clone();
       const baseRightForeArmRot = rightForeArm?.rotation.clone();
+      const baseLeftArmRot = leftUpperArm?.rotation.clone();
+      const baseLeftForeArmRot = leftForeArm?.rotation.clone();
       window.__versalAvatarMove = direction => {
         if (direction === 'closer') moveTargetZ = Math.min(0.72, moveTargetZ + 0.42);
         else if (direction === 'farther') moveTargetZ = Math.max(0, moveTargetZ - 0.42);
@@ -370,8 +372,19 @@
         }
         // Signature pose: right hand rests on the hip; left arm stays relaxed at her side.
         handHipBlend += ((handHip ? 1 : 0) - handHipBlend) * Math.min(1, delta * 0.65);
-        // Leave the left arm under the rigged idle animation; copying its bind pose here
-        // forced it back into the original T-pose instead of allowing a relaxed lowered pose.
+        // Keep the left arm gently lowered at her side, mirrored from the right-arm shoulder direction.
+        // Apply after the animation mixer so the pose remains stable on rigs with or without idle clips.
+        if (leftUpperArm && baseLeftArmRot) {
+          leftUpperArm.rotation.x = baseLeftArmRot.x + 0.06;
+          leftUpperArm.rotation.y = baseLeftArmRot.y;
+          leftUpperArm.rotation.z = baseLeftArmRot.z - 0.82;
+        }
+        if (leftForeArm && baseLeftForeArmRot) {
+          leftForeArm.rotation.x = baseLeftForeArmRot.x + 0.10;
+          leftForeArm.rotation.y = baseLeftForeArmRot.y - 0.08;
+          leftForeArm.rotation.z = baseLeftForeArmRot.z - 0.12;
+        }
+        stage.dataset.vu3dLeftArmPose = leftUpperArm ? 'lowered' : 'bone-not-found';
         if (rightUpperArm && rightForeArm && baseRightArmRot && baseRightForeArmRot) {
           const blend = handHipBlend;
           rightUpperArm.rotation.x = baseRightArmRot.x - 0.12 * blend;
