@@ -93,19 +93,26 @@
  box-shadow:inset 9px 0 16px #42251f88,inset -8px 0 16px #ffe0c477,0 16px 35px #020817aa;
 }
 .vu-avatar-purple-female .vu-hair{
- left:-25px;top:-18px;width:178px;height:205px;z-index:-1;
- border-radius:48% 48% 34% 34%;
+ left:-7px;top:-14px;width:142px;height:82px;z-index:1;
+ border-radius:58% 58% 22% 22%;
  background:linear-gradient(100deg,#05050c 0%,#171326 22%,#302044 43%,#090912 66%,#21132d 84%,#05050b 100%);
- clip-path:polygon(15% 0,85% 0,100% 24%,96% 58%,100% 100%,82% 88%,76% 57%,68% 96%,57% 63%,49% 100%,39% 63%,29% 95%,22% 57%,14% 91%,3% 100%,6% 57%,0 25%);
+ clip-path:polygon(0 0,100% 0,100% 78%,84% 66%,72% 100%,59% 68%,48% 88%,36% 66%,22% 100%,13% 68%,0 83%);
  box-shadow:inset 9px 0 14px #b58bff30, inset -8px 0 15px #000;
 }
 .vu-avatar-purple-female .vu-hair::before,
 .vu-avatar-purple-female .vu-hair::after{
- content:"";position:absolute;top:32px;width:28px;height:164px;
- border-radius:50%;background:linear-gradient(90deg,#05050a,#241a34 48%,#08070d);
+ content:"";position:absolute;top:38px;width:25px;height:144px;z-index:0;
+ border-radius:0 0 55% 55%;
+ background:linear-gradient(90deg,#05050a,#241a34 48%,#08070d);
 }
-.vu-avatar-purple-female .vu-hair::before{left:5px;transform:rotate(5deg)}
-.vu-avatar-purple-female .vu-hair::after{right:5px;transform:rotate(-5deg)}
+.vu-avatar-purple-female .vu-hair::before{left:0;transform:rotate(4deg)}
+.vu-avatar-purple-female .vu-hair::after{right:0;transform:rotate(-4deg)}
+.vu-avatar-purple-female .vu-brow,
+.vu-avatar-purple-female .vu-eye,
+.vu-avatar-purple-female .vu-nose,
+.vu-avatar-purple-female .vu-cheek,
+.vu-avatar-purple-female .vu-mouth,
+.vu-avatar-purple-female .vu-jaw{z-index:2}
 .vu-avatar-purple-female .vu-brow{background:#38252b;height:5px}
 .vu-avatar-purple-female .vu-eye{
  top:77px;width:27px;height:13px;
