@@ -305,6 +305,8 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
  const status=document.getElementById('status');
  const serverInput=document.getElementById('server');
  const tokenInput=document.getElementById('token');
+ const DEFAULT_API_SERVER='https://nexus-ai-api-5zcj.onrender.com';
+ if(serverInput&&!serverInput.value.trim())serverInput.value=localStorage.getItem('nexus_server')||DEFAULT_API_SERVER;
  const nameInput=document.getElementById('profileName');
  const message=text=>{if(status)status.textContent=text;};
  const readConfig=()=>{
