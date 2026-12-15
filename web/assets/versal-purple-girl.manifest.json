@@ -1,12 +1,12 @@
 {
   "name": "VERSAL Purple Intelligence",
-  "asset": "https://v3b.fal.media/files/b/0ab685e3/8vj-LW_ApEqH4In26Cdnu_animation.glb",
+  "asset": "https://v3b.fal.media/files/b/0ab685e1/FzXeMx9nDzL6Ol0DSAD5L_rigged_character.glb",
   "riggedModel": "https://v3b.fal.media/files/b/0ab685e1/FzXeMx9nDzL6Ol0DSAD5L_rigged_character.glb",
   "walking": "https://v3b.fal.media/files/b/0ab685e1/1Xo1co51MFIsPb3OjbxG9_walking.glb",
   "running": "https://v3b.fal.media/files/b/0ab685e2/wbovJEGqRLIu2uY5wXE3k_running.glb",
   "preview": "https://v3b.fal.media/files/b/0ab685d8/mOLqBJPfC2qAOvb5qY67y_preview.webp",
   "identityReference": "https://v3b.fal.media/files/b/0ab6823b/rjIrRB1VUTv3b24hGGyVb_C2frs1e3.png",
-  "status": "rigged-idle-animation-with-procedural-breathing-deployed-pending-iphone-safari-verification",
+  "status": "dedicated-mixamo-rigged-model-served-by-api-pending-iphone-safari-visual-verification",
   "format": "glb",
   "fileSizeBytes": 12092000,
   "generation": "Rodin v2.5 identity-reference model; Meshy Mixamo rigging",
@@ -20,7 +20,7 @@
   ],
   "facialMorphTargets": "not verified; dedicated eye tracking and facial blendshapes not included in this rigging result",
   "identityVerification": "New full-body model generated from the identity reference and rigged successfully. Facial likeness and iPhone Safari runtime still require visual verification.",
-  "notes": "Active avatar uses the rigged idle-animation GLB. Added subtle additive torso breathing, shoulder motion, head/neck movement, blinking, and voice-state facial expression hooks. Walking and running GLBs are available but not yet integrated into runtime controls. iPhone Safari loading and visual likeness still require browser verification.",
+  "notes": "Active avatar now serves the dedicated Mixamo-rigged GLB so skeletal pose controls target the rigged source. Procedural idle breathing and head stabilization run in the browser. iPhone Safari visual likeness and hand-on-hip pose still require browser verification.",
   "proceduralIdleMotion": true,
   "walkingRunningStatus": "generated-from-same-rig-awaiting-runtime-integration",
   "remeshRequestId": null
