@@ -16,8 +16,8 @@ import { HumanAvatar, loadHumanPackage } from 'humanforge/human';
   const CONFIG = {
     gender: 0,
     age: 0.16,
-    muscle: 0.46,
-    weight: 0.47,
+    muscle: 0.36,
+    weight: 0.44,
     height: 0.5,
     proportions: 0.5,
     cupSize: 0.62,
