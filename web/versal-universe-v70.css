@@ -178,3 +178,11 @@
 .vu-app-state:where(:not(:empty)){max-width:100%;}
 .vu-footnote{padding:10px 12px;border:1px solid #ffffff14;border-radius:13px;background:#ffffff08;}
 @media(max-width:390px){.vu-app{min-height:158px;padding:12px}.vu-app b{font-size:12px}.vu-app small{font-size:10px}}
+
+/* VERSAL AVATAR 9.0 — enable the real WebGL model; SVG stays visible only as fallback. */
+.vu-avatar-stage[data-vu3d-init="ready"]>.vu-avatar-inline-fallback{display:none!important;visibility:hidden!important;opacity:0!important}
+.vu-avatar-stage[data-vu3d-init="ready"]>.vu-avatar-3d-canvas{display:block!important;visibility:visible!important;opacity:1!important;z-index:12!important}
+.vu-avatar-stage[data-vu3d-init="ready"]{background:radial-gradient(ellipse at 50% 48%,#8c45d74a 0%,#28134522 48%,transparent 76%)!important}
+.vu-avatar-stage[data-vu3d-init="loading"]>.vu-avatar-inline-fallback{display:block!important}
+.vu-avatar-3d-canvas{touch-action:pan-y;cursor:grab}
+@media(prefers-reduced-motion:reduce){.vu-avatar-3d-canvas{filter:none}}
