@@ -8,7 +8,7 @@
  const loadThree=()=>new Promise((resolve,reject)=>{
   if(window.THREE){resolve(window.THREE);return;}
   const s=document.createElement('script');
-  s.src='https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js';
+  s.src='https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js';
   s.onload=()=>window.THREE?resolve(window.THREE):reject(new Error('Three.js did not initialize'));
   s.onerror=()=>reject(new Error('3D library unavailable'));
   document.head.append(s);
