@@ -1,4 +1,4 @@
-/* VERSAL AI — concept 28: Purple Intelligence, female photorealistic avatar.
+/* VERSAL AI — concept 29: Rigged Purple Intelligence, female photorealistic avatar.
  * HumanForge MakeHuman-based rigged human, CC0 model assets.
  * Fully female proportions, long black hair, violet irises, natural skin, dark plum evening look.
  * Microphone access is not requested here; animation follows existing voice UI state only.
@@ -71,7 +71,7 @@
       try {
         const { GLTFLoader } = await withTimeout(import('https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js'), 'Загрузка GLTFLoader');
         const loader = new GLTFLoader();
-        const gltf = await withTimeout(loader.loadAsync("https://v3b.fal.media/files/b/0ab684f7/HJB2WlRfmPbZ8htpQDoL4_model.glb"), 'Загрузка 3D-модели с fal CDN');
+        const gltf = await withTimeout(loader.loadAsync("https://v3b.fal.media/files/b/0ab685bf/GoTrCkeMPamV_iikbaf7o_animation.glb"), 'Загрузка 3D-модели с fal CDN');
         customScene = gltf.scene;
         let hasMesh = false;
         customScene.traverse(node => { if (node.isMesh) hasMesh = true; });
