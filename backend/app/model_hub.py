@@ -8,6 +8,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+import urllib.parse
 from typing import Literal
 
 from fastapi import APIRouter, Depends
@@ -105,7 +106,7 @@ def call_provider(provider: str, task: str) -> dict:
         else:
             data = _post_json(
                 "https://generativelanguage.googleapis.com/v1beta/models/"
-                + model.replace("/", "%2F") + ":generateContent",
+                + urllib.parse.quote(model, safe="") + ":generateContent",
                 {"systemInstruction": {"parts": [{"text": system}]},
                  "contents": [{"role": "user", "parts": [{"text": task}]}],
                  "generationConfig": {"maxOutputTokens": 1400}},
