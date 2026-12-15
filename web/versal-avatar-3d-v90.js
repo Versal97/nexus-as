@@ -1,5 +1,5 @@
-/* VERSAL AI — concept 29: Rigged Purple Intelligence, female photorealistic avatar.
- * HumanForge MakeHuman-based rigged human, CC0 model assets.
+/* VERSAL AI — concept 30: New Rodin v2.5 rigged Purple Intelligence, female photorealistic avatar.
+ * Rodin v2.5 reference-generated character with Meshy Mixamo rig and idle animation.
  * Fully female proportions, long black hair, violet irises, natural skin, dark plum evening look.
  * Microphone access is not requested here; animation follows existing voice UI state only.
  */
@@ -71,7 +71,7 @@
       try {
         const { GLTFLoader } = await withTimeout(import('https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js'), 'Загрузка GLTFLoader');
         const loader = new GLTFLoader();
-        const gltf = await withTimeout(loader.loadAsync("https://v3b.fal.media/files/b/0ab685bf/GoTrCkeMPamV_iikbaf7o_animation.glb"), 'Загрузка 3D-модели с fal CDN');
+        const gltf = await withTimeout(loader.loadAsync("https://v3b.fal.media/files/b/0ab685e3/8vj-LW_ApEqH4In26Cdnu_animation.glb"), 'Загрузка 3D-модели с fal CDN');
         customScene = gltf.scene;
         let hasMesh = false;
         customScene.traverse(node => { if (node.isMesh) hasMesh = true; });
