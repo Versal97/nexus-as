@@ -56,7 +56,7 @@
 
   const withTimeout = (promise, label, ms = 45000) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(label + ' — превышено время ожидания (' + Math.round(ms / 1000) + ' сек). Проверь интернет и доступ к CDN.')), ms))]);
 
-  let renderer, observer, raf = 0, avatar, scene, camera, head, neck, customMixer = null, customMorphs = [];
+  let renderer, observer, raf = 0, avatar, scene, camera, head, neck, spine, chest, leftShoulder, rightShoulder, customMixer = null, customMorphs = [];
   let cameraCenter = null, cameraBaseDistance = 1, cameraZoom = 1, cameraTargetZoom = 1;
   let disposed = false;
   const start = async () => {
@@ -187,6 +187,10 @@
 
       head = avatar.bones.find(b => b.name.endsWith(':Head')) || avatar.bones.find(b => b.name.endsWith('Head'));
       neck = avatar.bones.find(b => b.name.endsWith(':Neck')) || avatar.bones.find(b => b.name.endsWith('Neck'));
+      spine = avatar.bones.find(b => /(?:^|:)Spine$/.test(b.name)) || avatar.bones.find(b => /Spine$/.test(b.name));
+      chest = avatar.bones.find(b => /(?:^|:)Spine2$/.test(b.name) || /Chest$/.test(b.name)) || avatar.bones.find(b => /Spine2$/.test(b.name));
+      leftShoulder = avatar.bones.find(b => /LeftShoulder$/.test(b.name));
+      rightShoulder = avatar.bones.find(b => /RightShoulder$/.test(b.name));
 
       const resize = () => {
         if (!renderer || !stage.isConnected) return;
@@ -274,6 +278,12 @@
           head.rotation.z = Math.sin(t * 0.22) * 0.008;
         }
         if (neck) neck.rotation.y = Math.sin(t * 0.28) * 0.018 + pointerX * 0.22;
+        // A very small additive breathing layer on the rigged torso and shoulders.
+        // It is intentionally subtle so it does not distort the generated body or idle clip.
+        if (spine) spine.rotation.x += Math.sin(t * 1.65) * 0.0025;
+        if (chest) chest.rotation.x += Math.sin(t * 1.65 + 0.35) * 0.0035;
+        if (leftShoulder) leftShoulder.rotation.z += Math.sin(t * 0.82) * 0.002;
+        if (rightShoulder) rightShoulder.rotation.z -= Math.sin(t * 0.82) * 0.002;
 
         if (t >= nextBlink && blinkStart < 0) blinkStart = t;
         let blink = 0;
