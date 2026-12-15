@@ -1,0 +1,95 @@
+name: VERSAL self-UI evolution
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Optional UI improvement focus"
+        required: false
+        type: string
+  schedule:
+    - cron: "23 8 * * 1"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: versal-self-ui-evolution
+  cancel-in-progress: false
+
+jobs:
+  propose-test-and-open-pr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout production source
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Generate a bounded UI-only improvement
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          VERSAL_CODE_MODEL: ${{ vars.VERSAL_CODE_MODEL }}
+          VERSAL_CODE_TASK: ${{ github.event.inputs.task || 'Проведи аудит веб-интерфейса VERSAL AI с приоритетом iPhone Safari: доступность, удобство отправки сообщений, адаптивность, читаемость, скорость и устранение очевидных UI-дефектов. Выбери одно небольшое улучшение с наибольшей измеримой пользой. Измени только существующие файлы в web/. Сохрани текущие функции и API-контракты. Не добавляй зависимости, аналитику, сбор пользовательских данных, сетевые вызовы, секреты, авторизацию или новые права. Не меняй backend, CI, deployment и workflow. Добавь/обнови проверки, если это возможно. Если доказуемо безопасного улучшения нет — верни пустой patch.' }}
+        run: python scripts/versal_code_agent.py
+
+      - name: Apply proposal on an isolated branch
+        id: branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          BRANCH="versal/ui-evolution-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git switch -c "$BRANCH"
+          git apply --check versal-generated.patch
+          git apply versal-generated.patch
+          CHANGED="$(git diff --name-only)"
+          test -n "$CHANGED" || { echo "Patch made no changes"; exit 1; }
+          while IFS= read -r path; do
+            case "$path" in
+              web/*) ;;
+              *) echo "Blocked non-UI path: $path"; exit 1 ;;
+            esac
+          done <<< "$CHANGED"
+          echo "name=$BRANCH" >> "$GITHUB_OUTPUT"
+
+      - name: Run frontend and regression checks
+        run: |
+          set -euo pipefail
+          node --check web/app.js
+          node --check web/self-learning.js
+          node --check web/evolution-engine.js
+          node --check web/evolution-lab.js
+          node --check web/wallpaper-studio.js
+          node --check web/music-search.js
+          node --check web/apple-music.js
+          node --check web/sw.js
+          python -m compileall -q backend/app backend/tests
+          python -m unittest discover -s backend/tests -v
+
+      - name: Open a draft pull request for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.branch.outputs.name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -A -- web
+          git diff --cached --quiet && { echo "No UI changes to propose"; exit 1; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Propose VERSAL self-UI improvement"
+          git push --set-upstream origin "$BRANCH"
+          gh pr create --draft --base main --head "$BRANCH" \
+            --title "VERSAL self-UI evolution proposal" \
+            --body "## Automated UI improvement proposal\n\nGenerated from a bounded review of the VERSAL web interface. Changes are restricted to web/ and checked with frontend syntax validation and the backend regression suite.\n\n## Safety\n- Isolated branch; production files are not changed directly.\n- No automatic merge or deployment.\n- Human review is required before publication.\n- No credentials or private chat data are provided to the code agent."
