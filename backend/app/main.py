@@ -41,7 +41,7 @@ from .genesis_engine import router as genesis_router
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="VERSAL AI API", version="1.2.0")
+app = FastAPI(title="VERSAL AI API", version="1.2.1")
 
 # Public, fixed-source proxy for the VERSAL avatar asset.
 # The upstream URL is intentionally hard-coded (not user-controlled) to avoid SSRF.
