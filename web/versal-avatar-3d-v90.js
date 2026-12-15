@@ -270,7 +270,7 @@
       let nextBlink = 2.3 + Math.random() * 1.5;
       let blinkStart = -1;
       const clock = new THREE.Clock();
-      const frameInterval = 1000 / 30;
+      const frameInterval = 1000 / (isTouchDevice ? 30 : 60);
       let lastFrameTime = 0;
       const animate = (now = 0) => {
         if (disposed || !stage.isConnected) {
