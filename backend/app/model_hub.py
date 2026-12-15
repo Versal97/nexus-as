@@ -20,9 +20,9 @@ router = APIRouter(prefix="/v1/brain", tags=["independent-model-council"])
 
 PROVIDERS = ("openai", "claude", "gemini")
 DEFAULT_MODELS = {
-    "openai": "gpt-4.1-mini",
-    "claude": "claude-3-7-sonnet-latest",
-    "gemini": "gemini-2.5-flash",
+    "openai": "gpt-6-luna",
+    "claude": "claude-sonnet-5-5",
+    "gemini": "gemini-3.8-flash",
 }
 PROVIDER_ENV = {
     "openai": ("OPENAI_API_KEY", "VERSAL_OPENAI_MODEL"),
