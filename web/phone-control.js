@@ -16,7 +16,7 @@
  let currentRoutineId=null;
  const setStatus=value=>{status.textContent=value;};
  const config=()=>{
-  const server=(localStorage.getItem('nexus_server')||'').replace(/\\/+$/,'');
+  const server=(localStorage.getItem('nexus_server')||'').replace(/\/+$/,'');
   const token=localStorage.getItem('nexus_token')||'';
   const sessionId=localStorage.getItem('nexus_session_id')||'default';
   if(!server||!token)throw new Error('Сначала сохрани настройки API в профиле VERSAL.');
