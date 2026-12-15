@@ -105,6 +105,8 @@ def skill_catalog():
             "name": "Анализ и улучшение кода",
             "status": "available",
             "endpoint": "/v1/skills/code-review",
+            "patch_proposals_endpoint": "/v1/skills/patch-proposals",
+            "approval_endpoint": "/v1/skills/patch-proposals/{proposal_id}/decision",
             "execution": "read_only_review",
             "can_modify_files": False,
             "can_execute_submitted_code": False,
