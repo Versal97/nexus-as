@@ -4,7 +4,7 @@
  if(!panel)return;
  const status=$('codeSkillStatus'),reviewBox=$('codeSkillReview'),proposalBox=$('codePatchProposals');
  const cfg=()=>({
-  server:(localStorage.getItem('nexus_server')||'').replace(/\/+$/,''),
+  server:(localStorage.getItem('nexus_server')||'https://nexus-ai-api-5zcj.onrender.com').replace(/\/+$/,''),
   token:localStorage.getItem('nexus_token')||'',
   session_id:localStorage.getItem('nexus_session_id')||'default'
  });
