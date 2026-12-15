@@ -37,7 +37,20 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           VERSAL_CODE_MODEL: ${{ vars.VERSAL_CODE_MODEL }}
-          VERSAL_CODE_TASK: "Audit the VERSAL web interface for iPhone Safari usability, accessibility, responsive layout, readability, and obvious UI defects. Propose one small, safe improvement. Modify existing files under web/ only. Preserve existing behavior and API contracts. Do not add dependencies, network calls, telemetry, data collection, credentials, or security changes. If no safe improvement is justified, stop with a clear explanation."
+          VERSAL_CODE_TASK: >-
+            Perform a prioritized product-quality audit of the existing VERSAL web app.
+            Inspect the chat composer and send flow (disabled/loading/error states, keyboard behavior,
+            message readability), iPhone Safari layout and touch targets, voice mode (microphone
+            permission, start/stop states, status feedback, accessible labels), history/settings
+            navigation, accessibility (labels, focus visibility, reduced motion, contrast), and
+            avoidable UI performance problems. Ground every finding in the supplied source code;
+            do not invent missing features or claim runtime behavior that cannot be established.
+            Propose exactly one high-impact, low-risk improvement to an existing interface element.
+            Modify existing files under web/ only. Preserve behavior and API contracts. Do not add
+            dependencies, network calls, telemetry, data collection, credentials, backend behavior,
+            or security changes. In the summary explain the observed code-level problem, expected
+            user benefit, affected area, risk, and 2-3 manual iPhone verification steps. If no
+            concrete safe improvement is justified, return an empty patch with that explanation.
         run: python scripts/versal_code_agent.py
 
       - name: Verify generated patch is limited to web
@@ -61,6 +74,7 @@ jobs:
       - name: Run frontend syntax checks
         run: |
           set -euo pipefail
+          git diff --check
           for file in web/*.js; do
             node --check "$file"
           done
@@ -78,4 +92,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Propose VERSAL self-UI improvement"
           git push --set-upstream origin "$BRANCH"
-          gh pr create --draft --base main --head "$BRANCH" --title "VERSAL self-UI evolution proposal" --body "Automated UI proposal. Changes are restricted to web/ and frontend JavaScript syntax checks must pass. No automatic merge or deployment; human review is required."
+          test -s versal-pr-title.txt
+          test -s versal-pr-body.md
+          gh pr create --draft --base main --head "$BRANCH" --title "$(cat versal-pr-title.txt)" --body-file versal-pr-body.md
