@@ -12,7 +12,7 @@ import { HumanAvatar, loadHumanPackage } from 'humanforge/human';
   if (!stage || stage.dataset.vu3dInit) return;
   stage.dataset.vu3dInit = 'loading';
 
-  const ASSETS = 'https://cdn.jsdelivr.net/gh/abdulrehman043/humanforge@v0.5.0/assets/human';
+  const ASSETS = 'https://cdn.jsdelivr.net/gh/abdulrehman043/humanforge@b629cbc9106f0565c909c4fa15cd91e5c98b38cf/assets/human';
   const CONFIG = {
     gender: 0,
     age: 0.16,
