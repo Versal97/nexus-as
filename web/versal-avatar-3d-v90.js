@@ -286,6 +286,20 @@
         const delta = Math.min(clock.getDelta(), 0.05);
         const t = clock.elapsedTime;
         customMixer?.update(delta);
+        // Add tiny, non-accumulating head/neck micro-movements after the rig animation.
+        // AnimationMixer writes the base bone pose each frame; these offsets add life without replacing it.
+        if (customMixer && head) {
+          const headYaw = Math.sin(t * 0.37) * 0.012 + Math.sin(t * 0.19 + 1.1) * 0.006;
+          const headPitch = Math.sin(t * 0.29 + 0.7) * 0.006;
+          const headTilt = Math.sin(t * 0.23 + 2.0) * 0.004;
+          head.rotation.y += headYaw;
+          head.rotation.x += headPitch;
+          head.rotation.z += headTilt;
+        }
+        if (customMixer && neck) {
+          neck.rotation.y += Math.sin(t * 0.31 + 0.4) * 0.004;
+          neck.rotation.x += Math.sin(t * 0.26 + 1.7) * 0.0025;
+        }
         cameraZoom += (cameraTargetZoom - cameraZoom) * Math.min(1, delta * 2.4);
         if (camera && cameraCenter && Math.abs(cameraZoom - cameraTargetZoom) > 0.001) {
           camera.position.z = cameraCenter.z + cameraBaseDistance * cameraZoom;
