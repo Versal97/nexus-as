@@ -1,6 +1,6 @@
-/* VERSAL AI — realistic human avatar v9.0.
+/* VERSAL AI — concept 28: Purple Intelligence, female photorealistic avatar.
  * HumanForge MakeHuman-based rigged human, CC0 model assets.
- * Long black hair, violet-tinted eyes, dark violet outfit, ARKit facial expressions.
+ * Fully female proportions, long black hair, violet irises, natural skin, dark plum evening look.
  * Microphone access is not requested here; animation follows existing voice UI state only.
  */
 import * as THREE from 'three';
@@ -16,12 +16,12 @@ import { HumanAvatar, loadHumanPackage } from 'humanforge/human';
   const CONFIG = {
     gender: 0,
     age: 0.16,
-    muscle: 0.46,
-    weight: 0.47,
+    muscle: 0.36,
+    weight: 0.44,
     height: 0.5,
     proportions: 0.5,
-    cupSize: 0.5,
-    firmness: 0.5,
+    cupSize: 0.62,
+    firmness: 0.52,
     african: 0.05,
     asian: 0.05,
     caucasian: 0.9,
@@ -33,9 +33,9 @@ import { HumanAvatar, loadHumanPackage } from 'humanforge/human';
     eyebrowColor: '#17101f',
     eyelashes: 'eyelashes01',
     hair: 'long01',
-    hairColor: '#090711',
+    hairColor: '#07050d',
     clothes: ['gown01'],
-    garmentColors: { outfit: '#21132f' }
+    garmentColors: { outfit: '#321347' }
   };
 
   let renderer, observer, raf = 0, avatar, scene, camera, head, neck;
@@ -77,15 +77,24 @@ import { HumanAvatar, loadHumanPackage } from 'humanforge/human';
       rim.position.set(-2, 2.4, -3);
       scene.add(rim);
 
-      // A restrained violet tint keeps the iris texture readable rather than turning the whole eye purple.
+      // Preserve the eye whites and tint only the cool blue iris pixels toward violet.
+      // The base eye texture stays photorealistic; this is a shader tint, not a flat purple eyeball.
       const eyeMesh = avatar.group.getObjectByName('eyes-high-poly');
       const eyeMaterials = eyeMesh ? (Array.isArray(eyeMesh.material) ? eyeMesh.material : [eyeMesh.material]) : [];
       eyeMaterials.forEach(material => {
-        if (material.color) material.color.set('#e5d4ff');
-        if (material.emissive) {
-          material.emissive.set('#351052');
-          material.emissiveIntensity = 0.12;
-        }
+        material.color?.set('#ffffff');
+        material.onBeforeCompile = shader => {
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <map_fragment>',
+            `#include <map_fragment>
+             float irisBlue = smoothstep(0.015, 0.11, diffuseColor.b - diffuseColor.r)
+                            * smoothstep(0.0, 0.10, diffuseColor.b - diffuseColor.g * 0.96);
+             vec3 violetIris = vec3(diffuseColor.r * 1.55, diffuseColor.g * 0.78, diffuseColor.b * 1.28);
+             diffuseColor.rgb = mix(diffuseColor.rgb, violetIris, clamp(irisBlue, 0.0, 0.82));`
+          );
+        };
+        material.customProgramCacheKey = () => 'versal-concept-28-violet-irises';
+        material.needsUpdate = true;
       });
 
       head = avatar.bones.find(b => b.name.endsWith(':Head')) || avatar.bones.find(b => b.name.endsWith('Head'));
