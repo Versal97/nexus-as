@@ -56,7 +56,7 @@
 
   const withTimeout = (promise, label, ms = 45000) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(label + ' — превышено время ожидания (' + Math.round(ms / 1000) + ' сек). Проверь интернет и доступ к CDN.')), ms))]);
 
-  let renderer, observer, raf = 0, avatar, scene, camera, head, neck, spine, chest, leftShoulder, rightShoulder, jawBone, leftEyeBone, rightEyeBone, customMixer = null, customMorphs = [];
+  let renderer, observer, raf = 0, avatar, scene, camera, head, neck, spine, chest, leftShoulder, rightShoulder, jawBone, leftEyeBone, rightEyeBone, customMixer = null, customMorphs = [], idleActions = [], walkAction = null, rightUpperArm = null, rightForeArm = null;
   let cameraCenter = null, cameraBaseDistance = 1, cameraZoom = 1, cameraTargetZoom = 1;
   let disposed = false;
   const start = async () => {
@@ -95,6 +95,7 @@
             action.setEffectiveTimeScale(playbackRate);
             action.setEffectiveWeight(1);
             action.play();
+            idleActions.push(action);
             console.info('[VERSAL avatar] animation:', clip.name || 'unnamed',
               'duration:', Number(clip.duration.toFixed(2)), 's',
               'speed:', playbackRate + 'x');
@@ -107,6 +108,23 @@
         }
       } catch (assetError) {
         throw new Error('Не удалось загрузить выбранную модель с fal CDN: ' + String(assetError?.message || assetError).slice(0, 180));
+      }
+      if (disposed || !stage.isConnected) return;
+
+      // Load the matching walk cycle generated for this exact Mixamo-rigged character.
+      // It is optional: if the CDN is unavailable, the character still moves physically with a subtle step cycle.
+      try {
+        const walkingUrl = 'https://v3b.fal.media/files/b/0ab685e1/1Xo1co51MFIsPb3OjbxG9_walking.glb';
+        const walkingGltf = await withTimeout(new Promise((resolve, reject) => loader.load(walkingUrl, resolve, undefined, reject)), 'Загрузка анимации ходьбы VERSAL', 60000);
+        if (walkingGltf.animations?.length && customMixer) {
+          walkAction = customMixer.clipAction(walkingGltf.animations[0]);
+          walkAction.setLoop(THREE.LoopRepeat);
+          walkAction.enabled = true;
+          stage.dataset.vu3dWalking = 'ready';
+        }
+      } catch (walkError) {
+        stage.dataset.vu3dWalking = 'procedural-fallback';
+        console.warn('[VERSAL avatar] matching walk cycle unavailable; using procedural stepping:', walkError);
       }
       if (disposed || !stage.isConnected) return;
 
@@ -217,6 +235,8 @@
       chest = avatar.bones.find(b => /(?:^|:)Spine2$/.test(b.name) || /Chest$/.test(b.name)) || avatar.bones.find(b => /Spine2$/.test(b.name));
       leftShoulder = avatar.bones.find(b => /LeftShoulder$/.test(b.name));
       rightShoulder = avatar.bones.find(b => /RightShoulder$/.test(b.name));
+      rightUpperArm = avatar.bones.find(b => /RightArm$/.test(b.name)) || avatar.bones.find(b => /RightUpperArm$/.test(b.name));
+      rightForeArm = avatar.bones.find(b => /RightForeArm$/.test(b.name)) || avatar.bones.find(b => /RightLowerArm$/.test(b.name));
       const findFaceBone = patterns => avatar.bones.find(b => patterns.some(pattern => pattern.test(b.name)));
       jawBone = findFaceBone([/(?:^|[:_])jaw(?:$|[_:.])/i, /jawbone/i, /mandible/i]);
       leftEyeBone = findFaceBone([/(?:^|[:_])lefteye(?:$|[_:.])/i, /eyeleft/i, /eyeball_l/i]);
@@ -269,12 +289,19 @@
 
       // Procedural idle motion remains visible even when the generated GLB has no embedded animation clips.
       // Voice-controlled camera distance: closer = zoom toward the avatar; farther = return to full-body view.
+      let moveTargetZ = 0, handHip = true, walkBlend = 0;
+      const baseAvatarZ = avatar.group.position.z;
+      const baseRightArmRot = rightUpperArm?.rotation.clone();
+      const baseRightForeArmRot = rightForeArm?.rotation.clone();
       window.__versalAvatarMove = direction => {
-        if (direction === 'closer') cameraTargetZoom = Math.max(0.58, cameraTargetZoom - 0.18);
-        else if (direction === 'farther') cameraTargetZoom = Math.min(1.75, cameraTargetZoom + 0.22);
-        else if (direction === 'reset') cameraTargetZoom = 1;
+        if (direction === 'closer') moveTargetZ = Math.min(0.72, moveTargetZ + 0.42);
+        else if (direction === 'farther') moveTargetZ = Math.max(0, moveTargetZ - 0.42);
+        else if (direction === 'reset') { moveTargetZ = 0; cameraTargetZoom = 1; }
+        else if (direction === 'hand-hip') handHip = true;
+        else if (direction === 'relax') handHip = false;
         return true;
       };
+      stage.dataset.vu3dPose = 'hand-hip';
       const baseAvatarY = avatar.group.position.y;
       const baseAvatarRotY = avatar.group.rotation.y;
       const baseAvatarRotZ = avatar.group.rotation.z;
@@ -301,6 +328,34 @@
         const delta = Math.min(clock.getDelta(), 0.05);
         const t = clock.elapsedTime;
         customMixer?.update(delta);
+        const moving = Math.abs(moveTargetZ - (avatar.group.position.z - baseAvatarZ)) > 0.012;
+        const currentOffsetZ = avatar.group.position.z - baseAvatarZ;
+        const nextOffsetZ = currentOffsetZ + (moveTargetZ - currentOffsetZ) * Math.min(1, delta * (moving ? 1.15 : 2.2));
+        avatar.group.position.z = baseAvatarZ + nextOffsetZ;
+        walkBlend += ((moving ? 1 : 0) - walkBlend) * Math.min(1, delta * 4.5);
+        if (walkAction) {
+          if (moving && !walkAction.isRunning()) {
+            walkAction.reset().fadeIn(0.22).play();
+            idleActions.forEach(action => action.fadeOut(0.22));
+          } else if (!moving && walkAction.isRunning()) {
+            walkAction.fadeOut(0.24);
+            idleActions.forEach(action => action.reset().fadeIn(0.24).play());
+          }
+        }
+        if (moving && !walkAction) {
+          avatar.group.position.y += Math.abs(Math.sin(t * 9.5)) * 0.008;
+        }
+        if (handHip && rightUpperArm && rightForeArm && baseRightArmRot && baseRightForeArmRot) {
+          rightUpperArm.rotation.z = baseRightArmRot.z + 0.52;
+          rightUpperArm.rotation.x = baseRightArmRot.x - 0.16;
+          rightForeArm.rotation.z = baseRightForeArmRot.z - 0.82;
+          rightForeArm.rotation.x = baseRightForeArmRot.x + 0.18;
+          stage.dataset.vu3dPose = 'hand-hip';
+        } else if (rightUpperArm && rightForeArm && baseRightArmRot && baseRightForeArmRot) {
+          rightUpperArm.rotation.copy(baseRightArmRot);
+          rightForeArm.rotation.copy(baseRightForeArmRot);
+          stage.dataset.vu3dPose = 'relaxed';
+        }
         // Drive real facial rig bones only when the imported GLB actually contains them.
         // Mixamo body rigs commonly omit these bones, so never invent face motion on the head mesh.
         const faceSpeaking = stage.classList.contains('is-speaking');
@@ -329,8 +384,10 @@
         }
         cameraZoom += (cameraTargetZoom - cameraZoom) * Math.min(1, delta * 2.4);
         if (camera && cameraCenter && Math.abs(cameraZoom - cameraTargetZoom) > 0.001) {
-          camera.position.z = cameraCenter.z + cameraBaseDistance * cameraZoom;
-          camera.lookAt(cameraCenter);
+          camera.position.z = cameraCenter.z + cameraBaseDistance * cameraZoom + nextOffsetZ * 0.42;
+          const lookTarget = cameraCenter.clone();
+          if (Math.abs(nextOffsetZ) > 0.04) lookTarget.y += 0.16;
+          camera.lookAt(lookTarget);
         }
         // Avoid adding a second procedural sway on top of the imported rig animation.
         // Procedural idle motion is reserved for static/unrigged fallback models.
@@ -380,6 +437,7 @@
       stage.dataset.vu3dInit = 'ready';
       stage.removeAttribute('data-vu3d-error');
       stage.classList.add('vu-avatar-3d-ready');
+      stage.dataset.vu3dWalking = walkAction ? 'ready' : (stage.dataset.vu3dWalking || 'procedural-fallback');
       stage.querySelector('.vu-avatar-inline-fallback')?.setAttribute('aria-hidden', 'true');
       animate();
     } catch (error) {
