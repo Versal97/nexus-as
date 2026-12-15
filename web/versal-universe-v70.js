@@ -21,7 +21,7 @@
    <button class="vu-app" data-vu-app="voice"><span class="vu-app-icon">♫</span><b>VERSAL Voice</b><small>Распознавание речи и озвучивание ответов</small><span class="vu-app-state">Подключено</span></button>
    <button class="vu-app" data-vu-app="games"><span class="vu-app-icon">▣</span><b>VERSAL Games</b><small>Разработка игровых проектов в чате</small><span class="vu-app-state">Через чат</span></button>
   </div></section>
-  <p class="vu-footnote">VERSAL UNIVERS использует реалистичную 3D-модель человеческого персонажа на базе HumanForge / MakeHuman с текстурами высокого разрешения. Моргание, движение головы и базовая мимика синхронизируются с состояниями голосового режима. Полноценное отслеживание лица и синхронизация губ по фонемам пока не подключены.</p>
+  
  </div>`;
  document.body.append(launcher,panel);
  const status=panel.querySelector('.vu-status'),orb=panel.querySelector('.vu-avatar-stage'),listen=panel.querySelector('[data-vu-listen]');
