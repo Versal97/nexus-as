@@ -47,7 +47,7 @@ app = FastAPI(title="VERSAL AI API", version="1.2.0")
 # The upstream URL is intentionally hard-coded (not user-controlled) to avoid SSRF.
 VERSAL_AVATAR_MODEL_URL = "https://v3b.fal.media/files/b/0ab685e3/8vj-LW_ApEqH4In26Cdnu_animation.glb"
 
-@app.api_route("/v1/avatar/model.glb", methods=["GET", "HEAD"])
+@app.get("/v1/avatar/model.glb")
 def serve_versal_avatar_model():
     upstream_request = urllib.request.Request(
         VERSAL_AVATAR_MODEL_URL,
