@@ -50,6 +50,7 @@ from .cognitive_council import router as cognitive_council_router
 from .model_hub import router as model_hub_router
 from .proactive_dialogue import router as proactive_dialogue_router
 from .mind_forge import router as mind_forge_router, init_mind_forge_db
+from .research_cycle import router as research_cycle_router
 
 logger = logging.getLogger(__name__)
 
@@ -152,6 +153,7 @@ app.include_router(cognitive_council_router)
 app.include_router(model_hub_router)
 app.include_router(proactive_dialogue_router)
 app.include_router(mind_forge_router)
+app.include_router(research_cycle_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
