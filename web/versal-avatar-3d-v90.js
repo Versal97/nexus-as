@@ -34,7 +34,7 @@ import { HumanAvatar, loadHumanPackage } from 'humanforge/human';
     eyelashes: 'eyelashes01',
     hair: 'long01',
     hairColor: '#090711',
-    clothes: ['female_elegantsuit01'],
+    clothes: ['gown01'],
     garmentColors: { outfit: '#21132f' }
   };
 
