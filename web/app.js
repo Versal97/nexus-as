@@ -44,6 +44,12 @@ function handleAvatarVoiceCommand(rawText){
  if(/отодвинься дальше|отойди дальше|отодвинься|отойди|шагни назад|назад подальше|дальше от меня|стань дальше/.test(phrase)){
   if(window.__versalAvatarMove){window.__versalAvatarMove('farther');setVoiceStatus('Отхожу дальше.');return true;}
  }
+ if(/руку на бедро|положи руку на бедро|рука на бедро/.test(phrase)){
+  if(window.__versalAvatarMove){window.__versalAvatarMove('hand-hip');setVoiceStatus('Кладу руку на бедро.');return true;}
+ }
+ if(/руку опусти|опусти руку|расслабь руку/.test(phrase)){
+  if(window.__versalAvatarMove){window.__versalAvatarMove('relax');setVoiceStatus('Возвращаю руку в свободное положение.');return true;}
+ }
  if(/вернись на место|обычное расстояние|верни исходное расстояние|покажи полностью/.test(phrase)){
   if(window.__versalAvatarMove){window.__versalAvatarMove('reset');setVoiceStatus('Возвращаюсь на обычное расстояние.');return true;}
  }
