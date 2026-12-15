@@ -57,6 +57,7 @@
   const withTimeout = (promise, label, ms = 45000) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(label + ' — превышено время ожидания (' + Math.round(ms / 1000) + ' сек). Проверь интернет и доступ к CDN.')), ms))]);
 
   let renderer, observer, raf = 0, avatar, scene, camera, head, neck, customMixer = null, customMorphs = [];
+  let cameraCenter = null, cameraBaseDistance = 1, cameraZoom = 1, cameraTargetZoom = 1;
   let disposed = false;
   const start = async () => {
     try {
@@ -197,8 +198,10 @@
         const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * Math.max(camera.aspect, 0.35));
         const limitingFov = Math.max(0.2, Math.min(verticalFov, horizontalFov));
         const distance = (radius / Math.sin(limitingFov / 2)) * 0.66;
-        camera.position.set(center.x, center.y, center.z + distance);
-        camera.near = Math.max(0.01, distance / 100);
+        cameraCenter = center.clone();
+        cameraBaseDistance = distance;
+        camera.position.set(center.x, center.y, center.z + distance * cameraZoom);
+        camera.near = Math.max(0.01, distance / 180);
         camera.far = Math.max(40, distance * 10);
         camera.updateProjectionMatrix();
         camera.lookAt(center);
@@ -217,6 +220,13 @@
       stage.addEventListener('pointerleave', () => { targetX = 0; targetY = 0; }, { passive: true });
 
       // Procedural idle motion remains visible even when the generated GLB has no embedded animation clips.
+      // Voice-controlled camera distance: closer = zoom toward the avatar; farther = return to full-body view.
+      window.__versalAvatarMove = direction => {
+        if (direction === 'closer') cameraTargetZoom = Math.max(0.58, cameraTargetZoom - 0.18);
+        else if (direction === 'farther') cameraTargetZoom = Math.min(1.75, cameraTargetZoom + 0.22);
+        else if (direction === 'reset') cameraTargetZoom = 1;
+        return true;
+      };
       const baseAvatarY = avatar.group.position.y;
       const baseAvatarRotY = avatar.group.rotation.y;
       const baseAvatarRotZ = avatar.group.rotation.z;
@@ -235,6 +245,11 @@
         const delta = Math.min(clock.getDelta(), 0.05);
         const t = clock.elapsedTime;
         customMixer?.update(delta);
+        cameraZoom += (cameraTargetZoom - cameraZoom) * Math.min(1, delta * 2.4);
+        if (camera && cameraCenter) {
+          camera.position.z = cameraCenter.z + cameraBaseDistance * cameraZoom;
+          camera.lookAt(cameraCenter);
+        }
         // Gentle breathing and natural weight shift for unrigged/static candidate meshes.
         // If a real animation mixer is present, this adds only a restrained idle layer.
         avatar.group.position.y = baseAvatarY + Math.sin(t * 1.65) * 0.006;
@@ -303,6 +318,7 @@
     disposed = true;
     if (raf) cancelAnimationFrame(raf);
     observer?.disconnect();
+    if (window.__versalAvatarMove) delete window.__versalAvatarMove;
     avatar?.dispose();
     renderer?.dispose();
   };
