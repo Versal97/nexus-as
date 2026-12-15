@@ -58,13 +58,13 @@
       const THREE = await import('three');
       if (disposed || !stage.isConnected) return;
 
-      // Prefer the bespoke VERSAL character when its rigged GLB asset is added.
+      // Load the selected VERSAL Purple Intelligence rigged GLB from fal CDN.
       // A portrait is only a visual reference; this loader expects a real mesh + skeleton.
       let customScene = null;
       try {
         const { GLTFLoader } = await import('https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js');
         const loader = new GLTFLoader();
-        const gltf = await loader.loadAsync(new URL('./assets/versal-purple-girl.glb', document.baseURI).href);
+        const gltf = await loader.loadAsync("https://v3b.fal.media/files/b/0ab68040/y6DL47eyuZ5B8fjZ9iRLx_rigged_character.glb");
         customScene = gltf.scene;
         if (gltf.animations?.length) customMixer = new THREE.AnimationMixer(customScene);
         gltf.animations?.forEach(clip => customMixer?.clipAction(clip).play());
