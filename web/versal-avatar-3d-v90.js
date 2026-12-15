@@ -3,8 +3,6 @@
  * Fully female proportions, long black hair, violet irises, natural skin, dark plum evening look.
  * Microphone access is not requested here; animation follows existing voice UI state only.
  */
-import * as THREE from 'three';
-import { HumanAvatar, loadHumanPackage } from 'humanforge/human';
 
 (() => {
   'use strict';
@@ -14,7 +12,7 @@ import { HumanAvatar, loadHumanPackage } from 'humanforge/human';
 
   const ASSETS = 'https://cdn.jsdelivr.net/gh/abdulrehman043/humanforge@b629cbc9106f0565c909c4fa15cd91e5c98b38cf/assets/human';
   const CONFIG = {
-    gender: 0.9,
+    gender: 0,
     age: 0.16,
     muscle: 0.36,
     weight: 0.44,
@@ -42,6 +40,9 @@ import { HumanAvatar, loadHumanPackage } from 'humanforge/human';
   let disposed = false;
   const start = async () => {
     try {
+      // Dynamic imports keep CDN/module failures inside this visible error handler.
+      const THREE = await import('three');
+      const { HumanAvatar, loadHumanPackage } = await import('humanforge/human');
       const pkg = await loadHumanPackage(ASSETS);
       if (disposed || !stage.isConnected) return;
       avatar = new HumanAvatar(pkg);
@@ -184,7 +185,20 @@ import { HumanAvatar, loadHumanPackage } from 'humanforge/human';
       stage.setAttribute('data-vu3d-error', String(error?.message || error).slice(0,180));
       console.error('VERSAL 3D avatar initialization failed:', error);
       stage.querySelector('.vu-avatar-3d-canvas')?.remove();
-      console.warn('VERSAL realistic 3D avatar fallback:', error);
+      let panel = stage.querySelector('.vu-avatar-load-error');
+      if (!panel) {
+        panel = document.createElement('div');
+        panel.className = 'vu-avatar-load-error';
+        panel.setAttribute('role', 'alert');
+        stage.append(panel);
+      }
+      const message = document.createElement('p');
+      message.textContent = 'Не удалось загрузить 3D-аватар: ' + String(error?.message || error).slice(0, 220);
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.textContent = 'Повторить загрузку';
+      retry.addEventListener('click', () => { panel.remove(); stage.dataset.vu3dInit = ''; start(); }, { once: true });
+      panel.replaceChildren(message, retry);
     }
   };
 
@@ -196,5 +210,13 @@ import { HumanAvatar, loadHumanPackage } from 'humanforge/human';
     renderer?.dispose();
   };
   window.addEventListener('pagehide', event => { if (!event.persisted) cleanup(); }, { once: true });
-  start();
+  const panel = stage.closest('.versal-universe');
+  if (panel && panel.hidden) {
+    const openObserver = new MutationObserver(() => {
+      if (!panel.hidden) { openObserver.disconnect(); start(); }
+    });
+    openObserver.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+  } else {
+    start();
+  }
 })();
