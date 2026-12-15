@@ -1,7 +1,7 @@
 /* VERSAL AVATAR + APP UNIVERSE v7.0 */
 (()=> {
  if(window.__versalUniverseV70)return;window.__versalUniverseV70=true;
- const style=document.createElement('link');style.rel='stylesheet';style.href='versal-universe-v70.css?v=2';document.head.append(style);
+ const style=document.createElement('link');style.rel='stylesheet';style.href='versal-universe-v70.css?v=3';document.head.append(style);
  const launcher=document.createElement('button');launcher.type='button';launcher.className='versal-universe-launcher';launcher.innerHTML='<span class="vu-spark" aria-hidden="true">✦</span><span>VERSAL UNIVERSE</span>';launcher.setAttribute('aria-haspopup','dialog');launcher.setAttribute('aria-expanded','false');
  const panel=document.createElement('section');panel.className='versal-universe';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','VERSAL Avatar и App Universe');
  panel.innerHTML=`
@@ -39,9 +39,14 @@
   const micActive=!!voiceButton?.classList.contains('listening');
   const message=voiceStatus?.textContent||'';
   const speaking=message.includes('VERSAL отвечает голосом');
-  const active=micActive||speaking||/запускается|обрабатываю|Распознаю|отправляю запрос|Готовлю голосовой ответ/i.test(message);
+  const thinking=!micActive&&!speaking&&/запускается|обрабатываю|Распознаю|отправляю запрос|Готовлю голосовой ответ/i.test(message);
+  const failed=/ошибка|не удалось|не поддерживается|не предоставил/i.test(message);
+  const active=micActive||speaking||thinking;
   orb.classList.toggle('is-listening',micActive);
   orb.classList.toggle('is-speaking',speaking);
+  orb.classList.toggle('is-thinking',thinking);
+  orb.classList.toggle('is-concerned',failed);
+  orb.classList.toggle('is-ready',!active&&!failed);
   listen.disabled=active;
   if(speaking)setStatus('VERSAL говорит. Можно слушать ответ.');
   else if(micActive)setStatus('Слушаю тебя. Говори — VERSAL обработает запрос.');
