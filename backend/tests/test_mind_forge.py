@@ -149,8 +149,9 @@ class MindForgeTests(unittest.TestCase):
 
     def test_critique_rejects_other_session_and_non_pending_items(self):
         item_id, _ = self.create_pending_item()
-        with self.assertRaises(HTTPException) as raised:
-            mind_forge.critique_mind_forge_item(item_id, session_id="session-b")
+        with patch.object(mind_forge, "client", FakeClient(CRITIQUE)):
+            with self.assertRaises(HTTPException) as raised:
+                mind_forge.critique_mind_forge_item(item_id, session_id="session-b")
         self.assertEqual(raised.exception.status_code, 404)
 
         mind_forge.decide_mind_forge_item(
