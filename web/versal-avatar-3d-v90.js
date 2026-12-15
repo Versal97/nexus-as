@@ -239,6 +239,9 @@
       rightShoulder = avatar.bones.find(b => /RightShoulder$/.test(b.name));
       rightUpperArm = avatar.bones.find(b => /RightArm$/.test(b.name)) || avatar.bones.find(b => /RightUpperArm$/.test(b.name));
       rightForeArm = avatar.bones.find(b => /RightForeArm$/.test(b.name)) || avatar.bones.find(b => /RightLowerArm$/.test(b.name));
+      // Lock a calm, forward-facing head baseline; suppress large turns from the idle clip.
+      const calmHeadRotation = head?.rotation.clone();
+      const calmNeckRotation = neck?.rotation.clone();
       const findFaceBone = patterns => avatar.bones.find(b => patterns.some(pattern => pattern.test(b.name)));
       jawBone = findFaceBone([/(?:^|[:_])jaw(?:$|[_:.])/i, /jawbone/i, /mandible/i]);
       leftEyeBone = findFaceBone([/(?:^|[:_])lefteye(?:$|[_:.])/i, /eyeleft/i, /eyeball_l/i]);
@@ -291,7 +294,7 @@
 
       // Procedural idle motion remains visible even when the generated GLB has no embedded animation clips.
       // Voice-controlled camera distance: closer = zoom toward the avatar; farther = return to full-body view.
-      let moveTargetZ = 0, handHip = true, walkBlend = 0;
+      let moveTargetZ = 0, handHip = true, handHipBlend = 0, walkBlend = 0;
       const baseAvatarZ = avatar.group.position.z;
       const baseRightArmRot = rightUpperArm?.rotation.clone();
       const baseRightForeArmRot = rightForeArm?.rotation.clone();
@@ -347,16 +350,28 @@
         if (moving && !walkAction) {
           avatar.group.position.y += Math.abs(Math.sin(t * 9.5)) * 0.008;
         }
-        if (handHip && rightUpperArm && rightForeArm && baseRightArmRot && baseRightForeArmRot) {
-          rightUpperArm.rotation.z = baseRightArmRot.z + 0.52;
-          rightUpperArm.rotation.x = baseRightArmRot.x - 0.16;
-          rightForeArm.rotation.z = baseRightForeArmRot.z - 0.82;
-          rightForeArm.rotation.x = baseRightForeArmRot.x + 0.18;
-          stage.dataset.vu3dPose = 'hand-hip';
-        } else if (rightUpperArm && rightForeArm && baseRightArmRot && baseRightForeArmRot) {
-          rightUpperArm.rotation.copy(baseRightArmRot);
-          rightForeArm.rotation.copy(baseRightForeArmRot);
-          stage.dataset.vu3dPose = 'relaxed';
+        // Automatically ease into the signature hand-on-hip pose after the avatar appears.
+        handHipBlend += ((handHip ? 1 : 0) - handHipBlend) * Math.min(1, delta * 0.65);
+        if (rightUpperArm && rightForeArm && baseRightArmRot && baseRightForeArmRot) {
+          const blend = handHipBlend;
+          rightUpperArm.rotation.x = baseRightArmRot.x - 0.12 * blend;
+          rightUpperArm.rotation.y = baseRightArmRot.y;
+          rightUpperArm.rotation.z = baseRightArmRot.z + 0.48 * blend;
+          rightForeArm.rotation.x = baseRightForeArmRot.x + 0.12 * blend;
+          rightForeArm.rotation.y = baseRightForeArmRot.y;
+          rightForeArm.rotation.z = baseRightForeArmRot.z - 0.72 * blend;
+          stage.dataset.vu3dPose = blend > 0.92 ? 'hand-hip' : 'hand-hip-transition';
+        }
+        // Keep her gaze naturally toward the viewer; only allow tiny breathing-like motion.
+        if (head && calmHeadRotation) {
+          head.rotation.x = calmHeadRotation.x + Math.sin(t * 0.22) * 0.003;
+          head.rotation.y = calmHeadRotation.y + Math.sin(t * 0.18) * 0.004;
+          head.rotation.z = calmHeadRotation.z + Math.sin(t * 0.16) * 0.002;
+        }
+        if (neck && calmNeckRotation) {
+          neck.rotation.x = calmNeckRotation.x + Math.sin(t * 0.2) * 0.002;
+          neck.rotation.y = calmNeckRotation.y + Math.sin(t * 0.17) * 0.0025;
+          neck.rotation.z = calmNeckRotation.z;
         }
         // Drive real facial rig bones only when the imported GLB actually contains them.
         // Mixamo body rigs commonly omit these bones, so never invent face motion on the head mesh.
