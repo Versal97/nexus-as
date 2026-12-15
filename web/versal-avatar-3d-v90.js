@@ -9,6 +9,10 @@
   const stage = document.querySelector('.vu-avatar-stage');
   if (!stage || stage.dataset.vu3dInit) return;
   stage.dataset.vu3dInit = 'loading';
+  const loadingNote = document.createElement('div');
+  loadingNote.className = 'vu-avatar-loading';
+  loadingNote.textContent = 'Загружаю выбранную 3D-модель VERSAL…';
+  stage.append(loadingNote);
 
   const ASSETS = 'https://cdn.jsdelivr.net/gh/abdulrehman043/humanforge@b629cbc9106f0565c909c4fa15cd91e5c98b38cf/assets/human';
   const CONFIG = {
@@ -66,10 +70,13 @@
         const loader = new GLTFLoader();
         const gltf = await loader.loadAsync("https://v3b.fal.media/files/b/0ab68040/y6DL47eyuZ5B8fjZ9iRLx_rigged_character.glb");
         customScene = gltf.scene;
+        let hasSkinnedMesh = false;
+        customScene.traverse(node => { if (node.isSkinnedMesh) hasSkinnedMesh = true; });
+        if (!hasSkinnedMesh) throw new Error('Файл открылся, но в нём не найдена скелетная 3D-модель.');
         if (gltf.animations?.length) customMixer = new THREE.AnimationMixer(customScene);
         gltf.animations?.forEach(clip => customMixer?.clipAction(clip).play());
       } catch (assetError) {
-        console.info('VERSAL custom GLB failed to load; using fallback avatar.', assetError);
+        throw new Error('Не удалось загрузить выбранную модель с fal CDN: ' + String(assetError?.message || assetError).slice(0, 180));
       }
       if (disposed || !stage.isConnected) return;
 
@@ -115,15 +122,6 @@
           if (node.isBone) avatar.bones.push(node);
           if (node.isMesh && node.morphTargetDictionary) customMorphs.push(node);
         });
-      } else {
-        const { HumanAvatar, loadHumanPackage } = await import('humanforge/human');
-        const pkg = await loadHumanPackage(ASSETS);
-        if (disposed || !stage.isConnected) return;
-        avatar = new HumanAvatar(pkg);
-        avatar.textureSize = '2k';
-        avatar.anisotropy = 4;
-        avatar.normalMaps = true;
-        await avatar.setConfig(CONFIG);
       }
       if (disposed || !stage.isConnected) { avatar.dispose(); return; }
 
@@ -260,13 +258,15 @@
         avatar.setExpression('browInnerUp', listening ? 0.12 : 0.035);
         renderer.render(scene, camera);
       };
+      loadingNote.remove();
       stage.dataset.vu3dInit = 'ready';
       stage.removeAttribute('data-vu3d-error');
       stage.classList.add('vu-avatar-3d-ready');
       stage.querySelector('.vu-avatar-inline-fallback')?.setAttribute('aria-hidden', 'true');
       animate();
     } catch (error) {
-      stage.dataset.vu3dInit = 'fallback';
+      loadingNote.remove();
+      stage.dataset.vu3dInit = 'error';
       stage.classList.remove('vu-avatar-3d-ready');
       stage.setAttribute('data-vu3d-error', String(error?.message || error).slice(0,180));
       console.error('VERSAL 3D avatar initialization failed:', error);
