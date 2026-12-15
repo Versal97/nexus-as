@@ -144,6 +144,41 @@ class KnowledgeResearchTests(unittest.TestCase):
             )
         self.assertEqual(raised.exception.status_code, 409)
 
+    def test_domain_tag_is_saved_and_guides_research_prompt(self):
+        fake = FakeClient(FakeResponse(
+            "Вывод по робототехнике.",
+            ["https://one.example/source", "https://two.example/source"],
+        ))
+        with patch.object(knowledge, "client", fake):
+            result = knowledge.research_knowledge(
+                knowledge.ResearchIn(
+                    session_id="session-a",
+                    question="Исследуй современные системы управления роботами",
+                    domain_id="robotics",
+                )
+            )
+        self.assertEqual(result["item"]["domain_id"], "robotics")
+        self.assertEqual(result["item"]["domain_name"], "Робототехника")
+        self.assertIn("Робототехника", fake.last_args["input"])
+        with self.connect() as db:
+            row = db.execute("SELECT domain_id FROM knowledge_research").fetchone()
+            self.assertEqual(row["domain_id"], "robotics")
+        listed = knowledge.list_knowledge_items(
+            session_id="session-a", status="all", limit=30, domain_id="robotics"
+        )
+        self.assertEqual(listed["count"], 1)
+        self.assertEqual(listed["items"][0]["domain_id"], "robotics")
+
+    def test_unknown_domain_is_rejected_before_provider_call(self):
+        with self.assertRaises(HTTPException) as raised:
+            knowledge.research_knowledge(
+                knowledge.ResearchIn(
+                    question="Проверь этот исследовательский вопрос",
+                    domain_id="not-a-real-domain",
+                )
+            )
+        self.assertEqual(raised.exception.status_code, 422)
+
     def test_unsafe_citation_schemes_are_ignored(self):
         response = FakeResponse("Summary", ["javascript:alert(1)", "https://good.example/path"])
         citations = knowledge.extract_citations(response)
