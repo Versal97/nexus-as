@@ -29,7 +29,7 @@
 .server-panel-note,.server-empty{color:#8fa0b8;font-size:11px;line-height:1.5;margin:14px 2px}
 @media(max-width:390px){.server-control-panel{inset:calc(env(safe-area-inset-top) + 6px) 6px calc(env(safe-area-inset-bottom) + 82px);padding:16px 12px}.server-panel-head h2{font-size:19px}.server-panel-toolbar{font-size:10px}}
 </style><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js","humanforge/human":"https://esm.sh/gh/abdulrehman043/humanforge@b629cbc9106f0565c909c4fa15cd91e5c98b38cf/src/human/index.ts?external=three"}}</script>
-<link rel="stylesheet" href="versal-modules.css?v=1"></head>
+<link rel="stylesheet" href="versal-modules.css?v=1"><link rel="stylesheet" href="code-review.css?v=1"></head>
 <body>
 <aside id="historyPanel" class="history-panel" aria-label="История чатов" hidden><div class="history-heading"><b>История</b><button id="closeHistory" class="ghost" type="button" aria-label="Закрыть">✕</button></div><label class="history-search-wrap"><span aria-hidden="true">⌕</span><input id="historySearch" type="search" autocomplete="off" placeholder="Поиск запросов и диалогов" aria-label="Поиск запросов и диалогов"></label><div id="historyList" class="history-list"></div></aside>
 <main><section id="chat" class="chat"><div class="welcome"><div class="orb">✦</div><h1>Привет. Я VERSAL.</h1><p>Задай вопрос — начнём.</p></div></section>
@@ -119,6 +119,30 @@
     <p class="learning-safety">Один запуск выполняет до 16 запросов к API (8 на модель) и может расходовать оплачиваемый лимит. Оценки эвристические. Код проверяется статически, без исполнения; извлечение из контекста не проверяет постоянную память. Рекомендация не переключает модель. Обучение весов не выполняется.</p>
    </div>
   </section>
+
+  <section id="versalCodeSkill" class="versal-code-skill" aria-label="Навыки анализа и исправления кода">
+   <div class="tools-section-label">ИНТЕЛЛЕКТ И НАВЫКИ VERSAL</div>
+   <h3>Лаборатория навыков</h3>
+   <p class="code-skill-intro">Проверка кода, предложения исправлений и контроль заявок. Код не исполняется и не меняется автоматически.</p>
+   <div class="code-skill-actions"><button id="loadCodeSkills" type="button">Проверить навыки</button><button id="loadCodeProposals" type="button">Обновить заявки</button></div>
+   <p id="codeSkillStatus" class="code-skill-status" role="status" aria-live="polite">Готово к подключению к API.</p>
+   <div class="code-skill-form">
+    <label>Язык<select id="codeSkillLanguage"><option value="python">Python</option><option value="javascript">JavaScript</option><option value="typescript">TypeScript</option><option value="json">JSON</option></select></label>
+    <label>Задача для анализа<input id="codeSkillTask" maxlength="2000" value="Найди ошибки, риски безопасности и предложи улучшения. Не меняй поведение без необходимости."></label>
+    <label>Исходный код<textarea id="codeSkillSource" rows="6" maxlength="24000" spellcheck="false" placeholder="Вставь фрагмент кода для проверки. Удали пароли и секреты."></textarea></label>
+    <button id="runCodeReview" type="button">✦ Проверить код</button>
+   </div>
+   <div id="codeSkillReview" class="code-skill-review" aria-live="polite"></div>
+   <div class="code-skill-form">
+    <h4>Заявка на исправление</h4>
+    <label>Путь файла в GitHub<input id="codePatchPath" maxlength="240" placeholder="например: backend/app/example.py"></label>
+    <label>Причина изменения<input id="codePatchReason" maxlength="1200" placeholder="Какую проблему исправляет патч"></label>
+    <label>Предлагаемый полный код файла<textarea id="codePatchSource" rows="7" maxlength="24000" spellcheck="false" placeholder="Вставь полный исправленный файл. Можно отредактировать предложение ИИ."></textarea></label>
+    <button id="createCodeProposal" type="button">Создать заявку на проверку</button>
+   </div>
+   <div id="codePatchProposals" class="code-patch-proposals"><p class="code-skill-empty">Заявки появятся здесь.</p></div>
+   <p class="code-skill-safety">Одобрение заявки не меняет файлы. Публикация создаёт отдельную ветку и черновой Pull Request; слияние и деплой остаются ручными.</p>
+  </section>
   <div class="tools-section-label">ПАРАМЕТРЫ ИИ</div>
   <div class="tool-settings">
    <label class="tool-setting web-search-setting"><span>Поиск в интернете</span><span class="web-search-control"><input id="webSearchEnabled" type="checkbox"><small>Разрешить поиск актуальной информации (может тарифицироваться API)</small></span></label>
@@ -186,7 +210,7 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
 <dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Профиль</h2><button class="ghost" value="cancel">✕</button></div><label>Имя<input id="profileName" type="text" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться"></label><label>HTTPS-адрес сервера<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><label>Ключ API / токен<input id="token" type="password" autocomplete="off" placeholder="Вставь секретный токен"></label><p class="warning">Токен хранится в этом браузере. Не используйте общий или публичный токен.</p><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget)document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
 <script src="app.js?v=129"></script><script src="self-learning.js?v=2"></script>
-<script src="evolution-lab.js?v=1"></script>
+<script src="evolution-lab.js?v=1"></script><script src="code-review.js?v=1"></script>
 <script src="wallpaper-studio.js?v=1"></script>
 <script>
 (()=> {
