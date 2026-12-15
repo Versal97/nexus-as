@@ -31,13 +31,15 @@ from .self_learning import (router as self_learning_router, init_learning_db,
 from .agent_orchestrator import router as agent_router, CAPABILITIES
 from .living_brain import router as living_brain_router, init_brain_db, brain_status, list_brain_tasks
 from .evolution_lab import (router as evolution_router, init_evolution_db,
-                             init_evolution_engine_db)
+                             init_evolution_engine_db, _evolution_inventory)
+from .self_analysis import build_self_analysis_report
 from .capability_registry import build_capability_registry
 from .global_evolution import router as global_evolution_router, init_global_evolution_db
 from .evolution_lab_v4 import router as evolution_lab_v4_router, init_evolution_lab_db
 from .ci_evidence import router as ci_evidence_router, fetch_ci_status
 from .meta_intelligence import router as meta_intelligence_router
 from .genesis_engine import router as genesis_router
+from .research_knowledge import router as knowledge_router, init_knowledge_db
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +106,7 @@ def startup():
     init_evolution_engine_db()
     init_global_evolution_db()
     init_evolution_lab_db()
+    init_knowledge_db()
     if using_turso():
         logger.info("VERSAL AI database backend: Turso Cloud")
     else:
@@ -124,6 +127,7 @@ app.include_router(evolution_lab_v4_router)
 app.include_router(ci_evidence_router)
 app.include_router(meta_intelligence_router)
 app.include_router(genesis_router)
+app.include_router(knowledge_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
@@ -174,6 +178,17 @@ def capability_registry():
     # Use the canonical OpenAPI path table; it is the same live route
     # inventory exposed to clients through /openapi.json.
     return build_capability_registry(app.openapi().get("paths", {}).keys(), ci_status=ci_status)
+
+
+@app.get("/v1/self-analysis/report", dependencies=[Depends(auth)])
+def self_analysis_report(session_id: str = Query(default="default", min_length=1, max_length=128)):
+    """Read-only, evidence-backed report of runtime capabilities and improvement gaps."""
+    ci_status = fetch_ci_status()
+    registry = build_capability_registry(
+        app.openapi().get("paths", {}).keys(), ci_status=ci_status
+    )
+    inventory = _evolution_inventory(session_id)
+    return build_self_analysis_report(registry, inventory)
 
 
 @app.get("/health")
