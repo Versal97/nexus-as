@@ -50,20 +50,81 @@
     garmentColors: { outfit: '#191020' }
   };
 
-  let renderer, observer, raf = 0, avatar, scene, camera, head, neck;
+  let renderer, observer, raf = 0, avatar, scene, camera, head, neck, customMixer = null, customMorphs = [];
   let disposed = false;
   const start = async () => {
     try {
       // Dynamic imports keep CDN/module failures inside this visible error handler.
       const THREE = await import('three');
-      const { HumanAvatar, loadHumanPackage } = await import('humanforge/human');
-      const pkg = await loadHumanPackage(ASSETS);
       if (disposed || !stage.isConnected) return;
-      avatar = new HumanAvatar(pkg);
-      avatar.textureSize = '2k';
-      avatar.anisotropy = 4;
-      avatar.normalMaps = true;
-      await avatar.setConfig(CONFIG);
+
+      // Prefer the bespoke VERSAL character when its rigged GLB asset is added.
+      // A portrait is only a visual reference; this loader expects a real mesh + skeleton.
+      let customScene = null;
+      try {
+        const { GLTFLoader } = await import('https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js');
+        const loader = new GLTFLoader();
+        const gltf = await loader.loadAsync(new URL('./assets/versal-purple-girl.glb', document.baseURI).href);
+        customScene = gltf.scene;
+        if (gltf.animations?.length) customMixer = new THREE.AnimationMixer(customScene);
+        gltf.animations?.forEach(clip => customMixer?.clipAction(clip).play());
+      } catch (assetError) {
+        console.info('VERSAL custom GLB is not installed yet; using current rigged fallback.', assetError);
+      }
+      if (disposed || !stage.isConnected) return;
+
+      if (customScene) {
+        const bounds = new THREE.Box3().setFromObject(customScene);
+        const size = bounds.getSize(new THREE.Vector3());
+        const center = bounds.getCenter(new THREE.Vector3());
+        const scale = 1.68 / Math.max(size.y, 0.001);
+        customScene.scale.setScalar(scale);
+        customScene.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+        avatar = {
+          group: customScene,
+          bones: [],
+          metrics: () => ({ headY: 1.43 }),
+          setExpression: (name, value) => {
+            const aliases = {
+              jawOpen: ['jawOpen', 'mouthOpen', 'viseme_aa'],
+              mouthSmile: ['mouthSmile', 'mouthSmileLeft', 'mouthSmileRight'],
+              browInnerUp: ['browInnerUp', 'browsUp'],
+              eyeBlinkLeft: ['eyeBlinkLeft', 'blinkLeft'],
+              eyeBlinkRight: ['eyeBlinkRight', 'blinkRight']
+            };
+            for (const mesh of customMorphs) {
+              const dict = mesh.morphTargetDictionary || {};
+              for (const alias of (aliases[name] || [name])) {
+                const index = dict[alias];
+                if (index !== undefined && mesh.morphTargetInfluences) mesh.morphTargetInfluences[index] = value;
+              }
+            }
+          },
+          dispose: () => {
+            customMixer?.stopAllAction();
+            customScene.traverse(node => {
+              if (node.isMesh) {
+                node.geometry?.dispose();
+                const materials = Array.isArray(node.material) ? node.material : [node.material];
+                materials.forEach(material => material?.dispose());
+              }
+            });
+          }
+        };
+        customScene.traverse(node => {
+          if (node.isBone) avatar.bones.push(node);
+          if (node.isMesh && node.morphTargetDictionary) customMorphs.push(node);
+        });
+      } else {
+        const { HumanAvatar, loadHumanPackage } = await import('humanforge/human');
+        const pkg = await loadHumanPackage(ASSETS);
+        if (disposed || !stage.isConnected) return;
+        avatar = new HumanAvatar(pkg);
+        avatar.textureSize = '2k';
+        avatar.anisotropy = 4;
+        avatar.normalMaps = true;
+        await avatar.setConfig(CONFIG);
+      }
       if (disposed || !stage.isConnected) { avatar.dispose(); return; }
 
       scene = new THREE.Scene();
@@ -158,7 +219,7 @@
         }
         raf = requestAnimationFrame(animate);
         if (document.hidden || stage.closest('.versal-universe')?.hidden) return;
-        const t = clock.getElapsedTime();
+        const delta = Math.min(clock.getDelta(), 0.05);\n        const t = clock.elapsedTime;\n        customMixer?.update(delta);
         pointerX += (targetX - pointerX) * 0.035;
         pointerY += (targetY - pointerY) * 0.035;
         if (head) {
