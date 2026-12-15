@@ -770,18 +770,20 @@ def analyze_document(
     return {"answer": result.output_text}
 
 @app.get("/v1/history/search", dependencies=[Depends(auth)])
-def search_history(q: str = Query(min_length=2, max_length=120)):
+def search_history(
+    q: str = Query(min_length=2, max_length=120),
+    session_id: str = Query(min_length=1, max_length=128),
+):
+    """Search only the active conversation session; never scan other sessions."""
     needle = q.strip().casefold()
     with connect() as db:
         rows = db.execute(
             "SELECT session_id, role, content, created_at, id "
-            "FROM chat_messages ORDER BY id DESC LIMIT 10000"
+            "FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 10000",
+            (session_id,),
         ).fetchall()
     matches = []
-    seen_sessions = set()
     for row in rows:
-        if row["session_id"] in seen_sessions:
-            continue
         if needle in row["content"].casefold():
             matches.append({
                 "session_id": row["session_id"],
@@ -789,7 +791,6 @@ def search_history(q: str = Query(min_length=2, max_length=120)):
                 "content": row["content"],
                 "created_at": row["created_at"],
             })
-            seen_sessions.add(row["session_id"])
             if len(matches) >= 50:
                 break
     return {"items": matches}

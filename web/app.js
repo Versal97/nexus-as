@@ -277,7 +277,7 @@ async function searchRemoteHistory(query){
   const {server,token}=config();
   if(!server||!token)return;
   try{
-    const response=await fetch(server+'/v1/history/search?q='+encodeURIComponent(query),{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+    const response=await fetch(server+'/v1/history/search?q='+encodeURIComponent(query)+'&session_id='+encodeURIComponent(sessionId),{headers:{Authorization:'Bearer '+token},cache:'no-store'});
     const data=await responseJson(response);
     if(seq!==remoteHistorySeq||($('#historySearch')?.value||'').trim().toLocaleLowerCase('ru-RU')!==query)return;
     const heading=document.createElement('p');heading.className='history-search-results-label';heading.textContent='НАЙДЕНО В СООБЩЕНИЯХ';historyList.append(heading);
