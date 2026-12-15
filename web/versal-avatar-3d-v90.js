@@ -71,7 +71,18 @@
       try {
         const { GLTFLoader } = await withTimeout(import('https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js'), 'Загрузка GLTFLoader');
         const loader = new GLTFLoader();
-        const gltf = await withTimeout(loader.loadAsync("https://v3b.fal.media/files/b/0ab685e3/8vj-LW_ApEqH4In26Cdnu_animation.glb"), 'Загрузка 3D-модели с fal CDN');
+        const modelUrl = "https://v3b.fal.media/files/b/0ab685e3/8vj-LW_ApEqH4In26Cdnu_animation.glb";
+        loadingNote.textContent = 'Соединяюсь с сервером 3D-модели VERSAL…';
+        const gltf = await withTimeout(new Promise((resolve, reject) => {
+          loader.load(modelUrl, resolve, progress => {
+            const loaded = progress.loaded || 0;
+            const total = progress.total || 0;
+            const mb = (loaded / 1048576).toFixed(1);
+            loadingNote.textContent = total > 0
+              ? 'Загружаю 3D-модель VERSAL… ' + Math.round(loaded / total * 100) + '% (' + mb + ' МБ)'
+              : 'Загружаю 3D-модель VERSAL… ' + mb + ' МБ';
+          }, reject);
+        }), 'Загрузка 3D-модели с fal CDN', 120000);
         customScene = gltf.scene;
         let hasMesh = false;
         customScene.traverse(node => { if (node.isMesh) hasMesh = true; });
