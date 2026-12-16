@@ -146,6 +146,7 @@ def meta_architecture_status():
         "layers": LAYERS,
         "integrated_routes": [
             "/v1/meta-intelligence", "/v1/consciousness", "/v1/reasoning-lab",
+            "/v1/predictive-reasoning/status",
             "/v1/global-evolution", "/v1/research", "/v1/scientific-lab",
             "/v1/mind-forge", "/v1/knowledge",
         ],
