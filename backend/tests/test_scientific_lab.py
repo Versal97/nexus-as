@@ -6,6 +6,7 @@ from unittest.mock import patch
 from backend.app import db as db_module
 from backend.app.scientific_lab import init_scientific_lab_db, list_experiments, get_experiment, review_experiment, ExperimentReviewIn
 
+from fastapi import HTTPException
 from pydantic import ValidationError
 
 from backend.app.scientific_lab import (
@@ -50,8 +51,9 @@ class ScientificModelingTests(unittest.TestCase):
         self.assertEqual(list_experiments("session-a")["count"], 1)
         self.assertEqual(list_experiments("session-b")["count"], 0)
         self.assertEqual(get_experiment(result["experiment_id"], "session-a")["result"]["baseline"]["predictions"]["y"], 6)
-        with self.assertRaises(Exception):
+        with self.assertRaises(HTTPException) as context:
             get_experiment(result["experiment_id"], "session-b")
+        self.assertEqual(context.exception.status_code, 404)
 
     def test_review_marks_user_decision_without_promoting_knowledge(self):
         result = simulate(SimulationIn(session_id="review-session", variables={"x": 2}, outputs={"y": "x + 1"}))
