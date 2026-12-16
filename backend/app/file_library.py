@@ -21,7 +21,7 @@ def _owner(principal: dict) -> str:
 
 
 def _safe_name(name: str) -> str:
-    value = str(name or "attachment").replace("\\\\", "/").strip()
+    value = str(name or "attachment").replace("\\", "/").strip()
     parts = value.split("/")
     if value.startswith("/") or any(part in {"", ".", ".."} for part in parts) or ":" in parts[0]:
         raise HTTPException(400, "Небезопасный путь к файлу.")
@@ -55,18 +55,18 @@ def save_file_record(principal: dict, session_id: str, filename: str, content: b
     file_id = str(uuid.uuid4())
     created_at = datetime.now(timezone.utc).isoformat()
     with connect() as db:
-        usage = db.execute(
-            "SELECT COALESCE(SUM(file_size), 0) AS total FROM file_library WHERE owner_id=? AND session_id=?",
-            (owner_id, session_id),
-        ).fetchone()
-        if int(usage["total"] or 0) + len(content) > MAX_SESSION_BYTES:
-            raise HTTPException(413, "Хранилище этого диалога достигло лимита 250 МБ.")
         existing = db.execute(
             "SELECT id FROM file_library WHERE owner_id=? AND session_id=? AND sha256=? AND filename=?",
             (owner_id, session_id, digest, filename),
         ).fetchone()
         if existing:
             return {"id": existing["id"], "filename": filename, "size": len(content), "sha256": digest, "duplicate": True}
+        usage = db.execute(
+            "SELECT COALESCE(SUM(file_size), 0) AS total FROM file_library WHERE owner_id=? AND session_id=?",
+            (owner_id, session_id),
+        ).fetchone()
+        if int(usage["total"] or 0) + len(content) > MAX_SESSION_BYTES:
+            raise HTTPException(413, "Хранилище этого диалога достигло лимита 250 МБ.")
         db.execute(
             "INSERT INTO file_library(id, owner_id, session_id, filename, media_type, file_size, sha256, content, source, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
