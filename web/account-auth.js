@@ -94,6 +94,8 @@
  });
  const resetToken=new URLSearchParams(location.search).get('reset_token');
  if(resetToken){
+  const settingsDialog=document.getElementById('settings');
+  if(settingsDialog&&typeof settingsDialog.showModal==='function')settingsDialog.showModal();
   forgotButton.hidden=true;resetPassword.hidden=false;resetButton.hidden=false;
   setStatus('Создай новый пароль для аккаунта.');
   resetButton.addEventListener('click',async()=>{
