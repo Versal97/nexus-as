@@ -303,12 +303,12 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
  <p class="server-subtitle">Личный вход, отдельная память и защищённая сессия.</p>
  <label>Электронная почта<input id="accountEmail" type="email" autocomplete="email" maxlength="254" placeholder="name@example.com"></label>
  <label>Пароль<input id="accountPassword" type="password" autocomplete="current-password" minlength="12" maxlength="256" placeholder="Не менее 12 символов"></label>
- <div class="actions"><button id="accountLogin" type="button" class="secondary">Войти</button><button id="accountRegister" type="button" class="send">Создать аккаунт</button></div>
+ <div class="actions"><button id="accountLogin" type="button" class="secondary">Войти</button><button id="accountRegister" type="button" class="send">Создать аккаунт</button><button id="accountLogout" type="button" class="secondary" hidden>Выйти</button></div>
  <p id="accountStatus" class="status" role="status" aria-live="polite"></p>
 </section>
 <details><summary>Служебное подключение (для владельца сервера)</summary><label>Старый служебный токен<input id="token" type="password" autocomplete="off" placeholder="Только для совместимости и администрирования"></label><p class="warning">Для обычного использования входи через аккаунт VERSAL. Не передавай служебный токен другим людям.</p></details><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget)document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
-<script src="app.js?v=134"></script><script src="project-workspaces.js?v=1"></script><script src="self-learning.js?v=4"></script>
+<script src="app.js?v=135"></script><script src="project-workspaces.js?v=1"></script><script src="self-learning.js?v=4"></script>
 <script src="evolution-lab.js?v=1"></script><script src="code-review.js?v=1"></script>
 <script src="wallpaper-studio.js?v=1"></script>
 <script>
@@ -473,10 +473,14 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
    const sessionResponse=await fetch(server+'/v1/auth/session',{method:'POST',headers:{Authorization:'Bearer '+data.access_token,'Accept':'application/json'},cache:'no-store'});
    const sessionData=await sessionResponse.json().catch(()=>({}));
    if(!sessionResponse.ok||!sessionData.session_id)throw new Error(sessionData.detail||'Не удалось создать защищённую сессию.');
+   const normalizedEmail=(data.user?.email||email).toLowerCase();
+   const previousEmail=(localStorage.getItem('nexus_account_email')||'').toLowerCase();
+   if(previousEmail!==normalizedEmail)localStorage.removeItem('nexus_recent_chats');
    localStorage.setItem('nexus_server',server);
    localStorage.setItem('nexus_token',data.access_token);
    localStorage.setItem('nexus_session_id',sessionData.session_id);
-   localStorage.setItem('nexus_account_email',data.user?.email||email);
+   localStorage.setItem('nexus_profile_session_id',sessionData.profile_session_id||'');
+   localStorage.setItem('nexus_account_email',normalizedEmail);
    accountPassword.value='';
    setAccountStatus('Вход выполнен. Загружаю личную память…');
    window.location.reload();
@@ -485,8 +489,14 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
  }
  accountLogin?.addEventListener('click',()=>accountAction('login'));
  accountRegister?.addEventListener('click',()=>accountAction('register'));
+ const accountLogout=document.getElementById('accountLogout');
  const savedAccount=localStorage.getItem('nexus_account_email');
  if(savedAccount&&accountStatus)accountStatus.textContent='Аккаунт подключён: '+savedAccount;
+ if(accountLogout&&savedAccount)accountLogout.hidden=false;
+ accountLogout?.addEventListener('click',()=>{
+  for(const key of ['nexus_token','nexus_session_id','nexus_profile_session_id','nexus_account_email','nexus_recent_chats'])localStorage.removeItem(key);
+  window.location.reload();
+ });
  })();
 </script>
 
