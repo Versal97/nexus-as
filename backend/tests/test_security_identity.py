@@ -187,6 +187,28 @@ class IdentitySecurityTests(unittest.TestCase):
                 asyncio.run(security.auth(request, credentials))
             self.assertEqual(getattr(raised.exception, "status_code", None), 403)
 
+    def test_legacy_service_credential_keeps_automation_compatibility(self):
+        from fastapi import Request
+        from fastapi.security import HTTPAuthorizationCredentials
+        import asyncio
+
+        def protected_endpoint(session_id: str = "default"):
+            return None
+
+        request = Request({
+            "type": "http",
+            "method": "GET",
+            "path": "/v1/learning/overview",
+            "query_string": b"",
+            "headers": [],
+            "route": type("Route", (), {"endpoint": staticmethod(protected_endpoint)})(),
+        })
+        credentials = HTTPAuthorizationCredentials(
+            scheme="Bearer", credentials=security.API_TOKEN
+        )
+        result = asyncio.run(security.auth(request, credentials))
+        self.assertEqual(result["type"], "service")
+
     def test_account_token_requires_signed_session_for_session_scoped_routes(self):
         from fastapi import Request
         from fastapi.security import HTTPAuthorizationCredentials
