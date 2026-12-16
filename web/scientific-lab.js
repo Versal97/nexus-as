@@ -40,7 +40,7 @@ function readModel(){
  for(const key of Object.keys(overrides))if(!Object.prototype.hasOwnProperty.call(variables,key))throw new Error('Сценарий меняет неизвестный параметр: '+key);
  for(const key of Object.keys(actuals))if(!(key in outputs))throw new Error('Фактическое значение относится к неизвестному выходу: '+key);
  const scenarioName=$('scientificScenarioName').value.trim()||'Альтернативный сценарий';
- return {variables,outputs,scenarios:Object.keys(overrides).length?[{name:scenarioName,overrides}]:[],actuals,sensitivity_pct:Number($('scientificSensitivity').value)};
+ return {variables,outputs,scenarios:Object.keys(overrides).length?[{name:scenarioName,overrides}]:[],actuals,sensitivity_pct:Number($('scientificSensitivity').value),session_id:localStorage.getItem('nexus_session_id')||'default'};
 }
 async function request(path,body){
  const key=token();if(!key)throw new Error('Сначала сохрани подключение к API в Профиле.');
@@ -88,6 +88,50 @@ function render(data){
  }
  result.append(node('p','science-meta','Расчёт детерминированный. Результат зависит от заданных формул; это не научное доказательство и не гарантия будущей точности.'));
 }
+async function refreshHistory(){
+ const host=$('scientificExperimentHistory');if(!host)return;
+ host.replaceChildren(node('p','science-meta','Загружаю историю…'));
+ try{
+  const session=encodeURIComponent(localStorage.getItem('nexus_session_id')||'default');
+  const data=await request('/v1/scientific-lab/experiments?session_id='+session+'&limit=30');
+  host.replaceChildren();
+  if(!data.items?.length){host.append(node('p','science-meta','В этой сессии пока нет сохранённых экспериментов.'));return;}
+  for(const item of data.items){
+   const card=node('article','science-result-card');
+   const title=node('strong','', 'Эксперимент #'+item.id+' · '+(item.created_at||''));
+   const state=node('p','science-meta',item.review_status==='validated_by_user'?'Проверено пользователем':item.review_status==='rejected_by_user'?'Отклонено пользователем':'Ожидает проверки');
+   const summary=node('p','science-metric',Object.entries(item.result?.baseline?.predictions||{}).map(([k,v])=>k+' = '+format(v)).join(' · '));
+   const actions=node('div','science-actions');
+   const open=node('button','','Открыть');open.type='button';open.addEventListener('click',()=>restoreExperiment(item));
+   const approve=node('button','','Отметить проверенным');approve.type='button';approve.disabled=item.review_status==='validated_by_user';approve.addEventListener('click',()=>markExperiment(item.id,'validated_by_user'));
+   const reject=node('button','','Отклонить');reject.type='button';reject.disabled=item.review_status==='rejected_by_user';reject.addEventListener('click',()=>markExperiment(item.id,'rejected_by_user'));
+   actions.append(open,approve,reject);card.append(title,state,summary,actions);
+   if(item.review_note)card.append(node('small','science-meta','Комментарий: '+item.review_note));
+   host.append(card);
+  }
+ }catch(error){host.replaceChildren(node('p','science-error',error.message||'Не удалось загрузить историю.'));}
+}
+function restoreExperiment(item){
+ const model=item.model||{};
+ $('scientificVariables').value=Object.entries(model.variables||{}).map(([k,v])=>k+' = '+v).join('\\n');
+ $('scientificOutputs').value=Object.entries(model.outputs||{}).map(([k,v])=>k+' = '+v).join('\\n');
+ $('scientificScenarioName').value=model.scenarios?.[0]?.name||'Альтернативный сценарий';
+ $('scientificScenario').value=Object.entries(model.scenarios?.[0]?.overrides||{}).map(([k,v])=>k+' = '+v).join('\\n');
+ $('scientificActuals').value=Object.entries(model.actuals||{}).map(([k,v])=>k+' = '+v).join('\\n');
+ $('scientificSensitivity').value=String(model.sensitivity_pct||0.1);
+ render(item.result);say('Эксперимент #'+item.id+' открыт из истории.');
+}
+async function markExperiment(id,decision){
+ try{
+  await request('/v1/scientific-lab/experiments/'+id+'/review',{
+   session_id:localStorage.getItem('nexus_session_id')||'default',
+   decision,
+   note:decision==='validated_by_user'?'Отмечено пользователем как проверенное.':'Отклонено пользователем.'
+  });
+  say(decision==='validated_by_user'?'Отмечено как проверенное пользователем.':'Эксперимент отклонён пользователем.');
+  await refreshHistory();
+ }catch(error){say(error.message||'Не удалось сохранить отметку.',true);}
+}
 async function refresh(){
  const button=$('refreshScientificLab');button.disabled=true;say('Проверяю научную лабораторию на сервере…');
  try{const data=await request('/v1/scientific-lab/status');$('scientificLabVersion').textContent=data.version||'—';say('Научная лаборатория доступна. AI-провайдер не требуется.');}
@@ -96,11 +140,12 @@ async function refresh(){
 }
 $('runScientificSimulation')?.addEventListener('click',async()=>{
  const button=$('runScientificSimulation');button.disabled=true;result.replaceChildren();say('Проверяю формулы и рассчитываю модель…');
- try{const data=await request('/v1/scientific-lab/simulate',readModel());render(data);say(data.status==='calculated'?'Расчёт завершён. Рабочая модель VERSAL и память не изменялись.':'Формула отклонена — проверь результат. ',data.status!=='calculated');}
+ try{const data=await request('/v1/scientific-lab/simulate',readModel());render(data);say(data.status==='calculated'?'Расчёт завершён и сохранён в истории. Рабочая модель и база знаний не изменялись.':'Формула отклонена — проверь результат. ',data.status!=='calculated');if(data.status==='calculated')refreshHistory();}
  catch(error){say(error.message||'Не удалось выполнить расчёт.',true);result.replaceChildren(node('p','science-error',error.message||'Ошибка расчёта.'));}
  finally{button.disabled=false;}
 });
 $('refreshScientificLab')?.addEventListener('click',refresh);
+$('refreshScientificHistory')?.addEventListener('click',refreshHistory);
 $('scientificLoadExample')?.addEventListener('click',()=>{
  $('scientificVariables').value='price = 10\nunits = 5\ncost = 20';
  $('scientificOutputs').value='revenue = price * units\nprofit = price * units - cost';
@@ -115,4 +160,5 @@ panel.querySelectorAll('[data-science-toggle]').forEach(button=>button.addEventL
 }));
 document.querySelector('[data-versal-module="science"]')?.addEventListener('click',()=>{panel.scrollIntoView({behavior:'smooth',block:'start'});});
 refresh();
+refreshHistory();
 })();
