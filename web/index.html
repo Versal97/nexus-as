@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
 <title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=57"><link rel="stylesheet" href="versal-universe-v70.css?v=17"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
-<link rel="stylesheet" href="bottom-nav-v60.css?v=65"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=5"><style>
+<link rel="stylesheet" href="bottom-nav-v60.css?v=66"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=5"><style>
 .server-control-panel{position:fixed;z-index:35;inset:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 86px);overflow:auto;padding:20px 16px 24px;border:1px solid rgba(115,183,255,.25);border-radius:24px;background:rgba(7,13,28,.97);color:#f4f8ff;box-shadow:0 18px 70px #000b;backdrop-filter:blur(22px)}
 .server-control-panel[hidden]{display:none}
 .server-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
@@ -37,7 +37,8 @@
  <section class="tools-sheet" aria-label="Инструменты VERSAL">
   <div class="tools-sheet-grabber"></div>
   <div class="tools-sheet-header"><div><h2>Инструменты</h2><p>Создавай, загружай и настраивай</p></div><button id="closeTools" class="tools-close" type="button" aria-label="Закрыть инструменты">✕</button></div>
-  <section id="versalWorkspace" class="versal-workspace" aria-label="Память проекта"><div class="versal-workspace-heading"><strong>Проектная память</strong><span>Цели и задачи для этого диалога</span></div><div class="versal-workspace-create"><input id="versalWorkspaceTitle" type="text" maxlength="120" placeholder="Название проекта" aria-label="Название проекта"><input id="versalWorkspaceGoal" type="text" maxlength="2000" placeholder="Главная цель (необязательно)" aria-label="Главная цель проекта"><button id="versalWorkspaceCreate" type="button">Создать</button></div><div class="versal-workspace-select-row"><select id="versalWorkspaceSelect" aria-label="Выбрать проект"><option value="">Без проекта</option></select><button id="versalWorkspaceDelete" type="button" disabled aria-label="Удалить проект">Удалить</button></div><div id="versalWorkspaceRecords" class="versal-workspace-records" aria-live="polite"></div><div class="versal-workspace-task-row"><input id="versalWorkspaceTask" type="text" maxlength="160" placeholder="Новая задача…" aria-label="Новая задача" disabled><button id="versalWorkspaceAddTask" type="button" disabled>Добавить</button></div><p id="versalWorkspaceStatus" class="versal-workspace-status" role="status" aria-live="polite">Загрузка проектной памяти…</p></section>
+  <button id="openProjectMemory" class="project-memory-launcher" type="button" aria-controls="versalWorkspace" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">▤</span><span class="project-memory-launcher-copy"><strong>Проектная память</strong><small>Открыть проекты, цели, задачи и записи</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
+  <section id="versalWorkspace" class="versal-workspace" aria-label="Память проекта" hidden><div class="versal-workspace-heading"><strong>Проектная память</strong><span>Цели и задачи для этого диалога</span></div><div class="versal-workspace-create"><input id="versalWorkspaceTitle" type="text" maxlength="120" placeholder="Название проекта" aria-label="Название проекта"><input id="versalWorkspaceGoal" type="text" maxlength="2000" placeholder="Главная цель (необязательно)" aria-label="Главная цель проекта"><button id="versalWorkspaceCreate" type="button">Создать</button></div><div class="versal-workspace-select-row"><select id="versalWorkspaceSelect" aria-label="Выбрать проект"><option value="">Без проекта</option></select><button id="versalWorkspaceDelete" type="button" disabled aria-label="Удалить проект">Удалить</button></div><div id="versalWorkspaceRecords" class="versal-workspace-records" aria-live="polite"></div><div class="versal-workspace-task-row"><input id="versalWorkspaceTask" type="text" maxlength="160" placeholder="Новая задача…" aria-label="Новая задача" disabled><button id="versalWorkspaceAddTask" type="button" disabled>Добавить</button></div><p id="versalWorkspaceStatus" class="versal-workspace-status" role="status" aria-live="polite">Загрузка проектной памяти…</p></section>
 
   <section class="versal-modules" aria-label="Центр модулей VERSAL"><h3>Центр модулей</h3><p class="versal-modules-intro">Основные инструменты и интеллектуальные подсистемы VERSAL AI. Диагностика работает в режиме чтения; изменения серверов по-прежнему требуют отдельного подтверждения.</p><div class="versal-module-grid"><button class="versal-module-card" type="button" data-versal-module="avatar"><span class="versal-module-icon">🧍</span><b>3D-мир VERSAL</b><small>Открыть виртуального персонажа и VERSAL UNIVERS</small></button><button class="versal-module-card" type="button" data-versal-module="security"><span class="versal-module-icon">🛡️</span><b>Кибербезопасность</b><small>Проверить API и реестр защищённых возможностей</small></button><button class="versal-module-card" type="button" data-versal-module="intelligence"><span class="versal-module-icon">🧠</span><b>Intelligence Core</b><small>Состояние десяти направлений интеллекта VERSAL</small></button><button class="versal-module-card" type="button" data-versal-module="analytics"><span class="versal-module-icon">📊</span><b>Аналитика</b><small>Сводка состояния API и доступных функций</small></button><button class="versal-module-card" type="button" data-versal-module="creative"><span class="versal-module-icon">🎨</span><b>Творческая студия</b><small>Изображения, музыка, видео и заставки</small></button><button class="versal-module-card" type="button" data-versal-module="servers"><span class="versal-module-icon">☁️</span><b>Управление серверами</b><small>Мониторинг Render, история деплоев и подтверждаемые действия</small></button><button class="versal-module-card" type="button" data-versal-module="science"><span class="versal-module-icon">🧪</span><b>Научная лаборатория</b><small>Модели, сценарии, чувствительность и точность расчётов</small></button><button class="versal-module-card" type="button" data-versal-module="autonomousResearch"><span class="versal-module-icon">🔬</span><b>Автоисследования</b><small>Планирование вопросов, веб-исследование и критический синтез</small></button><button class="versal-module-card" type="button" data-versal-module="devices"><span class="versal-module-icon">📱</span><b>Поддержка устройств</b><small>Диагностика браузера, экрана и возможностей PWA</small></button></div><div id="versalModulesStatus" class="versal-module-status" role="status" aria-live="polite">Модули готовы. Выбери направление.</div><div class="versal-module-actions"><button type="button" data-versal-module="security">Проверить безопасность</button><button type="button" data-versal-module="analytics">Обновить аналитику</button></div></section><section id="deviceCompatibility" class="device-compatibility" aria-label="Поддержка устройств"><h3>Поддержка устройств</h3><p class="device-intro">Проверка возможностей текущего устройства и браузера. Совместимость с другими платформами требует отдельного тестирования.</p><button id="runDeviceCompatibility" type="button">↻ Проверить это устройство</button><div id="deviceCompatibilityResult" aria-live="polite"></div></section><div class="tools-section-label">ТВОРЧЕСТВО</div>
   <div class="tools-grid">
@@ -214,7 +215,6 @@ profit = price * units - cost</textarea><small>По одной формуле в
 <nav class="versal-bottom-nav" aria-label="Основная навигация">
 <button type="button" class="nav-active" data-nav="home"><span class="nav-icon crown-icon">♛</span><span>Главная</span></button>
 <button type="button" data-nav="tools"><span class="nav-icon">◇</span><span>Инструменты</span></button>
-<button type="button" data-nav="memory" aria-label="Открыть проектную память" title="Проектная память"><span class="nav-icon" aria-hidden="true">▤</span><span>Память</span></button>
 <button type="button" data-nav="history"><span class="nav-icon">◷</span><span>История</span></button>
 <button type="button" data-nav="profile"><span class="nav-icon">♙</span><span>Профиль</span></button>
 <button type="button" data-nav="servers"><span class="nav-icon">▣</span><span>Серверы</span></button>
@@ -226,19 +226,10 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
  document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(item=>item.classList.toggle('nav-active',item===button));
  if(nav==='home'){document.getElementById('toolsPanel').hidden=true;document.getElementById('historyPanel').hidden=true;const evolution=document.getElementById('evolutionEnginePanel');evolution.hidden=!evolution.hidden;if(!evolution.hidden){document.getElementById('chat').scrollTo({top:0,behavior:'smooth'});document.getElementById('refreshEvolutionEngine')?.click();}}
  if(nav==='tools'){document.getElementById('evolutionEnginePanel').hidden=true;const panel=document.getElementById('toolsPanel');panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden));}
- if(nav==='memory'){
-  document.getElementById('evolutionEnginePanel').hidden=true;
-  document.getElementById('historyPanel').hidden=true;
-  const panel=document.getElementById('toolsPanel');
-  panel.hidden=false;
-  document.getElementById('versalWorkspace')?.scrollIntoView({behavior:'smooth',block:'start'});
-  button.setAttribute('aria-expanded','true');
- }
  if(nav==='history'){document.getElementById('toolsPanel').hidden=true;document.getElementById('evolutionEnginePanel').hidden=true;}
  if(nav==='servers'){document.getElementById('evolutionEnginePanel').hidden=true;document.getElementById('toolsPanel').hidden=true;document.getElementById('historyPanel').hidden=true;const panel=document.getElementById('serverControlPanel');panel.hidden=!panel.hidden;if(!panel.hidden)window.versalLoadRenderServices?.();}
  if(nav==='profile'){document.getElementById('evolutionEnginePanel').hidden=true;document.getElementById('toolsPanel').hidden=true;}
  if(nav!=='tools')document.querySelector('[data-nav="tools"]').setAttribute('aria-expanded','false');
- if(nav!=='memory')document.querySelector('[data-nav="memory"]')?.setAttribute('aria-expanded','false');
  if(nav==='history'){const history=document.getElementById('historyPanel');history.hidden=!history.hidden;if(!history.hidden){window.renderHistoryList?.();document.getElementById('historySearch')?.focus();}}
  if(nav==='profile'){
   const settings=document.getElementById('settings');
@@ -250,6 +241,14 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
   }
  }
 }));
+const projectMemoryTrigger=document.getElementById('openProjectMemory');
+projectMemoryTrigger?.addEventListener('click',()=>{
+ const workspace=document.getElementById('versalWorkspace');
+ if(!workspace)return;
+ workspace.hidden=!workspace.hidden;
+ projectMemoryTrigger.setAttribute('aria-expanded',String(!workspace.hidden));
+ if(!workspace.hidden)workspace.scrollIntoView({behavior:'smooth',block:'start'});
+});
 document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{document.getElementById('evolutionEnginePanel').hidden=true;});
 </script>
 <button id="settingsBtn" type="button" hidden aria-hidden="true"></button>
