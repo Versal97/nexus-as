@@ -80,6 +80,7 @@ class HorizonWorkflowTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 409)
 
     def test_unapproved_research_cannot_pass_synthesis_gate(self):
+        self.checkpoint(2, "10")
         with self.assertRaises(HTTPException) as error:
             self.checkpoint(3, "10")
         self.assertEqual(error.exception.status_code, 422)
@@ -87,6 +88,7 @@ class HorizonWorkflowTests(unittest.TestCase):
     def test_mind_forge_cannot_pass_critique_without_saved_critique(self):
         self.checkpoint(2, "10")
         self.db.execute("UPDATE knowledge_research SET status='approved' WHERE id=10")
+        self.db.commit()
         self.checkpoint(3, "10")
         self.checkpoint(4, "20")
         with self.assertRaises(HTTPException) as error:
@@ -118,6 +120,7 @@ class HorizonWorkflowTests(unittest.TestCase):
         self.checkpoint(3, "10")
         self.checkpoint(4, "20")
         self.db.execute("UPDATE mind_forge_items SET critique_json='{}' WHERE id=20")
+        self.db.commit()
         self.checkpoint(5, "20")
         self.checkpoint(6, "exp-a")
         with self.assertRaises(HTTPException) as error:
