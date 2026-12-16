@@ -862,7 +862,19 @@ def design_voice(body: VoiceDesignIn, principal: dict = Depends(auth)):
     if not previews:
         raise HTTPException(502, "ElevenLabs не вернул варианты голоса")
     items = []
+    now = int(time.time())
     with connect() as db:
+        db.execute(
+            "DELETE FROM versal_voice_design_previews WHERE created_at < ?",
+            (now - 86400,),
+        )
+        pending = db.execute(
+            "SELECT COUNT(*) AS n FROM versal_voice_design_previews "
+            "WHERE user_id = ? AND used = 0 AND created_at >= ?",
+            (principal["user_id"], now - 86400),
+        ).fetchone()["n"]
+        if pending >= 30:
+            raise HTTPException(429, "Слишком много неподтверждённых вариантов. Сначала выбери и сохрани один из голосов.")
         for preview in previews[:5]:
             generated_id = preview.get("generated_voice_id")
             audio_base64 = preview.get("audio_base_64")
@@ -873,7 +885,7 @@ def design_voice(body: VoiceDesignIn, principal: dict = Depends(auth)):
                 "INSERT INTO versal_voice_design_previews "
                 "(id, user_id, generated_voice_id, voice_description, created_at, used) "
                 "VALUES (?, ?, ?, ?, ?, 0)",
-                (preview_id, principal["user_id"], generated_id, body.voice_description, int(time.time())),
+                (preview_id, principal["user_id"], generated_id, body.voice_description, now),
             )
             items.append({
                 "preview_id": preview_id,
@@ -891,6 +903,7 @@ def design_voice(body: VoiceDesignIn, principal: dict = Depends(auth)):
 def save_designed_voice(body: VoiceDesignSaveIn, principal: dict = Depends(auth)):
     if principal.get("type") != "user":
         raise HTTPException(403, "Сохранение личных голосов доступно после входа в аккаунт VERSAL")
+    now = int(time.time())
     with connect() as db:
         count = db.execute(
             "SELECT COUNT(*) AS n FROM versal_voice_profiles WHERE user_id = ?",
@@ -898,40 +911,56 @@ def save_designed_voice(body: VoiceDesignSaveIn, principal: dict = Depends(auth)
         ).fetchone()["n"]
         if count >= 30:
             raise HTTPException(429, "Достигнут лимит: не более 30 собственных голосов")
+        existing = db.execute(
+            "SELECT id FROM versal_voice_profiles WHERE user_id = ? AND name = ?",
+            (principal["user_id"], body.voice_name.strip()),
+        ).fetchone()
+        if existing:
+            raise HTTPException(409, "Голос с таким названием уже существует")
         preview = db.execute(
             "SELECT generated_voice_id, voice_description, used FROM versal_voice_design_previews "
-            "WHERE id = ? AND user_id = ?",
-            (body.preview_id, principal["user_id"]),
+            "WHERE id = ? AND user_id = ? AND created_at >= ?",
+            (body.preview_id, principal["user_id"], now - 86400),
         ).fetchone()
         if not preview:
-            raise HTTPException(404, "Предпросмотр не найден или принадлежит другому аккаунту")
+            raise HTTPException(404, "Предпросмотр не найден или срок его действия истёк")
         if preview["used"]:
             raise HTTPException(409, "Этот вариант голоса уже сохранён")
-        voice = _elevenlabs_request("/v1/text-to-voice", {
-            "voice_name": body.voice_name.strip(),
-            "voice_description": preview["voice_description"],
-            "generated_voice_id": preview["generated_voice_id"],
-        })
-        eleven_voice_id = voice.get("voice_id")
-        if not eleven_voice_id:
-            raise HTTPException(502, "ElevenLabs не вернул ID созданного голоса")
-        profile_id = uuid.uuid4().hex
-        created_at = int(time.time())
-        db.execute(
-            "INSERT INTO versal_voice_profiles "
-            "(id, user_id, name, concept, base_voice, instructions, created_at, engine, "
-            "minimax_voice_id, speed, pitch, timbre, intensity, emotion, eleven_voice_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, 'elevenlabs', 'Friendly_Person', 1.0, 0, 0, 0, NULL, ?)",
-            (profile_id, principal["user_id"], body.voice_name.strip(),
-             preview["voice_description"], "coral", "Голос создан через ElevenLabs Voice Design", created_at, eleven_voice_id),
-        )
-        db.execute(
-            "UPDATE versal_voice_design_previews SET used = 1 WHERE id = ? AND user_id = ?",
-            (body.preview_id, principal["user_id"]),
-        )
+        generated_voice_id = preview["generated_voice_id"]
+        voice_description = preview["voice_description"]
+
+    voice = _elevenlabs_request("/v1/text-to-voice", {
+        "voice_name": body.voice_name.strip(),
+        "voice_description": voice_description,
+        "generated_voice_id": generated_voice_id,
+    })
+    eleven_voice_id = voice.get("voice_id")
+    if not eleven_voice_id:
+        raise HTTPException(502, "ElevenLabs не вернул ID созданного голоса")
+    profile_id = uuid.uuid4().hex
+    created_at = int(time.time())
+    try:
+        with connect() as db:
+            db.execute(
+                "INSERT INTO versal_voice_profiles "
+                "(id, user_id, name, concept, base_voice, instructions, created_at, engine, "
+                "minimax_voice_id, speed, pitch, timbre, intensity, emotion, eleven_voice_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 'elevenlabs', 'Friendly_Person', 1.0, 0, 0, 0, NULL, ?)",
+                (profile_id, principal["user_id"], body.voice_name.strip(),
+                 voice_description, "coral", "Голос создан через ElevenLabs Voice Design",
+                 created_at, eleven_voice_id),
+            )
+            db.execute(
+                "UPDATE versal_voice_design_previews SET used = 1 WHERE id = ? AND user_id = ?",
+                (body.preview_id, principal["user_id"]),
+            )
+    except Exception as exc:
+        if "unique" in str(exc).casefold() or "constraint" in str(exc).casefold():
+            raise HTTPException(409, "Голос с таким названием уже существует") from exc
+        raise
     return {
         "id": profile_id, "name": body.voice_name.strip(),
-        "concept": preview["voice_description"], "base_voice": "coral",
+        "concept": voice_description, "base_voice": "coral",
         "instructions": "Голос создан через ElevenLabs Voice Design",
         "created_at": created_at, "engine": "elevenlabs",
         "minimax_voice_id": "Friendly_Person", "speed": 1.0,
