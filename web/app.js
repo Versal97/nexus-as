@@ -267,6 +267,27 @@ voiceMic?.addEventListener('click',async(event)=>{
   if(voiceSessionActive)setVoiceStatus('Слушаю… Говори — отправлю фразу автоматически после паузы');
  }catch(error){voiceStarting=false;if(voiceSessionActive){voiceSessionActive=false;voiceSessionId++;stopVoiceCapture();setVoiceStatus(error.message||'Не удалось запустить микрофон');}}
 });
+
+function parseVoiceCreationCommand(raw){
+ const text=String(raw||'').trim();
+ const match=text.match(/^(?:версал[, ]*)?(?:создай|сделай|придумай)\s+(?:мне\s+)?(?:уникальный\s+|новый\s+)?голос(?:\s+[«"']([^»"']+)[»"'])?\s*[:—-]\s*(.+)$/i);
+ if(!match)return null;
+ return {name:(match[1]||('Голос VERSAL '+(customVoiceProfiles.length+1))).trim(),concept:match[2].trim()};
+}
+async function createVoiceFromChat(command){
+ const {server,token}=voiceConfig();
+ const selected=voiceSelect?.value||'coral';
+ const current=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;
+ const response=await fetch(server+'/v1/audio/voices',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({name:command.name,concept:command.concept,base_voice:current?.base_voice||selected})});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+ customVoiceProfiles.unshift(data);
+ const option=new Option('✦ '+data.name,'custom:'+data.id);option.dataset.customVoice='true';voiceSelect?.add(option);
+ if(voiceSelect)voiceSelect.value=option.value;
+ storageSet(voiceChoiceKey,option.value);
+ return data;
+}
+
 const modelKey='nexus_model', reasoningKey='nexus_reasoning';
 modelSelect.value=storageGet(modelKey)||'gpt-6.3-astra';
 if(!modelSelect.value)modelSelect.value='gpt-6.2-sol';
@@ -868,6 +889,14 @@ function formatRuntimeDiagnostics(data){
 
 async function send(){
   unlockVoiceAudio();
+  const voiceCreation=parseVoiceCreationCommand(input.value);
+  if(voiceCreation){
+    input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
+    const notice=bubble('Создаю оригинальный голос «'+voiceCreation.name+'»…','assistant');
+    try{const profile=await createVoiceFromChat(voiceCreation);notice.textContent='Голос «'+profile.name+'» создан и сохранён. Я уже выбрал его для озвучивания ответов.';}
+    catch(error){notice.textContent='Не удалось создать голос: '+(error.message||'ошибка сервера');}
+    return;
+  }
   const featureCommand=parseFeatureCommand(input.value);
   if(featureCommand){
     input.value='';
