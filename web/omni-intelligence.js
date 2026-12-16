@@ -56,6 +56,38 @@ function renderResult(data){
   for(const signal of observer.signals||[]){
    audit.append(make('p','omni-observer-signal',String(signal.provider||'модель')+': '+String(signal.word_count)+' слов · '+(signal.source_language_detected?'упоминание источника есть':'источник не упомянут')+' · '+(signal.uncertainty_language_detected?'неопределённость обозначена':'маркер неопределённости не найден')+' · источники не проверялись'));
   }
+  const feedbackButton=make('button','omni-evolution-submit','Передать агрегированные сигналы в цикл развития');
+  feedbackButton.type='button';
+  feedbackButton.addEventListener('click',async()=>{
+   feedbackButton.disabled=true;
+   setStatus('Передаю только агрегированные сигналы в контролируемый цикл развития…');
+   try{
+    const sessionId=localStorage.getItem('nexus_session_id')||'default';
+    const feedbackPayload={
+     session_id:sessionId,
+     review_priority:observer.review_priority||'normal',
+     flags:Array.isArray(observer.flags)?observer.flags:[],
+     signals:(observer.signals||[]).map(signal=>({
+      provider:signal.provider,
+      word_count:Number(signal.word_count)||0,
+      source_language_detected:signal.source_language_detected===true,
+      uncertainty_language_detected:signal.uncertainty_language_detected===true
+     }))
+    };
+    const saved=await request('/v1/evolution/engine/observer-feedback',{method:'POST',body:JSON.stringify(feedbackPayload)});
+    const cycle=await request('/v1/evolution/engine/cycles',{method:'POST',body:JSON.stringify({session_id:sessionId,trigger_type:'manual'})});
+    const proposals=(cycle.created_proposals||[]).filter(item=>String(item.key||'').startsWith('meta-observer:'));
+    feedbackButton.textContent='Сигналы переданы ✓';
+    setStatus((saved.status==='duplicate'?'Эти сигналы уже учитывались. ':'Сигналы сохранены. ')+
+      (proposals.length?'Создано предложение на проверку: '+proposals.map(item=>item.title).join(', '):
+       'Новых предложений не создано: проверь уже существующие предложения цикла развития.')+
+      ' Ничего не опубликовано и код не запускался.');
+   }catch(error){
+    setStatus('Не удалось передать сигналы в цикл развития: '+error.message);
+    feedbackButton.disabled=false;
+   }
+  });
+  audit.append(feedbackButton);
   output.append(audit);
  }
  for(const item of data.results||[]){
