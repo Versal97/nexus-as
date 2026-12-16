@@ -468,8 +468,12 @@ def _adaptive_evolution_ideas(session_id: str) -> list[dict]:
                 except (TypeError, ValueError):
                     result = {}
                 weak_cases = {}
+                if not isinstance(result, dict):
+                    result = {}
                 for model_key in ("baseline", "candidate"):
                     model_result = result.get(model_key) or {}
+                    if not isinstance(model_result, dict):
+                        continue
                     model_name = str(model_result.get("model") or model_key)[:100]
                     for item in model_result.get("results") or []:
                         if not isinstance(item, dict):
@@ -481,9 +485,11 @@ def _adaptive_evolution_ideas(session_id: str) -> list[dict]:
                         if not 0 <= score < 0.8:
                             continue
                         case_id = str(item.get("case") or "unknown")[:80]
+                        checks = item.get("checks")
+                        if not isinstance(checks, dict):
+                            checks = {}
                         failed = sorted(
-                            str(key)[:80] for key, passed in
-                            (item.get("checks") or {}).items() if passed is False
+                            str(key)[:80] for key, passed in checks.items() if passed is False
                         )[:8]
                         current = weak_cases.setdefault(case_id, {
                             "score": score, "models": [], "failed_checks": set()
@@ -530,6 +536,8 @@ def _adaptive_evolution_ideas(session_id: str) -> list[dict]:
                 try:
                     scores = json.loads(row["scores_json"] or "{}")
                 except (TypeError, ValueError):
+                    scores = {}
+                if not isinstance(scores, dict):
                     scores = {}
                 labels = {
                     "clarity": "ясность ответов",
