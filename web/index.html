@@ -428,6 +428,7 @@ function bindToolsLauncher(triggerId,panelId,onOpen){
 bindToolsLauncher('openBuiltInMemory','builtInMemoryPanel');
 bindToolsLauncher('openSelfLearning','selfLearningPanel',()=>window.versalRefreshSelfLearning?.());
 bindToolsLauncher('openTrainingData','trainingDataPanel',()=>window.versalRefreshTrainingData?.());
+ bindToolsLauncher('openHyperMemory','hyperMemoryPanel',()=>window.versalRefreshHyperMemory?.());
 bindToolsLauncher('openAutonomousResearch','autonomousResearchPanel',()=>window.versalRefreshAutonomousResearch?.());
 bindToolsLauncher('openIntelligenceSkills','versalIntelligenceSkillsPanel',()=>window.versalRefreshIntelligenceCore?.());
 document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{document.getElementById('evolutionEnginePanel').hidden=true;});
