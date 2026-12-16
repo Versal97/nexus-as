@@ -170,7 +170,7 @@ jobs:
           import json, sys
           payload = json.load(sys.stdin)
           assert payload.get("engine") == "VERSAL HYPERMEMORY", payload
-          assert payload.get("version") == "1.0.0", payload
+          assert payload.get("version") == "1.1.0", payload
           assert payload.get("state") == "ready", payload
           assert payload.get("isolation") == "session_scoped", payload
           assert payload.get("semantic_embeddings") is False, payload
