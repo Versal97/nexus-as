@@ -1295,6 +1295,34 @@ def animate_image(
         "animation_type": "camera_motion",
     }
 
+@app.post("/v1/documents/preview", dependencies=[Depends(auth)])
+def preview_document(file: UploadFile = File(...)):
+    """Return bounded, extracted office text for an in-browser preview; never calls an AI provider."""
+    filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if extension not in {"docx", "xlsx", "pptx"}:
+        raise HTTPException(415, "Предпросмотр поддерживает DOCX, XLSX и PPTX.")
+    content = file.file.read(MAX_DOCUMENT_BYTES + 1)
+    if len(content) > MAX_DOCUMENT_BYTES:
+        raise HTTPException(413, "Файл больше 40 МБ.")
+    if not content:
+        raise HTTPException(400, "Файл пуст.")
+    try:
+        if extension == "docx":
+            preview_text = extract_docx_text(content)
+        else:
+            preview_text = extract_tabular_or_presentation_text(extension, content)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {
+        "filename": filename,
+        "format": extension,
+        "text": preview_text,
+        "characters": len(preview_text),
+        "ai_used": False,
+    }
+
+
 @app.post("/v1/documents/analyze", dependencies=[Depends(auth)])
 def analyze_document(
     file: UploadFile = File(...),

@@ -68,6 +68,23 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("audio_base_64", app)
         self.assertIn("enable_logging=false", main)
 
+    def test_office_document_preview_is_authenticated_and_does_not_call_ai(self):
+        main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
+        script = (ROOT / "web" / "file-intelligence.js").read_text(encoding="utf-8")
+        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+        self.assertIn('/v1/documents/preview', main)
+        route_start = main.index('/v1/documents/preview')
+        self.assertIn('dependencies=[Depends(auth)]', main[route_start-100:route_start+120])
+        self.assertIn('extract_docx_text(content)', main)
+        self.assertIn('extract_tabular_or_presentation_text(extension, content)', main)
+        self.assertIn("fetch(server+'/v1/documents/preview'", script)
+        self.assertIn('Authorization:', script)
+        self.assertIn('renderOfficePreview', script)
+        self.assertIn('file-intelligence.js?v=2', page)
+        self.assertIn('file-intelligence.js?v=2', worker)
+        self.assertIn('nexus-pwa-v188', worker)
+
     def test_neutral_russian_pronunciation_mode_is_persisted_and_applied(self):
         page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")

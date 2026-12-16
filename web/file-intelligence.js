@@ -72,7 +72,7 @@
         if(button.dataset.doc) {
           const doc=await getOne(button.dataset.doc);
           if(!doc)return;
-          if(button.dataset.op==='preview') showPreview(doc);
+          if(button.dataset.op==='preview') await showPreview(doc);
           if(button.dataset.op==='download') downloadDoc(doc);
           if(button.dataset.op==='delete') {
             if(!window.confirm('Удалить «'+doc.name+'» из локальной библиотеки этого устройства?')) return;
@@ -144,12 +144,13 @@
       const count=document.createElement('p');count.className='vfi-storage';count.textContent=docs.length+' файлов · '+fmtSize(total)+' из 200 МБ';list.append(count);
     }catch(error){list.textContent=error.message||'Локальная библиотека недоступна.';}
   }
-  function showPreview(doc){
+  async function showPreview(doc){
     clearPreview();
     const root=$('#versalFileWorkbench [data-role="preview"]');
     const title=$('#versalFileWorkbench [data-role="preview-title"]'); if(title)title.textContent=doc.name;
-    const extension=ext(doc.name); previewUrl=URL.createObjectURL(doc.blob);
+    const extension=ext(doc.name);
     if(extension==='pdf'){
+      previewUrl=URL.createObjectURL(doc.blob);
       const frame=document.createElement('iframe');frame.className='vfi-pdf';frame.src=previewUrl+'#toolbar=1&navpanes=0';frame.title='Предпросмотр PDF';root.append(frame);
       status('PDF открыт в просмотрщике браузера. Для анализа отправь файл в чат.');
     } else if(['txt','md','csv'].includes(extension)){
@@ -158,14 +159,67 @@
       reader.onerror=()=>status('Не удалось прочитать файл.');
       reader.readAsText(doc.blob);
       status('Текст загружается в просмотрщик.');
+    } else if(['docx','xlsx','pptx'].includes(extension)){
+      await previewOfficeDocument(doc,root,extension);
     } else {
       const info=document.createElement('div');info.className='vfi-office';
       const icon=document.createElement('div');icon.className='vfi-file-icon';icon.textContent=extension.toUpperCase();
-      const text=document.createElement('p');text.textContent='Для этого формата браузер не предоставляет полноценный встроенный просмотр. Можно открыть или сохранить оригинал на устройстве, а содержимое изучить через анализ VERSAL в чате.';
-      const download=document.createElement('button');download.type='button';download.textContent='Открыть / скачать оригинал';download.addEventListener('click',()=>downloadDoc(doc));
+      const text=document.createElement('p');text.textContent='Для этого формата нет встроенного просмотрщика. Оригинал можно скачать и отправить в чат для анализа.';
+      const download=document.createElement('button');download.type='button';download.textContent='Скачать оригинал';download.addEventListener('click',()=>downloadDoc(doc));
       info.append(icon,text,download);root.append(info);
-      status('Оригинал сохранён без изменений. Для просмотра Office-документов используй совместимое приложение на устройстве.');
+      status('Оригинал сохранён без изменений.');
     }
+  }
+  async function previewOfficeDocument(doc,root,extension){
+    if(typeof getServer!=='function'||typeof getToken!=='function')throw new Error('Не удалось получить настройки подключения. Обнови страницу и войди в VERSAL.');
+    const server=getServer().replace(/\/+$/,'');
+    const token=getToken();
+    if(!token)throw new Error('Для просмотра офисного документа войди в аккаунт VERSAL.');
+    status('Безопасно извлекаю текст документа для предпросмотра…');
+    const form=new FormData();
+    form.append('file',doc.blob,doc.name);
+    const response=await fetch(server+'/v1/documents/preview',{method:'POST',headers:{Authorization:'Bearer '+token},body:form,cache:'no-store'});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.detail||('Ошибка предпросмотра: HTTP '+response.status));
+    if(!root.isConnected)return;
+    renderOfficePreview(root,data.text||'',extension);
+    status('Предпросмотр готов. Извлечено символов: '+(data.characters||0)+'. ИИ и генерация ответа не запускались.');
+  }
+  function renderOfficePreview(root,value,extension){
+    const text=String(value||'');
+    if(!text.trim()){
+      const empty=document.createElement('p');empty.className='vfi-empty';empty.textContent='В документе не найден текст для предпросмотра.';root.append(empty);return;
+    }
+    if(extension==='xlsx'){
+      let section=null,table=null,rowCount=0;
+      text.split(/\r?\n/).forEach(line=>{
+        if(/^\[Лист \d+\]$/.test(line)){
+          section=document.createElement('section');section.className='vfi-office-section';
+          const heading=document.createElement('h4');heading.textContent=line.slice(1,-1);section.append(heading);
+          table=document.createElement('table');table.className='vfi-table';section.append(table);root.append(section);rowCount=0;return;
+        }
+        if(!section||rowCount>=500)return;
+        const tr=document.createElement('tr');
+        line.split(' | ').slice(0,30).forEach(value=>{const cell=document.createElement('td');cell.textContent=value;tr.append(cell);});
+        table.append(tr);rowCount++;
+      });
+      const note=document.createElement('p');note.className='vfi-note';note.textContent='Показаны первые 500 строк на лист. Форматирование, формулы без сохранённых значений, диаграммы и изображения не входят в текстовый предпросмотр.';root.append(note);
+      return;
+    }
+    if(extension==='pptx'){
+      text.split(/\r?\n/).filter(Boolean).forEach(line=>{
+        const match=line.match(/^\[Слайд (\d+)\]\s*(.*)$/);
+        const card=document.createElement('article');card.className='vfi-slide';
+        const heading=document.createElement('h4');heading.textContent=match?'Слайд '+match[1]:'Содержимое';
+        const body=document.createElement('p');body.textContent=match?match[2]:line;
+        card.append(heading,body);root.append(card);
+      });
+      const note=document.createElement('p');note.className='vfi-note';note.textContent='Показан извлечённый текст слайдов. Изображения, диаграммы, анимация и оформление не отображаются.';root.append(note);
+      return;
+    }
+    text.split(/\r?\n/).filter(line=>line.trim()).forEach(line=>{
+      const paragraph=document.createElement('p');paragraph.className='vfi-office-paragraph';paragraph.textContent=line;root.append(paragraph);
+    });
   }
   function renderCsv(root,text){
     const rows=[];let row=[],cell='',quoted=false;

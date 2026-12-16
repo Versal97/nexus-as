@@ -36,6 +36,23 @@ class DocumentExtractorTests(unittest.TestCase):
         self.assertIn("Quarterly plan", result)
         self.assertIn("Growth", result)
 
+    def test_docx_extracts_paragraph_text_with_bounded_archive_reader(self):
+        content = make_archive({
+            "word/document.xml": '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>VERSAL report</w:t></w:r></w:p><w:p><w:r><w:t>Second paragraph</w:t></w:r></w:p></w:body></w:document>'
+        })
+        from backend.app.document_extractors import extract_docx_text
+        result = extract_docx_text(content)
+        self.assertIn("VERSAL report", result)
+        self.assertIn("Second paragraph", result)
+
+    def test_docx_rejects_xml_entities(self):
+        content = make_archive({
+            "word/document.xml": '<!DOCTYPE x [<!ENTITY e "unsafe">]><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>&e;</w:t></w:r></w:p></w:body></w:document>'
+        })
+        from backend.app.document_extractors import extract_docx_text
+        with self.assertRaises(ValueError):
+            extract_docx_text(content)
+
     def test_rejects_malformed_office_archive(self):
         with self.assertRaises(ValueError):
             extract_tabular_or_presentation_text("xlsx", b"not a zip")
