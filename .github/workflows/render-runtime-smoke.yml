@@ -15,6 +15,10 @@ on:
       - "web/app.js"
       - "web/account-auth.js"
       - "web/index.html"
+      - "web/cognitive-horizons.css"
+      - "web/cognitive-horizons.js"
+      - "web/sw.js"
+      - "web/index.html"
       - "web/sw.js"
       - "web/evolution-engine.js"
       - "backend/app/main.py"
@@ -66,7 +70,18 @@ jobs:
         run: |
           set -euo pipefail
           base_url="${VERSAL_API_URL%/}"
-          payload="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Accept: application/json" "$base_url/v1/horizons/status")"
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          base_url="${VERSAL_API_URL%/}"
+          curl --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 "$base_url/health" >/dev/null
+          payload=""
+          for attempt in $(seq 1 36); do
+            http_code="$(curl --silent --show-error -o /tmp/versal-horizons-status.json -w "%{http_code}" -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Accept: application/json" "$base_url/v1/horizons/status" || true)"
+            if [ "$http_code" = "200" ]; then payload="$(cat /tmp/versal-horizons-status.json)"; break; fi
+            echo "Waiting for Render to deploy Cognitive Horizons API (attempt $attempt/36; HTTP $http_code)."
+            sleep 10
+          done
+          test -n "$payload" || { echo "Cognitive Horizons API was not available after deployment wait."; exit 1; }
           printf "%s" "$payload" | python -c 'import json,sys; p=json.load(sys.stdin); assert p.get("engine")=="VERSAL COGNITIVE HORIZONS",p; assert p.get("version")=="1.0.0",p; assert p.get("scope")=="18-37",p; assert p.get("count")==20,p; assert [x.get("number") for x in p.get("horizons",[])]==list(range(18,38)),p; policy=p.get("execution_policy") or {}; assert policy.get("provider_calls")==0,policy; assert policy.get("production_changes") is False,policy; assert policy.get("human_approval_required") is True,policy; print("PASS: live Cognitive Horizons 18-37 inventory and safety policy.")'
       - name: Check authenticated Render capability registry
         env:
