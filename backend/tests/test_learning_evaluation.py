@@ -49,6 +49,18 @@ class LearningEvaluationTests(unittest.TestCase):
         self.assertEqual(parsed["scores"]["clarity"], 80)
         self.assertEqual(len(parsed["improvements"]), 1)
 
+    def test_parser_redacts_sensitive_data_from_model_generated_report(self):
+        report = self.valid_report()
+        report["strengths"] = ["Контакт: person@example.com"]
+        report["improvements"] = ["Bearer abcdefghijklmnopqrstuvwxyz"]
+        report["summary"] = "Email person@example.com; пароль: topsecret123"
+        parsed = audit.parse_evaluation(json.dumps(report, ensure_ascii=False))
+        serialized = json.dumps(parsed, ensure_ascii=False)
+        self.assertNotIn("person@example.com", serialized)
+        self.assertNotIn("abcdefghijklmnopqrstuvwxyz", serialized)
+        self.assertNotIn("topsecret123", serialized)
+        self.assertIn("[REDACTED]", serialized)
+
     def test_parser_rejects_bad_scores_extra_fields_and_trailing_text(self):
         bad = self.valid_report()
         bad["scores"]["clarity"] = True
