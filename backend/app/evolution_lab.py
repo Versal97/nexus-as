@@ -294,7 +294,7 @@ import uuid as _uuid
 from datetime import datetime, timezone
 from pydantic import BaseModel as _BaseModel, Field as _Field
 
-EVOLUTION_ENGINE_VERSION = "3.1.0"
+EVOLUTION_ENGINE_VERSION = "3.2.0"
 _ENGINE_IDEAS = [
     {
         "key": "persistent-memory-evaluation",
@@ -466,7 +466,6 @@ def evolution_engine_status(session_id: str = Query(default="default", min_lengt
     }
 
 
-@router.post("/engine/cycles", dependencies=[Depends(auth)])
 def _adaptive_evolution_ideas(session_id: str) -> list[dict]:
     """Turn aggregate benchmark and dialogue scores into targeted proposals.
 
@@ -609,6 +608,7 @@ def _adaptive_evolution_ideas(session_id: str) -> list[dict]:
     return ideas
 
 
+@router.post("/engine/cycles", dependencies=[Depends(auth)])
 def run_evolution_cycle(body: EvolutionCycleIn):
     """Run a bounded analysis cycle and persist improvement proposals; no code is executed."""
     session_id = body.session_id
