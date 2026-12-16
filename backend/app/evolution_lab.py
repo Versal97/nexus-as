@@ -294,7 +294,7 @@ import uuid as _uuid
 from datetime import datetime, timezone
 from pydantic import BaseModel as _BaseModel, Field as _Field
 
-EVOLUTION_ENGINE_VERSION = "3.0.0"
+EVOLUTION_ENGINE_VERSION = "3.1.0"
 _ENGINE_IDEAS = [
     {
         "key": "persistent-memory-evaluation",
@@ -434,6 +434,8 @@ def evolution_engine_status(session_id: str = Query(default="default", min_lengt
         "automation": {
             "runtime_inventory": True,
             "improvement_proposal_generation": True,
+            "adaptive_benchmark_feedback": True,
+            "dialogue_quality_feedback": True,
             "persistent_audit_log": True,
             "automatic_code_execution": False,
             "automatic_production_changes": False,
@@ -445,6 +447,132 @@ def evolution_engine_status(session_id: str = Query(default="default", min_lengt
 
 
 @router.post("/engine/cycles", dependencies=[Depends(auth)])
+def _adaptive_evolution_ideas(session_id: str) -> list[dict]:
+    """Turn aggregate benchmark and dialogue scores into targeted proposals.
+
+    Only numeric scores and deterministic rubric check names are read. Raw chat
+    messages, memory contents, generated answers, and report summaries are never
+    copied into proposals or sent to a provider.
+    """
+    ideas = []
+    with connect() as db:
+        if _table_exists(db, "evolution_benchmarks"):
+            row = db.execute(
+                "SELECT id, suite_version, results_json FROM evolution_benchmarks "
+                "WHERE session_id=? ORDER BY id DESC LIMIT 1",
+                (session_id,),
+            ).fetchone()
+            if row:
+                try:
+                    result = json.loads(row["results_json"] or "{}")
+                except (TypeError, ValueError):
+                    result = {}
+                weak_cases = {}
+                for model_key in ("baseline", "candidate"):
+                    model_result = result.get(model_key) or {}
+                    model_name = str(model_result.get("model") or model_key)[:100]
+                    for item in model_result.get("results") or []:
+                        if not isinstance(item, dict):
+                            continue
+                        try:
+                            score = float(item.get("score"))
+                        except (TypeError, ValueError):
+                            continue
+                        if not 0 <= score < 0.8:
+                            continue
+                        case_id = str(item.get("case") or "unknown")[:80]
+                        failed = sorted(
+                            str(key)[:80] for key, passed in
+                            (item.get("checks") or {}).items() if passed is False
+                        )[:8]
+                        current = weak_cases.setdefault(case_id, {
+                            "score": score, "models": [], "failed_checks": set()
+                        })
+                        current["score"] = min(current["score"], score)
+                        current["models"].append(model_name)
+                        current["failed_checks"].update(failed)
+                for case_id, gap in weak_cases.items():
+                    bucket = int(gap["score"] * 4)
+                    suite = str(row["suite_version"] or "unknown")[:80]
+                    failed_checks = sorted(gap["failed_checks"])[:8]
+                    models = sorted(set(gap["models"]))[:4]
+                    ideas.append({
+                        "key": f"benchmark-gap:{suite}:{case_id}:{bucket}",
+                        "title": "Усилить навык benchmark: " + case_id,
+                        "problem": (
+                            f"Последний набор {suite} показал результат ниже 80% "
+                            f"в тесте {case_id} (минимум {gap['score']:.0%}); "
+                            f"проверяемые модели: {', '.join(models)}. "
+                            f"Не пройдены проверки: {', '.join(failed_checks) or 'не указаны'}."
+                        )[:1200],
+                        "proposal": (
+                            "Разобрать причину ошибки на синтетическом примере, "
+                            "подготовить отдельную проверяемую гипотезу и добавить "
+                            "регрессионные примеры для этого навыка. Не менять рабочую "
+                            "модель до повторного сравнения по тому же набору и "
+                            "расширенной контрольной серии."
+                        ),
+                        "risk": "low",
+                        "acceptance": [
+                            f"Кейс {case_id} набирает не менее 80% на повторном наборе {suite}.",
+                            "Общий результат не ниже зафиксированной базовой линии.",
+                            "Проверка не читает пользовательские сообщения или память.",
+                        ],
+                    })
+
+        if _table_exists(db, "learning_evaluations"):
+            row = db.execute(
+                "SELECT id, scores_json FROM learning_evaluations "
+                "WHERE session_id=? ORDER BY id DESC LIMIT 1",
+                (session_id,),
+            ).fetchone()
+            if row:
+                try:
+                    scores = json.loads(row["scores_json"] or "{}")
+                except (TypeError, ValueError):
+                    scores = {}
+                labels = {
+                    "clarity": "ясность ответов",
+                    "relevance": "соответствие запросу",
+                    "reasoning": "структура рассуждения",
+                    "calibration": "честная работа с неопределённостью",
+                    "usefulness": "практическая полезность",
+                }
+                for dimension, raw_score in scores.items():
+                    if dimension not in labels:
+                        continue
+                    try:
+                        score = int(raw_score)
+                    except (TypeError, ValueError):
+                        continue
+                    if not 0 <= score < 70:
+                        continue
+                    bucket = score // 10
+                    ideas.append({
+                        "key": f"dialogue-gap:{dimension}:{bucket}",
+                        "title": "Улучшить " + labels[dimension],
+                        "problem": (
+                            f"Последняя оценка качества диалога зафиксировала "
+                            f"{labels[dimension]} на уровне {score}/100. "
+                            "Используется только агрегированная числовая оценка; "
+                            "содержимое диалога и текст отчёта не читаются."
+                        ),
+                        "proposal": (
+                            "Сформировать гипотезу улучшения для этой измеряемой "
+                            "характеристики, добавить синтетические контрольные "
+                            "примеры и повторить оценку на сопоставимом наборе. "
+                            "Не применять изменение к рабочей модели автоматически."
+                        ),
+                        "risk": "low",
+                        "acceptance": [
+                            f"Повторная оценка {dimension} достигает не менее 70/100.",
+                            "Остальные четыре показателя не ухудшаются более чем на 5 пунктов.",
+                            "Сравнение выполнено на сопоставимых обезличенных тестовых примерах.",
+                        ],
+                    })
+    return ideas
+
+
 def run_evolution_cycle(body: EvolutionCycleIn):
     """Run a bounded analysis cycle and persist improvement proposals; no code is executed."""
     session_id = body.session_id
@@ -457,7 +585,7 @@ def run_evolution_cycle(body: EvolutionCycleIn):
             "INSERT INTO evolution_engine_cycles(id, session_id, trigger_type, status, inventory_json) VALUES (?, ?, 'manual', 'completed', ?)",
             (cycle_id, session_id, json.dumps(inventory, ensure_ascii=False)),
         )
-        for idea in _ENGINE_IDEAS:
+        for idea in [*_ENGINE_IDEAS, *_adaptive_evolution_ideas(session_id)]:
             # A proposal key is a stable identity: once shown, never show it again,
             # even if the user later approves or rejects it.
             existing = db.execute(
@@ -484,7 +612,10 @@ def run_evolution_cycle(body: EvolutionCycleIn):
         "created_count": len(created),
         "code_executed": False,
         "production_changed": False,
-        "note": "Созданы предложения по улучшению. Это не означает, что код уже написан или опубликован.",
+        "adaptive_feedback_sources": ["benchmark_scores", "dialogue_quality_scores"],
+        "private_message_content_read": False,
+        "memory_content_read": False,
+        "note": "Предложения учитывают только агрегированные оценки benchmark и диалога. Это не означает, что код уже написан или опубликован.",
     }
 
 
