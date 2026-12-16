@@ -53,6 +53,15 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
         self.assertEqual(state["counts"]["active_goals"], 0)
         self.assertEqual(state["counts"]["recent_experiences"], 1)
         self.assertEqual(state["recent_experiences"][0]["event_type"], "correction")
+    def test_sensitive_data_is_redacted_before_analysis(self):
+        from backend.app.consciousness_core import _redact_sensitive_text
+        value = "email user@example.com Bearer abcdefghijklmnop password=hunter2 phone +1 202 555 0199"
+        redacted = _redact_sensitive_text(value)
+        self.assertNotIn("user@example.com", redacted)
+        self.assertNotIn("abcdefghijklmnop", redacted)
+        self.assertNotIn("hunter2", redacted)
+        self.assertNotIn("202 555 0199", redacted)
+
     def test_goal_progress_and_next_step_are_persisted(self):
         from backend.app.consciousness_core import GoalIn, GoalUpdateIn, create_goal, update_goal, list_goals
         principal = {"type": "user", "user_id": "progress-owner"}
