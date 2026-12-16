@@ -1285,6 +1285,77 @@ $('#clipDuration')?.addEventListener('change',updateClipCostEstimate);
 $('#clipQuality')?.addEventListener('change',updateClipCostEstimate);
 updateClipCostEstimate();
 let photoPreviewUrl='';
+
+// VERSAL VISION: foreground iPhone camera snapshots, explicitly started by the user.
+const visionPanel=$('#visionPanel'), visionVideo=$('#visionVideo'), visionToggle=$('#visionToggle');
+const visionStart=$('#visionStart'), visionStop=$('#visionStop'), visionStatus=$('#visionStatus'), visionResult=$('#visionResult');
+let visionStream=null, visionTimer=null, visionBusy=false, visionLastSpoken='';
+function setVisionStatus(message){if(visionStatus)visionStatus.textContent=message;}
+function stopVision(){
+ if(visionTimer){clearInterval(visionTimer);visionTimer=null;}
+ if(visionStream){visionStream.getTracks().forEach(track=>track.stop());visionStream=null;}
+ if(visionVideo)visionVideo.srcObject=null;
+ visionBusy=false;
+ if(visionStart)visionStart.disabled=false;
+ if(visionStop)visionStop.disabled=true;
+ if(visionToggle)visionToggle.setAttribute('aria-pressed','false');
+ setVisionStatus('Камера выключена.');
+}
+function showVisionPanel(show){
+ if(!visionPanel)return;
+ visionPanel.hidden=!show;
+ if(show)visionPanel.scrollIntoView?.({block:'nearest',behavior:'smooth'});
+ else stopVision();
+}
+visionToggle?.addEventListener('click',()=>showVisionPanel(visionPanel.hidden));
+visionStop?.addEventListener('click',stopVision);
+visionStart?.addEventListener('click',async()=>{
+ if(!navigator.mediaDevices?.getUserMedia){setVisionStatus('Камера недоступна. Открой VERSAL в Safari по HTTPS и разреши доступ к камере.');return;}
+ try{
+  visionStart.disabled=true;
+  setVisionStatus('Запрашиваю разрешение на камеру…');
+  visionStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+  visionVideo.srcObject=visionStream;
+  await visionVideo.play();
+  visionStop.disabled=false;
+  visionToggle.setAttribute('aria-pressed','true');
+  setVisionStatus('Камера активна. Анализирую новый кадр примерно раз в 7 секунд.');
+  const analyzeFrame=async()=>{
+   if(visionBusy||!visionStream||document.hidden||visionVideo.readyState<2)return;
+   const {server,token}=config();
+   if(!server||!token){setVisionStatus('Сначала настрой подключение к VERSAL AI.');stopVision();return;}
+   visionBusy=true;
+   try{
+    const canvas=document.createElement('canvas');
+    const scale=Math.min(1,960/visionVideo.videoWidth);
+    canvas.width=Math.max(1,Math.round(visionVideo.videoWidth*scale));
+    canvas.height=Math.max(1,Math.round(visionVideo.videoHeight*scale));
+    canvas.getContext('2d',{alpha:false}).drawImage(visionVideo,0,0,canvas.width,canvas.height);
+    const imageData=canvas.toDataURL('image/jpeg',0.68);
+    const response=await fetch(server+'/v1/vision/observe',{
+     method:'POST',
+     headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'},
+     body:JSON.stringify({image_data:imageData,question:'Опиши текущий кадр кратко и естественно. Отмечай только то, что действительно видно; отделяй наблюдения от предположений. Если что-то неразличимо, скажи об этом.'})
+    });
+    const result=await responseJson(response);
+    if(!response.ok)throw new Error(result.detail||'Ошибка анализа кадра');
+    if(visionResult)visionResult.textContent=result.description||'В кадре не удалось определить содержимое.';
+    setVisionStatus('Зрение активно · последнее обновление: '+new Date().toLocaleTimeString());
+   }catch(error){
+    if(visionResult)visionResult.textContent='Не удалось проанализировать кадр: '+(error.message||'ошибка сети');
+    setVisionStatus('Проверяю соединение. Камера остаётся включённой.');
+   }finally{visionBusy=false;}
+  };
+  await analyzeFrame();
+  visionTimer=setInterval(analyzeFrame,7000);
+ }catch(error){
+  stopVision();
+  setVisionStatus(error.name==='NotAllowedError'?'Нет разрешения на камеру. Разреши доступ в настройках Safari.':'Не удалось запустить камеру: '+(error.message||'ошибка'));
+ }
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&visionStream){stopVision();setVisionStatus('Камера остановлена, потому что вкладка стала неактивной. Нажми «Включить камеру», чтобы продолжить.');}});
+window.addEventListener('pagehide',stopVision);
+
 function clearAttachedPhoto(){
  imageInput.value='';
  if(photoPreviewUrl){URL.revokeObjectURL(photoPreviewUrl);photoPreviewUrl='';}

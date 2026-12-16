@@ -187,6 +187,42 @@ class ChatIn(BaseModel):
     include_runtime_diagnostics: bool = False
     project_id: Optional[str] = Field(default=None, max_length=64)
     verify_answer: bool = False
+class VisionObserveIn(BaseModel):
+    image_data: str = Field(min_length=30, max_length=12_000_000)
+    question: str = Field(default="Опиши, что видно на изображении.", min_length=1, max_length=2000)
+
+
+@app.post("/v1/vision/observe", dependencies=[Depends(auth)])
+def observe_vision(body: VisionObserveIn):
+    """Analyze one user-authorized camera frame; frames are not persisted."""
+    if not client:
+        raise HTTPException(503, "Модель зрения не настроена на сервере")
+    if not body.image_data.startswith(("data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,")):
+        raise HTTPException(400, "Поддерживаются только JPEG, PNG и WEBP изображения")
+    try:
+        response = client.responses.create(
+            model=MODEL,
+            instructions=(
+                "Ты — модуль зрения VERSAL. Описывай только визуально подтверждаемые детали. "
+                "Не идентифицируй людей и не делай выводов об их личности, характере, здоровье или иных чувствительных признаках. "
+                "Разделяй наблюдения и предположения, отмечай неопределённость. Отвечай кратко на русском языке."
+            ),
+            input=[{"role": "user", "content": [
+                {"type": "input_text", "text": body.question},
+                {"type": "input_image", "image_url": body.image_data},
+            ]}],
+            store=False,
+        )
+        description = (getattr(response, "output_text", None) or "").strip()
+        if not description:
+            raise HTTPException(502, "Модель не вернула описание кадра")
+        return {"description": description, "stored": False}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(502, "Не удалось проанализировать изображение: " + type(exc).__name__)
+
+
 class SpeechIn(BaseModel):
     text: str = Field(min_length=1, max_length=12000)
     voice: Literal["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse"] = "coral"
