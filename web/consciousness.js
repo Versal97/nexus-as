@@ -14,7 +14,7 @@ const setStatus=value=>{if(status)status.textContent=value};
 const make=(tag,className,text)=>{const el=document.createElement(tag);if(className)el.className=className;if(text!==undefined)el.textContent=text;return el};
 async function api(path,method='GET',body){
  const {server,token}=config();
- if(!token)throw new Error('Сначала сохрани доступ VERSAL в настройках профиля.');
+ if(!token)throw new Error('Сначала открой настройки профиля и сохрани доступ VERSAL.');
  const headers={Authorization:'Bearer '+token,Accept:'application/json'};
  if(body!==undefined)headers['Content-Type']='application/json';
  const response=await fetch(server+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
@@ -72,6 +72,7 @@ async function refresh(){
  }catch(error){setStatus('Не удалось загрузить модель состояния: '+error.message);}
 }
 launcher?.addEventListener('click',()=>{
+ if(!panel){setStatus('Панель разума не найдена в разметке. Обнови страницу или сообщи об ошибке.');return;}
  panel.hidden=!panel.hidden;
  launcher.setAttribute('aria-expanded',String(!panel.hidden));
  if(!panel.hidden)refresh();
