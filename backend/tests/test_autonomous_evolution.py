@@ -43,6 +43,24 @@ class AutonomousEvolutionEngineTests(unittest.TestCase):
         self.assertEqual(result["inventory"]["memories"], 1)
         self.assertEqual(lab.evolution_engine_proposals(session_id="default", status="all", limit=30)["count"], result["created_count"])
 
+    def test_scheduled_cycle_is_attributed_and_visible_in_history(self):
+        result = lab.run_evolution_cycle(
+            lab.EvolutionCycleIn(session_id="scheduled-test", trigger_type="scheduled")
+        )
+        self.assertEqual(result["trigger_type"], "scheduled")
+        status = lab.evolution_engine_status(session_id="scheduled-test")
+        self.assertEqual(status["scheduled_cycles_completed"], 1)
+        self.assertEqual(status["latest_cycle"]["trigger_type"], "scheduled")
+        history = lab.evolution_engine_cycles(session_id="scheduled-test", limit=10)
+        self.assertEqual(history["count"], 1)
+        self.assertEqual(history["items"][0]["id"], result["cycle_id"])
+        self.assertEqual(history["items"][0]["inventory"]["session_id"], "scheduled-test")
+
+    def test_invalid_cycle_trigger_is_rejected(self):
+        from pydantic import ValidationError
+        with self.assertRaises(ValidationError):
+            lab.EvolutionCycleIn(trigger_type="external")
+
     def test_repeated_cycle_does_not_duplicate_pending_proposals(self):
         first = lab.run_evolution_cycle(lab.EvolutionCycleIn())
         second = lab.run_evolution_cycle(lab.EvolutionCycleIn())
