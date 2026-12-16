@@ -1,0 +1,107 @@
+"""VERSAL HyperMemory v1: explainable, session-scoped memory retrieval."""
+from __future__ import annotations
+import json, re, uuid
+from datetime import datetime, timezone
+from typing import Literal
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from .db import connect
+from .security import auth
+
+router = APIRouter(prefix="/v1/hypermemory", tags=["hypermemory"])
+_WORDS = re.compile(r"[a-zа-яё0-9]{2,}", re.IGNORECASE)
+_STOP = {"это", "как", "что", "для", "или", "при", "над", "под", "про", "мне", "меня", "тебя", "the", "and", "for", "with", "from", "that", "this"}
+_TYPES = ("fact", "preference", "goal", "project", "decision", "experience")
+
+class HyperMemoryIn(BaseModel):
+    session_id: str = Field(min_length=1, max_length=128)
+    content: str = Field(min_length=1, max_length=4000)
+    memory_type: Literal["fact", "preference", "goal", "project", "decision", "experience"] = "fact"
+    tags: list[str] = Field(default_factory=list, max_length=12)
+    confidence: float = Field(default=0.8, ge=0.0, le=1.0)
+    importance: int = Field(default=3, ge=1, le=5)
+    source: Literal["user_confirmed", "user_supplied", "approved_research", "inferred"] = "user_supplied"
+
+class HyperMemorySearchIn(BaseModel):
+    session_id: str = Field(min_length=1, max_length=128)
+    query: str = Field(min_length=1, max_length=2000)
+    limit: int = Field(default=12, ge=1, le=30)
+    max_chars: int = Field(default=7000, ge=100, le=12000)
+
+def init_hypermemory_db():
+    with connect() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS hypermemory_records (
+            id TEXT PRIMARY KEY, session_id TEXT NOT NULL, content TEXT NOT NULL,
+            memory_type TEXT NOT NULL, tags_json TEXT NOT NULL, confidence REAL NOT NULL,
+            importance INTEGER NOT NULL, source TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active',
+            access_count INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, last_accessed_at TEXT)""")
+        db.execute("CREATE INDEX IF NOT EXISTS hypermemory_session_status ON hypermemory_records(session_id, status, created_at)")
+
+def _tokens(value):
+    return {w.casefold() for w in _WORDS.findall(value or "") if w.casefold() not in _STOP}
+
+def _decode(row):
+    item = dict(row)
+    try: item["tags"] = json.loads(item.pop("tags_json"))
+    except (TypeError, ValueError): item["tags"] = []; item.pop("tags_json", None)
+    return item
+
+def store_memory(body: HyperMemoryIn):
+    content = body.content.strip()
+    if not content: raise HTTPException(422, "Содержимое памяти не должно быть пустым.")
+    tags = list(dict.fromkeys(t.strip().casefold()[:40] for t in body.tags if t.strip()))
+    record_id, created = str(uuid.uuid4()), datetime.now(timezone.utc).isoformat()
+    with connect() as db:
+        db.execute("INSERT INTO hypermemory_records (id,session_id,content,memory_type,tags_json,confidence,importance,source,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                   (record_id, body.session_id, content, body.memory_type, json.dumps(tags, ensure_ascii=False), body.confidence, body.importance, body.source, created))
+    return {"id": record_id, "saved": True, "session_id": body.session_id, "memory_type": body.memory_type}
+
+def retrieve_memories(body: HyperMemorySearchIn):
+    query_tokens, query = _tokens(body.query), body.query.strip().casefold()
+    with connect() as db:
+        rows = db.execute("SELECT id,content,memory_type,tags_json,confidence,importance,source,access_count,created_at,last_accessed_at FROM hypermemory_records WHERE session_id=? AND status='active' ORDER BY created_at DESC LIMIT 500", (body.session_id,)).fetchall()
+        ranked, now = [], datetime.now(timezone.utc)
+        for row in rows:
+            item = _decode(row)
+            overlap = len(query_tokens & _tokens(item["content"]))
+            tag_overlap = len(query_tokens & set(item["tags"]))
+            phrase = 2.0 if query and query in item["content"].casefold() else 0.0
+            try: recency = 1.0 / (1.0 + max(0.0, (now-datetime.fromisoformat(item["created_at"])).total_seconds()/86400) / 30.0)
+            except (TypeError, ValueError): recency = 0.0
+            score = overlap*3.0 + tag_overlap*2.0 + phrase + item["importance"]*0.25 + item["confidence"]*0.5 + recency
+            if not query_tokens or overlap or tag_overlap or phrase: ranked.append((score,item))
+        ranked.sort(key=lambda pair: (-pair[0], pair[1]["created_at"], pair[1]["id"]))
+        selected, used = [], 0
+        for score,item in ranked:
+            cost=len(item["content"])+24
+            if len(selected)>=body.limit: break
+            if used+cost>body.max_chars: continue
+            item["relevance_score"]=round(score,3); selected.append(item); used+=cost
+        if selected:
+            at=now.isoformat()
+            db.executemany("UPDATE hypermemory_records SET access_count=access_count+1,last_accessed_at=? WHERE id=? AND session_id=? AND status='active'",
+                           [(at,item["id"],body.session_id) for item in selected])
+    return {"items":selected,"count":len(selected),"query":body.query,"method":"lexical_tags_importance_confidence_recency",
+            "scope":"single_session","model_trained":False,
+            "limitations":["Keyword/tag retrieval is not embedding-based semantic search.","Stored records are not automatically fact-checked."]}
+
+@router.post("/records", dependencies=[Depends(auth)])
+def create_hypermemory_record(body: HyperMemoryIn): return store_memory(body)
+
+@router.post("/retrieve", dependencies=[Depends(auth)])
+def search_hypermemory(body: HyperMemorySearchIn): return retrieve_memories(body)
+
+@router.get("/status", dependencies=[Depends(auth)])
+def hypermemory_status(session_id: str=Query(default="default",min_length=1,max_length=128)):
+    with connect() as db:
+        row=db.execute("SELECT COUNT(*) AS total,SUM(CASE WHEN status='active' THEN 1 ELSE 0 END) AS active,SUM(access_count) AS accesses FROM hypermemory_records WHERE session_id=?",(session_id,)).fetchone()
+    return {"engine":"VERSAL HYPERMEMORY","version":"1.0.0","state":"ready","records_total":row["total"] or 0,
+            "records_active":row["active"] or 0,"retrieval_accesses":row["accesses"] or 0,"memory_types":list(_TYPES),
+            "isolation":"session_scoped","semantic_embeddings":False,"autonomous_fact_creation":False}
+
+@router.delete("/records/{record_id}", dependencies=[Depends(auth)])
+def archive_hypermemory_record(record_id: str,session_id: str=Query(min_length=1,max_length=128)):
+    with connect() as db:
+        result=db.execute("UPDATE hypermemory_records SET status='archived' WHERE id=? AND session_id=? AND status='active'",(record_id,session_id))
+        if result.rowcount==0: raise HTTPException(404,"Запись памяти не найдена.")
+    return {"archived":True,"id":record_id}

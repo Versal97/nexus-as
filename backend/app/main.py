@@ -56,6 +56,7 @@ from .code_review_skill import router as skills_router
 from .patch_proposals import router as patch_proposals_router, init_patch_proposals_db
 from .github_patch_publish import router as github_patch_publish_router
 from .memory_evaluation import router as memory_evaluation_router, init_memory_evaluation_db
+from .hypermemory import router as hypermemory_router, init_hypermemory_db, retrieve_memories, HyperMemorySearchIn
 from .knowledge_auditor import router as knowledge_auditor_router, init_knowledge_auditor_db
 from .advanced_intelligence import router as advanced_intelligence_router
 from .cognitive_council import router as cognitive_council_router
@@ -140,6 +141,7 @@ def startup():
     init_world_model_db()
     init_patch_proposals_db()
     init_memory_evaluation_db()
+    init_hypermemory_db()
     init_knowledge_auditor_db()
     init_mind_forge_db()
     init_scientific_lab_db()
@@ -177,6 +179,7 @@ app.include_router(skills_router)
 app.include_router(patch_proposals_router)
 app.include_router(github_patch_publish_router)
 app.include_router(memory_evaluation_router)
+app.include_router(hypermemory_router)
 app.include_router(knowledge_auditor_router)
 app.include_router(advanced_intelligence_router)
 app.include_router(cognitive_core_router)
@@ -628,6 +631,11 @@ def chat(body: ChatIn, principal: dict = Depends(auth)):
             (body.session_id,),
         ).fetchall()
     supplied_memory = [r["content"] for r in rows] + body.memory
+    try:
+        hypermemory_result = retrieve_memories(HyperMemorySearchIn(session_id=body.session_id, query=body.message, limit=12, max_chars=6000))
+        supplied_memory.extend("[HyperMemory / " + item["memory_type"] + "] " + item["content"] for item in hypermemory_result["items"])
+    except Exception as exc:
+        logger.warning("VERSAL HyperMemory retrieval unavailable: %s", type(exc).__name__)
     memory_items = select_relevant_memories(supplied_memory, body.message)
     preference_keys = [row["preference"] for row in feedback if row["preference"]]
     preference_keys.extend(profile_preferences)
