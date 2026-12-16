@@ -127,7 +127,24 @@
    </div>
   </section>
 
-  <section id="scientificLabPanel" class="scientific-lab-panel" aria-label="Научная лаборатория VERSAL">
+
+
+
+  <section id="autonomousResearchPanel" class="scientific-lab-panel" aria-label="Автономные исследования VERSAL" hidden>
+    <h3>VERSAL Autonomous Research</h3>
+    <p class="science-intro">VERSAL разбивает тему на независимые вопросы, проводит отдельные веб-исследования и собирает источники. Каждая запись остаётся на проверке человеком; только одобренные материалы можно передать в Mind Forge для синтеза и критики.</p>
+    <label class="science-field">Главный исследовательский вопрос<textarea id="autonomousResearchQuestion" rows="4" maxlength="3000" placeholder="Например: какие математические методы улучшают надёжность долгосрочного планирования ИИ?"></textarea></label>
+    <div class="science-actions"><label>Количество подисследований<select id="autonomousResearchCount"><option value="2">2 вопроса</option><option value="3" selected>3 вопроса</option><option value="4">4 вопроса</option></select></label><button id="runAutonomousResearch" type="button">✦ Начать автоисследование</button><button id="refreshAutonomousResearch" type="button">↻ Обновить записи</button></div>
+    <p id="autonomousResearchStatus" class="scientific-lab-status" role="status" aria-live="polite">Готово к исследованию. Для работы требуется подключённый исследовательский провайдер и доступ к веб-поиску.</p>
+    <div id="autonomousResearchResults" class="science-results" aria-live="polite"></div>
+    <div class="science-actions"><button id="synthesizeAutonomousResearch" type="button" disabled>✦ Синтезировать одобренные материалы и провести критику</button></div>
+    <div id="autonomousResearchSynthesis" class="science-results" aria-live="polite"></div>
+    <p class="science-meta">Лимит одного запуска — не более четырёх подисследований плюс планирование. Нет автоматического одобрения, записи в память, обучения весов, исполнения кода или изменения production. Доступность поиска и расходы зависят от провайдера.</p>
+  </section>
+
+  <section id="versalIntelligenceSkillsPanel" class="versal-intelligence-skills-panel" aria-label="Интеллект и навыки VERSAL" hidden>
+   <div class="intelligence-core-card"><h3>Intelligence Core</h3><p>Проверка десяти направлений интеллекта по фактическому API-реестру VERSAL.</p><button id="refreshIntelligenceCore" type="button">↻ Проверить интеллект</button><pre id="versalIntelligenceStatus" role="status" aria-live="polite">Открой панель и запусти проверку.</pre></div>
+  <section id="scientificLabPanel" class="scientific-lab-panel" aria-label="VERSAL Scientific Modeling & Hypothesis Lab" hidden>
     <h3>VERSAL Scientific Modeling & Hypothesis Lab</h3>
     <p class="science-intro">Задай параметры и формулы, сравни альтернативный сценарий и проверь расчёт по фактическим данным. Формулы вычисляются безопасным математическим ядром; код не исполняется.</p>
     <p class="scientific-lab-status" id="scientificLabStatus" role="status" aria-live="polite">Проверяю подключение…</p>
@@ -148,22 +165,6 @@ profit = price * units - cost</textarea><small>По одной формуле в
     <div class="science-history"><div class="science-actions"><strong>История экспериментов</strong><button id="refreshScientificHistory" type="button">↻ Обновить историю</button></div><div id="scientificExperimentHistory" aria-live="polite"><p class="science-meta">История появится после первого расчёта.</p></div></div>
     <p class="science-meta">Результаты зависят от корректности заданной модели. Анализ чувствительности меняет по одному параметру и не моделирует взаимодействия. Каждый расчёт сохраняется в истории текущей сессии. Отметка «Проверено пользователем» не является научным доказательством и не переносит результат в базу знаний.</p>
    </section>
-
-
-  <section id="autonomousResearchPanel" class="scientific-lab-panel" aria-label="Автономные исследования VERSAL" hidden>
-    <h3>VERSAL Autonomous Research</h3>
-    <p class="science-intro">VERSAL разбивает тему на независимые вопросы, проводит отдельные веб-исследования и собирает источники. Каждая запись остаётся на проверке человеком; только одобренные материалы можно передать в Mind Forge для синтеза и критики.</p>
-    <label class="science-field">Главный исследовательский вопрос<textarea id="autonomousResearchQuestion" rows="4" maxlength="3000" placeholder="Например: какие математические методы улучшают надёжность долгосрочного планирования ИИ?"></textarea></label>
-    <div class="science-actions"><label>Количество подисследований<select id="autonomousResearchCount"><option value="2">2 вопроса</option><option value="3" selected>3 вопроса</option><option value="4">4 вопроса</option></select></label><button id="runAutonomousResearch" type="button">✦ Начать автоисследование</button><button id="refreshAutonomousResearch" type="button">↻ Обновить записи</button></div>
-    <p id="autonomousResearchStatus" class="scientific-lab-status" role="status" aria-live="polite">Готово к исследованию. Для работы требуется подключённый исследовательский провайдер и доступ к веб-поиску.</p>
-    <div id="autonomousResearchResults" class="science-results" aria-live="polite"></div>
-    <div class="science-actions"><button id="synthesizeAutonomousResearch" type="button" disabled>✦ Синтезировать одобренные материалы и провести критику</button></div>
-    <div id="autonomousResearchSynthesis" class="science-results" aria-live="polite"></div>
-    <p class="science-meta">Лимит одного запуска — не более четырёх подисследований плюс планирование. Нет автоматического одобрения, записи в память, обучения весов, исполнения кода или изменения production. Доступность поиска и расходы зависят от провайдера.</p>
-  </section>
-
-  <section id="versalIntelligenceSkillsPanel" class="versal-intelligence-skills-panel" aria-label="Интеллект и навыки VERSAL" hidden>
-   <div class="intelligence-core-card"><h3>Intelligence Core</h3><p>Проверка десяти направлений интеллекта по фактическому API-реестру VERSAL.</p><button id="refreshIntelligenceCore" type="button">↻ Проверить интеллект</button><pre id="versalIntelligenceStatus" role="status" aria-live="polite">Открой панель и запусти проверку.</pre></div>
   <section id="versalCodeSkill" class="versal-code-skill" aria-label="Навыки анализа и исправления кода">
    <div class="tools-section-label">ИНТЕЛЛЕКТ И НАВЫКИ VERSAL</div>
    <h3>Лаборатория навыков</h3>
