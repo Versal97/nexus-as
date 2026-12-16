@@ -1419,6 +1419,7 @@ def analyze_document(
 
     uploaded_file = None
     file_contents = []
+    archive_chat_context = []
     if extension == "zip":
         # ZIP is not a supported Responses input_file type. Keep the existing
         # bounded, traversal-safe member extraction and attach each supported
@@ -1439,6 +1440,9 @@ def analyze_document(
                         "filename": member_name.rsplit("/", 1)[-1],
                         "file_data": "data:application/pdf;base64," + base64.b64encode(member_data).decode("ascii"),
                     })
+                    archive_chat_context.append(
+                        "[PDF внутри архива: " + member_name + ". Оригинал PDF был передан модели на анализ; ниже добавлен результат чтения PDF.]"
+                    )
                     continue
                 if member_extension == "docx":
                     member_text = extract_docx_text(member_data)
@@ -1454,6 +1458,11 @@ def analyze_document(
                 total_text_chars += len(member_text)
                 if total_text_chars > MAX_DOCUMENT_TEXT_CHARS:
                     raise ValueError("Суммарный текст документов в ZIP превышает 100 000 символов.")
+                archive_chat_context.append(
+                    "===== НАЧАЛО ФАЙЛА В ZIP: " + member_name + " =====\n" +
+                    member_text +
+                    "\n===== КОНЕЦ ФАЙЛА В ZIP: " + member_name + " ====="
+                )
                 file_contents.append({
                     "type": "input_text",
                     "text": "Содержимое файла " + member_name + ":\n" + member_text,
@@ -1527,13 +1536,22 @@ def analyze_document(
                 )
     if not result.output_text:
         raise HTTPException(502, "Модель не вернула результат анализа")
+    chat_context = ""
+    if extension == "zip":
+        chat_context = "\n\n".join(archive_chat_context)
+        if not chat_context:
+            chat_context = "В ZIP найдены только PDF-файлы. Результат их анализа: " + result.output_text
+        elif any(item["type"] == "input_file" for item in file_contents):
+            chat_context += "\n\nРЕЗУЛЬТАТ АНАЛИЗА PDF-ФАЙЛОВ:\n" + result.output_text
     return {
         "answer": result.output_text,
+        "chat_context": chat_context or result.output_text,
         "file": {
             "name": filename,
             "format": extension,
             "original_uploaded": extension != "zip",
             "temporary_provider_copy_deleted": uploaded_file is not None,
+            "archive_members_included_in_chat_context": len(archive_chat_context) if extension == "zip" else 0,
         },
     }
 
