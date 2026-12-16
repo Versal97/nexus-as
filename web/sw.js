@@ -11,7 +11,12 @@ self.addEventListener('activate',event=>{
   ).then(()=>self.clients.claim())));
 });
 self.addEventListener('fetch',event=>{
-  if(event.request.method==='GET'&&new URL(event.request.url).origin===location.origin){
+  const requestUrl=new URL(event.request.url);
+  if(event.request.method==='GET'&&requestUrl.origin===location.origin){
+    if(requestUrl.searchParams.has('reset_token')){
+      event.respondWith(fetch(event.request,{cache:'no-store'}));
+      return;
+    }
     event.respondWith(fetch(event.request).then(response=>{
       if(response.ok){const copy=response.clone();caches.open(CACHE).then(cache=>cache.put(event.request,copy));}
       return response;
