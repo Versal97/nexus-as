@@ -51,6 +51,7 @@ jobs:
         run: python -m unittest backend.tests.test_db_persistence -v
       - name: Check frontend JavaScript
         run: |
+          node --check web/cognitive-horizons.js
           node --check web/omni-intelligence.js
           node --check web/app.js
           node --check web/account-auth.js
