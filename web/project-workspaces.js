@@ -14,11 +14,14 @@
   let activeProjectId = '';
   let requestSequence = 0;
 
-  const sessionId = () => localStorage.getItem('nexus_session_id') || 'default';
+  const storageRead = key => { try { return window.localStorage.getItem(key); } catch { return null; } };
+  const storageWrite = (key, value) => { try { window.localStorage.setItem(key, value); } catch {} };
+  const storageDelete = key => { try { window.localStorage.removeItem(key); } catch {} };
+  const sessionId = () => storageRead('nexus_session_id') || 'default';
   const activeKey = () => 'versal_active_project_' + sessionId();
   const config = () => ({
-    server: (localStorage.getItem('nexus_server') || 'https://nexus-ai-api-5zcj.onrender.com').replace(/\/+$/, ''),
-    token: localStorage.getItem('nexus_token') || ''
+    server: (storageRead('nexus_server') || 'https://nexus-ai-api-5zcj.onrender.com').replace(/\/+$/, ''),
+    token: storageRead('nexus_token') || ''
   });
   const setStatus = (message, error = false) => {
     status.textContent = message;
@@ -64,7 +67,7 @@
   async function loadProject(projectId) {
     if (!projectId) {
       activeProjectId = '';
-      localStorage.removeItem(activeKey());
+      storageDelete(activeKey());
       renderRecords([]);
       taskInput.disabled = true;
       taskButton.disabled = true;
@@ -76,7 +79,7 @@
     const data = await request('/v1/workspaces/' + encodeURIComponent(projectId) + '?session_id=' + encodeURIComponent(sessionId()));
     if (seq !== requestSequence) return;
     activeProjectId = projectId;
-    localStorage.setItem(activeKey(), projectId);
+    storageWrite(activeKey(), projectId);
     renderRecords(data.records || []);
     taskInput.disabled = false;
     taskButton.disabled = false;
@@ -86,7 +89,7 @@
   async function refresh() {
     try {
       const data = await request('/v1/workspaces?session_id=' + encodeURIComponent(sessionId()));
-      const previous = localStorage.getItem(activeKey()) || '';
+      const previous = storageRead(activeKey()) || '';
       select.replaceChildren(new Option('Без проекта', ''));
       for (const project of data.items || []) {
         select.add(new Option(project.title + ' · ' + (project.record_count || 0), project.id));
@@ -141,7 +144,7 @@
     deleteButton.disabled = true;
     try {
       await request('/v1/workspaces/' + encodeURIComponent(activeProjectId) + '?session_id=' + encodeURIComponent(sessionId()), { method: 'DELETE' });
-      localStorage.removeItem(activeKey());
+      storageDelete(activeKey());
       activeProjectId = '';
       await refresh();
     } catch (error) {
