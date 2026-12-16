@@ -7,7 +7,7 @@ const goalsBox=$('versalConsciousnessGoals');
 const experiencesBox=$('versalConsciousnessExperiences');
 const DEFAULT_SERVER='https://nexus-ai-api-5zcj.onrender.com';
 const config=()=>({
- server:(localStorage.getItem('nexus_server')||DEFAULT_SERVER).replace(/\\/+$/,''),
+ server:(localStorage.getItem('nexus_server')||DEFAULT_SERVER).replace(/\/+$/,''),
  token:localStorage.getItem('nexus_token')||localStorage.getItem('nexus_service_token')||''
 });
 const setStatus=value=>{if(status)status.textContent=value};
