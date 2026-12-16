@@ -25,6 +25,7 @@ from .provider_errors import provider_error_detail
 from .security import auth, backup_auth
 from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories, select_relevant_history
+from .dialogue_intelligence import build_dialogue_guidance, augment_history_with_semantic_context
 from .render_control import router as render_control_router
 from .self_learning import (router as self_learning_router, init_learning_db,
                             get_active_learning_instruction)
@@ -337,6 +338,7 @@ def chat(body: ChatIn):
     preference_keys = [row["preference"] for row in feedback if row["preference"]]
     preference_keys.extend(body.feedback_preferences)
     instructions = build_instructions(memory_items, preference_keys)
+    instructions += "\n\n" + build_dialogue_guidance(body.message, history)
     if body.include_runtime_diagnostics:
         try:
             brain_snapshot = brain_status(session_id=body.session_id)
@@ -382,10 +384,11 @@ def chat(body: ChatIn):
         )
     if body.web_search:
         instructions += "\n\nПОИСК В ИНТЕРНЕТЕ\nПользователь разрешил веб-поиск. Используй инструмент web_search для актуальных, изменчивых или требующих проверки сведений. Отделяй найденные факты от выводов и не выдумывай источники. Если поиск не дал надёжных результатов, прямо сообщи об этом."
-    input_messages = select_relevant_history(
-        [{"role": row["role"], "content": row["content"]} for row in reversed(history)],
-        body.message,
-    )
+    dialogue_history = [
+        {"role": row["role"], "content": row["content"]} for row in reversed(history)
+    ]
+    dialogue_history = augment_history_with_semantic_context(dialogue_history, body.message)
+    input_messages = select_relevant_history(dialogue_history, body.message)
     if body.image_data:
         input_messages.append({
             "role": "user",
@@ -527,7 +530,7 @@ def transcribe_audio(file: UploadFile = File(...)):
         result = client.audio.transcriptions.create(
             model="gpt-4o-mini-transcribe",
             file=(filename, content, mime if mime != "application/octet-stream" else "audio/mp4"),
-            language="ru",
+            # Let the transcription model detect the spoken language automatically.
         )
     except Exception as exc:
         raise HTTPException(502, "Не удалось распознать речь: " + type(exc).__name__)
