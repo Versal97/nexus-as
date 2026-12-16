@@ -9,12 +9,16 @@ class IntelligenceHubTests(unittest.TestCase):
             "/v1/chat",
             "/v1/cognition/status",
             "/v1/vision/observe",
+            "/v1/consciousness/state",
+            "/v1/consciousness/experiences",
+            "/v1/consciousness/goals",
         })
         self.assertEqual(result["name"], "VERSAL INTELLIGENCE 3.0")
-        self.assertEqual(result["count"], 12)
+        self.assertEqual(result["count"], 13)
         items = {item["id"]: item for item in result["items"]}
         self.assertEqual(items["unified_cognition"]["status"], "available")
         self.assertEqual(items["perception"]["status"], "available")
+        self.assertEqual(items["functional_self_model"]["status"], "available")
         self.assertEqual(items["scientific_research"]["status"], "not_registered")
         self.assertTrue(items["scientific_research"]["missing_routes"])
 
