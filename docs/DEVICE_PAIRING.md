@@ -51,7 +51,7 @@ Content-Type: application/json
 {"granted_capabilities":["status"]}
 ```
 
-The response returns a random device token once. Store it in the device OS credential store; do not put it in source code, logs, URLs, or the shared VERSAL service-token slot.
+The response returns a random device token once. It expires after 30 days. Store it in the device OS credential store; do not put it in source code, logs, URLs, or the shared VERSAL service-token slot. The owner must approve a new pairing after expiry.
 
 5. The paired device can check its limited identity:
 
@@ -73,9 +73,9 @@ Revocation deletes the stored token hash and immediately invalidates the device 
 
 - Pairing codes use OS cryptographic randomness, are stored only as SHA-256 hashes, expire after 10 minutes, and are single-use.
 - A claim remains pending until the account owner explicitly approves it.
-- Device credentials are random, scoped to one device, stored only as hashes, and returned only once.
+- Device credentials are random, scoped to one device, stored only as hashes, returned only once, and expire after 30 days.
 - Owners can list, approve, and revoke only their own devices.
-- A device can receive only capabilities it requested; current capabilities are limited to `status` and `usb_inventory`.
+- A device can receive only capabilities it requested; the only currently implemented device capability is `status`; USB inventory remains local-only until a separately authenticated agent data endpoint is implemented.
 - Account operations require a user account token; the shared service token cannot create or manage personal device pairings.
 - The device endpoint exposes identity/capability status only. Remote commands, firmware writes, software installation, cloud sync, and background device control are not implemented.
 
