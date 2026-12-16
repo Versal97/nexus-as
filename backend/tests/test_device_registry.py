@@ -38,7 +38,7 @@ class DeviceRegistryTests(unittest.TestCase):
             pairing_code=code,
             device_label="Desktop",
             platform="windows",
-            requested_capabilities=["status", "usb_inventory"],
+            requested_capabilities=["status"],
         ))
 
     def test_owner_approval_is_required_before_credential_exists(self):
@@ -91,16 +91,9 @@ class DeviceRegistryTests(unittest.TestCase):
             registry.authenticate_device_token(approved["device_token"])
         self.assertEqual(error.exception.status_code, 401)
 
-    def test_cannot_grant_unrequested_capability(self):
-        pairing = registry.create_pairing(registry.PairingCreateIn(), self.owner)
-        claimed = self._claim(pairing["pairing_code"])
-        with self.assertRaises(HTTPException) as error:
-            registry.approve_device(
-                claimed["device_id"],
-                registry.DeviceApprovalIn(granted_capabilities=["status", "usb_inventory"]),
-                self.owner,
-            )
-        self.assertEqual(error.exception.status_code, 422)
+    def test_unsupported_capability_is_rejected(self):
+        with self.assertRaises(ValidationError):
+            registry.DeviceApprovalIn(granted_capabilities=["usb_inventory"])
 
     def test_device_token_expires(self):
         pairing = registry.create_pairing(registry.PairingCreateIn(), self.owner)
