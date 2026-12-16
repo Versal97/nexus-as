@@ -6,6 +6,23 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class FrontendVerificationContractTests(unittest.TestCase):
+    def test_recursive_evolution_scorecard_is_connected_and_cached(self):
+        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+        script = (ROOT / "web" / "evolution-engine.js").read_text(encoding="utf-8")
+        main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
+        self.assertIn('id="recursiveEvolutionScorecard"', page)
+        self.assertIn('id="refreshRecursiveEvolution"', page)
+        self.assertIn("evolution-engine.js?v=6", page)
+        self.assertIn("evolution-engine.css?v=6", page)
+        self.assertIn("nexus-pwa-v160", worker)
+        self.assertIn("./evolution-engine.js?v=6", worker)
+        self.assertIn("./evolution-engine.css?v=6", worker)
+        self.assertIn("/v1/evolution/recursive/report", main)
+        self.assertIn("build_recursive_evolution_report", main)
+        self.assertIn("renderRecursiveEvolution", script)
+        self.assertIn("provider_calls", script)
+
     def test_second_pass_toggle_is_persisted_and_sent_to_chat(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
         page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
@@ -23,7 +40,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("app.js?v=133", page)
         self.assertIn("./app.js?v=133", worker)
         self.assertIn("./project-workspaces.js?v=1", worker)
-        self.assertIn("nexus-pwa-v159", worker)
+        self.assertIn("nexus-pwa-v160", worker)
         self.assertNotIn('data-versal-module="intelligence"', page)
         self.assertIn('id="openIntelligenceSkills"', page)
         self.assertIn('id="versalIntelligenceSkillsPanel" class="versal-intelligence-skills-panel" aria-label="Интеллект и навыки VERSAL" hidden', page)
@@ -39,7 +56,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertLess(code_skills_start, intelligence_end)
         self.assertIn("VERSAL Scientific Modeling & Hypothesis Lab", page)
         self.assertLess(page.index('id="scientificLabPanel"'), page.index('id="versalCodeSkill"'))
-        self.assertIn("nexus-pwa-v159", worker)
+        self.assertIn("nexus-pwa-v160", worker)
         self.assertIn('id="versalCodeSkill"', page)
         self.assertIn('id="refreshIntelligenceCore"', page)
         self.assertIn("bindToolsLauncher('openIntelligenceSkills','versalIntelligenceSkillsPanel'", page)
