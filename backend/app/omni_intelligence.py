@@ -41,7 +41,7 @@ def observe_outputs(results: list[dict], stakes: str) -> dict:
     """
     completed = [
         item for item in results
-        if item.get("status") == "completed" and item.get("answer", "").strip()
+        if item.get("status") == "completed" and str(item.get("answer") or "").strip()
     ]
     failed = [
         item for item in results
