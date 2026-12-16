@@ -21,7 +21,7 @@ concurrency:
 jobs:
   propose-and-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -41,7 +41,7 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           VERSAL_CODE_MODEL: ${{ vars.VERSAL_CODE_MODEL }}
-          VERSAL_CODE_TASK: ${{ inputs.task || 'Проведи еженедельный обзор архитектуры VERSAL AI, найди одно наиболее полезное и безопасное улучшение, добавь тесты и подготовь минимальный проверяемый патч. Не меняй безопасность, авторизацию, секреты, зависимости, CI, deployment или workflow-файлы.' }}
+          VERSAL_CODE_TASK: ${{ inputs.task || 'Проведи обзор VERSAL AI. Найди одно небольшое и полезное улучшение в безопасном backend-модуле или интерфейсе. Если меняешь backend, обнови существующие регрессионные тесты. Не меняй защищённые системные файлы, безопасность, авторизацию, базу данных, зависимости, CI, deployment или workflow-файлы.' }}
         run: python scripts/versal_code_agent.py
 
       - name: Create isolated branch and apply patch
@@ -49,13 +49,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Each retry gets its own branch; no stale remote branch can block the push.
           BRANCH="versal/patch-agent-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           git switch -c "$BRANCH"
           git apply versal-generated.patch
           echo "name=$BRANCH" >> "$GITHUB_OUTPUT"
 
-      - name: Run backend and frontend checks
+      - name: Run backend and frontend regression checks
         run: |
           set -euo pipefail
           python -m compileall -q backend/app backend/tests
@@ -73,7 +72,6 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # .gitignore excludes generated Python bytecode and caches.
           git add -A -- backend/app backend/tests web .gitignore
           git commit -m "Propose VERSAL AI code improvement"
           git push --set-upstream origin "$BRANCH"
