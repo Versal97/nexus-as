@@ -136,6 +136,7 @@ def startup():
     init_scientific_lab_db()
     init_workspace_db()
     init_profile_intelligence_db(connect)
+    init_voice_profiles_db()
     if using_turso():
         logger.info("VERSAL AI database backend: Turso Cloud")
     else:
@@ -226,6 +227,99 @@ def observe_vision(body: VisionObserveIn):
 class SpeechIn(BaseModel):
     text: str = Field(min_length=1, max_length=12000)
     voice: Literal["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse"] = "coral"
+    instructions: Optional[str] = Field(default=None, max_length=1000)
+
+class VoiceProfileIn(BaseModel):
+    name: str = Field(min_length=1, max_length=48)
+    concept: str = Field(min_length=8, max_length=1200)
+    base_voice: Literal["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse"] = "coral"
+
+
+def init_voice_profiles_db():
+    with connect() as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS versal_voice_profiles (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                concept TEXT NOT NULL,
+                base_voice TEXT NOT NULL,
+                instructions TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                UNIQUE(user_id, name)
+            )
+        """)
+
+
+@app.get("/v1/audio/voices", dependencies=[Depends(auth)])
+def list_voice_profiles(principal: dict = Depends(auth)):
+    if principal.get("type") != "user":
+        raise HTTPException(403, "Голосовые профили доступны после входа в аккаунт VERSAL")
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id, name, concept, base_voice, instructions, created_at "
+            "FROM versal_voice_profiles WHERE user_id = ? ORDER BY created_at DESC",
+            (principal["user_id"],),
+        ).fetchall()
+    return {"items": [dict(row) for row in rows]}
+
+
+@app.post("/v1/audio/voices", dependencies=[Depends(auth)])
+def create_voice_profile(body: VoiceProfileIn, principal: dict = Depends(auth)):
+    if principal.get("type") != "user":
+        raise HTTPException(403, "Для создания личных голосов войди в аккаунт VERSAL")
+    if not client:
+        raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
+    try:
+        with connect() as db:
+            count = db.execute(
+                "SELECT COUNT(*) AS n FROM versal_voice_profiles WHERE user_id = ?",
+                (principal["user_id"],),
+            ).fetchone()["n"]
+            if count >= 30:
+                raise HTTPException(429, "Достигнут лимит: не более 30 собственных голосов")
+        response = client.responses.create(
+            model=MODEL,
+            instructions=(
+                "Ты — дизайнер оригинальных синтетических голосовых персон для TTS. "
+                "Создай короткую инструкцию на русском языке для управления манерой речи. "
+                "Опиши темп, интонацию, эмоциональную окраску, артикуляцию, паузы и характер подачи. "
+                "Не имитируй реальных людей, знаменитостей или узнаваемые голоса. "
+                "Не описывай визуальную внешность. Результат — одна инструкция до 700 символов, "
+                "без заголовка и пояснений. Не утверждай, что меняется физический тембр базового голоса."
+            ),
+            input=(
+                "Название профиля: " + body.name.strip() + "\n"
+                "Идея пользователя: " + body.concept.strip() + "\n"
+                "Базовый голос синтезатора: " + body.base_voice
+            ),
+            store=False,
+        )
+        instructions = (getattr(response, "output_text", None) or "").strip()
+        if not instructions or len(instructions) > 1000:
+            raise HTTPException(502, "Не удалось создать корректную инструкцию голоса")
+        profile_id = uuid.uuid4().hex
+        created_at = int(time.time())
+        with connect() as db:
+            db.execute(
+                "INSERT INTO versal_voice_profiles "
+                "(id, user_id, name, concept, base_voice, instructions, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (profile_id, principal["user_id"], body.name.strip(), body.concept.strip(),
+                 body.base_voice, instructions, created_at),
+            )
+        return {
+            "id": profile_id, "name": body.name.strip(), "concept": body.concept.strip(),
+            "base_voice": body.base_voice, "instructions": instructions, "created_at": created_at
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        if "unique" in str(exc).casefold() or "constraint" in str(exc).casefold():
+            raise HTTPException(409, "Голос с таким названием уже существует") from exc
+        logger.exception("Could not create VERSAL voice profile")
+        raise HTTPException(502, "Не удалось создать голосовой профиль") from exc
+
 
 class ImageIn(BaseModel):
     prompt: str = Field(min_length=1, max_length=4000)
@@ -667,6 +761,7 @@ def synthesize_speech(body: SpeechIn):
             model="gpt-4o-mini-tts",
             voice=body.voice,
             input=body.text,
+            instructions=body.instructions,
             response_format="mp3",
         )
         return Response(content=result.content, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})

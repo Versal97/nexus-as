@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#090c14"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
-<title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=59"><link rel="stylesheet" href="versal-universe-v70.css?v=17"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
+<title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=60"><link rel="stylesheet" href="versal-universe-v70.css?v=17"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
 <link rel="stylesheet" href="bottom-nav-v60.css?v=66"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=6"><style>
 .server-control-panel{position:fixed;z-index:35;inset:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 86px);overflow:auto;padding:20px 16px 24px;border:1px solid rgba(115,183,255,.25);border-radius:24px;background:rgba(7,13,28,.97);color:#f4f8ff;box-shadow:0 18px 70px #000b;backdrop-filter:blur(22px)}
 .server-control-panel[hidden]{display:none}
@@ -91,6 +91,13 @@
   <section class="voice-dock" aria-label="Голосовой режим">
  <div class="voice-dock-top"><div class="voice-dock-title"><span class="voice-pulse" aria-hidden="true"></span><b>Голосовой режим</b><small id="voiceStatus" role="status">Готов к разговору</small></div></div>
  <div class="voice-dock-options"><label class="voice-auto"><input id="voiceAutoSpeak" type="checkbox" checked><span>Озвучивать ответы</span></label><label class="voice-choice">Голос<select id="voiceSelect" aria-label="Выбор голоса"><option value="coral">Coral — мягкий</option><option value="alloy">Alloy — нейтральный</option><option value="ash">Ash — низкий</option><option value="ballad">Ballad — выразительный</option><option value="echo">Echo</option><option value="fable">Fable</option><option value="onyx">Onyx — глубокий</option><option value="nova">Nova</option><option value="sage">Sage</option><option value="shimmer">Shimmer</option><option value="verse">Verse</option></select></label></div>
+  <div class="voice-create">
+   <strong>Создать уникальный голос</strong>
+   <label>Название<input id="voiceCreateName" type="text" maxlength="48" placeholder="Например, Версаль — Спокойный"></label>
+   <label>Каким он должен звучать?<textarea id="voiceCreateConcept" maxlength="1200" rows="2" placeholder="Например: глубокий, тёплый, уверенный голос; спокойный темп, чёткая дикция и мягкие интонации."></textarea></label>
+   <button id="voiceCreateButton" type="button" class="secondary">✦ Создать и сохранить голос</button>
+   <small id="voiceCreateStatus" role="status" aria-live="polite">Голоса сохраняются в аккаунте и доступны при следующем входе.</small>
+  </div>
 </section>
   <section id="builtInMemoryPanel" class="memory-card" aria-label="Постоянная память" hidden>
    <p class="memory-hint">Облачная память VERSAL синхронизируется между диалогами и устройствами при подключении к тому же серверу. Без сервера записи остаются в Safari на этом iPhone.</p>
@@ -308,7 +315,7 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
 </section>
 <details><summary>Служебное подключение (для владельца сервера)</summary><label>Старый служебный токен<input id="token" type="password" autocomplete="off" placeholder="Только для совместимости и администрирования"></label><p class="warning">Для обычного использования входи через аккаунт VERSAL. Не передавай служебный токен другим людям.</p></details><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget)document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
-<script src="app.js?v=136"></script><script src="project-workspaces.js?v=1"></script><script src="self-learning.js?v=4"></script>
+<script src="app.js?v=137"></script><script src="project-workspaces.js?v=1"></script><script src="self-learning.js?v=4"></script>
 <script src="evolution-lab.js?v=1"></script><script src="code-review.js?v=1"></script>
 <script src="wallpaper-studio.js?v=1"></script>
 <script>
