@@ -54,9 +54,19 @@
  const savedAccount=localStorage.getItem('nexus_account_email');
  if(savedAccount&&accountStatus)accountStatus.textContent='Аккаунт подключён: '+savedAccount;
  if(accountLogout&&savedAccount)accountLogout.hidden=false;
- accountLogout?.addEventListener('click',()=>{
-  for(const key of ['nexus_token','nexus_session_id','nexus_profile_session_id','nexus_account_email','nexus_recent_chats'])
-   localStorage.removeItem(key);
-  window.location.reload();
+ accountLogout?.addEventListener('click',async()=>{
+  accountLogout.disabled=true;
+  const token=localStorage.getItem('nexus_token')||'';
+  const server=(localStorage.getItem('nexus_server')||DEFAULT_API_SERVER).replace(/\/+$/,'');
+  try{
+   if(token)await fetch(server+'/v1/auth/logout',{
+    method:'POST',headers:{Authorization:'Bearer '+token,'Accept':'application/json'},cache:'no-store'
+   });
+  }catch(error){console.warn('Серверный выход не подтвердился; локальные данные будут очищены.',error);}
+  finally{
+   for(const key of ['nexus_token','nexus_session_id','nexus_profile_session_id','nexus_account_email','nexus_recent_chats'])
+    localStorage.removeItem(key);
+   window.location.reload();
+  }
  });
 })();
