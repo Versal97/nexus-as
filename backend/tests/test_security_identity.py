@@ -148,7 +148,7 @@ class IdentitySecurityTests(unittest.TestCase):
                 "path": "/v1/private",
                 "query_string": b"",
                 "headers": [(b"content-type", b"application/json")],
-                "route": type("Route", (), {"endpoint": protected_endpoint})(),
+                "route": type("Route", (), {"endpoint": staticmethod(protected_endpoint)})(),
             }
             return Request(scope, receive)
 
@@ -181,7 +181,7 @@ class IdentitySecurityTests(unittest.TestCase):
                 "path": path,
                 "query_string": b"",
                 "headers": [],
-                "route": type("Route", (), {"endpoint": lambda: None})(),
+                "route": type("Route", (), {"endpoint": staticmethod(lambda: None)})(),
             })
             with self.assertRaises(Exception) as raised:
                 asyncio.run(security.auth(request, credentials))
@@ -208,7 +208,7 @@ class IdentitySecurityTests(unittest.TestCase):
             "path": "/v1/private",
             "query_string": b"",
             "headers": [],
-            "route": type("Route", (), {"endpoint": protected_endpoint})(),
+            "route": type("Route", (), {"endpoint": staticmethod(protected_endpoint)})(),
         })
         credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
         with self.assertRaises(Exception) as raised:
