@@ -554,3 +554,5 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 .voice-design-option button{min-height:34px;padding:6px 8px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);font-size:11px}
 .voice-design-option button:disabled{opacity:.55}
 @media(max-width:420px){.voice-design-previews{grid-template-columns:1fr}}
+
+.message-file-attachment{display:flex;align-items:center;gap:10px;max-width:min(100%,340px);margin-top:9px;padding:10px 12px;border:1px solid rgba(255,255,255,.25);border-radius:13px;background:rgba(12,16,30,.24);white-space:normal}.message-file-icon{display:grid;place-items:center;flex:0 0 42px;height:42px;border-radius:10px;background:rgba(255,255,255,.16);font-size:10px;font-weight:800;letter-spacing:.3px}.message-file-details{display:flex;flex-direction:column;min-width:0;gap:3px}.message-file-details strong{font-size:13px;overflow-wrap:anywhere}.message-file-details small{font-size:11px;opacity:.82}.message-file-state{font-size:11px;opacity:.9}

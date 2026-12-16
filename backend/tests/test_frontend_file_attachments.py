@@ -29,7 +29,34 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         self.assertIn("attachedFiles.length>5", app)
         self.assertIn("form.append('prompt',message||", app)
         self.assertIn("fileAnalyses.join", app)
-        self.assertIn("userBubble=bubble(message+(attachedFiles.length?", app)
+        self.assertIn("uploadData.chat_context", app)
+        self.assertIn("userBubble=bubble(message,'user')", app)
+
+
+    def test_file_picker_opens_preview_workbench_automatically(self):
+        module = (ROOT / "web" / "file-intelligence.js").read_text(encoding="utf-8")
+        self.assertIn("panel.hidden=false", module)
+        self.assertIn("if(!firstPreview)firstPreview=doc", module)
+        self.assertIn("await showPreview(firstPreview)", module)
+        self.assertIn("Открыть PDF отдельно", module)
+
+    def test_chat_renders_selected_zip_as_attachment_and_confirms_contents_sent(self):
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("message-file-attachment", app)
+        self.assertIn("message-file-icon", app)
+        self.assertIn("Архив и его содержимое отправляются…", app)
+        self.assertIn("Содержимое ZIP извлечено; добавляю его в сообщение", app)
+        self.assertIn("form.append('file',attachedFile,attachedFile.name)", app)
+
+    def test_zip_extracted_contents_are_returned_for_the_actual_chat_request(self):
+        main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
+        analyzer = main[main.index('@app.post("/v1/documents/analyze"'):main.index('@app.get("/v1/history/search"')]
+        self.assertIn('archive_chat_context.append(', analyzer)
+        self.assertIn('"chat_context": chat_context or result.output_text', analyzer)
+        self.assertIn('===== НАЧАЛО ФАЙЛА В ZIP:', analyzer)
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('const suppliedContent=attachedFile.name.toLowerCase().endsWith(\'.zip\')', app)
+        self.assertIn('uploadData.chat_context', app)
 
     def test_analysis_uploads_original_file_as_responses_input_file_and_cleans_up(self):
         main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
@@ -41,6 +68,20 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         self.assertIn('finally:', analyzer)
         self.assertIn('"original_uploaded": extension != "zip"', analyzer)
         self.assertIn('extract_zip_members(content)', analyzer)
+
+
+    def test_zip_archive_preview_and_single_member_extraction_routes_exist(self):
+        main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
+        self.assertIn('/v1/documents/archive/preview', main)
+        self.assertIn('/v1/documents/archive/extract', main)
+        self.assertIn('extract_zip_members(content)', main)
+        self.assertIn('Content-Disposition', main)
+        module = (ROOT / "web" / "file-intelligence.js").read_text(encoding="utf-8")
+        self.assertIn("previewZipDocument", module)
+        self.assertIn("downloadArchiveMember", module)
+        self.assertIn("Извлечь файл", module)
+        self.assertIn("Просмотреть PDF", module)
+        self.assertIn("previewArchiveMember", module)
 
     def test_server_enforces_forty_megabyte_limit(self):
         main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
