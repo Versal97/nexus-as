@@ -20,6 +20,17 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         self.assertIn("message:chatMessage", app)
         self.assertIn("clearAttachedFile()", app)
 
+    def test_files_are_attached_to_one_chat_message(self):
+        html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('id="chatFileInput" type="file" multiple', html)
+        self.assertNotIn('id="analyzeDocument"', html)
+        self.assertIn("const attachedFiles=Array.from(chatFileInput?.files||[])", app)
+        self.assertIn("attachedFiles.length>5", app)
+        self.assertIn("form.append('prompt',message||", app)
+        self.assertIn("fileAnalyses.join", app)
+        self.assertIn("userBubble=bubble(message+(attachedFiles.length?", app)
+
     def test_server_enforces_forty_megabyte_limit(self):
         main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
         self.assertIn("MAX_DOCUMENT_BYTES = 40 * 1024 * 1024", main)
