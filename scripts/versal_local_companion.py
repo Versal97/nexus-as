@@ -161,8 +161,8 @@ class CompanionHandler(BaseHTTPRequestHandler):
 def create_server(token: str, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> CompanionHTTPServer:
     if host != DEFAULT_HOST:
         raise ValueError("Only 127.0.0.1 is supported; network-wide binding is disabled")
-    if not 1024 <= int(port) <= 65535:
-        raise ValueError("Port must be between 1024 and 65535")
+    if not 0 <= int(port) <= 65535:
+        raise ValueError("Port must be between 0 and 65535")
     return CompanionHTTPServer((host, int(port)), token)
 
 
@@ -172,6 +172,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--token-file", type=Path, default=DEFAULT_TOKEN_FILE)
     args = parser.parse_args(argv)
+    if not 1024 <= args.port <= 65535:
+        parser.error("Port must be between 1024 and 65535")
     try:
         token = load_or_create_token(args.token_file)
         server = create_server(token, args.host, args.port)
