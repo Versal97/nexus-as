@@ -46,6 +46,18 @@ function renderResult(data){
  if(comparison.agreement_signal!==null&&comparison.agreement_signal!==undefined)
   output.append(make('p','omni-similarity','Лексическое совпадение: '+Math.round(comparison.agreement_signal*100)+'%'));
  output.append(make('p','omni-caveat',comparison.reason||'Совпадение ответов не доказывает истинность.'));
+ const observer=data.meta_observer||{};
+ if(observer.observer){
+  const audit=make('section','omni-observer');
+  audit.append(make('h4','','Meta-Observer · '+String(observer.review_priority||'не оценено').toUpperCase()));
+  audit.append(make('p','',observer.assessment||'Эвристическая проверка не предоставлена.'));
+  if(observer.flags?.length)audit.append(make('p','omni-observer-flags','Сигналы: '+observer.flags.join(' · ')));
+  if(observer.recommended_next_step)audit.append(make('p','omni-observer-next',observer.recommended_next_step));
+  for(const signal of observer.signals||[]){
+   audit.append(make('p','omni-observer-signal',String(signal.provider||'модель')+': '+String(signal.word_count)+' слов · '+(signal.source_language_detected?'упоминание источника есть':'источник не упомянут')+' · '+(signal.uncertainty_language_detected?'неопределённость обозначена':'маркер неопределённости не найден')+' · источники не проверялись'));
+  }
+  output.append(audit);
+ }
  for(const item of data.results||[]){
   const card=make('article','omni-provider-result');
   card.append(make('strong','',String(item.provider||'Провайдер')+' · '+String(item.status||'нет статуса')));
