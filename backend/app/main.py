@@ -65,6 +65,7 @@ from .advanced_intelligence import router as advanced_intelligence_router
 from .cognitive_council import router as cognitive_council_router
 from .model_hub import router as model_hub_router
 from .omni_intelligence import router as omni_intelligence_router
+from .meta_observer import router as meta_observer_router
 from .proactive_dialogue import router as proactive_dialogue_router
 from .mind_forge import router as mind_forge_router, init_mind_forge_db
 from .research_cycle import router as research_cycle_router
@@ -197,6 +198,7 @@ app.include_router(consciousness_router)
 app.include_router(cognitive_council_router)
 app.include_router(model_hub_router)
 app.include_router(omni_intelligence_router)
+app.include_router(meta_observer_router)
 app.include_router(proactive_dialogue_router)
 app.include_router(mind_forge_router)
 app.include_router(research_cycle_router)
