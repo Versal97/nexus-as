@@ -9,6 +9,8 @@ services:
     envVars:
       - key: OPENAI_API_KEY
         sync: false
+      - key: FAL_KEY
+        sync: false
       - key: NEXUS_API_TOKEN
         generateValue: true
       - key: NEXUS_MODEL
