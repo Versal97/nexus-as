@@ -7,7 +7,9 @@ from backend.app.meta_observer import MetaObserverAuditIn, audit_answers, meta_o
 class MetaObserverServiceTests(unittest.TestCase):
     def test_status_is_explicit_about_limits_and_side_effects(self):
         status = meta_observer_status()
-        self.assertEqual(status["version"], "1.1.0")
+        self.assertEqual(status["version"], "1.2.0")
+        self.assertTrue(status["chat_integration"])
+        self.assertEqual(status["integration_scope"], "main_chat_post_generation_audit")
         self.assertTrue(status["available"])
         self.assertFalse(status["fact_checking"])
         self.assertFalse(status["source_verification"])
