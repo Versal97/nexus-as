@@ -53,6 +53,60 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
         self.assertEqual(state["counts"]["active_goals"], 0)
         self.assertEqual(state["counts"]["recent_experiences"], 1)
         self.assertEqual(state["recent_experiences"][0]["event_type"], "correction")
+    def test_goal_progress_and_next_step_are_persisted(self):
+        from backend.app.consciousness_core import GoalIn, GoalUpdateIn, create_goal, update_goal, list_goals
+        principal = {"type": "user", "user_id": "progress-owner"}
+        goal = create_goal(GoalIn(title="Построить цикл самоанализа"), principal)
+        updated = update_goal(goal["id"], GoalUpdateIn(progress=65, next_step="Проверить регрессионные тесты"), principal)
+        self.assertEqual(updated["progress"], 65)
+        self.assertEqual(updated["next_step"], "Проверить регрессионные тесты")
+        stored = list_goals(principal)["goals"][0]
+        self.assertEqual(stored["progress"], 65)
+
+    def test_self_analysis_and_forecast_are_owner_scoped_and_persisted(self):
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from backend.app.consciousness_core import (
+            AnalysisIn, ForecastIn, ExperienceIn, add_experience,
+            analyze_experience, forecast_scenario, list_analyses, list_forecasts,
+        )
+        principal = {"type": "user", "user_id": "analysis-owner"}
+        add_experience(ExperienceIn(
+            session_id="s" * 32, event_type="correction",
+            summary="Исправлена ошибка обработки пустого ответа",
+            outcome="Повторная проверка прошла",
+        ), principal)
+        class FakeResponses:
+            def create(self, **kwargs):
+                return SimpleNamespace(output_text=json.dumps({
+                    "summary": "Найдена подтверждённая коррекция.",
+                    "strengths": ["Повторная проверка результата"],
+                    "failure_patterns": [],
+                    "lessons": ["Проверять пустые ответы"],
+                    "next_actions": ["Добавить граничный тест"],
+                }) if "самоанализ" in kwargs["input"].lower() else json.dumps({
+                    "summary": "Сценарная оценка",
+                    "outcomes": [{"title": "Задержка", "likelihood": "medium",
+                                  "impact": "Сдвиг срока", "signals": ["Рост очереди"],
+                                  "mitigation": "Снизить объём"}],
+                    "assumptions": ["Ресурсы доступны"],
+                    "unknowns": ["Фактическая нагрузка"],
+                }))
+        fake_client = SimpleNamespace(responses=FakeResponses())
+        with patch("backend.app.consciousness_core.client", fake_client):
+            analysis = analyze_experience(AnalysisIn(), principal)
+            forecast = forecast_scenario(ForecastIn(scenario="Что произойдёт, если объём задач вырастет вдвое?"), principal)
+        self.assertTrue(analysis["stored"])
+        self.assertEqual(analysis["report"]["evidence_count"], 1)
+        self.assertTrue(forecast["forecast"]["not_a_guarantee"])
+        self.assertEqual(forecast["forecast"]["outcomes"][0]["likelihood"], "medium")
+        self.assertEqual(len(list_analyses(principal)["items"]), 1)
+        self.assertEqual(len(list_forecasts(principal)["items"]), 1)
+        other = {"type": "user", "user_id": "other-owner"}
+        self.assertEqual(list_analyses(other)["items"], [])
+        self.assertEqual(list_forecasts(other)["items"], [])
+
     def test_goals_are_owner_scoped(self):
         from backend.app.consciousness_core import GoalIn, create_goal, list_goals, consciousness_state
         create_goal(GoalIn(title="Личная цель владельца A"), {"type": "user", "user_id": "owner-a"})
