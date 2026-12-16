@@ -676,8 +676,8 @@ def chat(body: ChatIn, principal: dict = Depends(auth)):
     approved_learning = get_active_learning_instruction(body.session_id)
     if approved_learning:
         instructions += (
-        (
             "\\n\\nОДОБРЕННАЯ ВЕРСИЯ ПОВЕДЕНИЯ VERSAL\\n"
+            "Следующее правило было отдельно проверено и вручную включено владельцем "
             "этой сессии. Применяй его только если оно не противоречит текущему запросу, "
             "фактам, системным правилам или требованиям безопасности:\\n- "
             + approved_learning
