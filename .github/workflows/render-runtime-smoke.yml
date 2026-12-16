@@ -182,6 +182,10 @@ jobs:
           capabilities = payload.get("capabilities") or {}
           assert capabilities.get("persistent_goals") is True, payload
           assert capabilities.get("experience_journal") is True, payload
+          assert capabilities.get("goal_progress_tracking") is True, payload
+          assert capabilities.get("self_analysis") is True, payload
+          assert capabilities.get("scenario_forecasting") is True, payload
+          assert capabilities.get("human_reviewed_self_improvement") is True, payload
           assert capabilities.get("subjective_feelings") is False, payload
           assert capabilities.get("autonomous_weight_training") is False, payload
           assert payload.get("safety", {}).get("production_changes_require_review") is True, payload
@@ -205,6 +209,11 @@ jobs:
               "/v1/consciousness/state",
               "/v1/consciousness/experiences",
               "/v1/consciousness/goals",
+              "/v1/consciousness/goals/{goal_id}",
+              "/v1/consciousness/analyze",
+              "/v1/consciousness/analyses",
+              "/v1/consciousness/forecast",
+              "/v1/consciousness/forecasts",
           }, self_model
           print("PASS: live intelligence overview registers all consciousness self-model routes.")
           '
