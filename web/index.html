@@ -410,22 +410,23 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
  const message=text=>{if(status)status.textContent=text;};
  const readConfig=()=>{
   const server=(serverInput?.value||'').trim().replace(/\/+$/,'');
-  const token=(tokenInput?.value||'').trim()||localStorage.getItem('nexus_service_token')||localStorage.getItem('nexus_token')||'';
+  const serviceToken=(tokenInput?.value||'').trim()||localStorage.getItem('nexus_service_token')||'';
+  const token=serviceToken||localStorage.getItem('nexus_token')||'';
   let parsed;
   try{parsed=new URL(server);}catch{throw new Error('Введи полный адрес сервера, например https://nexus-ai-api-5zcj.onrender.com');}
   if(parsed.protocol!=='https:'&&parsed.hostname!=='localhost'&&parsed.hostname!=='127.0.0.1')throw new Error('Адрес сервера должен начинаться с https://');
-  return {server,token};
+  return {server,token,serviceToken};
  };
  if(save){
   save.addEventListener('click',event=>{
    event.preventDefault();
    event.stopImmediatePropagation();
    try{
-    const {server,token}=readConfig();
+    const {server,serviceToken}=readConfig();
     localStorage.setItem('nexus_profile_name',(nameInput?.value||'').trim());
     localStorage.setItem('nexus_server',server);
-    if(token){localStorage.setItem('nexus_service_token',token);}
-    if(localStorage.getItem('nexus_server')!==server||(token&&localStorage.getItem('nexus_service_token')!==token))throw new Error('Safari не подтвердил сохранение. Проверь разрешение на хранение данных сайта.');
+    if(serviceToken){localStorage.setItem('nexus_service_token',serviceToken);}
+    if(localStorage.getItem('nexus_server')!==server||(serviceToken&&localStorage.getItem('nexus_service_token')!==serviceToken))throw new Error('Safari не подтвердил сохранение. Проверь разрешение на хранение данных сайта.');
     message('Сохранено на этом устройстве.');
     const dialog=document.getElementById('settings');
     if(dialog?.open)dialog.close();
