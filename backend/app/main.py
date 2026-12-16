@@ -29,6 +29,8 @@ from .dialogue_intelligence import build_dialogue_guidance, augment_history_with
 from .render_control import router as render_control_router
 from .self_learning import (router as self_learning_router, init_learning_db,
                             get_active_learning_instruction)
+from .learning_evaluation import (router as learning_evaluation_router,
+                                  init_learning_audit_db)
 from .agent_orchestrator import router as agent_router, CAPABILITIES
 from .living_brain import router as living_brain_router, init_brain_db, brain_status, list_brain_tasks
 from .evolution_lab import (router as evolution_router, init_evolution_db,
@@ -118,6 +120,7 @@ client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 def startup():
     init_db()
     init_learning_db()
+    init_learning_audit_db()
     init_brain_db()
     init_evolution_db()
     init_evolution_engine_db()
@@ -143,6 +146,7 @@ def startup():
 
 app.include_router(render_control_router)
 app.include_router(self_learning_router)
+app.include_router(learning_evaluation_router)
 app.include_router(agent_router)
 app.include_router(living_brain_router)
 app.include_router(evolution_router)
