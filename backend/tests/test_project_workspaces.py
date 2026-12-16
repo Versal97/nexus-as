@@ -1,108 +1,111 @@
-import sqlite3
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
 
-import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 
-from app import project_workspaces as workspaces
-
-
-@pytest.fixture
-def workspace_db(monkeypatch, tmp_path):
-    path = tmp_path / "workspaces.sqlite3"
-
-    def connect():
-        db = sqlite3.connect(path)
-        db.row_factory = sqlite3.Row
-        db.execute("PRAGMA foreign_keys = ON")
-        return db
-
-    monkeypatch.setattr(workspaces, "connect", connect)
-    workspaces.init_workspace_db()
-    yield
+from backend.app import db as db_module
+from backend.app import project_workspaces as workspaces
 
 
-def test_project_crud_and_session_isolation(workspace_db):
-    project = workspaces.create_project(workspaces.ProjectCreate(
-        session_id="session-a", title="VERSAL AI", goal="Build a reliable assistant"
-    ))
-    assert project["title"] == "VERSAL AI"
-    assert workspaces.list_projects("session-a")["count"] == 1
-    assert workspaces.list_projects("session-b")["count"] == 0
+class ProjectWorkspaceTests(unittest.TestCase):
+    def setUp(self):
+        handle, self.db_path = tempfile.mkstemp(suffix=".sqlite3")
+        os.close(handle)
+        self.db_path_patch = patch.object(db_module, "DB_PATH", self.db_path)
+        self.db_path_patch.start()
+        workspaces.init_workspace_db()
 
-    with pytest.raises(HTTPException) as error:
-        workspaces.get_project(project["id"], "session-b")
-    assert error.value.status_code == 404
+    def tearDown(self):
+        self.db_path_patch.stop()
+        if os.path.exists(self.db_path):
+            os.unlink(self.db_path)
 
-    updated = workspaces.update_project(
-        project["id"],
-        workspaces.ProjectUpdate(session_id="session-a", status="paused"),
-    )
-    assert updated["status"] == "paused"
+    def test_project_crud_and_session_isolation(self):
+        project = workspaces.create_project(workspaces.ProjectCreate(
+            session_id="session-a", title="VERSAL AI", goal="Build a reliable assistant"
+        ))
+        self.assertEqual(project["title"], "VERSAL AI")
+        self.assertEqual(workspaces.list_projects("session-a")["count"], 1)
+        self.assertEqual(workspaces.list_projects("session-b")["count"], 0)
 
-    with pytest.raises(HTTPException) as error:
-        workspaces.delete_project(project["id"], "session-b")
-    assert error.value.status_code == 404
+        with self.assertRaises(HTTPException) as context:
+            workspaces.get_project(project["id"], "session-b")
+        self.assertEqual(context.exception.status_code, 404)
 
-    assert workspaces.delete_project(project["id"], "session-a")["deleted"] is True
-    assert workspaces.list_projects("session-a")["count"] == 0
+        updated = workspaces.update_project(
+            project["id"],
+            workspaces.ProjectUpdate(session_id="session-a", status="paused"),
+        )
+        self.assertEqual(updated["status"], "paused")
+
+        with self.assertRaises(HTTPException) as context:
+            workspaces.delete_project(project["id"], "session-b")
+        self.assertEqual(context.exception.status_code, 404)
+
+        self.assertTrue(workspaces.delete_project(project["id"], "session-a")["deleted"])
+        self.assertEqual(workspaces.list_projects("session-a")["count"], 0)
+
+    def test_project_records_and_chat_context(self):
+        project = workspaces.create_project(workspaces.ProjectCreate(
+            session_id="session-a", title="Mobile app", description="iPhone-first",
+            goal="Ship a stable PWA",
+        ))
+        task = workspaces.create_record(
+            project["id"],
+            workspaces.RecordCreate(
+                session_id="session-a", record_type="task", title="Fix mobile navigation",
+                content="Check settings and message composer", status="in_progress",
+            ),
+        )
+        decision = workspaces.create_record(
+            project["id"],
+            workspaces.RecordCreate(
+                session_id="session-a", record_type="decision", title="Target platform",
+                content="iPhone-first PWA",
+            ),
+        )
+
+        detail = workspaces.get_project(project["id"], "session-a")
+        self.assertEqual(len(detail["records"]), 2)
+        self.assertEqual({item["id"] for item in detail["records"]}, {task["id"], decision["id"]})
+
+        context = workspaces.build_project_context(project["id"], "session-a")
+        self.assertIn("Главная цель: Ship a stable PWA", context)
+        self.assertIn("Fix mobile navigation", context)
+        self.assertIn("Target platform", context)
+
+        changed = workspaces.update_record(
+            project["id"], task["id"],
+            workspaces.RecordUpdate(session_id="session-a", status="done"),
+        )
+        self.assertEqual(changed["status"], "done")
+        self.assertTrue(workspaces.delete_record(project["id"], decision["id"], "session-a")["deleted"])
+
+        with self.assertRaises(HTTPException) as context:
+            workspaces.build_project_context(project["id"], "session-b")
+        self.assertEqual(context.exception.status_code, 404)
+
+    def test_project_context_is_bounded_and_archived_projects_can_be_hidden(self):
+        project = workspaces.create_project(workspaces.ProjectCreate(
+            session_id="session-a", title="Bounded", description="x" * 4000,
+        ))
+        context = workspaces.build_project_context(project["id"], "session-a", max_chars=500)
+        self.assertLessEqual(len(context), 500)
+
+        workspaces.update_project(
+            project["id"],
+            workspaces.ProjectUpdate(session_id="session-a", status="archived"),
+        )
+        self.assertEqual(workspaces.list_projects("session-a")["count"], 0)
+        self.assertEqual(workspaces.list_projects("session-a", include_archived=True)["count"], 1)
+
+    def test_empty_project_update_is_rejected(self):
+        with self.assertRaises(ValidationError):
+            workspaces.ProjectUpdate(session_id="session-a")
 
 
-def test_project_records_and_chat_context(workspace_db):
-    project = workspaces.create_project(workspaces.ProjectCreate(
-        session_id="session-a", title="Mobile app", description="iPhone-first",
-        goal="Ship a stable PWA",
-    ))
-    task = workspaces.create_record(
-        project["id"],
-        workspaces.RecordCreate(
-            session_id="session-a", record_type="task", title="Fix mobile navigation",
-            content="Check settings and message composer", status="in_progress",
-        ),
-    )
-    decision = workspaces.create_record(
-        project["id"],
-        workspaces.RecordCreate(
-            session_id="session-a", record_type="decision", title="Target platform",
-            content="iPhone-first PWA",
-        ),
-    )
-
-    detail = workspaces.get_project(project["id"], "session-a")
-    assert len(detail["records"]) == 2
-    assert {item["id"] for item in detail["records"]} == {task["id"], decision["id"]}
-
-    context = workspaces.build_project_context(project["id"], "session-a")
-    assert "Главная цель: Ship a stable PWA" in context
-    assert "Fix mobile navigation" in context
-    assert "Target platform" in context
-
-    changed = workspaces.update_record(
-        project["id"], task["id"],
-        workspaces.RecordUpdate(session_id="session-a", status="done"),
-    )
-    assert changed["status"] == "done"
-    assert workspaces.delete_record(project["id"], decision["id"], "session-a")["deleted"] is True
-
-    with pytest.raises(HTTPException) as error:
-        workspaces.build_project_context(project["id"], "session-b")
-    assert error.value.status_code == 404
-
-
-def test_project_context_is_bounded_and_archived_projects_can_be_hidden(workspace_db):
-    project = workspaces.create_project(workspaces.ProjectCreate(
-        session_id="session-a", title="Bounded", description="x" * 4000,
-    ))
-    context = workspaces.build_project_context(project["id"], "session-a", max_chars=500)
-    assert len(context) <= 500
-
-    workspaces.update_project(
-        project["id"],
-        workspaces.ProjectUpdate(session_id="session-a", status="archived"),
-    )
-    assert workspaces.list_projects("session-a")["count"] == 0
-    assert workspaces.list_projects("session-a", include_archived=True)["count"] == 1
-
-
-def test_empty_project_update_is_rejected():
-    with pytest.raises(ValueError):
-        workspaces.ProjectUpdate(session_id="session-a")
+if __name__ == "__main__":
+    unittest.main()
