@@ -49,6 +49,7 @@ from .meta_intelligence import router as meta_intelligence_router
 from .meta_architecture import router as meta_architecture_router
 from .superintelligence import router as superintelligence_router
 from .world_model import router as world_model_router, init_world_model_db
+from .multimodal_bridge import router as multimodal_router, persist_derived_observation
 from .meta_architecture import build_meta_architecture_guidance
 from .genesis_engine import router as genesis_router
 from .research_knowledge import router as knowledge_router, init_knowledge_db
@@ -175,6 +176,7 @@ app.include_router(meta_intelligence_router)
 app.include_router(meta_architecture_router)
 app.include_router(superintelligence_router)
 app.include_router(world_model_router)
+app.include_router(multimodal_router)
 app.include_router(genesis_router)
 app.include_router(knowledge_router)
 app.include_router(skills_router)
@@ -212,6 +214,8 @@ class ChatIn(BaseModel):
 class VisionObserveIn(BaseModel):
     image_data: str = Field(min_length=30, max_length=12_000_000)
     question: str = Field(default="Опиши, что видно на изображении.", min_length=1, max_length=2000)
+    session_id: str = Field(default="default", min_length=1, max_length=128)
+    persist_to_world_model: bool = False
 
 
 @app.post("/v1/vision/observe", dependencies=[Depends(auth)])
@@ -238,7 +242,9 @@ def observe_vision(body: VisionObserveIn):
         description = (getattr(response, "output_text", None) or "").strip()
         if not description:
             raise HTTPException(502, "Модель не вернула описание кадра")
-        return {"description": description, "stored": False}
+        observation = persist_derived_observation(body.session_id, "image", description) if body.persist_to_world_model else None
+        return {"description": description, "stored": False, "observation_stored": observation is not None,
+                "observation_id": observation["observation_id"] if observation else None}
     except HTTPException:
         raise
     except Exception as exc:
@@ -845,7 +851,11 @@ def get_media_task(task_id: str):
     return runway_request("/v1/tasks/" + task_id)
 
 @app.post("/v1/audio/transcribe", dependencies=[Depends(auth)])
-def transcribe_audio(file: UploadFile = File(...)):
+def transcribe_audio(
+    file: UploadFile = File(...),
+    session_id: str = Form(default="default", min_length=1, max_length=128),
+    persist_to_world_model: bool = Form(default=False),
+):
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     filename = (file.filename or "voice.m4a").replace("\\\\", "/").rsplit("/", 1)[-1]
@@ -865,7 +875,9 @@ def transcribe_audio(file: UploadFile = File(...)):
         )
     except Exception as exc:
         raise HTTPException(502, "Не удалось распознать речь: " + type(exc).__name__)
-    return {"text": result.text}
+    observation = persist_derived_observation(session_id, "audio", result.text) if persist_to_world_model else None
+    return {"text": result.text, "observation_stored": observation is not None,
+            "observation_id": observation["observation_id"] if observation else None}
 
 
 @app.get("/v1/audio/providers", dependencies=[Depends(auth)])
