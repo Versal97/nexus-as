@@ -69,6 +69,11 @@
         if(action==='pick') $('#chatFileInput')?.click();
         if(action==='refresh') await refreshLibrary();
         if(action==='analyze') attachSelectedAndSend();
+        if(button.dataset.archivePreview) {
+          const doc=await getOne(button.dataset.archiveDoc);
+          if(!doc)throw new Error('Исходный архив не найден в библиотеке.');
+          await previewArchiveMember(doc,button.dataset.archivePreview);
+        }
         if(button.dataset.archiveMember) {
           const doc=await getOne(button.dataset.archiveDoc);
           if(!doc)throw new Error('Исходный архив не найден в библиотеке.');
@@ -217,10 +222,24 @@
       if(entry.preview){
         const preview=document.createElement('pre');preview.className='vfi-text';preview.textContent=entry.preview;card.append(preview);
       }
+      if(entry.format==='pdf'){
+        const view=document.createElement('button');view.type='button';view.textContent='Просмотреть PDF';view.dataset.archivePreview=entry.name;view.dataset.archiveDoc=doc.id;card.append(view);
+      }
       const extract=document.createElement('button');extract.type='button';extract.textContent='Извлечь файл';extract.dataset.archiveMember=entry.name;extract.dataset.archiveDoc=doc.id;card.append(extract);
       root.append(card);
     });
     status('Архив открыт. Можно просматривать содержимое и извлекать отдельные файлы.');
+  }
+  async function previewArchiveMember(doc,memberPath){
+    const form=new FormData();form.append('file',doc.blob,doc.name);form.append('member_path',memberPath);
+    const response=await fetch(getServer().replace(/\/+$/,'')+'/v1/documents/archive/extract',{method:'POST',headers:{Authorization:'Bearer '+getToken()},body:form,cache:'no-store'});
+    if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.detail||('Ошибка просмотра PDF: HTTP '+response.status));}
+    const blob=await response.blob();const url=URL.createObjectURL(blob);
+    const root=$('#vfi-preview');if(!root)return;
+    if(previewUrl)URL.revokeObjectURL(previewUrl);
+    previewUrl=url;root.replaceChildren();
+    const frame=document.createElement('iframe');frame.className='vfi-pdf';frame.src=url+'#toolbar=1&navpanes=0';frame.title=memberPath;frame.setAttribute('loading','eager');root.append(frame);
+    status('PDF из архива открыт в просмотрщике. Если Safari не покажет его, извлеки файл отдельно.');
   }
   async function downloadArchiveMember(doc,memberPath){
     if(typeof getServer!=='function'||typeof getToken!=='function')throw new Error('Не удалось получить настройки подключения.');
