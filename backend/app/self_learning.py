@@ -3,6 +3,7 @@ import json
 import re
 import unicodedata
 from difflib import SequenceMatcher
+from time import monotonic
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -145,9 +146,26 @@ def init_learning_db():
                 last_attempt_at DATETIME,
                 last_success_at DATETIME,
                 last_error TEXT NOT NULL DEFAULT '',
+                last_created_count INTEGER NOT NULL DEFAULT 0,
+                last_status TEXT NOT NULL DEFAULT 'never'
+                    CHECK(last_status IN ('never', 'ok', 'error')),
+                last_duration_ms INTEGER,
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        schedule_columns = {
+            row["name"] for row in db.execute("PRAGMA table_info(learning_schedules)")
+        }
+        schedule_migrations = (
+            ("last_created_count", "INTEGER NOT NULL DEFAULT 0"),
+            ("last_status", "TEXT NOT NULL DEFAULT 'never'"),
+            ("last_duration_ms", "INTEGER"),
+        )
+        for column, definition in schedule_migrations:
+            if column not in schedule_columns:
+                db.execute(
+                    f"ALTER TABLE learning_schedules ADD COLUMN {column} {definition}"
+                )
 
 
 def _evaluate_proposal(content: str, rationale: str):
@@ -275,7 +293,8 @@ def learning_overview(session_id: str = Query(default="default", min_length=1, m
     """Return a compact, read-only view of learning activity for one session."""
     with connect() as db:
         schedule = db.execute(
-            "SELECT enabled, interval_hours, last_attempt_at, last_success_at, last_error "
+            "SELECT enabled, interval_hours, last_attempt_at, last_success_at, last_error, "
+            "last_created_count, last_status, last_duration_ms "
             "FROM learning_schedules WHERE session_id = ?", (session_id,)
         ).fetchone()
         counts = db.execute(
@@ -288,7 +307,8 @@ def learning_overview(session_id: str = Query(default="default", min_length=1, m
         ).fetchone()
     schedule_data = dict(schedule) if schedule else {
         "enabled": False, "interval_hours": 24, "last_attempt_at": None,
-        "last_success_at": None, "last_error": "",
+        "last_success_at": None, "last_error": "", "last_created_count": 0,
+        "last_status": "never", "last_duration_ms": None,
     }
     schedule_data["enabled"] = bool(schedule_data["enabled"])
     proposal_counts = {"pending": 0, "approved": 0, "rejected": 0}
@@ -309,7 +329,8 @@ def learning_overview(session_id: str = Query(default="default", min_length=1, m
 def get_schedule(session_id: str = Query(min_length=1, max_length=128)):
     with connect() as db:
         row = db.execute(
-            "SELECT enabled, interval_hours, last_attempt_at, last_success_at, last_error "
+            "SELECT enabled, interval_hours, last_attempt_at, last_success_at, last_error, "
+            "last_created_count, last_status, last_duration_ms "
             "FROM learning_schedules WHERE session_id = ?", (session_id,)
         ).fetchone()
     if not row:
@@ -331,7 +352,8 @@ def update_schedule(body: ScheduleIn):
             (body.session_id, int(body.enabled), body.interval_hours),
         )
         row = db.execute(
-            "SELECT enabled, interval_hours, last_attempt_at, last_success_at, last_error "
+            "SELECT enabled, interval_hours, last_attempt_at, last_success_at, last_error, "
+            "last_created_count, last_status, last_duration_ms "
             "FROM learning_schedules WHERE session_id = ?", (body.session_id,)
         ).fetchone()
     result = dict(row)
@@ -361,24 +383,47 @@ def run_due_scheduled_reflections():
             )
     results = []
     for session_id in session_ids:
+        started_at = monotonic()
         try:
             outcome = reflect(ReflectIn(session_id=session_id))
+            created_count = max(0, int(outcome.get("created", 0) or 0))
+            duration_ms = max(0, int((monotonic() - started_at) * 1000))
             with connect() as db:
                 db.execute(
                     "UPDATE learning_schedules SET last_success_at = CURRENT_TIMESTAMP, "
-                    "last_error = '' WHERE session_id = ?", (session_id,)
+                    "last_error = '', last_created_count = ?, last_status = 'ok', "
+                    "last_duration_ms = ? WHERE session_id = ?",
+                    (created_count, duration_ms, session_id),
                 )
-            results.append({"session_id": session_id, "created": outcome.get("created", 0),
-                            "status": "ok"})
+            results.append({"session_id": session_id, "created": created_count,
+                            "duration_ms": duration_ms, "status": "ok"})
         except HTTPException as exc:
+            error_label = "HTTP " + str(exc.status_code)
+            duration_ms = max(0, int((monotonic() - started_at) * 1000))
             with connect() as db:
                 db.execute(
-                    "UPDATE learning_schedules SET last_error = ? WHERE session_id = ?",
-                    (("HTTP " + str(exc.status_code))[:200], session_id)
+                    "UPDATE learning_schedules SET last_error = ?, last_status = 'error', "
+                    "last_created_count = 0, last_duration_ms = ? WHERE session_id = ?",
+                    (error_label, duration_ms, session_id),
                 )
             results.append({"session_id": session_id, "status": "error",
-                            "error": "HTTP " + str(exc.status_code)})
+                            "error": error_label, "duration_ms": duration_ms})
+        except Exception as exc:
+            # Store only the exception class; never persist raw exception text or secrets.
+            error_label = type(exc).__name__[:80]
+            duration_ms = max(0, int((monotonic() - started_at) * 1000))
+            with connect() as db:
+                db.execute(
+                    "UPDATE learning_schedules SET last_error = ?, last_status = 'error', "
+                    "last_created_count = 0, last_duration_ms = ? WHERE session_id = ?",
+                    (error_label, duration_ms, session_id),
+                )
+            results.append({"session_id": session_id, "status": "error",
+                            "error": error_label, "duration_ms": duration_ms})
     return {"processed": len(results), "results": results,
+            "successful": sum(1 for item in results if item["status"] == "ok"),
+            "failed": sum(1 for item in results if item["status"] == "error"),
+            "proposals_created": sum(item.get("created", 0) for item in results),
             "note": "Автоматический запуск только создаёт предложения. Одобрение всегда вручную."}
 
 
