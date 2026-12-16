@@ -52,6 +52,14 @@ def init_identity_db():
         db.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS versal_users_email ON versal_users(email)"
         )
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS versal_revoked_tokens (
+                jti TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                expires_at INTEGER NOT NULL
+            )
+        """)
+        db.execute("DELETE FROM versal_revoked_tokens WHERE expires_at <= ?", (int(time.time()),))
 
 
 def _normalize_email(value: str) -> str:
@@ -92,6 +100,7 @@ def _issue_access_token(user_id: str) -> str:
             "typ": "access",
             "iat": now,
             "exp": now + ACCESS_TOKEN_TTL_SECONDS,
+            "jti": uuid.uuid4().hex,
             "iss": "versal-ai",
         },
         _signing_secret(),
@@ -99,20 +108,24 @@ def _issue_access_token(user_id: str) -> str:
     )
 
 
-def _decode_access_token(token: str) -> str:
+def _decode_access_payload(token: str) -> dict:
     try:
         payload = jwt.decode(
             token,
             _signing_secret(),
             algorithms=["HS256"],
             issuer="versal-ai",
-            options={"require": ["sub", "typ", "iat", "exp", "iss"]},
+            options={"require": ["sub", "typ", "iat", "exp", "jti", "iss"]},
         )
         if payload.get("typ") != "access":
             raise ValueError("wrong token type")
-        return str(payload["sub"])
+        return payload
     except (jwt.PyJWTError, ValueError, KeyError, TypeError):
         raise HTTPException(401, "Сеанс входа недействителен или истёк")
+
+
+def _decode_access_token(token: str) -> str:
+    return str(_decode_access_payload(token)["sub"])
 
 
 def create_signed_session_id(user_id: str, nonce: Optional[str] = None) -> str:
@@ -181,14 +194,25 @@ async def user_auth(
         or not credentials.credentials
     ):
         raise HTTPException(401, "Требуется вход в аккаунт VERSAL")
-    user_id = _decode_access_token(credentials.credentials)
+    payload = _decode_access_payload(credentials.credentials)
+    user_id = str(payload["sub"])
+    token_id = str(payload["jti"])
     with _db() as db:
         row = db.execute(
             "SELECT id, email, disabled FROM versal_users WHERE id = ?", (user_id,)
         ).fetchone()
-    if not row or row["disabled"]:
-        raise HTTPException(401, "Аккаунт не найден или отключён")
-    return {"user_id": row["id"], "email": row["email"]}
+        revoked = db.execute(
+            "SELECT 1 FROM versal_revoked_tokens WHERE jti = ? AND expires_at > ?",
+            (token_id, int(time.time())),
+        ).fetchone()
+    if not row or row["disabled"] or revoked:
+        raise HTTPException(401, "Аккаунт не найден, отключён или выполнен выход")
+    return {
+        "user_id": row["id"],
+        "email": row["email"],
+        "token_id": token_id,
+        "token_expires_at": int(payload["exp"]),
+    }
 
 
 async def auth(
@@ -295,6 +319,17 @@ def create_account_session(
 @router.get("/me")
 def get_account_profile(principal: dict = Depends(user_auth)):
     return {"id": principal["user_id"], "email": principal["email"]}
+
+
+@router.post("/logout")
+def logout_account(principal: dict = Depends(user_auth)):
+    with _db() as db:
+        db.execute(
+            "INSERT OR IGNORE INTO versal_revoked_tokens(jti, user_id, expires_at) "
+            "VALUES (?, ?, ?)",
+            (principal["token_id"], principal["user_id"], principal["token_expires_at"]),
+        )
+    return {"logged_out": True}
 
 
 def backup_auth(credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme)):
