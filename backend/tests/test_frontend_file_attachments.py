@@ -12,11 +12,11 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         self.assertIn('id="chatFileInput"', html)
         self.assertIn('.pdf,.docx,.txt,.md,.csv,.xlsx,.pptx,.zip', html)
 
-    def test_chat_uploads_document_through_authenticated_analysis_endpoint(self):
+    def test_chat_uploads_original_document_in_authenticated_chat_request(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-        self.assertIn("server+'/v1/documents/analyze'", app)
+        self.assertIn("server+'/v1/chat'", app)
         self.assertIn("'Authorization':'Bearer '+token", app)
-        self.assertIn("form.append('file',attachedFile,attachedFile.name)", app)
+        self.assertIn("multipart.append('files',file,file.name)", app)
         self.assertIn("message:chatMessage", app)
         self.assertIn("clearAttachedFile()", app)
 
@@ -27,9 +27,9 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         self.assertNotIn('id="analyzeDocument"', html)
         self.assertIn("const attachedFiles=Array.from(chatFileInput?.files||[])", app)
         self.assertIn("attachedFiles.length>5", app)
-        self.assertIn("form.append('prompt',message||", app)
-        self.assertIn("fileAnalyses.join", app)
-        self.assertIn("uploadData.chat_context", app)
+        self.assertIn("multipart.append('payload',JSON.stringify(chatPayload))", app)
+        self.assertIn("const filesToSend=[...attachedFiles]", app)
+        self.assertIn("filesToSend.forEach(file=>multipart.append('files',file,file.name))", app)
         self.assertIn("userBubble=bubble(message,'user')", app)
 
 
@@ -45,8 +45,8 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         self.assertIn("message-file-attachment", app)
         self.assertIn("message-file-icon", app)
         self.assertIn("Архив и его содержимое отправляются…", app)
-        self.assertIn("Содержимое ZIP извлечено; добавляю его в сообщение", app)
-        self.assertIn("form.append('file',attachedFile,attachedFile.name)", app)
+        self.assertIn("Оригинал передаётся в запросе чата", app)
+        self.assertIn("multipart.append('files',file,file.name)", app)
 
     def test_zip_extracted_contents_are_returned_for_the_actual_chat_request(self):
         main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
@@ -56,7 +56,7 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         self.assertIn('===== НАЧАЛО ФАЙЛА В ZIP:', analyzer)
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
         self.assertIn('const suppliedContent=attachedFile.name.toLowerCase().endsWith(\'.zip\')', app)
-        self.assertIn('uploadData.chat_context', app)
+        self.assertIn('filesToSend.forEach(file=>multipart.append('files',file,file.name))', app)
 
     def test_analysis_uploads_original_file_as_responses_input_file_and_cleans_up(self):
         main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
