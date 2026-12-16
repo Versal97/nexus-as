@@ -192,10 +192,40 @@ jobs:
           print("PASS: live VERSAL functional self-model, persistent state schema and explicit consciousness boundaries.")
           '
 
-          intelligence_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
-            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
-            -H "Accept: application/json" \
-            "$base_url/v1/intelligence/overview")"
+          intelligence_json=""
+          ready=0
+          for attempt in $(seq 1 24); do
+            intelligence_json="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 20 \
+              -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+              -H "Accept: application/json" \
+              "$base_url/v1/intelligence/overview" 2>/dev/null || true)"
+            if printf '%s' "$intelligence_json" | python -c '
+          import json, sys
+          try:
+              payload = json.load(sys.stdin)
+              items = {item["id"]: item for item in payload.get("items", [])}
+              expected = {
+                  "/v1/consciousness/state",
+                  "/v1/consciousness/experiences",
+                  "/v1/consciousness/goals",
+                  "/v1/consciousness/goals/{goal_id}",
+                  "/v1/consciousness/analyze",
+                  "/v1/consciousness/analyses",
+                  "/v1/consciousness/forecast",
+                  "/v1/consciousness/forecasts",
+              }
+              model = items.get("functional_self_model") or {}
+              raise SystemExit(0 if payload.get("count") == 13 and model.get("status") == "available" and set(model.get("registered_routes", [])) == expected else 1)
+          except (ValueError, TypeError, KeyError):
+              raise SystemExit(1)
+          ' >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            echo "Render still serves the previous route registry; waiting for deployment ($attempt/24)."
+            sleep 10
+          done
+          test "$ready" -eq 1 || { echo "Render did not expose the new VERSAL cognitive routes within four minutes."; exit 1; }
 
           printf '%s' "$intelligence_json" | python -c '
           import json, sys
@@ -215,7 +245,7 @@ jobs:
               "/v1/consciousness/forecast",
               "/v1/consciousness/forecasts",
           }, self_model
-          print("PASS: live intelligence overview registers all consciousness self-model routes.")
+          print("PASS: live intelligence overview registers all VERSAL cognitive growth routes.")
           '
 
           simulation_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
