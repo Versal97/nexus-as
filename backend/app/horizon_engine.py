@@ -136,7 +136,7 @@ def build_horizon_plan(body: HorizonPlanIn) -> dict:
         gaps.append("independent_human_review_required")
     return {
         "engine": "VERSAL COGNITIVE HORIZONS",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "scope": "18-37",
         "objective": body.objective.strip(),
         "selected_horizons": work,
@@ -162,12 +162,13 @@ def build_horizon_plan(body: HorizonPlanIn) -> dict:
 @router.get("/status", dependencies=[Depends(auth)])
 def horizons_status():
     return {
-        "engine": "VERSAL COGNITIVE HORIZONS", "version": "1.1.0",
+        "engine": "VERSAL COGNITIVE HORIZONS", "version": "1.2.0",
         "status": "available", "scope": "18-37", "count": len(HORIZONS),
         "horizons": HORIZONS,
         "integration": {"api_routes_registered": True,
                         "handoff_pipeline_available": True,
                         "automatic_cross_module_execution": False,
+                        "persisted_workflow_tracker": True,
                         "main_chat": False},
         "connected_modules": [
             {"id": "research_knowledge", "endpoint": "/v1/knowledge/research", "mode": "explicit_handoff"},
