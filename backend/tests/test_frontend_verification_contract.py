@@ -43,7 +43,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
         self.assertIn("app.js?v=135", page)
         self.assertIn("./app.js?v=135", worker)
-        self.assertIn("account-auth.js?v=1", page)
+        self.assertIn("account-auth.js?v=2", page)
         self.assertIn("./account-auth.js?v=2", worker)
         self.assertIn('id="accountLogin"', page)
         self.assertIn('id="accountRegister"', page)
