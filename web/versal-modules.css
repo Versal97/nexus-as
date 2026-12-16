@@ -8,3 +8,7 @@
 .versal-module-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.versal-module-actions button{border:1px solid rgba(150,180,255,.28);border-radius:10px;padding:9px 12px;background:rgba(92,125,210,.16);color:#eef3ff;font-weight:600}
 .versal-module-card:active,.versal-module-actions button:active{transform:scale(.985)}
 @media(max-width:360px){.versal-module-grid{grid-template-columns:1fr}.versal-module-card:last-child{grid-column:auto}}
+
+/* Device Support launcher uses the same compact interaction pattern as Project Memory. */
+.device-support-launcher .project-memory-launcher-icon{background:rgba(106,168,255,.14);color:#9bc8ff}
+.device-compatibility[hidden]{display:none!important}
