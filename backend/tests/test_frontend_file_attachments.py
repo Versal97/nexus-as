@@ -20,10 +20,16 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         self.assertIn("message:chatMessage", app)
         self.assertIn("clearAttachedFile()", app)
 
-    def test_client_enforces_supported_extensions_and_ten_megabyte_limit(self):
+    def test_server_enforces_forty_megabyte_limit(self):
+        main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
+        self.assertIn("MAX_DOCUMENT_BYTES = 40 * 1024 * 1024", main)
+        self.assertIn('"Файл больше 40 МБ."', main)
+
+    def test_client_enforces_supported_extensions_and_forty_megabyte_limit(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
         self.assertIn("['pdf','docx','txt','md']", app)
-        self.assertIn("attachedFile.size>10*1024*1024", app)
+        self.assertIn("attachedFile.size>40*1024*1024", app)
+        self.assertIn("Файл больше 40 МБ", app)
 
 
 if __name__ == "__main__":

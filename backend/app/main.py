@@ -471,7 +471,7 @@ class FeedbackIn(BaseModel):
     rating: int = Field(ge=1, le=5)
     preference: Optional[Literal["concise", "detailed", "examples", "steps", "verify"]] = None
 
-MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
+MAX_DOCUMENT_BYTES = 40 * 1024 * 1024
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_DOCUMENT_TEXT_CHARS = 100_000
 DOCX_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -1310,7 +1310,7 @@ def analyze_document(
         raise HTTPException(415, "Поддерживаются только PDF, DOCX, TXT и MD.")
     content = file.file.read(MAX_DOCUMENT_BYTES + 1)
     if len(content) > MAX_DOCUMENT_BYTES:
-        raise HTTPException(413, "Файл больше 10 МБ.")
+        raise HTTPException(413, "Файл больше 40 МБ.")
     if not content:
         raise HTTPException(400, "Файл пуст.")
 

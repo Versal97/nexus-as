@@ -1152,7 +1152,7 @@ async function send(){
   if(attachedFile){
     const extension=(attachedFile.name.split('.').pop()||'').toLowerCase();
     if(!['pdf','docx','txt','md'].includes(extension)){bubble('Поддерживаются файлы PDF, DOCX, TXT и MD.','assistant');return;}
-    if(attachedFile.size>10*1024*1024){bubble('Файл больше 10 МБ. Выбери файл поменьше.','assistant');return;}
+    if(attachedFile.size>40*1024*1024){bubble('Файл больше 40 МБ. Выбери файл поменьше.','assistant');return;}
     if(!attachedFile.size){bubble('Выбранный файл пуст.','assistant');return;}
   }
   const requestSession=sessionId;
