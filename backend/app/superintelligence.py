@@ -96,7 +96,7 @@ def _validate_causal_graph(edges: list[CausalEdge]) -> dict[str, Any]:
     }
 
 def _parse_logic_expression(expression: str):
-    token_pattern = re.compile(r"\\s*(<->|<=>|->|=>|&&|\\|\\||[()!&|]|[A-Za-z_][A-Za-z0-9_]*)")
+    token_pattern = re.compile(r"\s*(<->|<=>|->|=>|&&|\|\||[()!&|]|[A-Za-z_][A-Za-z0-9_]*)")
     tokens = []
     position = 0
     while position < len(expression):
