@@ -28,7 +28,7 @@ jobs:
       - name: Check Python syntax
         run: |
           python -m compileall -q backend/app backend/tests
-          python -m py_compile scripts/versal_code_agent.py scripts/versal_train_lora.py scripts/versal_training_data.py scripts/versal_device_bridge.py
+          python -m py_compile scripts/versal_code_agent.py scripts/versal_train_lora.py scripts/versal_training_data.py scripts/versal_device_bridge.py scripts/versal_local_companion.py
       - name: Test capability registry
         run: python -m unittest backend.tests.test_capability_registry -v
       - name: Test GitHub Actions evidence
@@ -44,7 +44,7 @@ jobs:
       - name: Test persistent Cognitive Horizons workflows
         run: python -m unittest backend.tests.test_horizon_workflows -v
       - name: Test universal device fabric
-        run: python -m unittest backend.tests.test_device_fabric backend.tests.test_device_bridge -v
+        run: python -m unittest backend.tests.test_device_fabric backend.tests.test_device_bridge backend.tests.test_local_companion -v
       - name: Run backend unit tests
         run: python -m unittest discover -s backend/tests -v
       - name: Verify Omni-Intelligence frontend contract
