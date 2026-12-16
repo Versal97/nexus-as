@@ -5,6 +5,14 @@ on:
     branches: [main]
     paths:
       - "backend/app/capability_registry.py"
+      - "backend/app/config.py"
+      - "backend/app/security.py"
+      - "backend/app/profile_intelligence.py"
+      - "backend/tests/test_security_identity.py"
+      - "backend/tests/test_profile_intelligence.py"
+      - "web/app.js"
+      - "web/index.html"
+      - "web/evolution-engine.js"
       - "backend/app/main.py"
       - "backend/app/scientific_lab.py"
       - "backend/app/self_analysis.py"
@@ -44,6 +52,14 @@ jobs:
           base_url="${VERSAL_API_URL%/}"
           curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
             "$base_url/health" >/dev/null
+
+          auth_probe_code="$(curl --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -o /dev/null -w "%{http_code}" "$base_url/v1/auth/me")"
+          if [ "$auth_probe_code" != "401" ]; then
+            echo "Account identity route did not return the expected unauthenticated response (HTTP $auth_probe_code)."
+            exit 1
+          fi
+          echo "PASS: account identity route is deployed and rejects unauthenticated access."
 
           registry_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
             -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
