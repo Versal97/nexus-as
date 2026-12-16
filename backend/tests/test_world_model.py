@@ -33,8 +33,8 @@ class PersistentWorldModelTests(unittest.TestCase):
             session_id="session-a", name="Earth", entity_type="planet",
             properties={"population": 8000000000},
         ))
-        own = world_model.list_entities(session_id="session-a")
-        other = world_model.list_entities(session_id="session-b")
+        own = world_model.list_entities(session_id="session-a", limit=100)
+        other = world_model.list_entities(session_id="session-b", limit=100)
         self.assertEqual(created["entity_id"], own["items"][0]["id"])
         self.assertEqual(own["items"][0]["properties"]["population"], 8000000000)
         self.assertEqual(other["count"], 0)
@@ -55,7 +55,7 @@ class PersistentWorldModelTests(unittest.TestCase):
             session_id="a", source_id=a["entity_id"], target_id=b["entity_id"],
             relation_type="causes", evidence="hypothesis", confidence=0.7,
         ))
-        rows = world_model.list_relations(session_id="a")
+        rows = world_model.list_relations(session_id="a", limit=200)
         self.assertEqual(rows["items"][0]["evidence"], "hypothesis")
         self.assertEqual(rows["items"][0]["confidence"], 0.7)
 
