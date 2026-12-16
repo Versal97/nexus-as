@@ -90,6 +90,11 @@ const voiceCreateButton=$('#voiceCreateButton');
 const voiceCreateName=$('#voiceCreateName');
 const voiceCreateConcept=$('#voiceCreateConcept');
 const voiceCreateStatus=$('#voiceCreateStatus');
+const voicePreviewButton=$('#voicePreviewButton');
+voicePreviewButton?.addEventListener('click',()=>{
+ unlockVoiceAudio();
+ speakAnswer('Здравствуйте! Это голос, который выбран сейчас в VERSAL AI. Я могу отвечать тебе этим голосом в голосовом режиме.',true);
+});
 voiceCreateButton?.addEventListener('click',async()=>{
  const name=(voiceCreateName?.value||'').trim();
  const concept=(voiceCreateConcept?.value||'').trim();
@@ -222,8 +227,8 @@ async function startVoiceCapture(){
  voiceMic?.classList.add('listening');
  setVoiceStatus('Слушаю… Говори — отправлю фразу автоматически после паузы');
 }
-async function speakAnswer(text){
- if((!voiceAutoSpeak?.checked&&!voiceSessionActive)||!text.trim())return;
+async function speakAnswer(text,force=false){
+ if((!force&&!voiceAutoSpeak?.checked&&!voiceSessionActive)||!text.trim())return;
  try{
   const {server,token}=voiceConfig();
   setVoiceStatus('Готовлю голосовой ответ…');
