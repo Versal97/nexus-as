@@ -40,7 +40,7 @@ def build_meta_architecture_guidance(message: str, has_image: bool = False, web_
         channels.append("user-provided image")
     if web_search:
         channels.append("web research")
-    return "\\n".join([
+    return "\n".join([
         "VERSAL OMEGA — INTEGRATED META-COGNITION PROTOCOL",
         "- Before answering, identify the user's goal, constraints, relevant context, and what would count as a useful result.",
         "- Choose an appropriate problem-solving method; for complex tasks compare at least two materially different approaches when practical.",
