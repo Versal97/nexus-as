@@ -54,11 +54,11 @@ def _redact_sensitive_text(value: str) -> str:
     """Mask common credentials and direct contact details before model calls."""
     value = str(value or "")
     patterns = (
-        re.compile(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/-]{12,}"),
-        re.compile(r"(?i)\\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,})\\b"),
-        re.compile(r"(?i)\\b(?:password|пароль|api[_ -]?key|токен)\\s*[:=]\\s*\\S+"),
-        re.compile(r"(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b"),
-        re.compile(r"(?<!\\w)(?:\\+?\\d[\\d ()-]{7,}\\d)(?!\\w)"),
+        re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]{12,}"),
+        re.compile(r"(?i)\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,})\b"),
+        re.compile(r"(?i)\b(?:password|пароль|api[_ -]?key|токен)\s*[:=]\s*\S+"),
+        re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b"),
+        re.compile(r"(?<!\w)(?:\+?\d[\d ()-]{7,}\d)(?!\w)"),
     )
     for pattern in patterns:
         value = pattern.sub("[REDACTED]", value)
