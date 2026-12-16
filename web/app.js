@@ -405,7 +405,7 @@ async function startVoiceCapture(){
  try{recorder.start()}catch(error){stopVoiceCapture();throw new Error('Не удалось начать запись: '+(error.message||'ошибка Safari'))}
  startVoiceMonitor(voiceStream,recorder);
  voiceMic?.classList.add('listening');
- setVoiceStatus('Слушаю… Говори — отправлю фразу автоматически после паузы');
+ setVoiceStatus(voiceVisionStream?'Слушаю… Камера передаёт кадры нейросети.':'Слушаю… Голос активен, камера не подключена.');
 }
 async function speakAnswer(text,force=false){
  if((!force&&!voiceAutoSpeak?.checked&&!voiceSessionActive)||!text.trim())return;
@@ -1615,6 +1615,7 @@ visionStart?.addEventListener('click',async()=>{
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&visionStream){stopVision();setVisionStatus('Камера остановлена, потому что вкладка стала неактивной. Нажми «Включить камеру», чтобы продолжить.');}});
 window.addEventListener('pagehide',stopVision);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&voiceVisionStream){stopVoiceVision();if(voiceSessionActive)setVoiceStatus('Голосовой режим активен · камера остановлена в фоне. Для возобновления перезапусти голосовой режим.');}});
 window.addEventListener('pagehide',stopVoiceVision);
 
 function clearAttachedPhoto(){
