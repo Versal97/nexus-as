@@ -18,6 +18,8 @@ on:
       - "web/sw.js"
       - "web/evolution-engine.js"
       - "backend/app/main.py"
+      - "backend/app/horizon_engine.py"
+      - "backend/tests/test_cognitive_horizons.py"
       - "backend/app/omni_intelligence.py"
       - "backend/app/meta_observer.py"
       - "backend/tests/test_meta_observer_service.py"
@@ -56,6 +58,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Check authenticated Cognitive Horizons 18-37 API
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_url="${VERSAL_API_URL%/}"
+          payload="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Accept: application/json" "$base_url/v1/horizons/status")"
+          printf "%s" "$payload" | python -c 'import json,sys; p=json.load(sys.stdin); assert p.get("engine")=="VERSAL COGNITIVE HORIZONS",p; assert p.get("version")=="1.0.0",p; assert p.get("scope")=="18-37",p; assert p.get("count")==20,p; assert [x.get("number") for x in p.get("horizons",[])]==list(range(18,38)),p; policy=p.get("execution_policy") or {}; assert policy.get("provider_calls")==0,policy; assert policy.get("production_changes") is False,policy; assert policy.get("human_approval_required") is True,policy; print("PASS: live Cognitive Horizons 18-37 inventory and safety policy.")'
       - name: Check authenticated Render capability registry
         env:
           VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}

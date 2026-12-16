@@ -1,0 +1,51 @@
+import unittest
+from pydantic import ValidationError
+
+from backend.app.horizon_engine import HORIZONS, HorizonPlanIn, build_horizon_plan
+
+
+class CognitiveHorizonsTests(unittest.TestCase):
+    def test_exactly_twenty_horizons_numbered_18_to_37(self):
+        self.assertEqual(len(HORIZONS), 20)
+        self.assertEqual([item["number"] for item in HORIZONS], list(range(18, 38)))
+        self.assertEqual(len({item["id"] for item in HORIZONS}), 20)
+
+    def test_plan_selects_relevant_horizons_and_mandatory_review(self):
+        result = build_horizon_plan(HorizonPlanIn(
+            objective="Провести исследование причинных связей и улучшить архитектуру",
+            evidence=["проверенный набор данных"], constraints=["не менять production"],
+        ))
+        ids = {item["id"] for item in result["selected_horizons"]}
+        self.assertIn("causal_intervention", ids)
+        self.assertIn("evidence_provenance", ids)
+        self.assertIn("adversarial_countermodel", ids)
+        self.assertIn("verified_evolution_gate", ids)
+
+    def test_empty_evidence_is_explicitly_flagged(self):
+        result = build_horizon_plan(HorizonPlanIn(objective="Разработать новую систему"))
+        self.assertIn("evidence_not_supplied", result["uncertainty_register"])
+
+    def test_high_stakes_flags_human_review(self):
+        result = build_horizon_plan(HorizonPlanIn(objective="Запуск системы", stakes="critical"))
+        self.assertIn("independent_human_review_required", result["uncertainty_register"])
+        self.assertTrue(result["execution_policy"]["human_approval_required"])
+
+    def test_no_side_effects_or_provider_calls(self):
+        result = build_horizon_plan(HorizonPlanIn(objective="Улучшить интеллект"))
+        policy = result["execution_policy"]
+        self.assertEqual(policy["provider_calls"], 0)
+        self.assertFalse(policy["memory_writes"])
+        self.assertFalse(policy["code_execution"])
+        self.assertFalse(policy["external_actions"])
+        self.assertFalse(policy["production_changes"])
+        self.assertFalse(policy["automatic_approval"])
+
+    def test_input_limits(self):
+        with self.assertRaises(ValidationError):
+            HorizonPlanIn(objective="ok")
+        with self.assertRaises(ValidationError):
+            HorizonPlanIn(objective="Valid objective", max_horizons=21)
+
+
+if __name__ == "__main__":
+    unittest.main()
