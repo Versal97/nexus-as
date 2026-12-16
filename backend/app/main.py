@@ -54,6 +54,7 @@ from .mind_forge import router as mind_forge_router, init_mind_forge_db
 from .research_cycle import router as research_cycle_router
 from .reasoning_lab import router as reasoning_lab_router
 from .scientific_lab import router as scientific_lab_router, init_scientific_lab_db
+from .project_workspaces import router as project_workspaces_router, init_workspace_db, build_project_context
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +127,7 @@ def startup():
     init_knowledge_auditor_db()
     init_mind_forge_db()
     init_scientific_lab_db()
+    init_workspace_db()
     if using_turso():
         logger.info("VERSAL AI database backend: Turso Cloud")
     else:
@@ -160,6 +162,7 @@ app.include_router(mind_forge_router)
 app.include_router(research_cycle_router)
 app.include_router(reasoning_lab_router)
 app.include_router(scientific_lab_router)
+app.include_router(project_workspaces_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
@@ -171,6 +174,7 @@ class ChatIn(BaseModel):
     image_data: Optional[str] = Field(default=None, max_length=15_000_000)
     web_search: bool = False
     include_runtime_diagnostics: bool = False
+    project_id: Optional[str] = Field(default=None, max_length=64)
 class SpeechIn(BaseModel):
     text: str = Field(min_length=1, max_length=12000)
     voice: Literal["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse"] = "coral"
@@ -339,6 +343,8 @@ def chat(body: ChatIn):
     preference_keys.extend(body.feedback_preferences)
     instructions = build_instructions(memory_items, preference_keys)
     instructions += "\n\n" + build_dialogue_guidance(body.message, history)
+    if body.project_id:
+        instructions += "\n\n" + build_project_context(body.project_id, body.session_id)
     if body.include_runtime_diagnostics:
         try:
             brain_snapshot = brain_status(session_id=body.session_id)
