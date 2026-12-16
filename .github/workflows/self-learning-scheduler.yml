@@ -31,11 +31,11 @@ jobs:
           failed = sum(1 for item in results if item.get("status") != "ok")
           successful = sum(1 for item in results if item.get("status") == "ok")
           created = sum(int(item.get("created", 0) or 0) for item in results)
+          processed = int(payload.get("processed", 0) or 0)
           print(
               "VERSAL learning cycle: "
-              f"processed={payload.get('processed', 0)}, "
-              f"successful={successful}, failed={failed}, "
-              f"proposals_created={created}"
+              f"processed={processed}, successful={successful}, "
+              f"failed={failed}, proposals_created={created}"
           )
           if failed:
               raise SystemExit("One or more scheduled learning cycles failed")
