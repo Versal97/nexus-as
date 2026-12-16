@@ -33,6 +33,19 @@ class HyperMemoryTests(unittest.TestCase):
         self.assertTrue(hypermemory.archive_hypermemory_record(saved["id"],session_id="s1")["archived"])
     def test_empty_content_rejected(self):
         with self.assertRaises(HTTPException): hypermemory.store_memory(hypermemory.HyperMemoryIn(session_id="s1",content="   "))
+    def test_retrieve_across_explicit_chat_and_account_scopes(self):
+        chat = hypermemory.store_memory(hypermemory.HyperMemoryIn(session_id="chat-1",content="Проект VERSAL работает на iPhone"))
+        profile = hypermemory.store_memory(hypermemory.HyperMemoryIn(session_id="profile-1",content="Предпочтение: русский язык для VERSAL"))
+        result = hypermemory.retrieve_memories_across_sessions(["chat-1", "profile-1"], "VERSAL iPhone русский язык")
+        self.assertEqual({item["id"] for item in result["items"]}, {chat["id"], profile["id"]})
+        self.assertEqual(result["scope"], "explicit_authorized_sessions")
+
+    def test_multi_session_retrieval_deduplicates_and_respects_budget(self):
+        saved = hypermemory.store_memory(hypermemory.HyperMemoryIn(session_id="profile-2",content="VERSAL project detail " + "x" * 100))
+        result = hypermemory.retrieve_memories_across_sessions(["profile-2", "profile-2"], "VERSAL project", max_chars=150)
+        self.assertEqual([item["id"] for item in result["items"]], [saved["id"]])
+        self.assertLessEqual(sum(len(item["content"])+24 for item in result["items"]), 150)
+
     def test_character_budget(self):
         for i in range(3): hypermemory.store_memory(hypermemory.HyperMemoryIn(session_id="s1",content=f"VERSAL project detail {i} "+"x"*150))
         result=hypermemory.retrieve_memories(hypermemory.HyperMemorySearchIn(session_id="s1",query="VERSAL project",max_chars=200))

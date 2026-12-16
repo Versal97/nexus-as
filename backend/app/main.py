@@ -57,7 +57,7 @@ from .code_review_skill import router as skills_router
 from .patch_proposals import router as patch_proposals_router, init_patch_proposals_db
 from .github_patch_publish import router as github_patch_publish_router
 from .memory_evaluation import router as memory_evaluation_router, init_memory_evaluation_db
-from .hypermemory import router as hypermemory_router, init_hypermemory_db, retrieve_memories, HyperMemorySearchIn
+from .hypermemory import router as hypermemory_router, init_hypermemory_db, retrieve_memories_across_sessions
 from .training_data import router as training_data_router, init_training_data_db
 from .meta_learning import router as meta_learning_router, init_meta_learning_db
 from .knowledge_auditor import router as knowledge_auditor_router, init_knowledge_auditor_db
@@ -609,11 +609,12 @@ def export_database_backup():
 def chat(body: ChatIn, principal: dict = Depends(auth)):
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
+    profile_session_id = (
+        create_signed_session_id(principal["user_id"], "0" * 32)
+        if principal.get("type") == "user" else None
+    )
     with connect() as db:
         if principal.get("type") == "user":
-            profile_session_id = create_signed_session_id(
-                principal["user_id"], "0" * 32
-            )
             rows = db.execute(
                 "SELECT content FROM memories WHERE session_id IN (?, ?) "
                 "ORDER BY id DESC LIMIT 50",
@@ -644,7 +645,10 @@ def chat(body: ChatIn, principal: dict = Depends(auth)):
         ).fetchall()
     supplied_memory = [r["content"] for r in rows] + body.memory
     try:
-        hypermemory_result = retrieve_memories(HyperMemorySearchIn(session_id=body.session_id, query=body.message, limit=12, max_chars=6000))
+        hypermemory_sessions = [body.session_id]
+        if profile_session_id and profile_session_id != body.session_id:
+            hypermemory_sessions.append(profile_session_id)
+        hypermemory_result = retrieve_memories_across_sessions(hypermemory_sessions, body.message, limit=12, max_chars=6000)
         supplied_memory.extend("[HyperMemory / " + item["memory_type"] + "] " + item["content"] for item in hypermemory_result["items"])
     except Exception as exc:
         logger.warning("VERSAL HyperMemory retrieval unavailable: %s", type(exc).__name__)
