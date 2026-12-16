@@ -26,6 +26,7 @@ from .security import auth, backup_auth
 from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories, select_relevant_history
 from .dialogue_intelligence import build_dialogue_guidance, augment_history_with_semantic_context
+from .cognitive_core import router as cognitive_core_router, build_cognitive_guidance
 from .render_control import router as render_control_router
 from .self_learning import (router as self_learning_router, init_learning_db,
                             get_active_learning_instruction)
@@ -162,6 +163,7 @@ app.include_router(github_patch_publish_router)
 app.include_router(memory_evaluation_router)
 app.include_router(knowledge_auditor_router)
 app.include_router(advanced_intelligence_router)
+app.include_router(cognitive_core_router)
 app.include_router(cognitive_council_router)
 app.include_router(model_hub_router)
 app.include_router(proactive_dialogue_router)
@@ -289,7 +291,7 @@ def service_status():
         "service": "VERSAL AI",
         "model": MODEL,
         "openai_configured": bool(OPENAI_API_KEY),
-        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis", "music_generation", "music_video_generation", "self_learning_review", "autonomous_learning_overview", "dialogue_quality_audit"],
+        "features": ["chat", "streaming", "history", "persistent_memory", "feedback", "image_generation", "image_editing", "photo_animation", "document_analysis", "music_generation", "music_video_generation", "self_learning_review", "autonomous_learning_overview", "dialogue_quality_audit", "cognitive_core"],
         "storage": {
             "engine": "turso" if using_turso() else "sqlite",
             "cloud_configured": using_turso(),
@@ -390,6 +392,9 @@ def chat(body: ChatIn):
     preference_keys.extend(body.feedback_preferences)
     instructions = build_instructions(memory_items, preference_keys)
     instructions += "\n\n" + build_dialogue_guidance(body.message, history)
+    instructions += "\n\n" + build_cognitive_guidance(
+        body.message, has_image=bool(body.image_data), web_search=body.web_search
+    )
     if body.project_id:
         instructions += "\n\n" + build_project_context(body.project_id, body.session_id)
     if body.include_runtime_diagnostics:

@@ -10,6 +10,8 @@ on:
       - "backend/app/self_analysis.py"
       - "backend/app/learning_evaluation.py"
       - "backend/app/evolution_lab.py"
+      - "backend/app/cognitive_core.py"
+      - "backend/tests/test_cognitive_core.py"
       - "backend/tests/test_learning_evaluation.py"
       - "backend/tests/test_adaptive_evolution.py"
       - "backend/app/research_knowledge.py"
@@ -84,6 +86,28 @@ jobs:
           assert automation.get("automatic_deployment") is False, payload
           assert automation.get("human_approval_required") is True, payload
           print("PASS: live VERSAL Evolution Engine 3.1; adaptive benchmark/dialogue feedback and human approval gates.")
+          '
+
+          cognition_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/cognition/status")"
+
+          printf '%s' "$cognition_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          assert payload.get("name") == "VERSAL COGNITIVE CORE", payload
+          assert payload.get("version") == "1.0.0", payload
+          assert [stage.get("id") for stage in payload.get("stages", [])] == [
+              "perceive", "understand", "anticipate", "act", "empathize"
+          ], payload
+          assert payload.get("integrated_into_chat") is True, payload
+          limitations = payload.get("limitations") or {}
+          assert limitations.get("consciousness_or_subjective_feelings") is False, payload
+          assert limitations.get("physical_senses_without_connected_tools") is False, payload
+          assert payload.get("human_approval_required_for_external_or_irreversible_actions") is True, payload
+          print("PASS: live VERSAL Cognitive Core 1.0; five stages, explicit limits and approval boundary.")
           '
 
           simulation_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
