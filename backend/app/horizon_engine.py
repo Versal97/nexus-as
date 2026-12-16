@@ -50,6 +50,60 @@ class HorizonPlanIn(BaseModel):
 def _normalize(value: str) -> str:
     return re.sub(r"\s+", " ", value.casefold()).strip()
 
+def _build_handoff_pipeline() -> list[dict]:
+    """Describe real existing VERSAL endpoints and their approval gates."""
+    return [
+        {
+            "stage": 1, "id": "frame", "name": "Постановка и декомпозиция",
+            "endpoint": "POST /v1/horizons/plan", "status": "available_now",
+            "requires": "Цель, контекст и ограничения",
+            "gate": "Без внешних вызовов; формируется план.",
+        },
+        {
+            "stage": 2, "id": "research", "name": "Сбор исследовательских данных",
+            "endpoint": "POST /v1/knowledge/research",
+            "status": "available_on_explicit_request",
+            "requires": "Исследовательский вопрос; настроенный провайдер веб-поиска",
+            "gate": "Результат сохраняется как pending и требует решения человека.",
+        },
+        {
+            "stage": 3, "id": "knowledge_approval", "name": "Проверка и одобрение знания",
+            "endpoint": "POST /v1/knowledge/items/{item_id}/decision",
+            "status": "human_gate",
+            "requires": "ID исследовательской записи и решение approve/reject",
+            "gate": "Неодобренные материалы не передаются в синтез из утверждённой базы.",
+        },
+        {
+            "stage": 4, "id": "synthesis", "name": "Синтез через Mind Forge",
+            "endpoint": "POST /v1/mind-forge/research-cycle",
+            "status": "available_after_approval",
+            "requires": "Одобренные research_ids, session_id и вопрос",
+            "gate": "Синтез и критика создают pending-предложение; память не меняется.",
+        },
+        {
+            "stage": 5, "id": "proposal_review", "name": "Критика и решение по предложению",
+            "endpoint": "POST /v1/mind-forge/items/{item_id}/critique then /decision",
+            "status": "human_gate",
+            "requires": "ID предложения; отдельное решение человека",
+            "gate": "Только одобренные предложения могут перейти в разрешённую память.",
+        },
+        {
+            "stage": 6, "id": "evaluation", "name": "Оценка кандидата",
+            "endpoint": "POST /v1/evolution/lab/council/review and /v1/evolution/benchmark",
+            "status": "available_on_explicit_request",
+            "requires": "Кандидат, базовая версия и проверяемые тестовые случаи",
+            "gate": "Оценки — эвристики/результаты тестов, не доказательство общего интеллекта.",
+        },
+        {
+            "stage": 7, "id": "promotion", "name": "Шлюз выпуска",
+            "endpoint": "POST /v1/evolution/engine/proposals/{proposal_id}/decision",
+            "status": "human_gate",
+            "requires": "CI, регрессионные доказательства, обратимый план и решение человека",
+            "gate": "Никакого автоматического изменения production.",
+        },
+    ]
+
+
 def build_horizon_plan(body: HorizonPlanIn) -> dict:
     corpus = _normalize(" ".join([body.objective, body.context, *body.constraints]))
     ranked = []
@@ -82,7 +136,7 @@ def build_horizon_plan(body: HorizonPlanIn) -> dict:
         gaps.append("independent_human_review_required")
     return {
         "engine": "VERSAL COGNITIVE HORIZONS",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "scope": "18-37",
         "objective": body.objective.strip(),
         "selected_horizons": work,
@@ -100,18 +154,27 @@ def build_horizon_plan(body: HorizonPlanIn) -> dict:
             "Планирование не выполняет исследования, эксперименты, обучение моделей или проверку истинности.",
             "Статус доступности архитектуры не доказывает наличие сверхинтеллекта или сознания.",
         ],
-        "next_step": "Передать выбранные работы существующим исследовательским и эволюционным модулям; результаты оставить кандидатами до независимой проверки.",
+        "handoff_pipeline": _build_handoff_pipeline(),
+        "pipeline_execution": "plan_only",
+        "next_step": "Выполнять этапы последовательно через указанные API; исследование, синтез, тестирование и выпуск запускаются отдельными явными действиями.",
     }
 
 @router.get("/status", dependencies=[Depends(auth)])
 def horizons_status():
     return {
-        "engine": "VERSAL COGNITIVE HORIZONS", "version": "1.0.0",
+        "engine": "VERSAL COGNITIVE HORIZONS", "version": "1.1.0",
         "status": "available", "scope": "18-37", "count": len(HORIZONS),
         "horizons": HORIZONS,
-        "integration": {"meta_architecture": True, "superintelligence": True,
-                        "research_cycle": True, "mind_forge": True,
-                        "evolution_lab": True, "main_chat": False},
+        "integration": {"api_routes_registered": True,
+                        "handoff_pipeline_available": True,
+                        "automatic_cross_module_execution": False,
+                        "main_chat": False},
+        "connected_modules": [
+            {"id": "research_knowledge", "endpoint": "/v1/knowledge/research", "mode": "explicit_handoff"},
+            {"id": "mind_forge", "endpoint": "/v1/mind-forge/research-cycle", "mode": "approved_knowledge_only"},
+            {"id": "evolution_council", "endpoint": "/v1/evolution/lab/council/review", "mode": "explicit_handoff"},
+            {"id": "evolution_gate", "endpoint": "/v1/evolution/engine/proposals/{proposal_id}/decision", "mode": "human_approval"},
+        ],
         "execution_policy": {"provider_calls": 0, "memory_writes": False,
                              "code_execution": False, "production_changes": False,
                              "human_approval_required": True},
