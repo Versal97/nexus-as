@@ -64,6 +64,7 @@ jobs:
           node --check web/cognitive-horizons.js
           node --check web/omni-intelligence.js
           node --check web/app.js
+          node --check web/file-intelligence.js
           node --check web/account-auth.js
           node --check web/versal-avatar-3d-v90.js
           node --check web/self-learning.js
