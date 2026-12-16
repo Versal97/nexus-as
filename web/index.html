@@ -451,59 +451,14 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
    }finally{test.disabled=false;}
   },true);
  }
- const accountEmail=document.getElementById('accountEmail');
- const accountPassword=document.getElementById('accountPassword');
- const accountStatus=document.getElementById('accountStatus');
- const accountLogin=document.getElementById('accountLogin');
- const accountRegister=document.getElementById('accountRegister');
- async function accountAction(action){
-  const setAccountStatus=value=>{if(accountStatus)accountStatus.textContent=value;};
-  const server=(serverInput?.value||localStorage.getItem('nexus_server')||DEFAULT_API_SERVER).trim().replace(/\/+$/,'');
-  const email=(accountEmail?.value||'').trim();
-  const password=accountPassword?.value||'';
-  if(!email||!password){setAccountStatus('Введи электронную почту и пароль.');return;}
-  if(action==='register'&&password.length<12){setAccountStatus('Для нового аккаунта нужен пароль не короче 12 символов.');return;}
-  accountLogin.disabled=true;accountRegister.disabled=true;
-  setAccountStatus(action==='register'?'Создаю защищённый аккаунт…':'Выполняю вход…');
-  try{
-   const response=await fetch(server+'/v1/auth/'+action,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({email,password}),cache:'no-store'});
-   const data=await response.json().catch(()=>({}));
-   if(!response.ok)throw new Error(data.detail||('Ошибка входа: HTTP '+response.status));
-   if(!data.access_token)throw new Error('Сервер не вернул подтверждение входа.');
-   const sessionResponse=await fetch(server+'/v1/auth/session',{method:'POST',headers:{Authorization:'Bearer '+data.access_token,'Accept':'application/json'},cache:'no-store'});
-   const sessionData=await sessionResponse.json().catch(()=>({}));
-   if(!sessionResponse.ok||!sessionData.session_id)throw new Error(sessionData.detail||'Не удалось создать защищённую сессию.');
-   const normalizedEmail=(data.user?.email||email).toLowerCase();
-   const previousEmail=(localStorage.getItem('nexus_account_email')||'').toLowerCase();
-   if(previousEmail!==normalizedEmail)localStorage.removeItem('nexus_recent_chats');
-   localStorage.setItem('nexus_server',server);
-   localStorage.setItem('nexus_token',data.access_token);
-   localStorage.setItem('nexus_session_id',sessionData.session_id);
-   localStorage.setItem('nexus_profile_session_id',sessionData.profile_session_id||'');
-   localStorage.setItem('nexus_account_email',normalizedEmail);
-   accountPassword.value='';
-   setAccountStatus('Вход выполнен. Загружаю личную память…');
-   window.location.reload();
-  }catch(error){setAccountStatus(error.message||'Не удалось выполнить вход.');}
-  finally{accountLogin.disabled=false;accountRegister.disabled=false;}
- }
- accountLogin?.addEventListener('click',()=>accountAction('login'));
- accountRegister?.addEventListener('click',()=>accountAction('register'));
- const accountLogout=document.getElementById('accountLogout');
- const savedAccount=localStorage.getItem('nexus_account_email');
- if(savedAccount&&accountStatus)accountStatus.textContent='Аккаунт подключён: '+savedAccount;
- if(accountLogout&&savedAccount)accountLogout.hidden=false;
- accountLogout?.addEventListener('click',()=>{
-  for(const key of ['nexus_token','nexus_session_id','nexus_profile_session_id','nexus_account_email','nexus_recent_chats'])localStorage.removeItem(key);
-  window.location.reload();
- });
+
  })();
 </script>
 
 
 
 
-<script src="versal-modules.js?v=7"></script><script src="./evolution-engine.js?v=7"></script><script src="scientific-lab.js?v=2"></script><script src="autonomous-research.js?v=2"></script><script src="device-compatibility.js?v=3"></script>
+<script src="account-auth.js?v=1"></script><script src="versal-modules.js?v=7"></script><script src="./evolution-engine.js?v=7"></script><script src="scientific-lab.js?v=2"></script><script src="autonomous-research.js?v=2"></script><script src="device-compatibility.js?v=3"></script>
 <script src="versal-universe-v70.js?v=15"></script>
 <script type="module" src="versal-avatar-3d-v90.js?v=43"></script>
 </body></html>
