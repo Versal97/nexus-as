@@ -11,6 +11,7 @@
   input.dataset.visibilityControl='ready';
   const wrapper=document.createElement('span');
   wrapper.className='password-input-wrap';
+  wrapper.hidden=Boolean(input.hidden);
   input.parentNode.insertBefore(wrapper,input);
   wrapper.appendChild(input);
   const toggle=document.createElement('button');
@@ -93,11 +94,10 @@
  resetPassword.minLength=12;resetPassword.maxLength=256;
  resetPassword.placeholder='Новый пароль — не менее 12 символов';
  resetPassword.setAttribute('aria-label','Новый пароль');resetPassword.hidden=true;
- addPasswordVisibility(resetPassword);
  const resetButton=document.createElement('button');
  resetButton.type='button';resetButton.className='send';
  resetButton.textContent='Сохранить новый пароль';resetButton.hidden=true;
- if(accountSection&&accountStatus)accountStatus.before(forgotButton,resetPassword,resetButton);
+ if(accountSection&&accountStatus){accountStatus.before(forgotButton,resetPassword,resetButton);addPasswordVisibility(resetPassword);}
  function getServer(){
   const value=(serverInput?.value||localStorage.getItem('nexus_server')||DEFAULT_API_SERVER).trim().replace(/\/+$/, '');
   let parsed;try{parsed=new URL(value);}catch{throw new Error('Укажи корректный адрес сервера.');}
@@ -123,7 +123,7 @@
   history.replaceState({},document.title,location.pathname+location.search);
   const settingsDialog=document.getElementById('settings');
   if(settingsDialog&&typeof settingsDialog.showModal==='function')settingsDialog.showModal();
-  forgotButton.hidden=true;resetPassword.hidden=false;resetButton.hidden=false;
+  forgotButton.hidden=true;resetPassword.hidden=false;resetPassword.parentElement.hidden=false;resetButton.hidden=false;
   setStatus('Создай новый пароль для аккаунта.');
   resetButton.addEventListener('click',async()=>{
    let server;try{server=getServer();}catch(e){setStatus(e.message);return;}
@@ -134,7 +134,7 @@
     const response=await fetch(server+'/v1/auth/reset-password',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({token:resetToken,password}),cache:'no-store'});
     const data=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(data.detail||'Ссылка недействительна или истекла.');
-    resetPassword.value='';resetPassword.hidden=true;resetButton.hidden=true;
+    resetPassword.value='';resetPassword.hidden=true;resetPassword.parentElement.hidden=true;resetButton.hidden=true;
     history.replaceState({},document.title,location.pathname+location.hash);
     setStatus('Пароль изменён. Все прежние входы отключены. Войди с новым паролем.');
    }catch(e){setStatus(e.message||'Не удалось изменить пароль.');}
