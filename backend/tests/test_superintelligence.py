@@ -1,0 +1,60 @@
+import unittest
+
+from backend.app.superintelligence import (
+    CAPABILITIES, CausalEdge, SuperAssessmentIn, _validate_causal_graph, assess,
+)
+
+
+class SuperintelligenceArchitectureTests(unittest.TestCase):
+    def test_registry_contains_fourteen_named_capabilities_with_limits(self):
+        self.assertEqual(len(CAPABILITIES), 14)
+        self.assertEqual(len({item["id"] for item in CAPABILITIES}), 14)
+        self.assertTrue(all(item["limitation"] for item in CAPABILITIES))
+
+    def test_no_evidence_is_not_presented_as_verified(self):
+        result = assess(SuperAssessmentIn(objective="Построить интеллектуальную систему"))
+        self.assertEqual(result["decision"], "needs_evidence")
+        self.assertEqual(result["uncertainty"], "high")
+        self.assertTrue(result["evidence_assessment"]["missing_or_unverified"])
+
+    def test_high_stakes_requires_human_review(self):
+        result = assess(SuperAssessmentIn(
+            objective="Оценить критическое решение", evidence=["Наблюдение"],
+            stakes="critical",
+        ))
+        self.assertEqual(result["decision"], "human_review")
+
+    def test_causal_graph_detects_cycle(self):
+        result = _validate_causal_graph([
+            CausalEdge(source="A", target="B"),
+            CausalEdge(source="B", target="A"),
+        ])
+        self.assertTrue(result["has_cycle"])
+        self.assertFalse(result["topological_order_available"])
+
+    def test_causal_graph_accepts_acyclic_edges_but_does_not_claim_proof(self):
+        result = _validate_causal_graph([
+            CausalEdge(source="A", target="B", evidence="observed"),
+            CausalEdge(source="B", target="C", evidence="hypothesis"),
+        ])
+        self.assertFalse(result["has_cycle"])
+        self.assertEqual(result["evidence_levels"]["observed"], 1)
+        self.assertIn("does not prove", result["interpretation"])
+
+    def test_counterfactuals_are_reported_as_user_supplied_scenarios(self):
+        result = assess(SuperAssessmentIn(
+            objective="Сравнить планы",
+            alternatives=[{"name":"A","description":"Первый план","expected_benefits":["Быстрее"],"risks":["Ошибка"]}],
+        ))
+        self.assertEqual(result["counterfactual_scenarios"][0]["risk_count"], 1)
+        self.assertIn("not outcome predictions", result["counterfactual_scenarios"][0]["comparison_note"])
+
+    def test_governance_blocks_side_effects(self):
+        result = assess(SuperAssessmentIn(objective="Проверить план"))
+        self.assertFalse(result["governance"]["code_execution"])
+        self.assertFalse(result["governance"]["model_training"])
+        self.assertTrue(result["governance"]["human_approval_required"])
+
+
+if __name__ == "__main__":
+    unittest.main()
