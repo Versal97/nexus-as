@@ -1320,12 +1320,14 @@ def analyze_document(
         try:
             members = extract_zip_members(content)
             total_text_chars = 0
+            total_pdf_bytes = 0
             for member_name, member_extension, member_data in members:
                 if member_extension == "pdf":
                     if not member_data.startswith(b"%PDF-"):
                         raise ValueError("Файл " + member_name + " не является корректным PDF.")
-                    if len(member_data) > 20 * 1024 * 1024:
-                        raise ValueError("PDF внутри ZIP превышает 20 МБ: " + member_name)
+                    total_pdf_bytes += len(member_data)
+                    if total_pdf_bytes > 20 * 1024 * 1024:
+                        raise ValueError("Суммарный размер PDF внутри ZIP превышает 20 МБ.")
                     file_contents.append({
                         "type": "input_file",
                         "filename": member_name.rsplit("/", 1)[-1],
