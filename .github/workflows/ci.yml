@@ -47,6 +47,8 @@ jobs:
         run: python -m unittest backend.tests.test_horizon_workflows -v
       - name: Test universal device fabric
         run: python -m unittest backend.tests.test_device_fabric backend.tests.test_device_bridge backend.tests.test_local_companion -v
+      - name: Test account-owned device pairing
+        run: python -m unittest backend.tests.test_device_registry -v
       - name: Run backend unit tests
         run: python -m unittest discover -s backend/tests -v
       - name: Verify Omni-Intelligence frontend contract
