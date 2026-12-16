@@ -91,6 +91,16 @@
   <section class="voice-dock" aria-label="Голосовой режим">
  <div class="voice-dock-top"><div class="voice-dock-title"><span class="voice-pulse" aria-hidden="true"></span><b>Голосовой режим</b><small id="voiceStatus" role="status">Готов к разговору</small></div></div>
  <div class="voice-dock-options"><label class="voice-auto"><input id="voiceAutoSpeak" type="checkbox" checked><span>Озвучивать ответы</span></label><label class="voice-choice">Голос<select id="voiceSelect" aria-label="Выбор голоса"><option value="coral">Coral — мягкий</option><option value="alloy">Alloy — нейтральный</option><option value="ash">Ash — низкий</option><option value="ballad">Ballad — выразительный</option><option value="echo">Echo</option><option value="fable">Fable</option><option value="onyx">Onyx — глубокий</option><option value="nova">Nova</option><option value="sage">Sage</option><option value="shimmer">Shimmer</option><option value="verse">Verse</option></select></label></div>
+  <div class="voice-advanced" aria-label="Расширенные настройки тембра">
+   <label>Движок голоса<select id="voiceEngineSelect"><option value="openai">Стандартный</option><option value="minimax">MiniMax — изменяемый тембр</option></select></label>
+   <label>Основа тембра<select id="voiceMiniMaxVoice"><option value="Friendly_Person">Friendly Person</option><option value="Deep_Voice_Man">Deep Voice Man</option><option value="Calm_Woman">Calm Woman</option><option value="Casual_Guy">Casual Guy</option><option value="Patient_Man">Patient Man</option><option value="Elegant_Man">Elegant Man</option><option value="Inspirational_girl">Inspirational Girl</option><option value="Lively_Girl">Lively Girl</option><option value="Young_Knight">Young Knight</option><option value="Determined_Man">Determined Man</option></select></label>
+   <label>Тембр <output id="voiceTimbreValue">0</output><input id="voiceTimbre" type="range" min="-100" max="100" value="0"></label>
+   <label>Высота голоса <output id="voicePitchValue">0</output><input id="voicePitch" type="range" min="-12" max="12" value="0"></label>
+   <label>Энергичность <output id="voiceIntensityValue">0</output><input id="voiceIntensity" type="range" min="-100" max="100" value="0"></label>
+   <label>Скорость речи <output id="voiceSpeedValue">1.0×</output><input id="voiceSpeed" type="range" min="0.5" max="2" step="0.1" value="1"></label>
+   <label>Эмоция<select id="voiceEmotion"><option value="">Автоматически</option><option value="neutral">Нейтральная</option><option value="happy">Радостная</option><option value="sad">Грустная</option><option value="angry">Сердитая</option><option value="fearful">Тревожная</option><option value="surprised">Удивлённая</option></select></label>
+   <small id="voiceEngineStatus" role="status">Стандартный синтез доступен. MiniMax требует подключения аудиопровайдера к серверу.</small>
+  </div>
   <button id="voicePreviewButton" type="button" class="secondary">▶ Прослушать выбранный голос</button>
   <div class="voice-create">
    <strong>Создать уникальный голос</strong>
@@ -316,7 +326,7 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
 </section>
 <details><summary>Служебное подключение (для владельца сервера)</summary><label>Старый служебный токен<input id="token" type="password" autocomplete="off" placeholder="Только для совместимости и администрирования"></label><p class="warning">Для обычного использования входи через аккаунт VERSAL. Не передавай служебный токен другим людям.</p></details><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget)document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
-<script src="app.js?v=137"></script><script src="project-workspaces.js?v=1"></script><script src="self-learning.js?v=4"></script>
+<script src="app.js?v=138"></script><script src="project-workspaces.js?v=1"></script><script src="self-learning.js?v=4"></script>
 <script src="evolution-lab.js?v=1"></script><script src="code-review.js?v=1"></script>
 <script src="wallpaper-studio.js?v=1"></script>
 <script>
