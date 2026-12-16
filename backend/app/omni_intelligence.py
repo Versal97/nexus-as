@@ -62,7 +62,7 @@ def observe_outputs(results: list[dict], stakes: str) -> dict:
     audits = []
     flags = []
     for item in completed:
-        answer = item["answer"].strip()
+        answer = str(item.get("answer") or "").strip()
         folded = answer.casefold()
         words = re.findall(r"[\w-]+", answer)
         has_uncertainty = any(marker in folded for marker in uncertainty_markers)
