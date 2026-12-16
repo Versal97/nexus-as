@@ -73,6 +73,25 @@ class IdentitySecurityTests(unittest.TestCase):
                 )
             )
 
+    def test_logout_revokes_the_access_token_server_side(self):
+        import asyncio
+        from fastapi.security import HTTPAuthorizationCredentials
+
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO versal_users(id, email, password_hash) VALUES (?, ?, ?)",
+                ("user-a", "a@example.com", security._hash_password("password-a-long-enough")),
+            )
+        credentials = HTTPAuthorizationCredentials(
+            scheme="Bearer", credentials=security._issue_access_token("user-a")
+        )
+        principal = asyncio.run(security.user_auth(credentials))
+        result = security.logout_account(principal)
+        self.assertTrue(result["logged_out"])
+        with self.assertRaises(Exception) as raised:
+            asyncio.run(security.user_auth(credentials))
+        self.assertEqual(getattr(raised.exception, "status_code", None), 401)
+
     def test_registration_rejects_short_password(self):
         with self.assertRaises(Exception):
             security.register_account(
