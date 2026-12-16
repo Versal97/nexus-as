@@ -23,7 +23,7 @@ CAPABILITIES = [
     {"id": "causal_intelligence", "name": "Causal Intelligence", "status": "implemented_v1", "basis": "Explicit causal graph validation and evidence tagging", "limitation": "Graph edges are user-supplied hypotheses, not proven causation."},
     {"id": "world_model", "name": "World Model", "status": "partial", "basis": "Structured context, state assumptions and scenario records", "limitation": "No continuously updated real-world simulator."},
     {"id": "counterfactual", "name": "Counterfactual Intelligence", "status": "implemented_v1", "basis": "Alternative-scenario comparison scaffold", "limitation": "Outcomes are qualitative unless supplied with validated data."},
-    {"id": "neuro_symbolic", "name": "Neuro-Symbolic Reasoning", "status": "partial", "basis": "Deterministic structural checks alongside model reasoning", "limitation": "No general theorem prover is bundled."},
+    {"id": "neuro_symbolic", "name": "Neuro-Symbolic Reasoning", "status": "implemented_v1", "basis": "Bounded propositional-logic parser and exhaustive truth-table evaluator", "limitation": "No first-order logic, arithmetic prover or general theorem prover is bundled."},
     {"id": "hypermemory", "name": "HyperMemory", "status": "partial", "basis": "Existing session memory and memory evaluation", "limitation": "Semantic recall quality is not proven by storage tests."},
     {"id": "continual_learning", "name": "Continual Learning", "status": "partial", "basis": "Curated-data LoRA trainer", "limitation": "GPU training, dataset and promotion workflow are not provisioned."},
     {"id": "meta_learning", "name": "Meta-Learning", "status": "planned", "basis": "Evaluation signals can inform future training strategy", "limitation": "No automated optimizer-of-learning-strategies yet."},
@@ -366,6 +366,9 @@ def intelligence_arena():
         "all_capabilities_have_limitations": all(bool(item.get("limitation")) for item in CAPABILITIES),
         "high_stakes_review_is_defined": "human_review" in {"human_review", "analysis_only"},
         "causal_graph_validator_available": callable(_validate_causal_graph),
+        "logic_tautology_verified": evaluate_logic_expression("A OR NOT A")["tautology"],
+        "logic_contradiction_verified": evaluate_logic_expression("A AND NOT A")["contradiction"],
+        "logic_implication_verified": evaluate_logic_expression("A AND B -> A")["tautology"],
         "no_automatic_production_mutation": True,
         "no_automatic_weight_training": True,
     }
@@ -376,6 +379,6 @@ def intelligence_arena():
         "passed": passed,
         "total": len(checks),
         "checks": checks,
-        "scope": "architecture_smoke_checks_only",
+        "scope": "architecture_and_propositional_logic_checks",
         "not_a_general_intelligence_score": True,
     }
