@@ -55,7 +55,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertNotIn('data-versal-module="devices"', page)
         self.assertIn("device-compatibility.js?v=3", page)
         self.assertIn("./versal-modules.js?v=6", worker)
-        self.assertIn("./device-compatibility.js?v=2", worker)
+        self.assertIn("./device-compatibility.js?v=3", worker)
 
 
 if __name__ == "__main__":
