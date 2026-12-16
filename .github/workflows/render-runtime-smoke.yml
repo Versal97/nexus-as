@@ -166,7 +166,6 @@ jobs:
           assert payload.get("production_changed") is False, payload
           print("PASS: live Evolution Engine cycle persisted a result without code execution or production changes.")
           '
-          '
 
           cognition_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
             -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
