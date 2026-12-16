@@ -52,7 +52,9 @@ class DeviceApprovalIn(BaseModel):
 
 
 def _owner_id(principal: dict) -> str:
-    if principal.get("type") != "user" or not principal.get("user_id"):
+    # user_auth returns an account principal with user_id but no synthetic type field.
+    # Service principals have no user_id and are rejected here.
+    if not principal.get("user_id"):
         raise HTTPException(403, "Сопряжение устройств доступно только из аккаунта VERSAL")
     return str(principal["user_id"])
 
