@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from backend.app.omni_intelligence import OmniRunIn, compare_outputs, run_omni_intelligence
+from backend.app.omni_intelligence import OmniRunIn, compare_outputs, observe_outputs, run_omni_intelligence
 
 
 class OmniIntelligenceTests(unittest.TestCase):
@@ -33,6 +33,31 @@ class OmniIntelligenceTests(unittest.TestCase):
         ], "normal")
         self.assertEqual(result["decision"], "needs_external_verification")
         self.assertIn("не подтверждает истинность", result["reason"])
+
+
+    def test_meta_observer_marks_sources_as_unverified(self):
+        result = observe_outputs([
+            {"provider": "openai", "status": "completed", "answer": "По данным https://example.com это подтверждено. Но проверить нужно отдельно."}
+        ], "normal")
+        self.assertEqual(result["observer"], "VERSAL META-OBSERVER")
+        self.assertTrue(result["signals"][0]["source_language_detected"])
+        self.assertEqual(result["signals"][0]["source_verification"], "not_performed")
+        self.assertIn("не проверялись", result["assessment"])
+
+    def test_meta_observer_escalates_critical_stakes(self):
+        result = observe_outputs([
+            {"provider": "openai", "status": "completed", "answer": "Короткий ответ."}
+        ], "critical")
+        self.assertEqual(result["review_priority"], "critical")
+        self.assertIn("human_review_required_by_risk_level", result["flags"])
+
+    def test_meta_observer_detects_missing_answers_and_provider_failures(self):
+        result = observe_outputs([
+            {"provider": "openai", "status": "failed", "answer": ""}
+        ], "normal")
+        self.assertEqual(result["review_priority"], "high")
+        self.assertIn("no_completed_answers", result["flags"])
+        self.assertIn("provider_failures", result["flags"])
 
     @patch("backend.app.omni_intelligence.call_provider")
     def test_provider_exception_does_not_discard_successful_peer(self, call):
