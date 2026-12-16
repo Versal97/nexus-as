@@ -52,7 +52,7 @@ from .proactive_dialogue import router as proactive_dialogue_router
 from .mind_forge import router as mind_forge_router, init_mind_forge_db
 from .research_cycle import router as research_cycle_router
 from .reasoning_lab import router as reasoning_lab_router
-from .scientific_lab import router as scientific_lab_router
+from .scientific_lab import router as scientific_lab_router, init_scientific_lab_db
 
 logger = logging.getLogger(__name__)
 
@@ -124,6 +124,7 @@ def startup():
     init_memory_evaluation_db()
     init_knowledge_auditor_db()
     init_mind_forge_db()
+    init_scientific_lab_db()
     if using_turso():
         logger.info("VERSAL AI database backend: Turso Cloud")
     else:
