@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
 <title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=60"><link rel="stylesheet" href="versal-universe-v70.css?v=17"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
-<link rel="stylesheet" href="bottom-nav-v60.css?v=66"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=2"><link rel="stylesheet" href="evolution-engine.css?v=6"><link rel="stylesheet" href="consciousness.css?v=3"><style>
+<link rel="stylesheet" href="bottom-nav-v60.css?v=66"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=2"><link rel="stylesheet" href="hypermemory.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=6"><link rel="stylesheet" href="consciousness.css?v=3"><style>
 .server-control-panel{position:fixed;z-index:35;inset:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 86px);overflow:auto;padding:20px 16px 24px;border:1px solid rgba(115,183,255,.25);border-radius:24px;background:rgba(7,13,28,.97);color:#f4f8ff;box-shadow:0 18px 70px #000b;backdrop-filter:blur(22px)}
 .server-control-panel[hidden]{display:none}
 .server-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
@@ -42,6 +42,7 @@
 <button id="openBuiltInMemory" class="project-memory-launcher built-in-memory-launcher" type="button" aria-controls="builtInMemoryPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">💾</span><span class="project-memory-launcher-copy"><strong>Постоянная память</strong><small>Сохранённые факты, облачная синхронизация и управление записями</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openSelfLearning" class="project-memory-launcher self-learning-launcher" type="button" aria-controls="selfLearningPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">⚙️</span><span class="project-memory-launcher-copy"><strong>Самообучение VERSAL</strong><small>Анализ опыта, предложения, тестовые версии и откат</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openTrainingData" class="project-memory-launcher self-learning-launcher" type="button" aria-controls="trainingDataPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">🧪</span><span class="project-memory-launcher-copy"><strong>Подготовка обучения модели</strong><small>Примеры, ручная проверка и экспорт набора данных</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
+<button id="openHyperMemory" class="project-memory-launcher hypermemory-launcher" type="button" aria-controls="hyperMemoryPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">🧠</span><span class="project-memory-launcher-copy"><strong>HyperMemory</strong><small>Долгосрочные факты, цели и предпочтения VERSAL</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openAutonomousResearch" class="project-memory-launcher autonomous-research-launcher" type="button" aria-controls="autonomousResearchPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">🔬</span><span class="project-memory-launcher-copy"><strong>Autonomous Research</strong><small>Самостоятельные исследования, источники и критический синтез</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openIntelligenceSkills" class="project-memory-launcher intelligence-skills-launcher" type="button" aria-controls="versalIntelligenceSkillsPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">🧠</span><span class="project-memory-launcher-copy"><strong>Интеллект и навыки VERSAL</strong><small>Intelligence Core, лаборатория навыков и анализ возможностей</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openConsciousness" class="project-memory-launcher consciousness-launcher" type="button" aria-controls="versalConsciousnessPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">◉</span><span class="project-memory-launcher-copy"><strong>Разум и самосознание VERSAL</strong><small>Состояние, цели, память опыта и непрерывность</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
@@ -199,6 +200,24 @@
    <div id="trainingDataQueue" class="learning-proposals"><p class="learning-empty">Загружаю примеры…</p></div>
    <div class="learning-toolbar"><button id="trainingExport" class="learning-action approve" type="button" disabled>Экспортировать одобренные JSONL</button></div>
    <p class="learning-safety">Экспорт содержит только одобренные примеры текущей сессии. Для обучения требуется минимум 10 уникальных примеров и отдельная CUDA GPU-среда. Экспорт не меняет веса модели и не подключает адаптер автоматически.</p>
+  </section>
+
+  <section id="hyperMemoryPanel" class="hypermemory-panel" aria-label="HyperMemory VERSAL" hidden>
+   <h3>HyperMemory — управляемая память</h3>
+   <p class="learning-rationale">Записи добавляются только вручную после твоего подтверждения. При входе в аккаунт они доступны между чатами этого аккаунта; в режиме без аккаунта — только в текущем чате. Никакие переписки автоматически не сохраняются.</p>
+   <label class="hypermemory-field">Что сохранить<textarea id="hyperMemoryContent" rows="3" maxlength="4000" placeholder="Например: проект VERSAL должен сохранять интерфейс на русском языке"></textarea></label>
+   <div class="hypermemory-controls">
+    <label>Тип записи<select id="hyperMemoryType"><option value="fact">Факт</option><option value="preference">Предпочтение</option><option value="goal">Цель</option><option value="project">Проект</option><option value="decision">Решение</option><option value="experience">Опыт</option></select></label>
+    <label>Теги<input id="hyperMemoryTags" maxlength="300" placeholder="versal, русский, iPhone"></label>
+   </div>
+   <label class="learning-auto hypermemory-consent"><input id="hyperMemoryConsent" type="checkbox"> Подтверждаю сохранение этой записи в памяти VERSAL.</label>
+   <button id="hyperMemorySave" class="learning-primary" type="button">Сохранить запись</button>
+   <p id="hyperMemoryStatus" class="learning-status" role="status" aria-live="polite"></p>
+   <div class="learning-toolbar"><strong>Поиск в памяти</strong><button id="hyperMemoryRefresh" class="learning-action" type="button">↻ Обновить</button></div>
+   <div class="hypermemory-search"><input id="hyperMemoryQuery" maxlength="2000" placeholder="Найти факт, цель или предпочтение"><button id="hyperMemorySearch" class="learning-action approve" type="button">Найти</button></div>
+   <p id="hyperMemoryCounts" class="learning-rationale">Загружаю статистику…</p>
+   <div id="hyperMemoryResults" class="learning-proposals"><p class="learning-empty">Загружаю память…</p></div>
+   <p class="learning-safety">Память использует поиск по словам, тегам, важности и свежести; это не семантический поиск по embeddings. Сохранённые утверждения не считаются автоматически проверенными. Архивация исключает запись из будущего поиска.</p>
   </section>
 
   <section id="autonomousResearchPanel" class="scientific-lab-panel" aria-label="Автономные исследования VERSAL" hidden>
@@ -382,6 +401,7 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
  ['openBuiltInMemory','builtInMemoryPanel'],
  ['openSelfLearning','selfLearningPanel'],
   ['openTrainingData','trainingDataPanel'],
+  ['openHyperMemory','hyperMemoryPanel'],
  ['openAutonomousResearch','autonomousResearchPanel'],
  ['openIntelligenceSkills','versalIntelligenceSkillsPanel']
 ].forEach(([triggerId,panelId])=>{
@@ -408,6 +428,7 @@ function bindToolsLauncher(triggerId,panelId,onOpen){
 bindToolsLauncher('openBuiltInMemory','builtInMemoryPanel');
 bindToolsLauncher('openSelfLearning','selfLearningPanel',()=>window.versalRefreshSelfLearning?.());
 bindToolsLauncher('openTrainingData','trainingDataPanel',()=>window.versalRefreshTrainingData?.());
+ bindToolsLauncher('openHyperMemory','hyperMemoryPanel',()=>window.versalRefreshHyperMemory?.());
 bindToolsLauncher('openAutonomousResearch','autonomousResearchPanel',()=>window.versalRefreshAutonomousResearch?.());
 bindToolsLauncher('openIntelligenceSkills','versalIntelligenceSkillsPanel',()=>window.versalRefreshIntelligenceCore?.());
 document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{document.getElementById('evolutionEnginePanel').hidden=true;});
@@ -416,7 +437,7 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
 <dialog id="featureConfirm" class="feature-confirm"><form method="dialog"><h2>Подтверждение изменения</h2><p id="featureConfirmText">Изменить настройку?</p><div class="actions"><button id="featureConfirmNo" type="button" class="secondary">Нет</button><button id="featureConfirmYes" type="button" class="send">Да</button></div></form></dialog>
 <dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Профиль</h2><button class="ghost" value="cancel">✕</button></div><label>Имя<input id="profileName" type="text" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться"></label><label>HTTPS-адрес сервера<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><details open><summary>Авторизация токеном (как раньше)</summary><label>Токен API<input id="token" type="password" autocomplete="off" placeholder="Вставь свой прежний токен"></label><p class="warning">Токен хранится в настройках этого браузера. Не отправляй его другим людям и не публикуй.</p></details><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget)document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
-<script src="app.js?v=141"></script><script src="project-workspaces.js?v=1"></script><script src="self-learning.js?v=4"></script><script src="training-data.js?v=1"></script>
+<script src="app.js?v=141"></script><script src="project-workspaces.js?v=1"></script><script src="self-learning.js?v=4"></script><script src="training-data.js?v=1"></script><script src="hypermemory.js?v=1"></script>
 <script src="evolution-lab.js?v=1"></script><script src="code-review.js?v=1"></script>
 <script src="wallpaper-studio.js?v=1"></script>
 <script>
