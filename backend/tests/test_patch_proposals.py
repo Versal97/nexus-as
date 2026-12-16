@@ -30,6 +30,40 @@ class PatchProposalTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             proposals.validate_patch_input(self.make_body(file_path="../secret.py"))
 
+    def test_rejects_files_outside_source_roots(self):
+        for path, language in (
+            (".github/workflows/ci.py", "python"),
+            ("README.py", "python"),
+            ("backend/config.py", "python"),
+        ):
+            with self.subTest(path=path):
+                with self.assertRaises(ValueError):
+                    proposals.validate_patch_input(self.make_body(file_path=path, language=language))
+
+    def test_rejects_protected_runtime_and_security_files(self):
+        for path in (
+            "backend/app/main.py",
+            "backend/app/config.py",
+            "backend/app/security.py",
+            "backend/app/db.py",
+            "backend/app/github_patch_publish.py",
+            "backend/app/patch_proposals.py",
+        ):
+            with self.subTest(path=path):
+                with self.assertRaises(ValueError):
+                    proposals.validate_patch_input(self.make_body(file_path=path))
+
+    def test_allows_source_and_test_files(self):
+        for path, language in (
+            ("backend/app/example.py", "python"),
+            ("backend/tests/test_example.py", "python"),
+            ("web/example.js", "javascript"),
+            ("scripts/example.py", "python"),
+        ):
+            with self.subTest(path=path):
+                diff = proposals.validate_patch_input(self.make_body(file_path=path, language=language))
+                self.assertIn("+++ b/" + path, diff)
+
     def test_rejects_language_extension_mismatch(self):
         with self.assertRaises(ValueError):
             proposals.validate_patch_input(self.make_body(file_path="app.js"))
