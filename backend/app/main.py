@@ -902,7 +902,7 @@ def transcribe_audio(
 ):
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
-    filename = (file.filename or "voice.m4a").replace("\\", "/").rsplit("/", 1)[-1]
+    filename = (file.filename or "voice.m4a").replace("\\\\", "/").rsplit("/", 1)[-1]
     content = file.file.read(10 * 1024 * 1024 + 1)
     if not content:
         raise HTTPException(400, "Аудиозапись пустая.")
