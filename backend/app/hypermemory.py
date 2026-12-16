@@ -85,6 +85,35 @@ def retrieve_memories(body: HyperMemorySearchIn):
             "scope":"single_session","model_trained":False,
             "limitations":["Keyword/tag retrieval is not embedding-based semantic search.","Stored records are not automatically fact-checked."]}
 
+
+def retrieve_memories_across_sessions(session_ids: list[str], query: str, limit: int = 12, max_chars: int = 7000):
+    """Retrieve only from explicitly supplied, already-authorized session scopes."""
+    selected_sessions = list(dict.fromkeys(value for value in session_ids if isinstance(value, str) and value.strip()))
+    combined, seen = [], set()
+    for session_id in selected_sessions:
+        result = retrieve_memories(HyperMemorySearchIn(session_id=session_id, query=query, limit=limit, max_chars=max_chars))
+        for item in result["items"]:
+            if item["id"] not in seen:
+                seen.add(item["id"])
+                combined.append(item)
+    combined.sort(key=lambda item: (-float(item.get("relevance_score", 0.0)), str(item.get("created_at", "")), str(item.get("id", ""))))
+    output, used = [], 0
+    for item in combined:
+        cost = len(item["content"]) + 24
+        if len(output) >= limit:
+            break
+        if used + cost > max_chars:
+            continue
+        output.append(item)
+        used += cost
+    return {"items": output, "count": len(output), "query": query,
+            "method": "merged_lexical_tags_importance_confidence_recency",
+            "scope": "explicit_authorized_sessions", "model_trained": False,
+            "limitations": ["Retrieval is lexical and tag-based, not embedding-based semantic search.",
+                            "Only explicitly supplied session scopes are searched.",
+                            "Stored facts are not automatically verified."]}
+
+
 @router.post("/records", dependencies=[Depends(auth)])
 def create_hypermemory_record(body: HyperMemoryIn): return store_memory(body)
 
