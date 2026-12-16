@@ -207,6 +207,16 @@ async def auth(
     if secrets.compare_digest(presented, API_TOKEN):
         return {"type": "service"}
     principal = await user_auth(credentials)
+    service_only_paths = (
+        "/v1/admin/",
+        "/v1/server-control/render",
+        "/v1/learning/run-due",
+    )
+    if any(
+        request.url.path == path or request.url.path.startswith(path)
+        for path in service_only_paths
+    ):
+        raise HTTPException(403, "Это действие доступно только служебной авторизации владельца")
     if _route_requires_session(request):
         session_id = await _request_session_id(request)
         if not session_id or not verify_signed_session_id(
