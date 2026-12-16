@@ -77,7 +77,7 @@ def parse_evaluation(raw: str) -> dict[str, Any]:
         if not isinstance(items, list):
             raise ValueError("Invalid " + name)
         return [
-            item.strip()[:MAX_ITEM_CHARS]
+            _redact_sensitive_data(item.strip())[:MAX_ITEM_CHARS]
             for item in items[:MAX_LIST_ITEMS]
             if isinstance(item, str) and item.strip()
         ]
@@ -89,7 +89,7 @@ def parse_evaluation(raw: str) -> dict[str, Any]:
         "scores": clean_scores,
         "strengths": clean_list("strengths"),
         "improvements": clean_list("improvements"),
-        "summary": summary.strip()[:500],
+        "summary": _redact_sensitive_data(summary.strip())[:500],
     }
 
 
