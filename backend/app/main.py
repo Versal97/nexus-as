@@ -23,6 +23,7 @@ from .config import OPENAI_API_KEY, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY, DB_P
 from .config import TURSO_DATABASE_URL, TURSO_AUTH_TOKEN
 from .provider_errors import provider_error_detail
 from .security import auth, backup_auth, router as identity_router, init_identity_db, create_signed_session_id
+from .password_recovery import router as password_recovery_router
 from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories, select_relevant_history
 from .dialogue_intelligence import build_dialogue_guidance, augment_history_with_semantic_context
@@ -147,6 +148,7 @@ def startup():
             )
 
 app.include_router(identity_router)
+app.include_router(password_recovery_router)
 app.include_router(render_control_router)
 app.include_router(self_learning_router)
 app.include_router(learning_evaluation_router)
