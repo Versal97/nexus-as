@@ -32,6 +32,12 @@ function run(){
  root.append(el('p','device-meta','Это диагностика текущего браузера, а не подтверждение тестирования всех моделей устройств. Полная совместимость требует проверки на физических устройствах и в разных браузерах.'));
 }
 document.getElementById('runDeviceCompatibility')?.addEventListener('click',run);
-document.querySelector('[data-versal-module="devices"]')?.addEventListener('click',()=>{run();root.scrollIntoView({behavior:'smooth',block:'center'});});
-run();
+const deviceTrigger=document.getElementById('openDeviceSupport');
+deviceTrigger?.addEventListener('click',()=>{
+ const section=document.getElementById('deviceCompatibility');
+ if(!section)return;
+ section.hidden=!section.hidden;
+ deviceTrigger.setAttribute('aria-expanded',String(!section.hidden));
+ if(!section.hidden){run();section.scrollIntoView({behavior:'smooth',block:'start'});}
+});
 })();
