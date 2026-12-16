@@ -56,6 +56,14 @@ def augment_history_with_semantic_context(items, query, max_messages=6, max_char
         return normalized
     query_expanded = _expanded(query_tokens)
     recent_start = max(0, len(normalized) - 8)
+    selected = set()
+    used = 0
+    # Reserve the newest turns first, but never let even recent history exceed the budget.
+    for index in range(len(normalized) - 1, recent_start - 1, -1):
+        cost = len(normalized[index]["content"]) + 16
+        if used + cost <= max_chars:
+            selected.add(index)
+            used += cost
     candidates = []
     for index in range(recent_start):
         item = normalized[index]
@@ -64,26 +72,23 @@ def augment_history_with_semantic_context(items, query, max_messages=6, max_char
         overlap = len(query_expanded & expanded)
         direct = len(query_tokens & tokens)
         if overlap:
-            score = direct * 4 + overlap
-            candidates.append((score, index))
-    selected = set(range(recent_start, len(normalized)))
+            candidates.append((direct * 4 + overlap, index))
+    extra_limit = max(0, max_messages)
+    added = 0
     for score, index in sorted(candidates, reverse=True):
-        if score < 2:
+        if score < 1 or added >= extra_limit:
             continue
-        selected.add(index)
+        additions = [index]
         if normalized[index]["role"] == "user" and index + 1 < len(normalized):
             if normalized[index + 1]["role"] == "assistant":
-                selected.add(index + 1)
-        ordered = sorted(selected)
-        if len(ordered) > max_messages + 8:
-            selected = set(ordered[-(max_messages + 8):])
-        used = sum(len(normalized[i]["content"]) + 16 for i in selected)
-        if used > max_chars:
-            selected.discard(index)
-            if index + 1 < len(normalized):
-                selected.discard(index + 1)
-        if len(selected) >= max_messages + 8:
-            break
+                additions.append(index + 1)
+        additions = [item for item in additions if item not in selected]
+        cost = sum(len(normalized[item]["content"]) + 16 for item in additions)
+        if added + len(additions) > extra_limit or used + cost > max_chars:
+            continue
+        selected.update(additions)
+        used += cost
+        added += len(additions)
     return [normalized[index] for index in sorted(selected)]
 
 
