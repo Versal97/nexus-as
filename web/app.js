@@ -810,8 +810,8 @@ async function send(){
   
   const message=input.value.trim();
   if(/(?:покажи|показать|изобрази|нарисуй)\s+(?:мне\s+)?(?:это\s+)?картинк(?:ой|у)|картинк(?:ой|у)\s+(?:покажи|изобрази)|чем\s+(?:ты|он|версал)\s+занят/i.test(message)){
-    const recentContext=[...chat.querySelectorAll('.bubble')].slice(-8).map(node=>node.textContent.trim()).filter(Boolean).join('\\n').slice(-3500);
-    const visualPrompt='Создай качественную кинематографичную иллюстрацию, которая наглядно показывает, чем сейчас занимается ИИ-помощник VERSAL, исходя из контекста разговора ниже. Изобрази рабочую сцену и визуальные символы текущей задачи: анализ информации, поиск решения, создание или обработку материала — выбери только то, что соответствует контексту. Покажи дружелюбный футуристичный ИИ-центр управления, реалистичный свет, детализированную композицию. Не добавляй надписи, текст, логотипы и не утверждай, что изображение показывает реальные внутренние процессы ИИ. Если контекста недостаточно, покажи VERSAL как цифрового помощника, который анализирует запрос и готовит ответ.\\nКонтекст диалога:\\n'+(recentContext||message);
+    const recentContext=[...chat.querySelectorAll('.bubble')].slice(-8).map(node=>node.textContent.trim()).filter(Boolean).join('\n').slice(-3500);
+    const visualPrompt='Создай качественную кинематографичную иллюстрацию, которая наглядно показывает, чем сейчас занимается ИИ-помощник VERSAL, исходя из контекста разговора ниже. Изобрази рабочую сцену и визуальные символы текущей задачи: анализ информации, поиск решения, создание или обработку материала — выбери только то, что соответствует контексту. Покажи дружелюбный футуристичный ИИ-центр управления, реалистичный свет, детализированную композицию. Не добавляй надписи, текст, логотипы и не утверждай, что изображение показывает реальные внутренние процессы ИИ. Если контекста недостаточно, покажи VERSAL как цифрового помощника, который анализирует запрос и готовит ответ.\nКонтекст диалога:\n'+(recentContext||message);
     await generateImage(null,visualPrompt);
     return;
   }
@@ -902,8 +902,8 @@ async function send(){
           const planData=await planResponse.json();
           const plan=planData.plan;
           if(plan&&Array.isArray(plan.steps)&&plan.steps.length){
-            const planText=[plan.title,plan.summary,...plan.steps.map(step=>step.number+'. '+step.description+(step.deliverable?' — результат: '+step.deliverable:'')),...(plan.risks||[]).map(risk=>'Важно: '+risk),planData.task_id?'Задача сохранена в постоянном журнале ядра VERSAL.':''].filter(Boolean).join('\\n');
-            const planBubble=bubble('План VERSAL INTELLIGENCE 6\\n'+planText,'assistant');
+            const planText=[plan.title,plan.summary,...plan.steps.map(step=>step.number+'. '+step.description+(step.deliverable?' — результат: '+step.deliverable:'')),...(plan.risks||[]).map(risk=>'Важно: '+risk),planData.task_id?'Задача сохранена в постоянном журнале ядра VERSAL.':''].filter(Boolean).join('\n');
+            const planBubble=bubble('План VERSAL INTELLIGENCE 6\n'+planText,'assistant');
             if(planData.task_id){
               for(const step of plan.steps){
                 if(!['conversation','research'].includes(step.capability)||step.requires_confirmation)continue;
@@ -926,7 +926,7 @@ async function send(){
                       signal:controller.signal
                     });
                     const result=await responseJson(execution);
-                    output.textContent='Результат шага '+step.number+':\\n'+result.result;
+                    output.textContent='Результат шага '+step.number+':\n'+result.result;
                   }catch(error){
                     if(error.name==='AbortError')output.textContent='Выполнение отменено.';
                     else output.textContent='Не удалось выполнить шаг: '+(error.message||'ошибка сервера');
@@ -970,7 +970,8 @@ async function send(){
         waiting.textContent+=data.delta;assistantAnswer+=data.delta;
         chat.scrollTop=chat.scrollHeight;
       }
-      if(data.verification_note){waiting.textContent+=(waiting.textContent?'\\n\\n':'')+data.verification_note;chat.scrollTop=chat.scrollHeight;}\n      if(data.done){completed=true;assistantMessageId=data.message_id||null;}
+      if(data.verification_note){waiting.textContent+=(waiting.textContent?'\n\n':'')+data.verification_note;chat.scrollTop=chat.scrollHeight}
+      if(data.done){completed=true;assistantMessageId=data.message_id||null;}
     };
     while(true){
       const {value,done}=await reader.read();
@@ -1123,7 +1124,7 @@ async function animateImage(){
     return;
   }
   const prompt=input.value.trim()||'Оживи это фото естественным плавным движением. Сохрани внешность, одежду и композицию.';
-  bubble(prompt+'\\nФото для оживления: '+imageFile.name,'user');
+  bubble(prompt+'\nФото для оживления: '+imageFile.name,'user');
   rememberChat('Оживление: '+imageFile.name);
   input.value='';
   animateBtn.disabled=true;
