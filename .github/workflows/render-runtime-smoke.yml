@@ -7,6 +7,7 @@ on:
       - "backend/app/capability_registry.py"
       - "backend/app/main.py"
       - "backend/app/scientific_lab.py"
+      - "backend/app/self_analysis.py"
       - "backend/app/research_knowledge.py"
       - "backend/tests/test_research_knowledge.py"
       - "backend/tests/test_scientific_lab.py"
@@ -66,6 +67,30 @@ jobs:
             -H "Content-Type: application/json" \
             --data '{"variables":{"price":10,"units":5,"cost":20},"outputs":{"revenue":"price * units","profit":"price * units - cost"},"scenarios":[{"name":"price_up","overrides":{"price":12}}],"actuals":{"revenue":48}}' \
             "$base_url/v1/scientific-lab/simulate")"
+
+          recursive_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/evolution/recursive/report?session_id=versal-evolution-ui")"
+
+          printf '%s' "$recursive_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          assert payload.get("engine") == "VERSAL RECURSIVE EVOLUTION", payload
+          assert payload.get("version") == "5.0.0", payload
+          assert payload.get("mode") == "deterministic_evidence_driven", payload
+          policy = payload.get("execution_policy") or {}
+          assert policy.get("provider_calls") == 0, payload
+          assert policy.get("private_conversation_data_read") is False, payload
+          assert policy.get("memory_content_read") is False, payload
+          assert policy.get("code_executed") is False, payload
+          assert policy.get("production_changed") is False, payload
+          assert isinstance(payload.get("next_best_action"), dict), payload
+          assert payload["next_best_action"].get("id"), payload
+          print("PASS: live Recursive Evolution 5.0 report, evidence ranking and no-side-effect policy.")
+          '
+
 
           printf '%s' "$simulation_json" | python -c '
           import json, sys
