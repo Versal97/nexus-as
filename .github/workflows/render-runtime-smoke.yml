@@ -11,6 +11,9 @@ on:
       - "backend/app/learning_evaluation.py"
       - "backend/app/evolution_lab.py"
       - "backend/app/cognitive_core.py"
+      - "backend/app/self_learning.py"
+      - "backend/tests/test_self_learning.py"
+      - ".github/workflows/self-learning-scheduler.yml"
       - "backend/tests/test_cognitive_core.py"
       - "backend/tests/test_learning_evaluation.py"
       - "backend/tests/test_adaptive_evolution.py"
@@ -65,6 +68,29 @@ jobs:
           else:
               print("WARNING: storage is not confirmed persistent; memory may be lost after restart or redeploy.")
               print("Storage engine:", engine or "unknown")
+          '
+
+          learning_schedule_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/learning/schedule?session_id=versal-runtime-smoke")"
+
+          printf '%s' "$learning_schedule_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          required = {
+              "enabled", "interval_hours", "last_attempt_at", "last_success_at",
+              "last_error", "last_created_count", "last_status", "last_duration_ms"
+          }
+          missing = sorted(required - payload.keys())
+          if missing:
+              raise SystemExit("Missing learning audit fields: " + ", ".join(missing))
+          if payload.get("last_status") not in {"never", "running", "ok", "error"}:
+              raise SystemExit("Unexpected learning cycle status")
+          if not isinstance(payload.get("last_created_count"), int):
+              raise SystemExit("Learning proposal count is not an integer")
+          print("PASS: live scheduled learning audit schema and migration are available.")
           '
 
           evolution_engine_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
