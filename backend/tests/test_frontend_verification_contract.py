@@ -15,7 +15,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn('id="refreshRecursiveEvolution"', page)
         self.assertIn("evolution-engine.js?v=7", page)
         self.assertIn("evolution-engine.css?v=6", page)
-        self.assertIn("nexus-pwa-v180", worker)
+        self.assertIn("nexus-pwa-v181", worker)
         self.assertIn("self-learning.js?v=4", page)
         self.assertIn("./self-learning.js?v=4", worker)
         self.assertIn('id="runLearningAudit"', page)
@@ -85,7 +85,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn('"language_boost": "Russian"', main)
         self.assertIn("app.js?v=141", page)
         self.assertIn("./app.js?v=141", worker)
-        self.assertIn("nexus-pwa-v180", worker)
+        self.assertIn("nexus-pwa-v181", worker)
 
 
     def test_consciousness_workbench_connects_analysis_forecast_and_reviewed_learning(self):
@@ -104,7 +104,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("human_reviewed_self_improvement", core)
         self.assertIn("not_a_guarantee", core)
         self.assertIn("progress", core)
-        self.assertIn("nexus-pwa-v180", worker)
+        self.assertIn("nexus-pwa-v181", worker)
         self.assertIn("./consciousness.js?v=3", worker)
 
     def test_camera_frames_are_sent_during_voice_conversations(self):
@@ -118,7 +118,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("stopVoiceVision()", app)
         self.assertIn("/v1/vision/observe", app)
         self.assertIn('{"type": "input_image", "image_url": body.image_data}', main)
-        self.assertIn("nexus-pwa-v180", worker)
+        self.assertIn("nexus-pwa-v181", worker)
         self.assertIn("./app.js?v=141", worker)
 
     def test_second_pass_toggle_is_persisted_and_sent_to_chat(self):
@@ -162,7 +162,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("nexus_token", app)
         self.assertIn("Authorization", app)
         self.assertIn("./project-workspaces.js?v=1", worker)
-        self.assertIn("nexus-pwa-v180", worker)
+        self.assertIn("nexus-pwa-v181", worker)
         self.assertNotIn('data-versal-module="intelligence"', page)
         self.assertIn('id="openIntelligenceSkills"', page)
         self.assertIn('id="versalIntelligenceSkillsPanel" class="versal-intelligence-skills-panel" aria-label="Интеллект и навыки VERSAL" hidden', page)
@@ -178,7 +178,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertLess(code_skills_start, intelligence_end)
         self.assertIn("VERSAL Scientific Modeling & Hypothesis Lab", page)
         self.assertLess(page.index('id="scientificLabPanel"'), page.index('id="versalCodeSkill"'))
-        self.assertIn("nexus-pwa-v180", worker)
+        self.assertIn("nexus-pwa-v181", worker)
         self.assertIn('id="versalCodeSkill"', page)
         self.assertIn('id="refreshIntelligenceCore"', page)
         self.assertIn("bindToolsLauncher('openIntelligenceSkills','versalIntelligenceSkillsPanel'", page)
@@ -214,11 +214,12 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("['openDeviceSupport','deviceCompatibility']", page)
         self.assertNotIn("section.scrollIntoView({behavior:'smooth',block:'start'})", page)
         self.assertNotIn("workspace.scrollIntoView({behavior:'smooth',block:'start'})", page)
-        self.assertIn('id="deviceCompatibility" class="device-compatibility" aria-label="Поддержка устройств" hidden', page)
+        self.assertIn('id="deviceCompatibility" class="device-compatibility" aria-label="Универсальная экосистема устройств" hidden', page)
         self.assertNotIn('data-versal-module="devices"', page)
-        self.assertIn("device-compatibility.js?v=3", page)
+        self.assertIn("device-compatibility.js?v=4", page)
+        self.assertIn("device-compatibility.css?v=1", page)
         self.assertIn("./versal-modules.js?v=7", worker)
-        self.assertIn("./device-compatibility.js?v=3", worker)
+        self.assertIn("./device-compatibility.js?v=4", worker)
         self.assertIn('id="openConsciousness"', page)
         self.assertIn('id="versalConsciousnessPanel"', page)
         self.assertIn('id="versalConsciousnessGoalForm"', page)
