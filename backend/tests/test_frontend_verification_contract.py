@@ -102,6 +102,8 @@ class FrontendVerificationContractTests(unittest.TestCase):
         # Token-only sign-in is the active settings contract; account form fields stay absent.
         self.assertIn('id="token"', page)
         self.assertIn('Авторизация токеном (как раньше)', page)
+        self.assertIn("localStorage.setItem('nexus_token',token)", page)
+        self.assertIn("Authorization:'Bearer '+token", page)
         self.assertNotIn('id="accountLogin"', page)
         self.assertNotIn('id="accountRegister"', page)
         self.assertNotIn('id="accountLogout"', page)
