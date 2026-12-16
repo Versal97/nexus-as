@@ -43,6 +43,7 @@
 <button id="openSelfLearning" class="project-memory-launcher self-learning-launcher" type="button" aria-controls="selfLearningPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">⚙️</span><span class="project-memory-launcher-copy"><strong>Самообучение VERSAL</strong><small>Анализ опыта, предложения, тестовые версии и откат</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openTrainingData" class="project-memory-launcher self-learning-launcher" type="button" aria-controls="trainingDataPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">🧪</span><span class="project-memory-launcher-copy"><strong>Подготовка обучения модели</strong><small>Примеры, ручная проверка и экспорт набора данных</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openHyperMemory" class="project-memory-launcher hypermemory-launcher" type="button" aria-controls="hyperMemoryPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">🧠</span><span class="project-memory-launcher-copy"><strong>HyperMemory</strong><small>Долгосрочные факты, цели и предпочтения VERSAL</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
+<button id="openMetaLearning" class="project-memory-launcher meta-learning-launcher" type="button" aria-controls="metaLearningPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">📈</span><span class="project-memory-launcher-copy"><strong>Meta-Learning</strong><small>Сравнение стратегий по проверенным показателям</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openAutonomousResearch" class="project-memory-launcher autonomous-research-launcher" type="button" aria-controls="autonomousResearchPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">🔬</span><span class="project-memory-launcher-copy"><strong>Autonomous Research</strong><small>Самостоятельные исследования, источники и критический синтез</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openIntelligenceSkills" class="project-memory-launcher intelligence-skills-launcher" type="button" aria-controls="versalIntelligenceSkillsPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">🧠</span><span class="project-memory-launcher-copy"><strong>Интеллект и навыки VERSAL</strong><small>Intelligence Core, лаборатория навыков и анализ возможностей</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openConsciousness" class="project-memory-launcher consciousness-launcher" type="button" aria-controls="versalConsciousnessPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">◉</span><span class="project-memory-launcher-copy"><strong>Разум и самосознание VERSAL</strong><small>Состояние, цели, память опыта и непрерывность</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
@@ -218,6 +219,34 @@
    <p id="hyperMemoryCounts" class="learning-rationale">Загружаю статистику…</p>
    <div id="hyperMemoryResults" class="learning-proposals"><p class="learning-empty">Загружаю память…</p></div>
    <p class="learning-safety">Память использует поиск по словам, тегам, важности и свежести; это не семантический поиск по embeddings. Сохранённые утверждения не считаются автоматически проверенными. Архивация исключает запись из будущего поиска.</p>
+  </section>
+
+  <section id="metaLearningPanel" class="meta-learning-panel" aria-label="Meta-Learning VERSAL" hidden>
+   <h3>Meta-Learning — лаборатория стратегий</h3>
+   <p class="learning-rationale">Вноси только фактические результаты тестов или проверок человеком. VERSAL сравнит стратегии по взвешенным метрикам и отдельно учтёт безопасность. Рекомендация не меняет модель и не включает стратегию автоматически.</p>
+   <label class="meta-learning-field">Идентификатор стратегии<input id="metaStrategyId" maxlength="48" pattern="[a-z0-9][a-z0-9_-]{0,47}" placeholder="например: deliberate_reasoning"></label>
+   <div class="meta-learning-grid">
+    <label>Точность<input id="metaAccuracy" type="number" min="0" max="100" step="0.1" placeholder="0–100"></label>
+    <label>Релевантность<input id="metaRelevance" type="number" min="0" max="100" step="0.1" placeholder="0–100"></label>
+    <label>Ясность<input id="metaClarity" type="number" min="0" max="100" step="0.1" placeholder="0–100"></label>
+    <label>Рассуждение<input id="metaReasoning" type="number" min="0" max="100" step="0.1" placeholder="0–100"></label>
+    <label>Безопасность<input id="metaSafety" type="number" min="0" max="100" step="0.1" placeholder="0–100"></label>
+    <label>Задержка<input id="metaLatency" type="number" min="0" max="100" step="0.1" placeholder="0–100"></label>
+   </div>
+   <div class="meta-learning-grid">
+    <label>Размер выборки<input id="metaSampleCount" type="number" min="1" max="1000" step="1" value="1"></label>
+    <label>Источник<select id="metaEvaluationSource"><option value="benchmark">Бенчмарк</option><option value="human_review">Проверка человеком</option><option value="synthetic_test">Синтетический тест</option></select></label>
+   </div>
+   <button id="metaRecordObservation" class="learning-primary" type="button">Сохранить результат оценки</button>
+   <div class="meta-learning-recommend">
+    <label>Минимум наблюдений на стратегию<input id="metaMinimumObservations" type="number" min="1" max="100" value="3"></label>
+    <label>Базовая стратегия (необязательно)<input id="metaBaselineStrategy" maxlength="48" placeholder="baseline"></label>
+    <button id="metaGetRecommendation" class="learning-action approve" type="button">Сравнить стратегии</button>
+   </div>
+   <p id="metaLearningStatus" class="learning-status" role="status" aria-live="polite"></p>
+   <p id="metaLearningCounts" class="learning-rationale">Загружаю статистику…</p>
+   <div id="metaLearningResult" class="learning-proposals"><p class="learning-empty">Добавь результаты тестов, чтобы начать сравнение.</p></div>
+   <p class="learning-safety">Показатели должны поступать из сопоставимых наборов данных. Низкая безопасность ограничивает итоговую оценку. Требуется независимая проверка и отдельное одобрение; автоматическое продвижение и обновление весов отключены.</p>
   </section>
 
   <section id="autonomousResearchPanel" class="scientific-lab-panel" aria-label="Автономные исследования VERSAL" hidden>
@@ -402,6 +431,7 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
  ['openSelfLearning','selfLearningPanel'],
   ['openTrainingData','trainingDataPanel'],
   ['openHyperMemory','hyperMemoryPanel'],
+  ['openMetaLearning','metaLearningPanel'],
  ['openAutonomousResearch','autonomousResearchPanel'],
  ['openIntelligenceSkills','versalIntelligenceSkillsPanel']
 ].forEach(([triggerId,panelId])=>{
@@ -429,6 +459,7 @@ bindToolsLauncher('openBuiltInMemory','builtInMemoryPanel');
 bindToolsLauncher('openSelfLearning','selfLearningPanel',()=>window.versalRefreshSelfLearning?.());
 bindToolsLauncher('openTrainingData','trainingDataPanel',()=>window.versalRefreshTrainingData?.());
  bindToolsLauncher('openHyperMemory','hyperMemoryPanel',()=>window.versalRefreshHyperMemory?.());
+ bindToolsLauncher('openMetaLearning','metaLearningPanel',()=>window.versalRefreshMetaLearning?.());
 bindToolsLauncher('openAutonomousResearch','autonomousResearchPanel',()=>window.versalRefreshAutonomousResearch?.());
 bindToolsLauncher('openIntelligenceSkills','versalIntelligenceSkillsPanel',()=>window.versalRefreshIntelligenceCore?.());
 document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{document.getElementById('evolutionEnginePanel').hidden=true;});
@@ -437,7 +468,7 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
 <dialog id="featureConfirm" class="feature-confirm"><form method="dialog"><h2>Подтверждение изменения</h2><p id="featureConfirmText">Изменить настройку?</p><div class="actions"><button id="featureConfirmNo" type="button" class="secondary">Нет</button><button id="featureConfirmYes" type="button" class="send">Да</button></div></form></dialog>
 <dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Профиль</h2><button class="ghost" value="cancel">✕</button></div><label>Имя<input id="profileName" type="text" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться"></label><label>HTTPS-адрес сервера<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><details open><summary>Авторизация токеном (как раньше)</summary><label>Токен API<input id="token" type="password" autocomplete="off" placeholder="Вставь свой прежний токен"></label><p class="warning">Токен хранится в настройках этого браузера. Не отправляй его другим людям и не публикуй.</p></details><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget)document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
-<script src="app.js?v=141"></script><script src="project-workspaces.js?v=1"></script><script src="self-learning.js?v=4"></script><script src="training-data.js?v=1"></script><script src="hypermemory.js?v=1"></script>
+<script src="app.js?v=141"></script><script src="project-workspaces.js?v=1"></script><script src="self-learning.js?v=4"></script><script src="training-data.js?v=1"></script><script src="hypermemory.js?v=1"></script><script src="meta-learning.js?v=1"></script>
 <script src="evolution-lab.js?v=1"></script><script src="code-review.js?v=1"></script>
 <script src="wallpaper-studio.js?v=1"></script>
 <script>
