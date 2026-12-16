@@ -1,0 +1,217 @@
+name: VERSAL isolated candidate lab
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  candidate-validation:
+    if: startsWith(github.head_ref, 'versal/patch-') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout baseline
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout candidate
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Install dependencies without repository secrets
+        run: python -m pip install -r baseline/backend/requirements.txt
+
+      - name: Enforce candidate change boundaries
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python - <<'PY'
+          import os
+          import subprocess
+          import sys
+
+          base = os.environ["BASE_SHA"]
+          head = os.environ["HEAD_SHA"]
+          changed = subprocess.check_output(
+              ["git", "-C", "candidate", "diff", "--name-only", "--no-renames", f"{base}...{head}"],
+              text=True,
+          ).splitlines()
+          if not changed:
+              raise SystemExit("Candidate contains no changed files.")
+          if len(changed) > 20:
+              raise SystemExit(f"Candidate changes {len(changed)} files; maximum is 20.")
+          allowed = ("backend/app/", "backend/tests/", "web/", "scripts/")
+          protected = {
+              "backend/app/main.py",
+              "backend/app/config.py",
+              "backend/app/security.py",
+              "backend/app/db.py",
+              "backend/app/patch_proposals.py",
+              "backend/app/github_patch_publish.py",
+          }
+          forbidden_parts = {".github", "migrations", "secrets", "infra", "deploy"}
+          suffixes = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".json"}
+          for name in changed:
+              parts = name.split("/")
+              suffix = "." + name.rsplit(".", 1)[-1] if "." in name else ""
+              if not name.startswith(allowed):
+                  raise SystemExit("Path outside candidate allowlist: " + name)
+              if name in protected or forbidden_parts.intersection(part.lower() for part in parts):
+                  raise SystemExit("Protected path in candidate: " + name)
+              if suffix.lower() not in suffixes:
+                  raise SystemExit("Unsupported candidate file type: " + name)
+          numstat = subprocess.check_output(
+              ["git", "-C", "candidate", "diff", "--numstat", f"{base}...{head}"],
+              text=True,
+          ).splitlines()
+          changed_lines = 0
+          for line in numstat:
+              added, removed, _ = line.split("\t", 2)
+              if added.isdigit():
+                  changed_lines += int(added)
+              if removed.isdigit():
+                  changed_lines += int(removed)
+          if changed_lines > 5000:
+              raise SystemExit(f"Candidate changes {changed_lines} lines; maximum is 5000.")
+          print("Candidate boundary checks passed.")
+          print("Changed files:")
+          print("\n".join(changed))
+          PY
+
+      - name: Test baseline version
+        id: baseline
+        working-directory: baseline
+        shell: bash
+        run: |
+          set +e
+          python -m compileall -q backend/app backend/tests
+          compile_status=$?
+          if [ "$compile_status" -eq 0 ]; then
+            python -m unittest discover -s backend/tests -v
+            test_status=$?
+          else
+            test_status=$compile_status
+          fi
+          node --check web/app.js
+          js_status=$?
+          if [ "$compile_status" -eq 0 ] && [ "$test_status" -eq 0 ] && [ "$js_status" -eq 0 ]; then
+            echo "exit_code=0" >> "$GITHUB_OUTPUT"
+            echo "Baseline passed."
+          else
+            echo "exit_code=1" >> "$GITHUB_OUTPUT"
+            echo "Baseline failed: compile=$compile_status tests=$test_status javascript=$js_status"
+          fi
+          exit 0
+
+      - name: Test candidate version
+        id: candidate
+        working-directory: candidate
+        shell: bash
+        run: |
+          set +e
+          python -m compileall -q backend/app backend/tests
+          compile_status=$?
+          if [ "$compile_status" -eq 0 ]; then
+            python -m unittest discover -s backend/tests -v
+            test_status=$?
+          else
+            test_status=$compile_status
+          fi
+          node --check web/app.js
+          js_status=$?
+          if [ "$compile_status" -eq 0 ] && [ "$test_status" -eq 0 ] && [ "$js_status" -eq 0 ]; then
+            echo "exit_code=0" >> "$GITHUB_OUTPUT"
+            echo "Candidate passed."
+          else
+            echo "exit_code=1" >> "$GITHUB_OUTPUT"
+            echo "Candidate failed: compile=$compile_status tests=$test_status javascript=$js_status"
+          fi
+          exit 0
+
+      - name: Create version comparison evidence
+        if: always()
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASELINE_EXIT: ${{ steps.baseline.outputs.exit_code }}
+          CANDIDATE_EXIT: ${{ steps.candidate.outputs.exit_code }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from datetime import datetime, timezone
+
+          baseline = os.environ.get("BASELINE_EXIT", "")
+          candidate = os.environ.get("CANDIDATE_EXIT", "")
+          if baseline == "0" and candidate == "0":
+              outcome = "candidate_passed_same_suite_as_baseline"
+          elif baseline != "0":
+              outcome = "baseline_not_green_candidate_not_certified"
+          elif candidate != "0":
+              outcome = "candidate_regression_detected"
+          else:
+              outcome = "validation_incomplete"
+          report = {
+              "engine": "VERSAL ISOLATED CANDIDATE LAB",
+              "version": "1.0.0",
+              "pull_request": int(os.environ["PR_NUMBER"]),
+              "baseline_sha": os.environ["BASE_SHA"],
+              "candidate_sha": os.environ["HEAD_SHA"],
+              "baseline_exit_code": baseline or None,
+              "candidate_exit_code": candidate or None,
+              "outcome": outcome,
+              "same_test_suite": True,
+              "runner": "ephemeral_github_hosted_runner",
+              "production_secrets_provided": False,
+              "github_token_permissions": "contents:read",
+              "automatic_merge": False,
+              "automatic_deployment": False,
+              "created_at": datetime.now(timezone.utc).isoformat(),
+          }
+          with open("versal-candidate-evidence.json", "w", encoding="utf-8") as handle:
+              json.dump(report, handle, ensure_ascii=False, indent=2)
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Upload candidate evidence
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: versal-candidate-evidence-pr-${{ github.event.pull_request.number }}
+          path: versal-candidate-evidence.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Require baseline and candidate to pass
+        if: always()
+        env:
+          BASELINE_EXIT: ${{ steps.baseline.outputs.exit_code }}
+          CANDIDATE_EXIT: ${{ steps.candidate.outputs.exit_code }}
+        run: |
+          test "$BASELINE_EXIT" = "0" || { echo "Baseline is not green; candidate cannot be certified."; exit 1; }
+          test "$CANDIDATE_EXIT" = "0" || { echo "Candidate failed the baseline test suite."; exit 1; }
+          echo "PASS: baseline and candidate both passed the same test suite."

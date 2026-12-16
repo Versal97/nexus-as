@@ -26,6 +26,17 @@ ALLOWED_SUFFIXES = {
     "typescript": {".ts", ".tsx"},
     "json": {".json"},
 }
+ALLOWED_PATCH_ROOTS = ("backend/app/", "backend/tests/", "web/", "scripts/")
+PROTECTED_PATCH_PATHS = {
+    "backend/app/main.py",
+    "backend/app/config.py",
+    "backend/app/security.py",
+    "backend/app/db.py",
+    "backend/app/patch_proposals.py",
+    "backend/app/github_patch_publish.py",
+}
+PROTECTED_PATH_PARTS = {".github", "migrations", "secrets", "infra", "deploy"}
+
 SECRET_PATTERNS = (
     re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]{12,}"),
     re.compile(r"(?i)\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,})\b"),
@@ -49,6 +60,11 @@ def validate_patch_input(body: PatchProposalIn):
     path = PurePosixPath(body.file_path)
     if path.is_absolute() or ".." in path.parts or "\\" in body.file_path:
         raise ValueError("Недопустимый путь к файлу.")
+    normalized_path = path.as_posix()
+    if not any(normalized_path.startswith(root) for root in ALLOWED_PATCH_ROOTS):
+        raise ValueError("Изменения разрешены только внутри backend/app, backend/tests, web или scripts.")
+    if normalized_path in PROTECTED_PATCH_PATHS or any(part.lower() in PROTECTED_PATH_PARTS for part in path.parts):
+        raise ValueError("Этот системный или инфраструктурный файл защищён от автоматического изменения.")
     if not path.parts or path.suffix.lower() not in ALLOWED_SUFFIXES[body.language]:
         raise ValueError("Расширение файла не соответствует выбранному языку.")
     if not body.original_source.strip() or not body.proposed_source.strip():

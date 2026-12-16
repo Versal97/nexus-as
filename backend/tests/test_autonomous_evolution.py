@@ -30,6 +30,21 @@ class AutonomousEvolutionEngineTests(unittest.TestCase):
         db.row_factory = sqlite3.Row
         return db
 
+    def test_status_reports_isolated_candidate_lab_without_production_mutation(self):
+        status = lab.evolution_engine_status(session_id="default")
+        self.assertEqual(status["version"], "3.3.0")
+        automation = status["automation"]
+        self.assertTrue(automation["isolated_candidate_validation"])
+        self.assertEqual(automation["candidate_validation_runner"], "ephemeral_github_hosted_runner")
+        self.assertFalse(automation["candidate_runner_has_production_secrets"])
+        self.assertEqual(automation["candidate_runner_token_permission"], "contents:read")
+        self.assertEqual(automation["candidate_version_comparison"], "same_test_suite_baseline_vs_candidate")
+        self.assertTrue(automation["candidate_evidence_artifact"])
+        self.assertFalse(automation["automatic_code_execution"])
+        self.assertFalse(automation["automatic_production_changes"])
+        self.assertFalse(automation["automatic_deployment"])
+        self.assertTrue(automation["human_approval_required"])
+
     def test_cycle_post_route_invokes_persistent_cycle_runner(self):
         route = next(
             item for item in lab.router.routes
