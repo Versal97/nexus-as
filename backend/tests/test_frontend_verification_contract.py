@@ -1,0 +1,27 @@
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class FrontendVerificationContractTests(unittest.TestCase):
+    def test_second_pass_toggle_is_persisted_and_sent_to_chat(self):
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="verifyAnswerEnabled"', page)
+        self.assertIn("versal_verify_answer_v1", app)
+        self.assertIn("verify_answer:verifyAnswerToggle?.checked===true", app)
+        self.assertIn("data.verification_note", app)
+
+    def test_service_worker_precaches_current_chat_and_workspace_scripts(self):
+        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+        self.assertIn("app.js?v=131", page)
+        self.assertIn("./app.js?v=131", worker)
+        self.assertIn("./project-workspaces.js?v=1", worker)
+        self.assertIn("nexus-pwa-v149", worker)
+
+
+if __name__ == "__main__":
+    unittest.main()
