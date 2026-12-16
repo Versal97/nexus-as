@@ -19,6 +19,7 @@ LAYERS = [
     {"id": "possibility", "name": "Пространство возможностей", "scope": "генерация альтернативных гипотез", "mode": "human_review"},
     {"id": "self_evolution", "name": "Саморазвитие", "scope": "оценка предложений об улучшении", "mode": "approval_gated"},
     {"id": "governance", "name": "Независимый контроль", "scope": "безопасность, аудит и человеческое одобрение", "mode": "mandatory"},
+    {"id": "predictive_reasoning", "name": "Прогностическое рассуждение", "scope": "сценарии, причинные допущения, индикаторы и обновление прогнозов", "mode": "request_triggered"},
 ]
 
 class MetaAssessmentIn(BaseModel):
@@ -137,7 +138,7 @@ def assess(body: MetaAssessmentIn) -> dict:
 def meta_architecture_status():
     return {
         "engine": "VERSAL OMEGA META-ARCHITECTURE",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "available": True,
         "chat_integration": "enabled",
         "integration_scope": "main_chat_instruction_protocol",
