@@ -30,7 +30,18 @@ function renderGoals(goals){
   card.append(make('strong','',goal.title));
   if(goal.description)card.append(make('p','',goal.description));
   card.append(make('small','',('Приоритет: '+goal.priority+'/5')+' · '+(goal.status==='active'?'Активна':goal.status==='paused'?'Приостановлена':goal.status==='completed'?'Завершена':'Отменена')));
+  card.append(make('small','', 'Прогресс: '+Number(goal.progress||0)+'%'));
   if(goal.status==='active'){
+   const progress=make('input','');progress.type='range';progress.min='0';progress.max='100';progress.step='5';progress.value=String(Number(goal.progress||0));progress.setAttribute('aria-label','Прогресс цели '+goal.title);
+   const next=make('input','');next.type='text';next.maxLength=500;next.placeholder='Следующий шаг';next.value=goal.next_step||'';next.setAttribute('aria-label','Следующий шаг по цели '+goal.title);
+   const saveProgress=make('button','','Сохранить прогресс');
+   saveProgress.type='button';
+   saveProgress.addEventListener('click',async()=>{
+    saveProgress.disabled=true;
+    try{await api('/v1/consciousness/goals/'+encodeURIComponent(goal.id),'PATCH',{progress:Number(progress.value),next_step:next.value});await refresh();}
+    catch(error){setStatus(error.message);saveProgress.disabled=false;}
+   });
+   card.append(progress,next,saveProgress);
    const finish=make('button','','Завершить цель');
    finish.type='button';
    finish.addEventListener('click',async()=>{
@@ -117,5 +128,69 @@ $('versalConsciousnessExperienceForm')?.addEventListener('submit',async event=>{
   await refresh();
  }catch(error){setStatus(error.message);}
  finally{button.disabled=false;}
+});
+
+function renderReport(container,report,kind){
+ container.replaceChildren();
+ const summary=make('p','consciousness-report-summary',report.summary||'Отчёт без итогового резюме.');
+ container.append(summary);
+ const groups=kind==='analysis'
+  ? [['Сильные стороны',report.strengths],['Повторяющиеся ошибки и риски',report.failure_patterns],['Извлечённые уроки',report.lessons],['Следующие действия',report.next_actions]]
+  : [['Предположения',report.assumptions],['Неизвестные факторы',report.unknowns]];
+ for(const [heading,items] of groups){
+  if(!Array.isArray(items)||!items.length)continue;
+  container.append(make('strong','consciousness-report-heading',heading));
+  const list=make('ul','consciousness-report-list');
+  for(const item of items)list.append(make('li','',item));
+  container.append(list);
+ }
+ if(kind==='forecast'&&Array.isArray(report.outcomes)){
+  container.append(make('strong','consciousness-report-heading','Возможные исходы'));
+  for(const outcome of report.outcomes){
+   const card=make('article','consciousness-entry');
+   card.append(make('strong','',outcome.title+' · вероятность: '+({low:'низкая',medium:'средняя',high:'высокая'}[outcome.likelihood]||'не определена')));
+   if(outcome.impact)card.append(make('p','',outcome.impact));
+   if(outcome.signals?.length)card.append(make('p','','Ранние сигналы: '+outcome.signals.join('; ')));
+   if(outcome.mitigation)card.append(make('p','','Снижение риска: '+outcome.mitigation));
+   container.append(card);
+  }
+  container.append(make('p','consciousness-note','Это сценарная оценка, а не гарантия будущего.'));
+ }
+}
+$('runConsciousnessAnalysis')?.addEventListener('click',async()=>{
+ const button=$('runConsciousnessAnalysis');button.disabled=true;
+ const target=$('consciousnessAnalysisReport');target.replaceChildren(make('p','consciousness-note','Анализирую сохранённые цели и опыт…'));
+ try{
+  const result=await api('/v1/consciousness/analyze','POST',{max_records:20});
+  if(!result.analyzed){target.replaceChildren(make('p','consciousness-note',result.note||'Недостаточно данных для анализа.'));}
+  else{renderReport(target,result.report,'analysis');setStatus('Самоанализ сохранён. Выводы основаны на '+result.report.evidence_count+' записях опыта и '+result.report.goal_count+' целях.');}
+ }catch(error){target.replaceChildren(make('p','consciousness-note',error.message));setStatus(error.message);}
+ finally{button.disabled=false;}
+});
+$('runConsciousnessForecast')?.addEventListener('click',async()=>{
+ const button=$('runConsciousnessForecast');button.disabled=true;
+ const target=$('consciousnessForecastReport');target.replaceChildren(make('p','consciousness-note','Оцениваю сценарий…'));
+ try{
+  const scenario=$('consciousnessForecastScenario').value.trim();
+  const result=await api('/v1/consciousness/forecast','POST',{scenario,horizon:$('consciousnessForecastHorizon').value});
+  renderReport(target,result.forecast,'forecast');
+  setStatus('Прогноз сохранён. Проверь допущения и неизвестные факторы.');
+ }catch(error){target.replaceChildren(make('p','consciousness-note',error.message));setStatus(error.message);}
+ finally{button.disabled=false;}
+});
+$('runConsciousnessLearningCycle')?.addEventListener('click',async()=>{
+ const button=$('runConsciousnessLearningCycle');button.disabled=true;
+ const sessionId=localStorage.getItem('nexus_session_id')||'';
+ try{
+  if(!sessionId)throw new Error('Сначала открой диалог VERSAL.');
+  setStatus('Провожу регрессионную проверку и анализирую диалог…');
+  const tests=await api('/v1/learning/experiments/run','POST',{session_id:sessionId});
+  const reflection=await api('/v1/learning/reflect','POST',{session_id:sessionId});
+  setStatus('Проверки: '+tests.passed+'/'+tests.total+'. Предложений для ручной проверки: '+(reflection.created||0)+'. Рабочая версия не менялась.');
+ }catch(error){setStatus('Цикл улучшения не завершён: '+error.message);}
+ finally{button.disabled=false;}
+});
+$('openSelfLearningFromConsciousness')?.addEventListener('click',()=>{
+ $('openSelfLearning')?.click();
 });
 })();

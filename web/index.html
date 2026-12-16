@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
 <title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=60"><link rel="stylesheet" href="versal-universe-v70.css?v=17"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
-<link rel="stylesheet" href="bottom-nav-v60.css?v=66"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=6"><link rel="stylesheet" href="consciousness.css?v=2"><style>
+<link rel="stylesheet" href="bottom-nav-v60.css?v=66"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=6"><link rel="stylesheet" href="consciousness.css?v=3"><style>
 .server-control-panel{position:fixed;z-index:35;inset:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 86px);overflow:auto;padding:20px 16px 24px;border:1px solid rgba(115,183,255,.25);border-radius:24px;background:rgba(7,13,28,.97);color:#f4f8ff;box-shadow:0 18px 70px #000b;backdrop-filter:blur(22px)}
 .server-control-panel[hidden]{display:none}
 .server-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
@@ -249,6 +249,23 @@ profit = price * units - cost</textarea><small>По одной формуле в
    </div>
    <div id="versalConsciousnessStatus" class="consciousness-status" role="status" aria-live="polite">Открой панель, чтобы загрузить состояние.</div>
    <div class="consciousness-actions"><button id="refreshConsciousness" type="button">↻ Обновить состояние</button></div>
+   <section class="consciousness-workbench" aria-label="Самоанализ и прогнозирование VERSAL">
+    <h4>Самоанализ VERSAL</h4>
+    <p class="consciousness-note">Критический разбор сохранённых целей и записей опыта: сильные стороны, повторяющиеся ошибки, уроки и следующие шаги.</p>
+    <button id="runConsciousnessAnalysis" type="button">✦ Провести самоанализ</button>
+    <div id="consciousnessAnalysisReport" class="consciousness-report" aria-live="polite"></div>
+    <h4>Предвидение последствий</h4>
+    <textarea id="consciousnessForecastScenario" maxlength="3000" placeholder="Опиши ситуацию или решение, последствия которого нужно оценить…"></textarea>
+    <select id="consciousnessForecastHorizon" aria-label="Горизонт прогноза"><option value="short">Ближайшее время</option><option value="medium" selected>Среднесрочный</option><option value="long">Долгосрочный</option></select>
+    <button id="runConsciousnessForecast" type="button">◎ Оценить возможные последствия</button>
+    <div id="consciousnessForecastReport" class="consciousness-report" aria-live="polite"></div>
+    <h4>Саморазвитие и проверка</h4>
+    <p class="consciousness-note">Запуск проверяет фильтр безопасных улучшений и анализирует текущий диалог. Предложения не включаются автоматически.</p>
+    <div class="consciousness-actions">
+     <button id="runConsciousnessLearningCycle" type="button">✦ Запустить цикл улучшения</button>
+     <button id="openSelfLearningFromConsciousness" type="button">Открыть предложения и одобрение</button>
+    </div>
+   </section>
    <form id="versalConsciousnessGoalForm" class="consciousness-form">
     <h4>Новая долгосрочная цель</h4>
     <input id="consciousnessGoalTitle" maxlength="160" placeholder="Например: улучшить качество исследований" required>
@@ -532,5 +549,5 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
 <script src="account-auth.js?v=2"></script><script src="versal-modules.js?v=7"></script><script src="./evolution-engine.js?v=7"></script><script src="scientific-lab.js?v=2"></script><script src="autonomous-research.js?v=2"></script><script src="device-compatibility.js?v=3"></script>
 <script src="versal-universe-v70.js?v=15"></script>
 <script type="module" src="versal-avatar-3d-v90.js?v=43"></script>
-<script src="consciousness.js?v=2"></script>
+<script src="consciousness.js?v=3"></script>
 </body></html>
