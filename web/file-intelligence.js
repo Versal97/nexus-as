@@ -94,22 +94,37 @@
       updateSelectedStatus();
       const files=Array.from($('#chatFileInput').files||[]);
       if(!files.length)return;
+      // Open the workbench immediately after a file is selected. On iPhone,
+      // selecting a file and attaching it to chat must not be the same action.
+      const panel=$('#versalFileWorkbench');
+      if(panel)panel.hidden=false;
       let saved=0;
+      let firstPreview=null;
+      const rejected=[];
       for(const file of files) {
         const extension=ext(file.name);
-        if(!ACCEPTED.has(extension)||!file.size||file.size>MAX_FILE) continue;
+        if(!ACCEPTED.has(extension)){rejected.push(file.name+': формат не поддерживается');continue;}
+        if(!file.size){rejected.push(file.name+': файл пустой');continue;}
+        if(file.size>MAX_FILE){rejected.push(file.name+': больше 40 МБ');continue;}
         try {
           const all=await getAll();
           const used=all.reduce((sum,d)=>sum+(d.size||0),0);
           const existing=all.find(d=>d.name===file.name&&d.size===file.size&&d.modified===file.lastModified);
-          if(existing) { saved++; continue; }
+          if(existing) { saved++; if(!firstPreview)firstPreview=existing; continue; }
           if(used+file.size>MAX_LIBRARY) { status('Библиотека заполнена (лимит 200 МБ). Файл останется прикреплённым к текущему сообщению, но не будет сохранён в библиотеке.'); continue; }
-          await put({id:crypto.randomUUID(),name:file.name,size:file.size,type:file.type,modified:file.lastModified,added:Date.now(),blob:file});
+          const doc={id:crypto.randomUUID(),name:file.name,size:file.size,type:file.type,modified:file.lastModified,added:Date.now(),blob:file};
+          await put(doc);
           saved++;
+          if(!firstPreview)firstPreview=doc;
         } catch(error) { status('Не удалось сохранить файл локально: '+(error.message||'ошибка хранилища')); }
       }
       await refreshLibrary();
-      if(saved) status('Добавлено в локальную библиотеку: '+saved+'.');
+      if(firstPreview){
+        try{await showPreview(firstPreview);}
+        catch(error){status('Файл сохранён, но предпросмотр не удался: '+(error.message||'ошибка просмотра'));}
+      }
+      if(rejected.length)status('Не удалось открыть: '+rejected.join('; '));
+      else if(saved&&!firstPreview)status('Файл сохранён. Выбери «Просмотр» в списке библиотеки.');
     });
     $('#chatFileInput')?.addEventListener('change',()=>{ $('.vfi-foot [data-action="analyze"]',panel).disabled=!($('#chatFileInput')?.files?.length); });
   }
@@ -151,8 +166,11 @@
     const extension=ext(doc.name);
     if(extension==='pdf'){
       previewUrl=URL.createObjectURL(doc.blob);
-      const frame=document.createElement('iframe');frame.className='vfi-pdf';frame.src=previewUrl+'#toolbar=1&navpanes=0';frame.title='Предпросмотр PDF';root.append(frame);
-      status('PDF открыт в просмотрщике браузера. Для анализа отправь файл в чат.');
+      const tools=document.createElement('div');tools.className='vfi-pdf-actions';
+      const openLink=document.createElement('a');openLink.href=previewUrl;openLink.target='_blank';openLink.rel='noopener';openLink.textContent='Открыть PDF отдельно';openLink.className='vfi-pdf-open';
+      tools.append(openLink);root.append(tools);
+      const frame=document.createElement('iframe');frame.className='vfi-pdf';frame.src=previewUrl+'#toolbar=1&navpanes=0';frame.title='Предпросмотр PDF';frame.setAttribute('loading','eager');root.append(frame);
+      status('PDF загружен. Если встроенное окно Safari пустое, нажми «Открыть PDF отдельно».');
     } else if(['txt','md','csv'].includes(extension)){
       const reader=new FileReader();
       reader.onload=()=>{if(!root.isConnected)return;const value=safeText(reader.result);if(extension==='csv')renderCsv(root,value);else{const pre=document.createElement('pre');pre.className='vfi-text';pre.textContent=value.slice(0,200000);root.append(pre);}};
