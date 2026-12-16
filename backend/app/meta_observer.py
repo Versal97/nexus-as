@@ -1,7 +1,8 @@
-"""Standalone, reusable VERSAL Meta-Observer audit service.
+"""Reusable VERSAL Meta-Observer for chat and standalone audits.
 
 The observer evaluates deterministic presentation/process signals only. It does
-not verify factual correctness, browse sources, retain answers, or change state.
+not verify factual correctness, browse sources, retain a separate answer copy,
+or change state.
 """
 from typing import Literal
 
@@ -10,6 +11,36 @@ from pydantic import BaseModel, Field
 
 from .omni_intelligence import observe_outputs
 from .security import auth
+
+MAX_CHAT_AUDIT_CHARS = 12000
+
+
+def audit_chat_answer(task: str, answer: str, stakes: str = "normal") -> dict:
+    """Audit a completed chat answer without another model/provider call."""
+    text = str(answer or "")
+    report = observe_outputs([{
+        "provider": "versal-core",
+        "status": "completed" if text.strip() else "failed",
+        "answer": text[:MAX_CHAT_AUDIT_CHARS],
+    }], stakes)
+    report["input_truncated"] = len(text) > MAX_CHAT_AUDIT_CHARS
+    report["chat_integration"] = True
+    return report
+
+
+def meta_observer_chat_note(report: dict) -> str:
+    """Return a concise user-facing note only when risk requires escalation."""
+    priority = report.get("review_priority", "normal")
+    if priority not in {"high", "critical"}:
+        return ""
+    level = "критический" if priority == "critical" else "высокий"
+    note = (
+        f"Meta-Observer VERSAL: {level} уровень риска — требуется проверка человеком. "
+        "Модуль оценил только структуру и языковые сигналы; фактическая точность и источники не проверялись."
+    )
+    if report.get("input_truncated"):
+        note += " Для аудита использована только часть ответа."
+    return note
 
 router = APIRouter(prefix="/v1/meta-observer", tags=["VERSAL Meta-Observer"])
 
@@ -29,8 +60,10 @@ class MetaObserverAuditIn(BaseModel):
 def meta_observer_status():
     return {
         "engine": "VERSAL META-OBSERVER",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "available": True,
+        "chat_integration": True,
+        "integration_scope": "main_chat_post_generation_audit",
         "mode": "deterministic_heuristics",
         "checks": [
             "answer_length_signal",
