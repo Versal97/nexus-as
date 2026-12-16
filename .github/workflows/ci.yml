@@ -28,7 +28,7 @@ jobs:
       - name: Check Python syntax
         run: |
           python -m compileall -q backend/app backend/tests
-          python -m py_compile scripts/versal_code_agent.py
+          python -m py_compile scripts/versal_code_agent.py scripts/versal_train_lora.py scripts/versal_training_data.py
       - name: Test capability registry
         run: python -m unittest backend.tests.test_capability_registry -v
       - name: Test GitHub Actions evidence
