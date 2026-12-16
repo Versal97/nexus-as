@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
 <title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=57"><link rel="stylesheet" href="versal-universe-v70.css?v=17"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
-<link rel="stylesheet" href="bottom-nav-v60.css?v=64"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=5"><style>
+<link rel="stylesheet" href="bottom-nav-v60.css?v=65"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=5"><style>
 .server-control-panel{position:fixed;z-index:35;inset:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 86px);overflow:auto;padding:20px 16px 24px;border:1px solid rgba(115,183,255,.25);border-radius:24px;background:rgba(7,13,28,.97);color:#f4f8ff;box-shadow:0 18px 70px #000b;backdrop-filter:blur(22px)}
 .server-control-panel[hidden]{display:none}
 .server-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
@@ -214,6 +214,7 @@ profit = price * units - cost</textarea><small>По одной формуле в
 <nav class="versal-bottom-nav" aria-label="Основная навигация">
 <button type="button" class="nav-active" data-nav="home"><span class="nav-icon crown-icon">♛</span><span>Главная</span></button>
 <button type="button" data-nav="tools"><span class="nav-icon">◇</span><span>Инструменты</span></button>
+<button type="button" data-nav="memory" aria-label="Открыть проектную память" title="Проектная память"><span class="nav-icon" aria-hidden="true">▤</span><span>Память</span></button>
 <button type="button" data-nav="history"><span class="nav-icon">◷</span><span>История</span></button>
 <button type="button" data-nav="profile"><span class="nav-icon">♙</span><span>Профиль</span></button>
 <button type="button" data-nav="servers"><span class="nav-icon">▣</span><span>Серверы</span></button>
@@ -225,10 +226,19 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
  document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(item=>item.classList.toggle('nav-active',item===button));
  if(nav==='home'){document.getElementById('toolsPanel').hidden=true;document.getElementById('historyPanel').hidden=true;const evolution=document.getElementById('evolutionEnginePanel');evolution.hidden=!evolution.hidden;if(!evolution.hidden){document.getElementById('chat').scrollTo({top:0,behavior:'smooth'});document.getElementById('refreshEvolutionEngine')?.click();}}
  if(nav==='tools'){document.getElementById('evolutionEnginePanel').hidden=true;const panel=document.getElementById('toolsPanel');panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden));}
+ if(nav==='memory'){
+  document.getElementById('evolutionEnginePanel').hidden=true;
+  document.getElementById('historyPanel').hidden=true;
+  const panel=document.getElementById('toolsPanel');
+  panel.hidden=false;
+  document.getElementById('versalWorkspace')?.scrollIntoView({behavior:'smooth',block:'start'});
+  button.setAttribute('aria-expanded','true');
+ }
  if(nav==='history'){document.getElementById('toolsPanel').hidden=true;document.getElementById('evolutionEnginePanel').hidden=true;}
  if(nav==='servers'){document.getElementById('evolutionEnginePanel').hidden=true;document.getElementById('toolsPanel').hidden=true;document.getElementById('historyPanel').hidden=true;const panel=document.getElementById('serverControlPanel');panel.hidden=!panel.hidden;if(!panel.hidden)window.versalLoadRenderServices?.();}
  if(nav==='profile'){document.getElementById('evolutionEnginePanel').hidden=true;document.getElementById('toolsPanel').hidden=true;}
  if(nav!=='tools')document.querySelector('[data-nav="tools"]').setAttribute('aria-expanded','false');
+ if(nav!=='memory')document.querySelector('[data-nav="memory"]')?.setAttribute('aria-expanded','false');
  if(nav==='history'){const history=document.getElementById('historyPanel');history.hidden=!history.hidden;if(!history.hidden){window.renderHistoryList?.();document.getElementById('historySearch')?.focus();}}
  if(nav==='profile'){
   const settings=document.getElementById('settings');
