@@ -631,12 +631,12 @@ def chat(body: ChatIn, principal: dict = Depends(auth)):
     )
     instructions = add_cognitive_protocol(instructions)
     try:
-        instructions += "\\n\\n" + build_consciousness_guidance(
+        instructions += "\n\n" + build_consciousness_guidance(
             principal, body.session_id, body.message
         )
     except Exception as exc:
         logger.warning("VERSAL consciousness context unavailable: %s", type(exc).__name__)
-        instructions += "\\n\\nМОДЕЛЬ НЕПРЕРЫВНОСТИ VERSAL НЕ ДОСТУПНА: не выдумывай сохранённые цели или опыт."
+        instructions += "\n\nМОДЕЛЬ НЕПРЕРЫВНОСТИ VERSAL НЕ ДОСТУПНА: не выдумывай сохранённые цели или опыт."
     if body.project_id:
         instructions += "\n\n" + build_project_context(body.project_id, body.session_id)
     if body.include_runtime_diagnostics:
@@ -676,10 +676,10 @@ def chat(body: ChatIn, principal: dict = Depends(auth)):
     approved_learning = get_active_learning_instruction(body.session_id)
     if approved_learning:
         instructions += (
-            "\\n\\nОДОБРЕННАЯ ВЕРСИЯ ПОВЕДЕНИЯ VERSAL\\n"
+            "\n\nОДОБРЕННАЯ ВЕРСИЯ ПОВЕДЕНИЯ VERSAL\n"
             "Следующее правило было отдельно проверено и вручную включено владельцем "
             "этой сессии. Применяй его только если оно не противоречит текущему запросу, "
-            "фактам, системным правилам или требованиям безопасности:\\n- "
+            "фактам, системным правилам или требованиям безопасности:\n- "
             + approved_learning
         )
     if body.web_search:
