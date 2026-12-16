@@ -186,5 +186,73 @@ class KnowledgeResearchTests(unittest.TestCase):
         self.assertEqual(citations[0]["domain"], "good.example")
 
 
+    def test_autonomous_research_plans_bounded_questions_and_saves_pending_only(self):
+        plan = {
+            "subquestions": [
+                {"question": "Какие исходные данные подтверждают гипотезу?", "purpose": "Проверка данных", "evidence_target": "Первичные наборы данных"},
+                {"question": "Какие независимые исследования опровергают гипотезу?", "purpose": "Поиск контрпримеров", "evidence_target": "Репликации и отрицательные результаты"},
+                {"question": "Какие практические применения существуют?", "purpose": "Проверка применимости", "evidence_target": "Контролируемые испытания"},
+                {"question": "Лишний вопрос, который не должен выполняться?", "purpose": "Лимит", "evidence_target": "Не используется"},
+            ]
+        }
+        responses = [
+            FakeResponse(json.dumps(plan), []),
+            FakeResponse("Подтверждающая сводка.", ["https://one.example/a", "https://two.example/b"]),
+            FakeResponse("Контрпримерная сводка.", ["https://three.example/a", "https://four.example/b"]),
+        ]
+
+        class SequenceClient:
+            def __init__(self, values):
+                self.responses = self
+                self.values = list(values)
+                self.calls = []
+            def create(self, **kwargs):
+                self.calls.append(kwargs)
+                if not self.values:
+                    raise AssertionError("Unexpected provider call")
+                return self.values.pop(0)
+
+        fake = SequenceClient(responses)
+        with patch.object(knowledge, "client", fake):
+            result = knowledge.autonomous_research(
+                knowledge.AutonomousResearchIn(
+                    session_id="session-a",
+                    question="Исследуй проверяемость этой научной гипотезы",
+                    max_subquestions=2,
+                )
+            )
+        self.assertEqual(result["planned_count"], 2)
+        self.assertEqual(result["saved_pending_count"], 2)
+        self.assertTrue(result["approval_required"])
+        self.assertFalse(result["automatic_approval"])
+        self.assertFalse(result["memory_writes"])
+        self.assertEqual(len(fake.calls), 3)
+        with self.connect() as db:
+            rows = db.execute("SELECT status, session_id FROM knowledge_research ORDER BY id").fetchall()
+            self.assertEqual(len(rows), 2)
+            self.assertTrue(all(row["status"] == "pending" for row in rows))
+            self.assertTrue(all(row["session_id"] == "session-a" for row in rows))
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM memories").fetchone()[0], 0)
+
+    def test_autonomous_research_rejects_duplicate_or_insufficient_plan(self):
+        plan = {"subquestions": [
+            {"question": "Один и тот же вопрос для проверки", "purpose": "A", "evidence_target": "A"},
+            {"question": "Один и тот же вопрос для проверки", "purpose": "B", "evidence_target": "B"},
+        ]}
+        class PlannerClient:
+            def __init__(self):
+                self.responses = self
+            def create(self, **kwargs):
+                return FakeResponse(json.dumps(plan), [])
+        with patch.object(knowledge, "client", PlannerClient()):
+            with self.assertRaises(HTTPException) as raised:
+                knowledge.autonomous_research(
+                    knowledge.AutonomousResearchIn(question="Проверь этот научный вопрос подробно")
+                )
+        self.assertEqual(raised.exception.status_code, 502)
+        with self.connect() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM knowledge_research").fetchone()[0], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
