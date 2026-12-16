@@ -47,6 +47,7 @@ from .evolution_lab_v4 import router as evolution_lab_v4_router, init_evolution_
 from .ci_evidence import router as ci_evidence_router, fetch_ci_status
 from .meta_intelligence import router as meta_intelligence_router
 from .meta_architecture import router as meta_architecture_router
+from .superintelligence import router as superintelligence_router
 from .meta_architecture import build_meta_architecture_guidance
 from .genesis_engine import router as genesis_router
 from .research_knowledge import router as knowledge_router, init_knowledge_db
@@ -166,6 +167,7 @@ app.include_router(evolution_lab_v4_router)
 app.include_router(ci_evidence_router)
 app.include_router(meta_intelligence_router)
 app.include_router(meta_architecture_router)
+app.include_router(superintelligence_router)
 app.include_router(genesis_router)
 app.include_router(knowledge_router)
 app.include_router(skills_router)
