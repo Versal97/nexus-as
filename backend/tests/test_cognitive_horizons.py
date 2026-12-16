@@ -1,7 +1,11 @@
+import pathlib
 import unittest
 from pydantic import ValidationError
 
 from backend.app.horizon_engine import HORIZONS, HorizonPlanIn, build_horizon_plan
+
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 class CognitiveHorizonsTests(unittest.TestCase):
@@ -40,11 +44,38 @@ class CognitiveHorizonsTests(unittest.TestCase):
         self.assertFalse(policy["production_changes"])
         self.assertFalse(policy["automatic_approval"])
 
+    def test_handoff_pipeline_is_ordered_and_gated(self):
+        result = build_horizon_plan(HorizonPlanIn(objective="Построить интеллектуальную систему"))
+        pipeline = result["handoff_pipeline"]
+        self.assertEqual([item["stage"] for item in pipeline], list(range(1, 8)))
+        self.assertEqual(pipeline[1]["endpoint"], "POST /v1/knowledge/research")
+        self.assertEqual(pipeline[2]["status"], "human_gate")
+        self.assertEqual(pipeline[3]["status"], "available_after_approval")
+        self.assertEqual(pipeline[6]["status"], "human_gate")
+        self.assertEqual(result["pipeline_execution"], "plan_only")
+
     def test_input_limits(self):
         with self.assertRaises(ValidationError):
             HorizonPlanIn(objective="ok")
         with self.assertRaises(ValidationError):
             HorizonPlanIn(objective="Valid objective", max_horizons=21)
+
+ 
+class CognitiveHorizonsFrontendContractTests(unittest.TestCase):
+    def test_frontend_uses_the_same_auth_keys_as_main_chat(self):
+        script = (ROOT / "web" / "cognitive-horizons.js").read_text(encoding="utf-8")
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("storageGet('nexus_token')", app)
+        self.assertIn("safeGet('nexus_token')", script)
+        self.assertIn("safeGet('nexus_server')", script)
+        self.assertNotIn("nexus_service_token", script)
+
+    def test_frontend_renders_the_handoff_pipeline(self):
+        script = (ROOT / "web" / "cognitive-horizons.js").read_text(encoding="utf-8")
+        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("renderPipeline(data.handoff_pipeline)", script)
+        self.assertIn('id="horizonsPipeline"', page)
+        self.assertIn("cognitive-horizons.js?v=1", page)
 
 
 if __name__ == "__main__":
