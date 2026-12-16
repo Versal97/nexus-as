@@ -23,7 +23,10 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("app.js?v=133", page)
         self.assertIn("./app.js?v=133", worker)
         self.assertIn("./project-workspaces.js?v=1", worker)
-        self.assertIn("nexus-pwa-v151", worker)
+        self.assertIn("nexus-pwa-v152", worker)
+        self.assertIn('data-versal-module="intelligence"', page)
+        self.assertIn("versal-modules.js?v=6", page)
+        self.assertIn("./versal-modules.js?v=6", worker)
 
 
 if __name__ == "__main__":

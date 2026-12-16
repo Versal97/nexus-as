@@ -124,5 +124,23 @@ class CapabilityRegistryTests(unittest.TestCase):
             self.assertEqual(item["verification"]["automated_test_result"], "not_reported_by_runtime")
 
 
+
+    def test_intelligence_core_modules_are_registered_truthfully(self):
+        paths = [
+            "/v1/cognitive/council/status", "/v1/cognitive/council",
+            "/v1/chat",
+            "/v1/knowledge/items/{item_id}/audit", "/v1/knowledge/audits",
+            "/v1/workspaces/status", "/v1/workspaces", "/v1/workspaces/{project_id}",
+        ]
+        snapshot = build_capability_registry(paths, provider_configured=True)
+        items = {item["id"]: item for item in snapshot["items"]}
+        for capability in ("cognitive_council", "answer_verification", "knowledge_auditor", "project_workspaces"):
+            self.assertIn(capability, items)
+            self.assertEqual(items[capability]["verification"]["route_registration"], "passed")
+        self.assertEqual(items["project_workspaces"]["status"], "available")
+        self.assertEqual(items["cognitive_council"]["status"], "partial")
+        self.assertEqual(items["answer_verification"]["status"], "partial")
+        self.assertEqual(items["knowledge_auditor"]["status"], "partial")
+
 if __name__ == "__main__":
     unittest.main()
