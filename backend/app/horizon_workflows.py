@@ -237,13 +237,13 @@ def checkpoint_workflow(workflow_id: str, body: WorkflowCheckpointIn):
             **artifact,
             "note": body.note.strip(),
         })
-        db.execute(
+        cursor = db.execute(
             "UPDATE horizon_workflows SET checkpoints_json=?, current_stage=?, status=?, "
             "updated_at=CURRENT_TIMESTAMP WHERE id=? AND session_id=? AND current_stage=?",
             (json.dumps(checkpoints, ensure_ascii=False), body.stage, status,
              workflow_id, body.session_id, expected - 1),
         )
-        if db.total_changes < 1:
+        if cursor.rowcount != 1:
             raise HTTPException(409, "Состояние процесса изменилось; обнови его и повтори.")
     return {
         "workflow_id": workflow_id,
