@@ -946,7 +946,7 @@ async function send(){
     const response=await fetch(server+'/v1/chat',{
       method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'text/event-stream'},
-      body:JSON.stringify({message,image_data:imageData,session_id:requestSession,project_id:storageGet("versal_active_project_"+requestSession)||null,model:modelSelect.value,reasoning_effort:reasoningSelect.value,memory:readMemoryItems().map(item=>item.content),feedback_preferences:readFeedbackPreferences(),web_search:webSearchToggle?.checked===true,include_runtime_diagnostics:includeRuntimeDiagnostics}),
+      body:JSON.stringify({message,image_data:imageData,session_id:requestSession,project_id:storageGet("versal_active_project_"+requestSession)||null,model:modelSelect.value,reasoning_effort:reasoningSelect.value,memory:readMemoryItems().map(item=>item.content),feedback_preferences:readFeedbackPreferences(),web_search:webSearchToggle?.checked===true,verify_answer:verifyAnswerToggle?.checked===true,include_runtime_diagnostics:includeRuntimeDiagnostics}),
       signal:controller.signal
     });
     if(!response.ok)throw new Error((await responseJson(response)).detail||`Ошибка сервера: HTTP ${response.status}`);
@@ -967,7 +967,7 @@ async function send(){
         waiting.textContent+=data.delta;assistantAnswer+=data.delta;
         chat.scrollTop=chat.scrollHeight;
       }
-      if(data.done){completed=true;assistantMessageId=data.message_id||null;}
+      if(data.verification_note){waiting.textContent+=(waiting.textContent?'\\n\\n':'')+data.verification_note;chat.scrollTop=chat.scrollHeight;}\n      if(data.done){completed=true;assistantMessageId=data.message_id||null;}
     };
     while(true){
       const {value,done}=await reader.read();
