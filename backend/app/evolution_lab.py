@@ -377,6 +377,7 @@ def init_evolution_engine_db():
 
 class EvolutionCycleIn(_BaseModel):
     session_id: str = _Field(default="default", min_length=1, max_length=128)
+    trigger_type: str = _Field(default="manual", pattern="^(manual|scheduled)$")
 
 
 class EvolutionDecisionIn(_BaseModel):
@@ -437,11 +438,16 @@ def evolution_engine_status(session_id: str = Query(default="default", min_lengt
         pending = db.execute("SELECT COUNT(*) AS n FROM evolution_engine_proposals WHERE session_id=? AND status='pending'", (session_id,)).fetchone()["n"]
         approved = db.execute("SELECT COUNT(*) AS n FROM evolution_engine_proposals WHERE session_id=? AND status='approved'", (session_id,)).fetchone()["n"]
         rejected = db.execute("SELECT COUNT(*) AS n FROM evolution_engine_proposals WHERE session_id=? AND status='rejected'", (session_id,)).fetchone()["n"]
+    with connect() as db:
+        latest_cycle = db.execute("SELECT id, trigger_type, status, created_at FROM evolution_engine_cycles WHERE session_id=? ORDER BY created_at DESC LIMIT 1", (session_id,)).fetchone()
+        scheduled_cycles = db.execute("SELECT COUNT(*) AS n FROM evolution_engine_cycles WHERE session_id=? AND trigger_type='scheduled'", (session_id,)).fetchone()["n"]
     return {
         "engine": "VERSAL AUTONOMOUS EVOLUTION ENGINE",
         "version": EVOLUTION_ENGINE_VERSION,
         "state": "operational",
         "cycles_completed": cycles,
+        "latest_cycle": dict(latest_cycle) if latest_cycle else None,
+        "scheduled_cycles_completed": scheduled_cycles,
         "proposals": {"pending": pending, "approved": approved, "rejected": rejected},
         "automation": {
             "runtime_inventory": True,
@@ -449,6 +455,8 @@ def evolution_engine_status(session_id: str = Query(default="default", min_lengt
             "adaptive_benchmark_feedback": True,
             "dialogue_quality_feedback": True,
             "persistent_audit_log": True,
+            "scheduled_proposal_cycles": True,
+            "scheduler_interval_hours": 1,
             "automatic_code_execution": False,
             "automatic_production_changes": False,
             "automatic_deployment": False,
@@ -610,8 +618,8 @@ def run_evolution_cycle(body: EvolutionCycleIn):
     created = []
     with connect() as db:
         db.execute(
-            "INSERT INTO evolution_engine_cycles(id, session_id, trigger_type, status, inventory_json) VALUES (?, ?, 'manual', 'completed', ?)",
-            (cycle_id, session_id, json.dumps(inventory, ensure_ascii=False)),
+            "INSERT INTO evolution_engine_cycles(id, session_id, trigger_type, status, inventory_json) VALUES (?, ?, ?, 'completed', ?)",
+            (cycle_id, session_id, body.trigger_type, json.dumps(inventory, ensure_ascii=False)),
         )
         for idea in [*_ENGINE_IDEAS, *_adaptive_evolution_ideas(session_id)]:
             # A proposal key is a stable identity: once shown, never show it again,
@@ -634,6 +642,7 @@ def run_evolution_cycle(body: EvolutionCycleIn):
         )
     return {
         "cycle_id": cycle_id,
+        "trigger_type": body.trigger_type,
         "status": "completed",
         "inventory": inventory,
         "created_proposals": created,
@@ -645,6 +654,29 @@ def run_evolution_cycle(body: EvolutionCycleIn):
         "memory_content_read": False,
         "note": "Предложения учитывают только агрегированные оценки benchmark и диалога. Это не означает, что код уже написан или опубликован.",
     }
+
+
+@router.get("/engine/cycles", dependencies=[Depends(auth)])
+def evolution_engine_cycles(
+    session_id: str = Query(default="default", min_length=1, max_length=128),
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id, trigger_type, status, inventory_json, created_at "
+            "FROM evolution_engine_cycles WHERE session_id=? ORDER BY created_at DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+    items = []
+    for row in rows:
+        item = dict(row)
+        try:
+            item["inventory"] = json.loads(item.pop("inventory_json"))
+        except (TypeError, ValueError):
+            item["inventory"] = {}
+            item.pop("inventory_json", None)
+        items.append(item)
+    return {"items": items, "count": len(items)}
 
 
 @router.get("/engine/proposals", dependencies=[Depends(auth)])
