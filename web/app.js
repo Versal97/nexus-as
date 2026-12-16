@@ -161,9 +161,12 @@ const voiceEngineSelect=$('#voiceEngineSelect');
 const voiceMiniMaxVoice=$('#voiceMiniMaxVoice');
 const voiceTimbre=$('#voiceTimbre'),voicePitch=$('#voicePitch'),voiceIntensity=$('#voiceIntensity'),voiceSpeed=$('#voiceSpeed'),voiceEmotion=$('#voiceEmotion');
 const voiceEngineStatus=$('#voiceEngineStatus');
+const voiceAccentMode=$('#voiceAccentMode');
+const voiceAccentKey='versal_voice_accent_v1';
+if(voiceAccentMode){voiceAccentMode.value=storageGet(voiceAccentKey)||'neutral_ru';voiceAccentMode.addEventListener('change',()=>storageSet(voiceAccentKey,voiceAccentMode.value));}
 const voiceAdvancedKey='versal_voice_advanced_v1';
 function readVoiceSettings(){
- return {engine:voiceEngineSelect?.value||'openai',minimax_voice_id:voiceMiniMaxVoice?.value||'Friendly_Person',
+ return {accent_mode:voiceAccentMode?.value||'neutral_ru',engine:voiceEngineSelect?.value||'openai',minimax_voice_id:voiceMiniMaxVoice?.value||'Friendly_Person',
   timbre:Number(voiceTimbre?.value||0),pitch:Number(voicePitch?.value||0),intensity:Number(voiceIntensity?.value||0),
   speed:Number(voiceSpeed?.value||1),emotion:voiceEmotion?.value||null};
 }

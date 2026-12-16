@@ -237,6 +237,7 @@ class SpeechIn(BaseModel):
     text: str = Field(min_length=1, max_length=12000)
     voice: Literal["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse"] = "coral"
     instructions: Optional[str] = Field(default=None, max_length=1000)
+    accent_mode: Literal["neutral_ru", "natural"] = "neutral_ru"
     engine: Literal["openai", "minimax", "elevenlabs"] = "openai"
     minimax_voice_id: MINIMAX_VOICE_IDS = "Friendly_Person"
     eleven_voice_id: Optional[str] = Field(default=None, max_length=128)
@@ -984,7 +985,7 @@ def _synthesize_elevenlabs_speech(body: SpeechIn) -> Response:
     request = urllib.request.Request(
         "https://api.elevenlabs.io/v1/text-to-speech/" + urllib.parse.quote(body.eleven_voice_id, safe="") +
         "?output_format=mp3_44100_128&enable_logging=false",
-        data=json.dumps({"text": body.text, "model_id": "eleven_multilingual_v2"}).encode("utf-8"),
+        data=json.dumps({"text": body.text, "model_id": "eleven_multilingual_v2", **({"language_code": "ru"} if body.accent_mode == "neutral_ru" else {})}).encode("utf-8"),
         headers={"xi-api-key": ELEVENLABS_API_KEY, "Content-Type": "application/json", "Accept": "audio/mpeg"},
         method="POST",
     )
@@ -1009,6 +1010,7 @@ def _synthesize_minimax_speech(body: SpeechIn) -> Response:
         raise HTTPException(503, "Расширенный синтез не подключён: добавь FAL_KEY в переменные окружения сервера VERSAL")
     payload = {
         "prompt": body.text,
+        **({"language_boost": "Russian"} if body.accent_mode == "neutral_ru" else {}),
         "output_format": "url",
         "voice_setting": {
             "voice_id": body.minimax_voice_id,
@@ -1059,7 +1061,7 @@ def synthesize_speech(body: SpeechIn):
             model="gpt-4o-mini-tts",
             voice=body.voice,
             input=body.text,
-            instructions=body.instructions,
+            instructions=(" ".join(part for part in [body.instructions, ("Произноси текст на естественном нейтральном русском языке: без иностранного или регионального акцента, с нормативными русскими ударениями, чёткой дикцией, спокойной естественной интонацией. Не меняй смысл, не добавляй слова и не растягивай гласные." if body.accent_mode == "neutral_ru" else None)] if part) or None),
             response_format="mp3",
         )
         return Response(content=result.content, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
