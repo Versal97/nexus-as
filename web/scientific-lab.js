@@ -37,7 +37,7 @@ function readModel(){
  const actuals=numericPairs($('scientificActuals').value,'Фактические данные');
  if(!Object.keys(variables).length)throw new Error('Добавь хотя бы один параметр.');
  if(!Object.keys(outputs).length)throw new Error('Добавь хотя бы одну формулу.');
- for(const key of Object.keys(overrides))if(!(key in variables))throw new Error('Сценарий меняет неизвестный параметр: '+key);
+ for(const key of Object.keys(overrides))if(!Object.prototype.hasOwnProperty.call(variables,key))throw new Error('Сценарий меняет неизвестный параметр: '+key);
  for(const key of Object.keys(actuals))if(!(key in outputs))throw new Error('Фактическое значение относится к неизвестному выходу: '+key);
  const scenarioName=$('scientificScenarioName').value.trim()||'Альтернативный сценарий';
  return {variables,outputs,scenarios:Object.keys(overrides).length?[{name:scenarioName,overrides}]:[],actuals,sensitivity_pct:Number($('scientificSensitivity').value)};
