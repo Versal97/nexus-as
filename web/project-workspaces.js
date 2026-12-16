@@ -17,7 +17,7 @@
   const sessionId = () => localStorage.getItem('nexus_session_id') || 'default';
   const activeKey = () => 'versal_active_project_' + sessionId();
   const config = () => ({
-    server: (localStorage.getItem('nexus_server') || 'https://nexus-ai-api-5zcj.onrender.com').replace(/\\/+$/, ''),
+    server: (localStorage.getItem('nexus_server') || 'https://nexus-ai-api-5zcj.onrender.com').replace(/\/+$/, ''),
     token: localStorage.getItem('nexus_token') || ''
   });
   const setStatus = (message, error = false) => {
