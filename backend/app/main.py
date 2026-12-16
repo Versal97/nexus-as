@@ -27,6 +27,8 @@ from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories, select_relevant_history
 from .dialogue_intelligence import build_dialogue_guidance, augment_history_with_semantic_context
 from .cognitive_core import router as cognitive_core_router, build_cognitive_guidance
+from .cognitive_engine import add_cognitive_protocol
+from .intelligence_hub import router as intelligence_hub_router
 from .render_control import router as render_control_router
 from .self_learning import (router as self_learning_router, init_learning_db,
                             get_active_learning_instruction)
@@ -167,6 +169,7 @@ app.include_router(memory_evaluation_router)
 app.include_router(knowledge_auditor_router)
 app.include_router(advanced_intelligence_router)
 app.include_router(cognitive_core_router)
+app.include_router(intelligence_hub_router)
 app.include_router(cognitive_council_router)
 app.include_router(model_hub_router)
 app.include_router(proactive_dialogue_router)
@@ -622,6 +625,7 @@ def chat(body: ChatIn, principal: dict = Depends(auth)):
     instructions += "\n\n" + build_cognitive_guidance(
         body.message, has_image=bool(body.image_data), web_search=body.web_search
     )
+    instructions = add_cognitive_protocol(instructions)
     if body.project_id:
         instructions += "\n\n" + build_project_context(body.project_id, body.session_id)
     if body.include_runtime_diagnostics:
