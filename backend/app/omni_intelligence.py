@@ -8,7 +8,7 @@ import concurrent.futures
 import re
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from .model_hub import PROVIDERS, call_provider, configured_providers
@@ -108,7 +108,18 @@ def run_omni_intelligence(body: OmniRunIn):
     selected = list(dict.fromkeys(body.providers))
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(selected))) as pool:
         futures = {name: pool.submit(call_provider, name, body.task) for name in selected}
-        results = [futures[name].result() for name in selected]
+        results = []
+        for name in selected:
+            try:
+                results.append(futures[name].result())
+            except Exception as exc:
+                # A provider-specific failure must not discard successful peer results.
+                results.append({
+                    "provider": name,
+                    "status": "failed",
+                    "error": type(exc).__name__,
+                    "answer": "",
+                })
 
     comparison = compare_outputs(results, body.stakes)
     completed = [item["provider"] for item in results if item.get("status") == "completed"]
