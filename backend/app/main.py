@@ -81,6 +81,7 @@ from .project_workspaces import router as project_workspaces_router, init_worksp
 from .profile_intelligence import init_profile_intelligence_db, record_profile_feedback, get_profile_feedback_preferences
 from .answer_verification import review_answer, verification_note
 from .document_extractors import extract_tabular_or_presentation_text, extract_zip_members, extract_docx_text
+from .file_library import router as file_library_router, init_file_library_db, save_file_record
 
 logger = logging.getLogger(__name__)
 
@@ -141,6 +142,7 @@ client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 @app.on_event("startup")
 def startup():
     init_db()
+    init_file_library_db()
     init_identity_db()
     init_device_registry_db()
     init_learning_db()
@@ -176,6 +178,7 @@ def startup():
             )
 
 app.include_router(identity_router)
+app.include_router(file_library_router)
 app.include_router(render_control_router)
 app.include_router(self_learning_router)
 app.include_router(learning_evaluation_router)
@@ -653,11 +656,15 @@ async def chat(request: Request, principal: dict = Depends(auth)):
             data = await incoming.read(MAX_DOCUMENT_BYTES + 1)
             if not data or len(data) > MAX_DOCUMENT_BYTES:
                 raise HTTPException(413, "Файл пуст или превышает лимит 40 МБ: " + filename)
+            save_file_record(principal, body.session_id, filename, data,
+                             incoming.content_type or "application/octet-stream", source="chat_upload")
             if extension == "zip":
                 try:
                     members = extract_zip_members(data)
                     for member_name, member_extension, member_data in members:
-                        safe_name = member_name.replace("\\\\", "/").rsplit("/", 1)[-1]
+                        save_file_record(principal, body.session_id, filename + "/" + member_name,
+                                         member_data, "application/octet-stream", source="zip_member")
+                        safe_name = member_name.replace("\\\\", "/")
                         if member_extension == "pdf":
                             if not member_data.startswith(b"%PDF-"):
                                 raise ValueError("Некорректный PDF внутри ZIP: " + safe_name)

@@ -1751,3 +1751,71 @@ if(warmServer){
   fetch(warmServer+'/health',{cache:'no-store'}).catch(()=>{});
 }
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=49',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
+
+// VERSAL FILE LIBRARY: authenticated files retained with the active conversation.
+(()=>{
+ const panel=document.querySelector('#fileLibraryPanel');
+ const toggle=document.querySelector('#fileLibraryToggle');
+ const close=document.querySelector('#fileLibraryClose');
+ const search=document.querySelector('#fileLibrarySearch');
+ const list=document.querySelector('#fileLibraryList');
+ const status=document.querySelector('#fileLibraryStatus');
+ if(!panel||!toggle||!list||!status)return;
+ let request=0, debounce=null;
+ const formatBytes=value=>{const n=Number(value)||0;if(n<1024)return n+' Б';if(n<1048576)return (n/1024).toFixed(1)+' КБ';return (n/1048576).toFixed(2)+' МБ'};
+ const authHeaders=()=>{const token=typeof getToken==='function'?getToken():'';return token?{Authorization:'Bearer '+token}:null};
+ async function refresh(){
+  const current=++request,headers=authHeaders();
+  if(!headers){status.textContent='Войди в аккаунт VERSAL, чтобы открыть сохранённые файлы.';list.replaceChildren();return;}
+  status.textContent='Загружаю файлы этого диалога…';
+  try{
+   const query=new URLSearchParams({session_id:sessionId,q:(search?.value||'').trim()});
+   const {server}=config();
+   const response=await fetch(server+'/v1/files?'+query.toString(),{headers,cache:'no-store'});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data.detail||'Не удалось получить список файлов ('+response.status+')');
+   if(current!==request)return;
+   list.replaceChildren();
+   const items=Array.isArray(data.items)?data.items:[];
+   status.textContent=items.length?'Файлов: '+data.count+' · занято '+formatBytes(data.stored_bytes)+' из '+formatBytes(data.limit_bytes):'В этом диалоге пока нет сохранённых файлов.';
+   for(const item of items){
+    const row=document.createElement('article');row.className='file-library-item';
+    const main=document.createElement('div');main.className='file-library-item-main';
+    const name=document.createElement('strong');name.className='file-library-item-name';name.textContent=item.filename;
+    const meta=document.createElement('span');meta.className='file-library-item-meta';meta.textContent=formatBytes(item.file_size)+' · '+new Date(item.created_at).toLocaleString('ru-RU');
+    main.append(name,meta);
+    const actions=document.createElement('div');actions.className='file-library-item-actions';
+    const download=document.createElement('button');download.type='button';download.textContent='Скачать';
+    download.addEventListener('click',async()=>{
+     download.disabled=true;
+     try{
+      const response=await fetch(server+'/v1/files/'+encodeURIComponent(item.id),{headers,cache:'no-store'});
+      if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.detail||'Ошибка скачивания');}
+      const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');
+      a.href=url;a.download=item.filename.split('/').pop()||'attachment';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+     }catch(error){status.textContent=error.message||'Не удалось скачать файл';}
+     finally{download.disabled=false;}
+    });
+    const remove=document.createElement('button');remove.type='button';remove.className='danger';remove.textContent='Удалить';
+    remove.addEventListener('click',async()=>{
+     if(!window.confirm('Удалить файл «'+item.filename+'» из этого диалога?'))return;
+     remove.disabled=true;
+     try{
+      const response=await fetch(server+'/v1/files/'+encodeURIComponent(item.id),{method:'DELETE',headers});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.detail||'Не удалось удалить файл');
+      await refresh();
+     }catch(error){status.textContent=error.message||'Ошибка удаления';remove.disabled=false;}
+    });
+    actions.append(download,remove);row.append(main,actions);list.append(row);
+   }
+  }catch(error){if(current===request){status.textContent=error.message||'Не удалось загрузить список файлов';list.replaceChildren();}}
+ }
+ toggle.addEventListener('click',()=>{panel.hidden=!panel.hidden;if(!panel.hidden)refresh()});
+ close?.addEventListener('click',()=>panel.hidden=true);
+ search?.addEventListener('input',()=>{clearTimeout(debounce);debounce=setTimeout(refresh,250)});
+ window.versalRefreshFileLibrary=refresh;
+ const observer=new MutationObserver(()=>{if(!panel.hidden){clearTimeout(debounce);debounce=setTimeout(refresh,500)}});
+ const chatNode=document.querySelector('#chat');if(chatNode)observer.observe(chatNode,{childList:true});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!panel.hidden)refresh()});
+})();
