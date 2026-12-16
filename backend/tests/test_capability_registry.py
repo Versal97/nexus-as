@@ -61,6 +61,7 @@ class CapabilityRegistryTests(unittest.TestCase):
     def test_provider_dependent_capabilities_are_downgraded_when_unconfigured(self):
         paths = [
             "/v1/knowledge/research",
+            "/v1/knowledge/autonomous-research",
             "/v1/knowledge/items",
             "/v1/knowledge/items/{item_id}/decision",
             "/v1/mind-forge/status",
