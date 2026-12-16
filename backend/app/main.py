@@ -70,6 +70,7 @@ from .meta_observer import (router as meta_observer_router, audit_chat_answer,
 from .horizon_engine import router as horizon_engine_router
 from .horizon_workflows import router as horizon_workflows_router, init_horizon_workflows_db
 from .device_fabric import router as device_fabric_router
+from .device_registry import router as device_registry_router, init_device_registry_db
 from .ecosystem_hub import router as ecosystem_router
 from .proactive_dialogue import router as proactive_dialogue_router
 from .mind_forge import router as mind_forge_router, init_mind_forge_db
@@ -140,6 +141,7 @@ client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 def startup():
     init_db()
     init_identity_db()
+    init_device_registry_db()
     init_learning_db()
     init_learning_audit_db()
     init_brain_db()
@@ -208,6 +210,7 @@ app.include_router(meta_observer_router)
 app.include_router(horizon_engine_router)
 app.include_router(horizon_workflows_router)
 app.include_router(device_fabric_router)
+app.include_router(device_registry_router)
 app.include_router(ecosystem_router)
 app.include_router(proactive_dialogue_router)
 app.include_router(mind_forge_router)
