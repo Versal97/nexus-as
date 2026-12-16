@@ -67,6 +67,50 @@ function unlockVoiceAudio(){
  }catch(error){console.warn('Не удалось подготовить аудиовывод:',error)}
 }
 voiceSelect?.addEventListener('change',()=>storageSet(voiceChoiceKey,voiceSelect.value));
+
+let customVoiceProfiles=[];
+async function refreshCustomVoiceProfiles(){
+ try{
+  const {server,token}=voiceConfig();
+  const response=await fetch(server+'/v1/audio/voices',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  const data=await response.json();
+  customVoiceProfiles=Array.isArray(data.items)?data.items:[];
+  for(const option of [...voiceSelect.options])if(option.dataset.customVoice==='true')option.remove();
+  for(const profile of customVoiceProfiles){
+   const option=new Option('✦ '+profile.name,'custom:'+profile.id);
+   option.dataset.customVoice='true';voiceSelect.add(option);
+  }
+  const saved=storageGet(voiceChoiceKey)||'coral';
+  if([...voiceSelect.options].some(option=>option.value===saved))voiceSelect.value=saved;
+ }catch(error){console.info('Список собственных голосов пока недоступен:',error.message||error)}
+}
+refreshCustomVoiceProfiles();
+const voiceCreateButton=$('#voiceCreateButton');
+const voiceCreateName=$('#voiceCreateName');
+const voiceCreateConcept=$('#voiceCreateConcept');
+const voiceCreateStatus=$('#voiceCreateStatus');
+voiceCreateButton?.addEventListener('click',async()=>{
+ const name=(voiceCreateName?.value||'').trim();
+ const concept=(voiceCreateConcept?.value||'').trim();
+ if(name.length<1||concept.length<8){if(voiceCreateStatus)voiceCreateStatus.textContent='Укажи название и опиши желаемый голос минимум в 8 символах.';return;}
+ try{
+  const {server,token}=voiceConfig();
+  voiceCreateButton.disabled=true;
+  if(voiceCreateStatus)voiceCreateStatus.textContent='VERSAL проектирует оригинальную манеру речи…';
+  const response=await fetch(server+'/v1/audio/voices',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({name,concept,base_voice:voiceSelect?.value?.startsWith('custom:')?(customVoiceProfiles.find(v=>'custom:'+v.id===voiceSelect.value)?.base_voice||'coral'):(voiceSelect?.value||'coral')})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+  customVoiceProfiles.unshift(data);
+  const option=new Option('✦ '+data.name,'custom:'+data.id);option.dataset.customVoice='true';voiceSelect?.add(option);if(voiceSelect)voiceSelect.value=option.value;
+  storageSet(voiceChoiceKey,option.value);
+  if(voiceCreateStatus)voiceCreateStatus.textContent='Голос «'+data.name+'» создан и сохранён в твоём аккаунте.';
+  if(voiceCreateName)voiceCreateName.value='';
+  if(voiceCreateConcept)voiceCreateConcept.value='';
+ }catch(error){if(voiceCreateStatus)voiceCreateStatus.textContent=error.message||'Не удалось создать голос.'}
+ finally{voiceCreateButton.disabled=false}
+});
+
 voiceAutoSpeak?.addEventListener('change',()=>storageSet(voiceAutoKey,String(voiceAutoSpeak.checked)));
 function voiceConfig(){const {server,token}=config();if(!server||!token)throw new Error('Сначала укажи сервер и API-токен в профиле.');return {server,token}}
 function stopVoiceMonitor(){
@@ -183,7 +227,7 @@ async function speakAnswer(text){
  try{
   const {server,token}=voiceConfig();
   setVoiceStatus('Готовлю голосовой ответ…');
-  const response=await fetch(server+'/v1/audio/speech',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({text:text.trim(),voice:voiceSelect?.value||'coral'})});
+  const response=await fetch(server+'/v1/audio/speech',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify((()=>{const selected=voiceSelect?.value||'coral';const profile=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;return {text:text.trim(),voice:profile?.base_voice||selected,instructions:profile?.instructions||undefined}})())});
   if(!response.ok){let detail='Ошибка озвучивания: HTTP '+response.status;try{detail=(await response.json()).detail||detail}catch{}throw new Error(detail)}
   const audioData=await response.arrayBuffer();
   if(voiceAudioSource){try{voiceAudioSource.stop()}catch{}voiceAudioSource=null}
