@@ -20,8 +20,9 @@ from .security import user_auth
 router = APIRouter(prefix="/v1/device-registry", tags=["device-registry"])
 device_bearer = HTTPBearer(auto_error=False)
 PAIRING_TTL_SECONDS = 10 * 60
+DEVICE_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60
 DEVICE_TOKEN_PREFIX = "vdev_"
-SUPPORTED_CAPABILITIES = {"status", "usb_inventory"}
+SUPPORTED_CAPABILITIES = {"status"}
 SUPPORTED_PLATFORMS = (
     "windows", "macos", "linux", "android", "ios", "ipados",
     "watchos", "tvos", "android_tv", "webos", "tizen", "unknown",
@@ -39,14 +40,14 @@ class PairingClaimIn(BaseModel):
         "windows", "macos", "linux", "android", "ios", "ipados",
         "watchos", "tvos", "android_tv", "webos", "tizen", "unknown",
     ]
-    requested_capabilities: list[Literal["status", "usb_inventory"]] = Field(
-        default_factory=lambda: ["status"], max_length=2
+    requested_capabilities: list[Literal["status"]] = Field(
+        default_factory=lambda: ["status"], max_length=1
     )
 
 
 class DeviceApprovalIn(BaseModel):
-    granted_capabilities: list[Literal["status", "usb_inventory"]] = Field(
-        default_factory=lambda: ["status"], max_length=2
+    granted_capabilities: list[Literal["status"]] = Field(
+        default_factory=lambda: ["status"], max_length=1
     )
 
 
@@ -86,9 +87,13 @@ def init_device_registry_db() -> None:
                 created_at INTEGER NOT NULL,
                 approved_at INTEGER,
                 revoked_at INTEGER,
-                last_seen_at INTEGER
+                last_seen_at INTEGER,
+                token_expires_at INTEGER
             )
         """)
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(versal_devices)")}
+        if "token_expires_at" not in columns:
+            db.execute("ALTER TABLE versal_devices ADD COLUMN token_expires_at INTEGER")
         db.execute(
             "CREATE INDEX IF NOT EXISTS versal_devices_owner_created "
             "ON versal_devices(owner_id, created_at DESC)"
@@ -189,10 +194,12 @@ def approve_device(device_id: str, body: DeviceApprovalIn, principal: dict) -> d
         granted = sorted(set(body.granted_capabilities))
         if not set(granted).issubset(requested):
             raise HTTPException(422, "Нельзя выдать разрешение, которое устройство не запрашивало")
+        token_expires_at = now + DEVICE_TOKEN_TTL_SECONDS
         updated = db.execute(
             "UPDATE versal_devices SET status = 'active', granted_capabilities = ?, "
-            "token_hash = ?, approved_at = ? WHERE id = ? AND owner_id = ? AND status = 'pending'",
-            (json.dumps(granted), _digest(token), now, device_id, owner_id),
+            "token_hash = ?, approved_at = ?, token_expires_at = ? "
+            "WHERE id = ? AND owner_id = ? AND status = 'pending'",
+            (json.dumps(granted), _digest(token), now, token_expires_at, device_id, owner_id),
         )
         if updated.rowcount != 1:
             raise HTTPException(409, "Состояние устройства изменилось; обнови список")
@@ -202,6 +209,8 @@ def approve_device(device_id: str, body: DeviceApprovalIn, principal: dict) -> d
         "granted_capabilities": granted,
         "device_token": token,
         "token_displayed_once": True,
+        "token_expires_at": token_expires_at,
+        "expires_in": DEVICE_TOKEN_TTL_SECONDS,
         "warning": "Сохрани токен в защищённом хранилище устройства. Повторно показать его нельзя.",
     }
 
@@ -225,18 +234,25 @@ def authenticate_device_token(token: str) -> dict:
         raise HTTPException(401, "Недействительный токен устройства")
     with connect() as db:
         row = db.execute(
-            "SELECT id, owner_id, label, platform, granted_capabilities "
-            "FROM versal_devices WHERE token_hash = ? AND status = 'active'",
-            (_digest(token),),
+            "SELECT id, owner_id, label, platform, granted_capabilities, token_expires_at "
+            "FROM versal_devices WHERE token_hash = ? AND status = 'active' "
+            "AND token_expires_at > ?",
+            (_digest(token), int(time.time())),
         ).fetchone()
     if not row:
-        raise HTTPException(401, "Токен устройства отозван или недействителен")
+        raise HTTPException(401, "Токен устройства истёк, отозван или недействителен")
+    with connect() as db:
+        db.execute(
+            "UPDATE versal_devices SET last_seen_at = ? WHERE id = ? AND status = 'active'",
+            (int(time.time()), row["id"]),
+        )
     return {
         "device_id": row["id"],
         "owner_id": row["owner_id"],
         "label": row["label"],
         "platform": row["platform"],
         "capabilities": json.loads(row["granted_capabilities"]),
+        "token_expires_at": row["token_expires_at"],
     }
 
 
