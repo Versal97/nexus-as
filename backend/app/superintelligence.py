@@ -7,6 +7,7 @@ independent verification, autonomous weight updates, or general superintelligenc
 from __future__ import annotations
 
 import re
+from itertools import product
 from collections import defaultdict, deque
 from typing import Any
 
@@ -44,6 +45,11 @@ class Scenario(BaseModel):
     description: str = Field(min_length=1, max_length=1000)
     expected_benefits: list[str] = Field(default_factory=list, max_length=8)
     risks: list[str] = Field(default_factory=list, max_length=8)
+
+class LogicExpressionIn(BaseModel):
+    expression: str = Field(min_length=1, max_length=500)
+    include_truth_table: bool = False
+
 
 class SuperAssessmentIn(BaseModel):
     objective: str = Field(min_length=3, max_length=4000)
@@ -88,6 +94,168 @@ def _validate_causal_graph(edges: list[CausalEdge]) -> dict[str, Any]:
         },
         "interpretation": "Acyclic structure only; this does not prove causal direction." if not cyclic else "Cycle detected; revise or explicitly model feedback loops.",
     }
+
+def _parse_logic_expression(expression: str):
+    token_pattern = re.compile(r"\\s*(<->|<=>|->|=>|&&|\\|\\||[()!&|]|[A-Za-z_][A-Za-z0-9_]*)")
+    tokens = []
+    position = 0
+    while position < len(expression):
+        match = token_pattern.match(expression, position)
+        if not match:
+            if expression[position:].strip() == "":
+                break
+            raise ValueError(f"Недопустимый символ в позиции {position}.")
+        tokens.append(match.group(1))
+        position = match.end()
+    if not tokens:
+        raise ValueError("Логическое выражение пусто.")
+    normalized = []
+    for token in tokens:
+        upper = token.upper()
+        normalized.append({
+            "NOT": "NOT", "AND": "AND", "OR": "OR",
+            "IMPLIES": "IMPLIES", "IFF": "IFF",
+            "!": "NOT", "&": "AND", "&&": "AND",
+            "|": "OR", "||": "OR", "->": "IMPLIES", "=>": "IMPLIES",
+            "<->": "IFF", "<=>": "IFF",
+            "TRUE": "TRUE", "FALSE": "FALSE",
+        }.get(upper, token))
+    index = 0
+
+    def peek():
+        return normalized[index] if index < len(normalized) else None
+
+    def take(expected=None):
+        nonlocal index
+        token = peek()
+        if token is None or (expected is not None and token != expected):
+            raise ValueError("Нарушена структура логического выражения.")
+        index += 1
+        return token
+
+    def parse_primary():
+        token = peek()
+        if token == "NOT":
+            take()
+            return ("not", parse_primary())
+        if token == "(":
+            take("(")
+            node = parse_iff()
+            take(")")
+            return node
+        if token in {"TRUE", "FALSE"}:
+            take()
+            return ("const", token == "TRUE")
+        if token is None or token in {")", "AND", "OR", "IMPLIES", "IFF"}:
+            raise ValueError("Ожидалась переменная, константа или скобка.")
+        take()
+        return ("var", token)
+
+    def parse_and():
+        node = parse_primary()
+        while peek() == "AND":
+            take()
+            node = ("and", node, parse_primary())
+        return node
+
+    def parse_or():
+        node = parse_and()
+        while peek() == "OR":
+            take()
+            node = ("or", node, parse_and())
+        return node
+
+    def parse_implies():
+        node = parse_or()
+        if peek() == "IMPLIES":
+            take()
+            node = ("implies", node, parse_implies())
+        return node
+
+    def parse_iff():
+        node = parse_implies()
+        while peek() == "IFF":
+            take()
+            node = ("iff", node, parse_implies())
+        return node
+
+    tree = parse_iff()
+    if index != len(normalized):
+        raise ValueError("После завершённого выражения остались лишние токены.")
+    return tree
+
+
+def _evaluate_logic_tree(tree, assignment: dict[str, bool]) -> bool:
+    operator = tree[0]
+    if operator == "const":
+        return tree[1]
+    if operator == "var":
+        return assignment[tree[1]]
+    if operator == "not":
+        return not _evaluate_logic_tree(tree[1], assignment)
+    left = _evaluate_logic_tree(tree[1], assignment)
+    right = _evaluate_logic_tree(tree[2], assignment)
+    if operator == "and":
+        return left and right
+    if operator == "or":
+        return left or right
+    if operator == "implies":
+        return (not left) or right
+    if operator == "iff":
+        return left == right
+    raise ValueError("Неизвестная логическая операция.")
+
+
+def evaluate_logic_expression(expression: str, include_truth_table: bool = False) -> dict[str, Any]:
+    tree = _parse_logic_expression(expression)
+    variables = sorted({
+        node[1] for node in _walk_logic_tree(tree) if node[0] == "var"
+    })
+    if len(variables) > 12:
+        raise ValueError("Допускается не более 12 логических переменных.")
+    if include_truth_table and len(variables) > 8:
+        raise ValueError("Полную таблицу истинности можно запросить максимум для 8 переменных.")
+    assignments = []
+    satisfying = []
+    falsifying = []
+    outcomes = []
+    for values in product((False, True), repeat=len(variables)):
+        assignment = dict(zip(variables, values))
+        result = _evaluate_logic_tree(tree, assignment)
+        outcomes.append(result)
+        row = {**assignment, "result": result}
+        if result and len(satisfying) < 5:
+            satisfying.append(row)
+        if not result and len(falsifying) < 5:
+            falsifying.append(row)
+        if include_truth_table:
+            assignments.append(row)
+    satisfiable = any(outcomes)
+    tautology = all(outcomes)
+    return {
+        "expression": expression,
+        "variables": variables,
+        "variable_count": len(variables),
+        "assignment_count": len(outcomes),
+        "satisfiable": satisfiable,
+        "tautology": tautology,
+        "contradiction": not satisfiable,
+        "satisfying_assignments": satisfying,
+        "falsifying_assignments": falsifying,
+        "truth_table": assignments,
+        "method": "exhaustive_truth_table",
+        "scope": "propositional_logic_only",
+    }
+
+
+def _walk_logic_tree(tree):
+    yield tree
+    if tree[0] == "not":
+        yield from _walk_logic_tree(tree[1])
+    elif tree[0] in {"and", "or", "implies", "iff"}:
+        yield from _walk_logic_tree(tree[1])
+        yield from _walk_logic_tree(tree[2])
+
 
 def assess(body: SuperAssessmentIn) -> dict[str, Any]:
     evidence = " ".join(body.evidence)
@@ -182,6 +350,14 @@ def superintelligence_status():
 @router.post("/assess", dependencies=[Depends(auth)])
 def superintelligence_assess(body: SuperAssessmentIn):
     return assess(body)
+
+@router.post("/logic/evaluate", dependencies=[Depends(auth)])
+def evaluate_logic(body: LogicExpressionIn):
+    try:
+        return evaluate_logic_expression(body.expression, body.include_truth_table)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
 
 @router.get("/arena", dependencies=[Depends(auth)])
 def intelligence_arena():
