@@ -82,7 +82,7 @@ jobs:
             sleep 10
           done
           test -n "$payload" || { echo "Cognitive Horizons API was not available after deployment wait."; exit 1; }
-          printf "%s" "$payload" | python -c 'import json,sys; p=json.load(sys.stdin); assert p.get("engine")=="VERSAL COGNITIVE HORIZONS",p; assert p.get("version")=="1.0.0",p; assert p.get("scope")=="18-37",p; assert p.get("count")==20,p; assert [x.get("number") for x in p.get("horizons",[])]==list(range(18,38)),p; policy=p.get("execution_policy") or {}; assert policy.get("provider_calls")==0,policy; assert policy.get("production_changes") is False,policy; assert policy.get("human_approval_required") is True,policy; print("PASS: live Cognitive Horizons 18-37 inventory and safety policy.")'
+          printf "%s" "$payload" | python -c 'import json,sys; p=json.load(sys.stdin); assert p.get("engine")=="VERSAL COGNITIVE HORIZONS",p; assert p.get("version")=="1.1.0",p; assert p.get("scope")=="18-37",p; assert p.get("count")==20,p; assert [x.get("number") for x in p.get("horizons",[])]==list(range(18,38)),p; policy=p.get("execution_policy") or {}; assert policy.get("provider_calls")==0,policy; assert policy.get("production_changes") is False,policy; assert policy.get("human_approval_required") is True,policy; print("PASS: live Cognitive Horizons 18-37 inventory and safety policy.")'
       - name: Check authenticated Render capability registry
         env:
           VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
@@ -170,7 +170,7 @@ jobs:
           import json, sys
           payload = json.load(sys.stdin)
           assert payload.get("engine") == "VERSAL HYPERMEMORY", payload
-          assert payload.get("version") == "1.1.0", payload
+          assert payload.get("version") == "1.0.0", payload
           assert payload.get("state") == "ready", payload
           assert payload.get("isolation") == "session_scoped", payload
           assert payload.get("semantic_embeddings") is False, payload
