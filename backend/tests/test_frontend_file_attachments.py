@@ -31,6 +31,17 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         self.assertIn("fileAnalyses.join", app)
         self.assertIn("userBubble=bubble(message+(attachedFiles.length?", app)
 
+    def test_analysis_uploads_original_file_as_responses_input_file_and_cleans_up(self):
+        main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
+        analyzer = main[main.index('@app.post("/v1/documents/analyze"'):main.index('@app.get("/v1/history/search"')]
+        self.assertIn('client.files.create(', analyzer)
+        self.assertIn('purpose="user_data"', analyzer)
+        self.assertIn('"type": "input_file", "file_id": uploaded_file.id', analyzer)
+        self.assertIn('client.files.delete(uploaded_file.id)', analyzer)
+        self.assertIn('finally:', analyzer)
+        self.assertIn('"original_uploaded": extension != "zip"', analyzer)
+        self.assertIn('extract_zip_members(content)', analyzer)
+
     def test_server_enforces_forty_megabyte_limit(self):
         main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
         self.assertIn("MAX_DOCUMENT_BYTES = 40 * 1024 * 1024", main)
