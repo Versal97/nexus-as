@@ -296,7 +296,7 @@ async function searchRemoteHistory(query){
 window.renderHistoryList=renderChatList;
 function switchChat(id){
   if(activeChatController){activeChatController.abort();activeChatController=null;}
-  sessionId=id;storageSet(sessionKey,id);historyPanel.hidden=true;showWelcome();loadHistory();renderChatList();
+  sessionId=id;storageSet(sessionKey,id);historyPanel.hidden=true;showWelcome();loadHistory();renderChatList();window.versalWorkspaceSessionChanged?.();
 }
 $('#historySearch')?.addEventListener('input',renderChatList);
 $('#historyBtn')?.addEventListener('click',()=>{historyPanel.hidden=!historyPanel.hidden;renderChatList()});
@@ -687,6 +687,7 @@ $('#newChatBtn')?.addEventListener('click',()=>{
   if(chat.querySelector('.bubble')&&!window.confirm('Начать новый диалог? Текущая история останется на сервере.'))return;
   sessionId=createSessionId();
   storageSet(sessionKey,sessionId);
+  window.versalWorkspaceSessionChanged?.();
   rememberChat();
   showWelcome();
   input.focus();
@@ -945,7 +946,7 @@ async function send(){
     const response=await fetch(server+'/v1/chat',{
       method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'text/event-stream'},
-      body:JSON.stringify({message,image_data:imageData,session_id:requestSession,model:modelSelect.value,reasoning_effort:reasoningSelect.value,memory:readMemoryItems().map(item=>item.content),feedback_preferences:readFeedbackPreferences(),web_search:webSearchToggle?.checked===true,include_runtime_diagnostics:includeRuntimeDiagnostics}),
+      body:JSON.stringify({message,image_data:imageData,session_id:requestSession,project_id:storageGet("versal_active_project_"+requestSession)||null,model:modelSelect.value,reasoning_effort:reasoningSelect.value,memory:readMemoryItems().map(item=>item.content),feedback_preferences:readFeedbackPreferences(),web_search:webSearchToggle?.checked===true,include_runtime_diagnostics:includeRuntimeDiagnostics}),
       signal:controller.signal
     });
     if(!response.ok)throw new Error((await responseJson(response)).detail||`Ошибка сервера: HTTP ${response.status}`);
