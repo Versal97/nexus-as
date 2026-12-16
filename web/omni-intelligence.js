@@ -5,7 +5,7 @@ if(!panel||!trigger)return;
 const status=$('omniStatus'),runButton=$('omniRun'),refreshButton=$('omniRefresh');
 const providers=[...panel.querySelectorAll('input[name="omniProvider"]')];
 const config=()=>({
- server:(localStorage.getItem('nexus_server')||'https://nexus-ai-api-5zcj.onrender.com').trim().replace(/\\/+$/,''),
+ server:(localStorage.getItem('nexus_server')||'https://nexus-ai-api-5zcj.onrender.com').trim().replace(/\/+$/,''),
  token:localStorage.getItem('nexus_service_token')||localStorage.getItem('nexus_token')||''
 });
 const setStatus=(message)=>{status.textContent=message;};
