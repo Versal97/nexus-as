@@ -48,6 +48,7 @@ from .ci_evidence import router as ci_evidence_router, fetch_ci_status
 from .meta_intelligence import router as meta_intelligence_router
 from .meta_architecture import router as meta_architecture_router
 from .superintelligence import router as superintelligence_router
+from .world_model import router as world_model_router, init_world_model_db
 from .meta_architecture import build_meta_architecture_guidance
 from .genesis_engine import router as genesis_router
 from .research_knowledge import router as knowledge_router, init_knowledge_db
@@ -136,6 +137,7 @@ def startup():
     init_global_evolution_db()
     init_evolution_lab_db()
     init_knowledge_db()
+    init_world_model_db()
     init_patch_proposals_db()
     init_memory_evaluation_db()
     init_knowledge_auditor_db()
@@ -168,6 +170,7 @@ app.include_router(ci_evidence_router)
 app.include_router(meta_intelligence_router)
 app.include_router(meta_architecture_router)
 app.include_router(superintelligence_router)
+app.include_router(world_model_router)
 app.include_router(genesis_router)
 app.include_router(knowledge_router)
 app.include_router(skills_router)
