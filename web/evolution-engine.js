@@ -48,7 +48,8 @@
    if(results[3].status==='fulfilled')renderRecursiveEvolution(results[3].value);
    else $('recursiveEvolutionScorecard').replaceChildren(el('p','',results[3].reason.message||'Контур эволюции пока недоступен.'));
    const failed=results.filter(x=>x.status==='rejected').length;
-   message(failed?'Движок подключён, но не все данные удалось загрузить. Нажми «Обновить».':'Движок подключён · версия '+status.version+'. Автоматическое исполнение кода и деплой отключены.');
+   const labReady=status.automation?.isolated_candidate_validation===true;
+   message(failed?'Движок подключён, но не все данные удалось загрузить. Нажми «Обновить».':'Движок подключён · версия '+status.version+'. Лаборатория кандидатов: '+(labReady?'сравнение базовой и новой версии в отдельном CI-окружении':'не подключена')+'. Production-секреты в испытания не передаются; слияние и деплой вручную.');
   }catch(error){
    state.textContent='НЕТ СВЯЗИ';state.classList.remove('ready');
    message(error.message||'Не удалось подключиться к серверу.');
