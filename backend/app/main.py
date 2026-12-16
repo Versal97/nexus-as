@@ -782,12 +782,10 @@ def chat(body: ChatIn, principal: dict = Depends(auth)):
 
         answer = "".join(answer_parts).strip()
         if answer:
+            observer_note = ""
             try:
                 observer_report = audit_chat_answer(body.message, answer, body.stakes)
                 observer_note = meta_observer_chat_note(observer_report)
-                if observer_note:
-                    answer += "\n\n" + observer_note
-                    yield "data: " + json.dumps({"meta_observer_note": observer_note}, ensure_ascii=False) + "\n\n"
                 yield "data: " + json.dumps({
                     "meta_observer": {
                         "review_priority": observer_report.get("review_priority"),
@@ -807,6 +805,9 @@ def chat(body: ChatIn, principal: dict = Depends(auth)):
                     note = "Второй проход проверки не завершился; исходный ответ не подтверждён."
                 answer += "\n\n" + note
                 yield "data: " + json.dumps({"verification_note": note}, ensure_ascii=False) + "\n\n"
+            if observer_note:
+                answer += "\n\n" + observer_note
+                yield "data: " + json.dumps({"meta_observer_note": observer_note}, ensure_ascii=False) + "\n\n"
         if answer:
             with connect() as db:
                 db.executemany(
