@@ -56,4 +56,5 @@ jobs:
           node --check web/scientific-lab.js
           node --check web/autonomous-research.js
           node --check web/device-compatibility.js
+          node --check web/versal-modules.js
           node --check web/sw.js
