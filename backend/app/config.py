@@ -35,3 +35,16 @@ VERSAL_GITHUB_BASE_BRANCH = os.getenv("VERSAL_GITHUB_BASE_BRANCH", "main").strip
 # without an immediate environment migration.
 VERSAL_AUTH_SECRET = os.getenv("VERSAL_AUTH_SECRET", "").strip()
 VERSAL_REGISTRATION_ENABLED = os.getenv("VERSAL_REGISTRATION_ENABLED", "true").strip().lower() not in {"0", "false", "no", "off"}
+
+
+# SMTP delivery for one-time account password recovery links.
+VERSAL_SMTP_HOST = os.getenv("VERSAL_SMTP_HOST", "").strip()
+VERSAL_SMTP_PORT = int(os.getenv("VERSAL_SMTP_PORT", "587"))
+VERSAL_SMTP_USERNAME = os.getenv("VERSAL_SMTP_USERNAME", "").strip()
+VERSAL_SMTP_PASSWORD = os.getenv("VERSAL_SMTP_PASSWORD", "").strip()
+VERSAL_SMTP_FROM = os.getenv("VERSAL_SMTP_FROM", "").strip()
+VERSAL_SMTP_USE_SSL = os.getenv("VERSAL_SMTP_USE_SSL", "false").strip().lower() in {"1", "true", "yes", "on"}
+VERSAL_PASSWORD_RESET_URL = os.getenv(
+    "VERSAL_PASSWORD_RESET_URL",
+    "https://versal97.github.io/nexus-as/"
+).strip()
