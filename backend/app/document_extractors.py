@@ -3,6 +3,7 @@ import csv
 import io
 import re
 import zipfile
+import zlib
 from xml.etree import ElementTree
 
 MAX_EXTRACTED_CHARS = 100_000
@@ -211,6 +212,8 @@ def extract_zip_archive(content: bytes) -> dict:
                 raise ValueError("В ZIP обнаружены повторяющиеся имена файлов.")
             seen_names.add(raw_name)
             extension = raw_name.rsplit(".", 1)[-1].lower() if "." in raw_name else ""
+            if extension == "zip":
+                raise ValueError("Вложенные ZIP-архивы пока не поддерживаются; распакуй их отдельно.")
             if extension not in {"pdf", "docx", "txt", "md", "csv", "xlsx", "pptx"}:
                 continue
             supported_count += 1
@@ -220,7 +223,7 @@ def extract_zip_archive(content: bytes) -> dict:
                 raise ValueError("Один из документов в ZIP больше 20 МБ.")
             try:
                 payload = archive.read(item)
-            except (OSError, RuntimeError, zipfile.BadZipFile) as exc:
+            except (OSError, RuntimeError, zipfile.BadZipFile, zlib.error) as exc:
                 raise ValueError("Не удалось безопасно прочитать файл из ZIP.") from exc
             display_name = raw_name[:180]
             if extension == "pdf":
