@@ -163,7 +163,7 @@ def _error_metrics(predictions: dict[str, float], actuals: dict[str, float]) -> 
 def scientific_lab_status():
     return {
         "engine": "VERSAL SCIENTIFIC MODELING & HYPOTHESIS LAB",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "status": "available",
         "capabilities": [
             "deterministic_parameterized_models",
