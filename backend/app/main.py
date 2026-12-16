@@ -826,11 +826,6 @@ def audio_provider_status():
     return {"providers": {"openai": bool(client), "minimax": bool(FAL_KEY), "elevenlabs": bool(ELEVENLABS_API_KEY)}}
 
 
-class VoiceDesignSaveIn(BaseModel):
-    preview_id: str = Field(min_length=16, max_length=64)
-    voice_name: str = Field(min_length=1, max_length=48)
-
-
 def _elevenlabs_request(path: str, payload: dict) -> dict:
     if not ELEVENLABS_API_KEY:
         raise HTTPException(503, "Создание уникальных голосов не подключено: добавь ELEVENLABS_API_KEY в переменные окружения сервера VERSAL")
