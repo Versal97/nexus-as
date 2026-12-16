@@ -2,7 +2,7 @@ import io
 import zipfile
 import unittest
 
-from app.document_extractors import extract_tabular_or_presentation_text
+from backend.app.document_extractors import extract_tabular_or_presentation_text
 
 
 def make_archive(entries):
