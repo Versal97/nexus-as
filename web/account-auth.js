@@ -10,6 +10,11 @@
  const setStatus=value=>{if(accountStatus)accountStatus.textContent=value;};
  async function accountAction(action){
   const server=(serverInput?.value||localStorage.getItem('nexus_server')||DEFAULT_API_SERVER).trim().replace(/\/+$/,'');
+  let parsedServer;
+  try{parsedServer=new URL(server);}catch{setStatus('Укажи корректный адрес сервера.');return;}
+  if(parsedServer.protocol!=='https:'&&parsedServer.hostname!=='localhost'&&parsedServer.hostname!=='127.0.0.1'){
+   setStatus('Адрес сервера должен использовать HTTPS.');return;
+  }
   const email=(accountEmail?.value||'').trim();
   const password=accountPassword?.value||'';
   if(!email||!password){setStatus('Введи электронную почту и пароль.');return;}
