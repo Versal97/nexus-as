@@ -1,11 +1,15 @@
 # VERSAL Cognitive Horizons 18–37
 
-Version 1.1.0 adds a catalog, bounded planning API, and an explicit seven-stage handoff map across existing VERSAL research, knowledge approval, Mind Forge, evaluation, and release-gate APIs.
+Version 1.2.0 adds a persisted, session-scoped seven-stage workflow tracker on top of the Cognitive Horizons planner and its existing research, knowledge approval, Mind Forge, evaluation, and release-gate APIs.
 
 ## Endpoints
 
 - `GET /v1/horizons/status`: authenticated inventory of horizons 18–37.
-- `POST /v1/horizons/plan`: authenticated deterministic plan selection from an objective, context, constraints, evidence and risk level; returns a seven-stage handoff pipeline with exact existing API routes and human-approval gates.
+- `POST /v1/horizons/plan`: authenticated deterministic plan selection from an objective, context, constraints, evidence and risk level.
+- `POST /v1/horizons/workflows`: create a persisted seven-stage workflow and its initial plan.
+- `GET /v1/horizons/workflows`: list workflows in a session.
+- `GET /v1/horizons/workflows/{workflow_id}`: retrieve workflow state and verified checkpoints.
+- `POST /v1/horizons/workflows/{workflow_id}/checkpoint`: advance exactly one stage after verifying the referenced artifact in the existing Knowledge, Mind Forge or Evolution Lab database.
 
 ## Horizons
 
@@ -16,14 +20,14 @@ Version 1.1.0 adds a catalog, bounded planning API, and an explicit seven-stage 
 1. Build a plan with `/v1/horizons/plan`.
 2. Start a research request with `/v1/knowledge/research` only when explicitly requested; it returns a pending knowledge item.
 3. Approve or reject that item with `/v1/knowledge/items/{item_id}/decision`.
-4. Submit approved IDs to `/v1/mind-forge/research-cycle`; synthesis and critique create a pending proposal.
+4. Submit approved IDs to `/v1/mind-forge/from-knowledge`; synthesis creates a pending proposal.
 5. Review the proposal through Mind Forge critique and decision endpoints.
 6. Evaluate a candidate through the Evolution Lab council and benchmark endpoints.
 7. Use the evolution proposal decision endpoint only with CI/regression evidence and explicit human approval.
 
 ## Safety and scope
 
-This release is an auditable capability catalog and deterministic planner, not a claim of superintelligence, consciousness, verified novelty, autonomous research or model self-training. It makes no provider calls, memory writes, code execution, external actions, or production changes. Plans are proposals. The handoff pipeline documents these existing services and their contracts; it does not call them automatically. Research and synthesis require explicit requests; only approved research records can be passed to Mind Forge. Candidate proposals remain pending until human review. Evaluation endpoints must be explicitly invoked with test material. Any production adoption requires independent tests and explicit human approval.
+This release is an auditable capability catalog and deterministic planner, not a claim of superintelligence, consciousness, verified novelty, autonomous research or model self-training. It makes no provider calls, memory writes, code execution, external actions, or production changes. Plans are proposals. The workflow tracker persists progress and verifies actual database artifacts from existing services. It does not silently invoke research providers, Mind Forge, or Evolution Lab: those operations remain explicit actions in their respective modules. Checkpoints 2–6 require real persisted records and enforce the approval/critique/experiment evidence sequence. Checkpoint 7 records a human decision only; even `human_approved_candidate` is only a recorded human decision; it does not authorize or perform a release, deployment, or production mutation. The workflow is scoped by `session_id`. Research and synthesis require explicit requests; only approved research records can be passed to Mind Forge. Candidate proposals remain pending until human review. Evaluation endpoints must be explicitly invoked with test material. Any production adoption requires independent tests and explicit human approval.
 
 The status endpoint distinguishes route availability from actual orchestration: `automatic_cross_module_execution` is false. This avoids presenting co-registration in one API as completed autonomous integration.
 

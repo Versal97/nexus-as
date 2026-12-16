@@ -69,6 +69,23 @@
  <div id="horizonsInventory" class="horizons-inventory" hidden></div>
  <div id="horizonsResults" class="horizons-results" hidden></div>
  <div id="horizonsPipeline" class="horizons-results" hidden></div>
+ <section class="horizons-workflow" aria-label="Управляемый рабочий процесс">
+  <h4>Управляемый цикл развития</h4>
+  <p>Создай сохраняемый процесс. Каждый следующий этап принимается только после проверки результата соответствующего модуля.</p>
+  <button id="horizonsWorkflowCreate" type="button">Создать рабочий процесс</button>
+  <label class="horizons-field" for="horizonsWorkflowId">ID рабочего процесса<input id="horizonsWorkflowId" maxlength="64" placeholder="Появится после создания или вставь сохранённый ID"></label>
+  <div class="horizons-actions">
+   <button id="horizonsWorkflowRefresh" class="secondary" type="button">Загрузить состояние</button>
+  </div>
+  <label class="horizons-field" for="horizonsWorkflowStage">Подтвердить следующий этап<select id="horizonsWorkflowStage">
+   <option value="2">2 · Исследование сохранено</option><option value="3">3 · Знание одобрено</option><option value="4">4 · Синтез Mind Forge сохранён</option><option value="5">5 · Критика Mind Forge сохранена</option><option value="6">6 · Эксперимент проверен</option><option value="7">7 · Решение человека</option>
+  </select></label>
+  <label class="horizons-field" for="horizonsWorkflowArtifact">ID результата этапа<input id="horizonsWorkflowArtifact" maxlength="128" placeholder="ID записи исследования, синтеза или эксперимента"></label>
+  <label class="horizons-field" for="horizonsWorkflowDecision">Решение на последнем этапе<select id="horizonsWorkflowDecision"><option value="">Не применять (этапы 2–6)</option><option value="approve">Одобрить подготовку к выпуску</option><option value="reject">Отклонить</option></select></label>
+  <label class="horizons-field" for="horizonsWorkflowNote">Комментарий / доказательства<textarea id="horizonsWorkflowNote" maxlength="1000" placeholder="Кратко укажи, что проверено. Для этапа 7 обязательно пояснение."></textarea></label>
+  <button id="horizonsWorkflowCheckpoint" type="button">Проверить и зафиксировать этап</button>
+  <div id="horizonsWorkflowState" class="horizons-results" hidden></div>
+ </section>
  <p class="horizons-note">Планировщик использует прозрачное сопоставление ключевых слов. Он не выполняет исследования и не доказывает истинность гипотез. Нет автоматического обучения, записи памяти или изменений production.</p>
 </section>
 <button id="openConsciousness" class="project-memory-launcher consciousness-launcher" type="button" aria-controls="versalConsciousnessPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">◉</span><span class="project-memory-launcher-copy"><strong>Разум и самосознание VERSAL</strong><small>Состояние, цели, память опыта и непрерывность</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>

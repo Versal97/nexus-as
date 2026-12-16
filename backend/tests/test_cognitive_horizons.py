@@ -53,6 +53,9 @@ class CognitiveHorizonsTests(unittest.TestCase):
         self.assertEqual(pipeline[3]["status"], "available_after_approval")
         self.assertEqual(pipeline[6]["status"], "human_gate")
         self.assertEqual(result["pipeline_execution"], "plan_only")
+        endpoints = [item["endpoint"] for item in pipeline]
+        self.assertIn("POST /v1/mind-forge/from-knowledge", endpoints[3])
+        self.assertNotIn("research-cycle", " ".join(endpoints))
 
     def test_input_limits(self):
         with self.assertRaises(ValidationError):

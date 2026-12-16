@@ -75,28 +75,28 @@ def _build_handoff_pipeline() -> list[dict]:
         },
         {
             "stage": 4, "id": "synthesis", "name": "Синтез через Mind Forge",
-            "endpoint": "POST /v1/mind-forge/research-cycle",
+            "endpoint": "POST /v1/mind-forge/from-knowledge",
             "status": "available_after_approval",
             "requires": "Одобренные research_ids, session_id и вопрос",
             "gate": "Синтез и критика создают pending-предложение; память не меняется.",
         },
         {
             "stage": 5, "id": "proposal_review", "name": "Критика и решение по предложению",
-            "endpoint": "POST /v1/mind-forge/items/{item_id}/critique then /decision",
+            "endpoint": "POST /v1/mind-forge/items/{item_id}/critique then POST /v1/mind-forge/items/{item_id}/decision",
             "status": "human_gate",
             "requires": "ID предложения; отдельное решение человека",
             "gate": "Только одобренные предложения могут перейти в разрешённую память.",
         },
         {
             "stage": 6, "id": "evaluation", "name": "Оценка кандидата",
-            "endpoint": "POST /v1/evolution/lab/council/review and /v1/evolution/benchmark",
+            "endpoint": "POST /v1/evolution/lab/council/review; record evidence at /v1/evolution/lab/experiments/{experiment_id}/result",
             "status": "available_on_explicit_request",
             "requires": "Кандидат, базовая версия и проверяемые тестовые случаи",
             "gate": "Оценки — эвристики/результаты тестов, не доказательство общего интеллекта.",
         },
         {
             "stage": 7, "id": "promotion", "name": "Шлюз выпуска",
-            "endpoint": "POST /v1/evolution/engine/proposals/{proposal_id}/decision",
+            "endpoint": "POST /v1/evolution/engine/proposals/{proposal_id}/decision (separate release gate)",
             "status": "human_gate",
             "requires": "CI, регрессионные доказательства, обратимый план и решение человека",
             "gate": "Никакого автоматического изменения production.",
@@ -136,7 +136,7 @@ def build_horizon_plan(body: HorizonPlanIn) -> dict:
         gaps.append("independent_human_review_required")
     return {
         "engine": "VERSAL COGNITIVE HORIZONS",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "scope": "18-37",
         "objective": body.objective.strip(),
         "selected_horizons": work,
@@ -162,12 +162,13 @@ def build_horizon_plan(body: HorizonPlanIn) -> dict:
 @router.get("/status", dependencies=[Depends(auth)])
 def horizons_status():
     return {
-        "engine": "VERSAL COGNITIVE HORIZONS", "version": "1.1.0",
+        "engine": "VERSAL COGNITIVE HORIZONS", "version": "1.2.0",
         "status": "available", "scope": "18-37", "count": len(HORIZONS),
         "horizons": HORIZONS,
         "integration": {"api_routes_registered": True,
                         "handoff_pipeline_available": True,
                         "automatic_cross_module_execution": False,
+                        "persisted_workflow_tracker": True,
                         "main_chat": False},
         "connected_modules": [
             {"id": "research_knowledge", "endpoint": "/v1/knowledge/research", "mode": "explicit_handoff"},
