@@ -2,6 +2,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from pydantic import ValidationError
 from pathlib import Path
 from unittest.mock import patch
 
@@ -100,6 +101,33 @@ class DeviceRegistryTests(unittest.TestCase):
                 self.owner,
             )
         self.assertEqual(error.exception.status_code, 422)
+
+    def test_device_token_expires(self):
+        pairing = registry.create_pairing(registry.PairingCreateIn(), self.owner)
+        claimed = self._claim(pairing["pairing_code"])
+        approved = registry.approve_device(
+            claimed["device_id"],
+            registry.DeviceApprovalIn(granted_capabilities=["status"]),
+            self.owner,
+        )
+        self.assertGreater(approved["expires_in"], 0)
+        with self.connect_test() as db:
+            db.execute(
+                "UPDATE versal_devices SET token_expires_at = 0 WHERE id = ?",
+                (claimed["device_id"],),
+            )
+        with self.assertRaises(HTTPException) as error:
+            registry.authenticate_device_token(approved["device_token"])
+        self.assertEqual(error.exception.status_code, 401)
+
+    def test_only_implemented_device_capability_is_accepted(self):
+        with self.assertRaises(ValidationError):
+            registry.PairingClaimIn(
+                pairing_code="x" * 48,
+                device_label="Desktop",
+                platform="windows",
+                requested_capabilities=["usb_inventory"],
+            )
 
     def test_service_token_cannot_create_account_owned_pairing(self):
         with self.assertRaises(HTTPException) as error:
