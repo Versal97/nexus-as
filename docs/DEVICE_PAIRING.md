@@ -28,7 +28,7 @@ Content-Type: application/json
   "pairing_code":"<one_time_code>",
   "device_label":"My Windows PC",
   "platform":"windows",
-  "requested_capabilities":["status","usb_inventory"]
+  "requested_capabilities":["status"]
 }
 ```
 
@@ -51,14 +51,17 @@ Content-Type: application/json
 {"granted_capabilities":["status"]}
 ```
 
-The response returns a random device token once. It expires after 30 days. Store it in the device OS credential store; do not put it in source code, logs, URLs, or the shared VERSAL service-token slot. The owner must approve a new pairing after expiry.
+The response returns a random device token once. It expires after 30 days. Store it in a protected local file with owner-only permissions (POSIX mode 0600) until native OS credential-store integration is available. Do not put it in source code, logs, URLs, or the shared VERSAL service-token slot.
 
-5. The paired device can check its limited identity:
+5. Optional outbound status agent:
 
-```http
-GET /v1/device-registry/agent/status
-Authorization: Bearer <device_token>
+```bash
+python scripts/versal_cloud_agent.py \
+  --api-url https://nexus-ai-api-5zcj.onrender.com \
+  --device-token-file ~/.versal/device-token --once
 ```
+
+For periodic status checks, omit `--once` (default interval: 300 seconds; allowed range: 60–86400). The agent initiates outbound HTTPS GET requests only. It refuses plain HTTP, redirects, and non-origin URLs; certificate verification uses Python's default TLS validation. It does not open a listening port, upload USB inventory, sync files, execute commands, or write firmware.
 
 6. Revoke a device at any time:
 
@@ -75,10 +78,14 @@ Revocation deletes the stored token hash and immediately invalidates the device 
 - A claim remains pending until the account owner explicitly approves it.
 - Device credentials are random, scoped to one device, stored only as hashes, returned only once, and expire after 30 days.
 - Owners can list, approve, and revoke only their own devices.
-- A device can receive only capabilities it requested; the only currently implemented device capability is `status`; USB inventory remains local-only until a separately authenticated agent data endpoint is implemented.
+- A device can receive only capabilities it requested; the only currently implemented remote capability is `status`. USB inventory remains local-only.
 - Account operations require a user account token; the shared service token cannot create or manage personal device pairings.
 - The device endpoint exposes identity/capability status only. Remote commands, firmware writes, software installation, cloud sync, and background device control are not implemented.
+- The cloud agent is outbound-only and read-only; it never exposes the local Companion HTTP port.
 
-## Important deployment note
+## Remaining work
 
-This API foundation does not yet create a network connection from Local Companion to the hosted API and does not install or configure device credentials automatically. A subsequent client release must store the one-time device token in the operating system's protected credential store and use TLS for outbound API requests. Never expose the local loopback companion port to the public internet.
+- Integrate the cloud agent into the desktop Companion lifecycle.
+- Replace the interim 0600 token file with Windows Credential Manager, macOS Keychain, or Linux Secret Service storage.
+- Add a signed installer and platform-specific native agents.
+- Add a separately reviewed, explicitly approved USB-inventory transfer capability only after device identity and privacy controls are complete.
