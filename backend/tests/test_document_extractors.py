@@ -74,6 +74,23 @@ class DocumentExtractorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             extract_zip_members(content)
 
+    def test_zip_accepts_up_to_one_hundred_supported_files(self):
+        content = make_archive({
+            f"docs/report-{index:03d}.txt": f"Document {index}"
+            for index in range(100)
+        })
+        members = extract_zip_members(content)
+        self.assertEqual(len(members), 100)
+        self.assertEqual(members[-1][0], "docs/report-099.txt")
+
+    def test_zip_rejects_more_than_one_hundred_supported_files(self):
+        content = make_archive({
+            f"docs/report-{index:03d}.txt": f"Document {index}"
+            for index in range(101)
+        })
+        with self.assertRaisesRegex(ValueError, "не более 100"):
+            extract_zip_members(content)
+
     def test_zip_ignores_unsupported_entries_but_requires_supported_file(self):
         content = make_archive({"notes.exe": "binary"})
         with self.assertRaises(ValueError):
