@@ -46,6 +46,8 @@ def _read_xml(archive: zipfile.ZipFile, name: str):
         raw = archive.read(name)
     except KeyError as exc:
         raise ValueError("В офисном файле отсутствует обязательная часть: " + name) from exc
+    except (OSError, RuntimeError, zipfile.BadZipFile) as exc:
+        raise ValueError("Не удалось безопасно прочитать часть офисного файла.") from exc
     if len(raw) > MAX_XML_MEMBER_BYTES:
         raise ValueError("Внутренний XML-файл слишком большой.")
     upper = raw.upper()
