@@ -49,7 +49,7 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         self.assertIn("Оригинал передаётся в запросе чата", app)
         self.assertIn("multipart.append('files',file,file.name)", app)
 
-    def test_zip_extracted_contents_are_returned_for_the_actual_chat_request(self):
+    def test_zip_members_are_included_in_the_actual_chat_model_request(self):
         main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
         chat_route = main[main.index('@app.post("/v1/chat")'):main.index('@app.get("/v1/history/search"')]
         self.assertIn('extension == "zip"', chat_route)
