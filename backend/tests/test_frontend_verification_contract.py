@@ -35,7 +35,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn('id="voiceCreateButton"', page)
         self.assertIn('id="voiceCreateConcept"', page)
         self.assertIn("app.js?v=144", page)
-        self.assertIn("./app.js?v=143", worker)
+        self.assertIn("./app.js?v=144", worker)
         self.assertIn("/v1/audio/voices", main)
         self.assertIn("versal_voice_profiles", main)
         self.assertIn("instructions=(", main)
