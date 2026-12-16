@@ -46,8 +46,7 @@ def main():
     try:
         import torch
         from torch.utils.data import Dataset
-        from transformers import (AutoModelForCausalLM, AutoTokenizer, Trainer,
-                                  TrainingArguments, DataCollatorForLanguageModeling)
+        from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingArguments
         from peft import LoraConfig, TaskType, get_peft_model
     except ImportError as exc:
         raise SystemExit("Install scripts/requirements-training.txt in a dedicated training environment.") from exc
@@ -70,17 +69,32 @@ def main():
     def encode_rows(source_rows):
         encoded = []
         for row in source_rows:
-            text = tokenizer.apply_chat_template(
-                row["messages"], tokenize=False, add_generation_prompt=False
-            )
-            tokens = tokenizer(
-                text, truncation=True, max_length=args.max_length,
-                padding=False, add_special_tokens=False
-            )
-            if len(tokens["input_ids"]) < 2:
-                raise ValueError("An example became too short after tokenization.")
-            tokens["labels"] = list(tokens["input_ids"])
-            encoded.append(tokens)
+            try:
+                tokens = tokenizer.apply_chat_template(
+                    row["messages"], tokenize=True, add_generation_prompt=False,
+                    return_dict=True, return_assistant_tokens_mask=True,
+                    truncation=True, max_length=args.max_length,
+                )
+            except (TypeError, ValueError) as exc:
+                raise SystemExit(
+                    "This model's chat template must support assistant token masks; "
+                    "choose a compatible instruct model with {% generation %} markers."
+                ) from exc
+            input_ids = list(tokens["input_ids"])
+            assistant_mask = tokens.get("assistant_masks")
+            if assistant_mask is None or len(assistant_mask) != len(input_ids):
+                raise SystemExit(
+                    "Tokenizer did not return assistant_masks. Refusing to train on user/system text."
+                )
+            labels = [token if is_assistant else -100
+                      for token, is_assistant in zip(input_ids, assistant_mask)]
+            if len(input_ids) < 2 or all(label == -100 for label in labels):
+                raise ValueError("An example has no trainable assistant tokens after tokenization.")
+            encoded.append({
+                "input_ids": input_ids,
+                "attention_mask": list(tokens.get("attention_mask", [1] * len(input_ids))),
+                "labels": labels,
+            })
         return encoded
 
     class TokenDataset(Dataset):
@@ -90,6 +104,20 @@ def main():
             return len(self.items)
         def __getitem__(self, index):
             return self.items[index]
+
+    def collate(features):
+        labels = [item["labels"] for item in features]
+        model_inputs = [
+            {"input_ids": item["input_ids"], "attention_mask": item["attention_mask"]}
+            for item in features
+        ]
+        batch = tokenizer.pad(model_inputs, padding=True, return_tensors="pt")
+        max_length = batch["input_ids"].shape[1]
+        batch["labels"] = torch.tensor(
+            [label + [-100] * (max_length - len(label)) for label in labels],
+            dtype=torch.long,
+        )
+        return batch
 
     train_data = TokenDataset(encode_rows(train_rows))
     validation_data = TokenDataset(encode_rows(validation_rows))
@@ -131,8 +159,7 @@ def main():
     )
     trainer = Trainer(
         model=model, args=training_args, train_dataset=train_data,
-        eval_dataset=validation_data,
-        data_collator=DataCollatorForLanguageModeling(tokenizer=tokenizer, mlm=False),
+        eval_dataset=validation_data, data_collator=collate,
     )
     baseline_loss = float(trainer.evaluate()["eval_loss"])
     trainer.train()
@@ -150,6 +177,7 @@ def main():
         "minimum_required_improvement": args.min_improvement,
         "improved": improved,
         "lora_targets": targets,
+        "training_loss_mask": "assistant_tokens_only",
         "epochs": args.epochs,
         "learning_rate": args.learning_rate,
         "promotion_status": "pending_human_review" if improved else "rejected_no_improvement",
