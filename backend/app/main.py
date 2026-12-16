@@ -251,7 +251,7 @@ class VoiceProfileIn(BaseModel):
     name: str = Field(min_length=1, max_length=48)
     concept: str = Field(min_length=8, max_length=1200)
     base_voice: Literal["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse"] = "coral"
-    engine: Literal["openai", "minimax", "elevenlabs"] = "openai"
+    engine: Literal["openai", "minimax"] = "openai"
     minimax_voice_id: MINIMAX_VOICE_IDS = "Friendly_Person"
     eleven_voice_id: Optional[str] = Field(default=None, max_length=128)
     speed: float = Field(default=1.0, ge=0.5, le=2.0)
@@ -873,7 +873,7 @@ def design_voice(body: VoiceDesignIn, principal: dict = Depends(auth)):
             "WHERE user_id = ? AND used = 0 AND created_at >= ?",
             (principal["user_id"], now - 86400),
         ).fetchone()["n"]
-        if pending >= 30:
+        if pending + min(len(previews), 5) > 30:
             raise HTTPException(429, "Слишком много неподтверждённых вариантов. Сначала выбери и сохрани один из голосов.")
         for preview in previews[:5]:
             generated_id = preview.get("generated_voice_id")
