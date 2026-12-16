@@ -1712,12 +1712,6 @@ input.addEventListener('input',()=>{
   input.style.height='auto';
   input.style.height=Math.min(input.scrollHeight,130)+'px';
 });
-documentInput.addEventListener('change',()=>{
-  const file=documentInput.files?.[0];
-  $('#selectedDocument').textContent=file?file.name:'';
-  analyzeDocumentBtn.disabled=!file;
-});
-analyzeDocumentBtn.addEventListener('click',analyzeDocument);
 const toolsMenu=document.querySelector('.tool-menu');
 if(toolsMenu){
   toolsMenu.querySelector('.tool-menu-panel').addEventListener('click',event=>{
