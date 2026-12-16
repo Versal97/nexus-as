@@ -112,6 +112,11 @@ class SuperintelligenceArchitectureTests(unittest.TestCase):
         self.assertFalse(result["governance"]["model_training"])
         self.assertTrue(result["governance"]["human_approval_required"])
 
+    def test_autonomous_discovery_is_registered_with_human_review_limit(self):
+        item = next(item for item in CAPABILITIES if item["id"] == "autonomous_discovery")
+        self.assertEqual(item["status"], "implemented_v1")
+        self.assertIn("pending human review", item["limitation"])
+
 
 if __name__ == "__main__":
     unittest.main()
