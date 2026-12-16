@@ -69,7 +69,7 @@ class HorizonWorkflowTests(unittest.TestCase):
         self.checkpoint(5, "20")
         self.checkpoint(6, "exp-a")
         result = self.checkpoint(7, decision="approve", note="Результаты и метрики проверены человеком")
-        self.assertEqual(result["status"], "approved_for_release")
+        self.assertEqual(result["status"], "human_approved_candidate")
         self.assertFalse(result["deployment_started"])
         self.assertFalse(result["production_changed"])
         self.assertEqual(len(result["checkpoints"]), 7)
