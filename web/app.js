@@ -205,7 +205,8 @@ voicePreviewButton?.addEventListener('click',()=>{
 voiceCreateButton?.addEventListener('click',async()=>{
  const name=(voiceCreateName?.value||'').trim();
  const concept=(voiceCreateConcept?.value||'').trim();
- if(name.length<1||concept.length<8){if(voiceCreateStatus)voiceCreateStatus.textContent='Укажи название и опиши желаемый голос минимум в 8 символах.';return;}
+ const minConceptLength=readVoiceSettings().engine==='elevenlabs'?20:8;
+ if(name.length<1||concept.length<minConceptLength){if(voiceCreateStatus)voiceCreateStatus.textContent='Укажи название и описание голоса минимум в '+minConceptLength+' символов.';return;}
  try{
   const {server,token}=voiceConfig();
   voiceCreateButton.disabled=true;
