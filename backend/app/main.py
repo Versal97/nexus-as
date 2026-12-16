@@ -387,7 +387,13 @@ def chat(body: ChatIn, principal: dict = Depends(auth)):
             "SELECT role, content FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 40",
             (body.session_id,),
         ).fetchall()
-        profile_preferences = get_profile_feedback_preferences(db)
+        session_owner = (
+            body.session_id.split(".", 2)[1]
+            if principal.get("type") == "user" else None
+        )
+        profile_preferences = get_profile_feedback_preferences(
+            db, user_id=session_owner
+        )
         feedback = db.execute(
             "SELECT preference, COUNT(*) AS count FROM ("
             "SELECT preference FROM feedback WHERE session_id = ? AND preference IS NOT NULL "
