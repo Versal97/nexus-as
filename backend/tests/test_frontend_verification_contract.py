@@ -132,6 +132,17 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertNotIn("answer-feedback", app)
         self.assertNotIn("v1/feedback", app)
 
+    def test_cognitive_horizons_workflows_use_the_authenticated_account_session(self):
+        script = (ROOT / "web" / "cognitive-horizons.js").read_text(encoding="utf-8")
+        self.assertIn("function workflowSessionId()", script)
+        self.assertIn("safeGet('nexus_session_id')", script)
+        self.assertIn("safeGet('nexus_account_email')", script)
+        self.assertIn("Защищённая сессия аккаунта не найдена", script)
+        self.assertIn("session_id=workflowSessionId()", script)
+        self.assertIn("session_id:workflowSessionId()", script)
+        self.assertNotIn("session_id:'default'", script)
+        self.assertNotIn("?session_id=default", script)
+
     def test_service_worker_precaches_current_chat_and_workspace_scripts(self):
         page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
