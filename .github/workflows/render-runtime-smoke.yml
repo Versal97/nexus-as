@@ -314,6 +314,11 @@ jobs:
           assert payload.get("engine") == "VERSAL OMNI-INTELLIGENCE", payload
           assert payload.get("version") == "1.0.0", payload
           assert isinstance(payload.get("available"), bool), payload
+          observer = payload.get("meta_observer") or {}
+          assert observer.get("available") is True, payload
+          assert observer.get("mode") == "deterministic_heuristics", payload
+          assert observer.get("fact_checking") is False, payload
+          assert "meta_observer" in payload.get("workflow", []), payload
           providers = payload.get("providers") or []
           assert {item.get("id") for item in providers} == {"openai", "claude", "gemini"}, payload
           assert all(isinstance(item.get("configured"), bool) for item in providers), payload
