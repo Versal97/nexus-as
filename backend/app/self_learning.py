@@ -148,7 +148,7 @@ def init_learning_db():
                 last_error TEXT NOT NULL DEFAULT '',
                 last_created_count INTEGER NOT NULL DEFAULT 0,
                 last_status TEXT NOT NULL DEFAULT 'never'
-                    CHECK(last_status IN ('never', 'ok', 'error')),
+                    CHECK(last_status IN ('never', 'running', 'ok', 'error')),
                 last_duration_ms INTEGER,
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
@@ -335,7 +335,9 @@ def get_schedule(session_id: str = Query(min_length=1, max_length=128)):
         ).fetchone()
     if not row:
         return {"enabled": False, "interval_hours": 24,
-                "last_attempt_at": None, "last_success_at": None, "last_error": ""}
+                "last_attempt_at": None, "last_success_at": None, "last_error": "",
+                "last_created_count": 0, "last_status": "never",
+                "last_duration_ms": None}
     result = dict(row)
     result["enabled"] = bool(result["enabled"])
     return result
@@ -379,7 +381,8 @@ def run_due_scheduled_reflections():
         for session_id in session_ids:
             db.execute(
                 "UPDATE learning_schedules SET last_attempt_at = CURRENT_TIMESTAMP, "
-                "last_error = '' WHERE session_id = ?", (session_id,)
+                "last_error = '', last_status = 'running', last_created_count = 0, "
+                "last_duration_ms = NULL WHERE session_id = ?", (session_id,)
             )
     results = []
     for session_id in session_ids:
