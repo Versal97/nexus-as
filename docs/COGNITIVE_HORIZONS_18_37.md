@@ -1,6 +1,6 @@
 # VERSAL Cognitive Horizons 18–37
 
-Version 1.1.0 adds a catalog, bounded planning API, and an explicit seven-stage handoff map across existing VERSAL research, knowledge approval, Mind Forge, evaluation, and release-gate APIs.
+Version 1.2.0 adds a persisted, session-scoped seven-stage workflow tracker on top of the Cognitive Horizons planner and its existing research, knowledge approval, Mind Forge, evaluation, and release-gate APIs.
 
 ## Endpoints
 
@@ -20,7 +20,7 @@ Version 1.1.0 adds a catalog, bounded planning API, and an explicit seven-stage 
 1. Build a plan with `/v1/horizons/plan`.
 2. Start a research request with `/v1/knowledge/research` only when explicitly requested; it returns a pending knowledge item.
 3. Approve or reject that item with `/v1/knowledge/items/{item_id}/decision`.
-4. Submit approved IDs to `/v1/mind-forge/research-cycle`; synthesis and critique create a pending proposal.
+4. Submit approved IDs to `/v1/mind-forge/from-knowledge`; synthesis creates a pending proposal.
 5. Review the proposal through Mind Forge critique and decision endpoints.
 6. Evaluate a candidate through the Evolution Lab council and benchmark endpoints.
 7. Use the evolution proposal decision endpoint only with CI/regression evidence and explicit human approval.
