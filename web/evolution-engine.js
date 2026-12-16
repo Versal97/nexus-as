@@ -2,6 +2,7 @@
  const $=id=>document.getElementById(id);
  const panel=$('evolutionEnginePanel');if(!panel)return;
  const sessionId='versal-evolution-ui';
+ const activeSession=()=>localStorage.getItem('nexus_session_id')||'default';
  const config=()=>({server:(localStorage.getItem('nexus_server')||'https://nexus-ai-api-5zcj.onrender.com').replace(/\/+$/,''),token:localStorage.getItem('nexus_token')||''});
  const message=text=>{const el=$('evolutionEngineMessage');if(el)el.textContent=text;};
  async function request(path,options={}){
@@ -37,7 +38,7 @@
     request('/v1/evolution/engine/proposals?session_id='+encodeURIComponent(sessionId)+'&status=all&limit=30'),
     request('/v1/evolution/engine/audit?session_id='+encodeURIComponent(sessionId)+'&limit=20'),
     request('/v1/capabilities/registry'),
-    request('/v1/evolution/recursive/report?session_id='+encodeURIComponent(sessionId))
+    request('/v1/evolution/recursive/report?session_id='+encodeURIComponent(activeSession()))
    ]);
    if(results[0].status==='fulfilled')renderProposals(results[0].value.items||[]);
    else $('evolutionEngineProposals').replaceChildren(el('p','',results[0].reason.message||'Не удалось загрузить предложения.'));
