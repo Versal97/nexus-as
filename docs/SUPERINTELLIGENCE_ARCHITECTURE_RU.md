@@ -53,3 +53,11 @@ No claim of human-like consciousness or general superintelligence is made.
 
 Run the repository backend test suite. The focused tests are in
 `backend/tests/test_superintelligence.py`.
+
+## Формальная логика v1
+
+Дополнительный endpoint `POST /v1/superintelligence/logic/evaluate` проверяет
+ограниченные высказывательные формулы: NOT, AND, OR, IMPLIES и IFF, скобки и
+логические константы. Используется полный перебор таблицы истинности максимум
+для 12 переменных; выдача полной таблицы ограничена 8 переменными. Это строгая
+проверка пропозициональной логики, а не универсальный математический доказатель.
