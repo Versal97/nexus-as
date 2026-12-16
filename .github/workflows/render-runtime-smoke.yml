@@ -57,10 +57,18 @@ jobs:
           curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
             "$base_url/health" >/dev/null
 
-          auth_probe_code="$(curl --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
-            -o /dev/null -w "%{http_code}" "$base_url/v1/auth/me")"
+          auth_probe_code="000"
+          for attempt in $(seq 1 18); do
+            auth_probe_code="$(curl --silent --show-error --retry 2 --retry-all-errors --retry-delay 5 --retry-max-time 30 \
+              -o /dev/null -w "%{http_code}" "$base_url/v1/auth/me" || true)"
+            if [ "$auth_probe_code" = "401" ]; then
+              break
+            fi
+            echo "Waiting for Render account identity route (attempt $attempt/18; HTTP $auth_probe_code)."
+            sleep 10
+          done
           if [ "$auth_probe_code" != "401" ]; then
-            echo "Account identity route did not return the expected unauthenticated response (HTTP $auth_probe_code)."
+            echo "Account identity route did not return the expected unauthenticated response after deployment wait (HTTP $auth_probe_code)."
             exit 1
           fi
           echo "PASS: account identity route is deployed and rejects unauthenticated access."
