@@ -26,8 +26,8 @@ class DeviceRegistryTests(unittest.TestCase):
         self.patch_connect = patch.object(registry, "connect", side_effect=connect_test)
         self.patch_connect.start()
         registry.init_device_registry_db()
-        self.owner = {"type": "user", "user_id": "owner-a"}
-        self.other_owner = {"type": "user", "user_id": "owner-b"}
+        self.owner = {"user_id": "owner-a", "email": "owner@example.test"}
+        self.other_owner = {"user_id": "owner-b", "email": "other@example.test"}
 
     def tearDown(self):
         self.patch_connect.stop()
