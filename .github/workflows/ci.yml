@@ -39,6 +39,8 @@ jobs:
         run: python -m unittest backend.tests.test_evolution_lab_v4 -v
       - name: Test provider error diagnostics
         run: python -m unittest backend.tests.test_provider_errors -v
+      - name: Test Meta-Observer evolution feedback
+        run: python -m unittest backend.tests.test_autonomous_evolution -v
       - name: Run backend unit tests
         run: python -m unittest discover -s backend/tests -v
       - name: Verify Omni-Intelligence frontend contract
