@@ -914,7 +914,7 @@ def save_designed_voice(body: VoiceDesignSaveIn, principal: dict = Depends(auth)
     with connect() as db:
         count = db.execute(
             "SELECT COUNT(*) AS n FROM versal_voice_profiles WHERE user_id = ?",
-            (principal["user_id"],),
+            (owner_id,),
         ).fetchone()["n"]
         if count >= 30:
             raise HTTPException(429, "Достигнут лимит: не более 30 собственных голосов")
@@ -959,7 +959,7 @@ def save_designed_voice(body: VoiceDesignSaveIn, principal: dict = Depends(auth)
             )
             db.execute(
                 "UPDATE versal_voice_design_previews SET used = 1 WHERE id = ? AND user_id = ?",
-                (body.preview_id, principal["user_id"]),
+                (body.preview_id, owner_id),
             )
     except Exception as exc:
         if "unique" in str(exc).casefold() or "constraint" in str(exc).casefold():
