@@ -101,6 +101,43 @@ def select_relevant_history(
         used += cost
 
     query_tokens = _tokens(query)
+    # Very short replies ("давай", "продолжай", "сделай", "почему")
+    # depend on the immediately preceding task, not on keyword overlap.
+    follow_up = (
+        len(query_tokens) <= 2
+        or bool(re.search(
+            r"^(?:да|давай|нет|ок|хорошо|продолжай|дальше|ещ[её]|делай|сделай|проверь|исправь|покажи|почему|как так|и что|что дальше|а теперь)[.!?… ]*$",
+            query.strip().casefold(),
+        ))
+    )
+    if follow_up and recent_start:
+        # Keep the latest substantive user request and its answer as an anchor
+        # when the current message is a context-dependent follow-up.
+        anchor_user = next(
+            (
+                index for index in range(recent_start - 1, -1, -1)
+                if normalized[index]["role"] == "user"
+                and len(_tokens(normalized[index]["content"])) >= 2
+                and len(normalized[index]["content"]) >= 16
+            ),
+            None,
+        )
+        anchor_indices = []
+        if anchor_user is not None:
+            anchor_indices.append(anchor_user)
+            if (
+                anchor_user + 1 < len(normalized)
+                and normalized[anchor_user + 1]["role"] == "assistant"
+            ):
+                anchor_indices.append(anchor_user + 1)
+        for index in anchor_indices:
+            if index in chosen or len(chosen) >= message_limit:
+                continue
+            cost = len(normalized[index]["content"]) + 16
+            if used + cost <= char_limit:
+                chosen.append(index)
+                used += cost
+
     candidates = []
     for index, message in enumerate(normalized[:recent_start]):
         overlap = len(_tokens(message["content"]) & query_tokens)
