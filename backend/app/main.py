@@ -57,6 +57,7 @@ from .patch_proposals import router as patch_proposals_router, init_patch_propos
 from .github_patch_publish import router as github_patch_publish_router
 from .memory_evaluation import router as memory_evaluation_router, init_memory_evaluation_db
 from .hypermemory import router as hypermemory_router, init_hypermemory_db, retrieve_memories, HyperMemorySearchIn
+from .meta_learning import router as meta_learning_router, init_meta_learning_db
 from .knowledge_auditor import router as knowledge_auditor_router, init_knowledge_auditor_db
 from .advanced_intelligence import router as advanced_intelligence_router
 from .cognitive_council import router as cognitive_council_router
@@ -142,6 +143,7 @@ def startup():
     init_patch_proposals_db()
     init_memory_evaluation_db()
     init_hypermemory_db()
+    init_meta_learning_db()
     init_knowledge_auditor_db()
     init_mind_forge_db()
     init_scientific_lab_db()
@@ -180,6 +182,7 @@ app.include_router(patch_proposals_router)
 app.include_router(github_patch_publish_router)
 app.include_router(memory_evaluation_router)
 app.include_router(hypermemory_router)
+app.include_router(meta_learning_router)
 app.include_router(knowledge_auditor_router)
 app.include_router(advanced_intelligence_router)
 app.include_router(cognitive_core_router)
