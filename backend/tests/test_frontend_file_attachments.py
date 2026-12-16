@@ -40,7 +40,7 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
         self.assertIn("['pdf','docx','txt','md','csv','xlsx','pptx','zip']", app)
         self.assertIn("attachedFile.size>40*1024*1024", app)
-        self.assertIn("Файл больше 40 МБ", app)
+        self.assertIn("больше 40 МБ.", app)
 
     def test_spreadsheet_and_presentation_extractors_are_integrated(self):
         main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
