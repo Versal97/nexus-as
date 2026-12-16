@@ -39,6 +39,14 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         self.assertIn("await showPreview(firstPreview)", module)
         self.assertIn("Открыть PDF отдельно", module)
 
+    def test_chat_renders_selected_zip_as_attachment_and_confirms_contents_sent(self):
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("message-file-attachment", app)
+        self.assertIn("message-file-icon", app)
+        self.assertIn("Архив и его содержимое отправляются", app)
+        self.assertIn("ZIP и содержимое архива отправлены на анализ", app)
+        self.assertIn("form.append('file',attachedFile,attachedFile.name)", app)
+
     def test_analysis_uploads_original_file_as_responses_input_file_and_cleans_up(self):
         main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
         analyzer = main[main.index('@app.post("/v1/documents/analyze"'):main.index('@app.get("/v1/history/search"')]
