@@ -138,6 +138,8 @@ jobs:
           automation = payload.get("automation") or {}
           assert automation.get("adaptive_benchmark_feedback") is True, payload
           assert automation.get("dialogue_quality_feedback") is True, payload
+          assert automation.get("scheduled_proposal_cycles") is True, payload
+          assert automation.get("scheduler_interval_hours") == 1, payload
           assert automation.get("automatic_code_execution") is False, payload
           assert automation.get("automatic_production_changes") is False, payload
           assert automation.get("automatic_deployment") is False, payload

@@ -41,6 +41,24 @@ jobs:
               raise SystemExit("One or more scheduled learning cycles failed")
           '
 
+          evolution_json="$(curl --fail-with-body --silent --show-error --retry 2 \
+            -X POST "${VERSAL_API_URL%/}/v1/evolution/engine/cycles" \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -H "Accept: application/json" \
+            --data '{"session_id":"versal-autonomous","trigger_type":"scheduled"}')"
+          printf '%s' "$evolution_json" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          if payload.get("status") != "completed":
+              raise SystemExit("Scheduled evolution cycle did not complete")
+          if payload.get("trigger_type") != "scheduled":
+              raise SystemExit("Evolution cycle trigger was not recorded as scheduled")
+          if payload.get("code_executed") is not False or payload.get("production_changed") is not False:
+              raise SystemExit("Evolution cycle crossed the production safety boundary")
+          print("VERSAL autonomous proposal cycle completed; proposals_created=" + str(payload.get("created_count", 0)))
+          '
+
           registry_json="$(curl --fail-with-body --silent --show-error --retry 2 \
             -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
             -H "Accept: application/json" \
