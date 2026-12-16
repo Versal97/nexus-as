@@ -113,5 +113,6 @@ $('scientificLoadExample')?.addEventListener('click',()=>{
 panel.querySelectorAll('[data-science-toggle]').forEach(button=>button.addEventListener('click',()=>{
  const target=$(button.dataset.scienceToggle);if(target)target.hidden=!target.hidden;
 }));
+document.querySelector('[data-versal-module="science"]')?.addEventListener('click',()=>{panel.scrollIntoView({behavior:'smooth',block:'start'});});
 refresh();
 })();
