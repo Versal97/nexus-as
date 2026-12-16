@@ -23,12 +23,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Checkout main without persisting credentials
+      - name: Checkout main
         uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
-          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -40,9 +39,9 @@ jobs:
 
       - name: Generate constrained patch
         env:
-          OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}
-          VERSAL_CODE_MODEL: \${{ vars.VERSAL_CODE_MODEL }}
-          VERSAL_CODE_TASK: \${{ inputs.task || 'Проведи еженедельный обзор архитектуры VERSAL AI, найди одно наиболее полезное и безопасное улучшение, добавь тесты и подготовь минимальный проверяемый патч. Не меняй безопасность, авторизацию, секреты, зависимости, CI, deployment или workflow-файлы.' }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          VERSAL_CODE_MODEL: ${{ vars.VERSAL_CODE_MODEL }}
+          VERSAL_CODE_TASK: ${{ inputs.task || 'Проведи еженедельный обзор архитектуры VERSAL AI, найди одно наиболее полезное и безопасное улучшение, добавь тесты и подготовь минимальный проверяемый патч. Не меняй безопасность, авторизацию, секреты, зависимости, CI, deployment или workflow-файлы.' }}
         run: python scripts/versal_code_agent.py
 
       - name: Create isolated branch and apply patch
@@ -50,32 +49,33 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BRANCH="versal/patch-agent-\${GITHUB_RUN_ID}-\${GITHUB_RUN_ATTEMPT}"
+          # Each retry gets its own branch; no stale remote branch can block the push.
+          BRANCH="versal/patch-agent-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           git switch -c "$BRANCH"
-          git apply --check versal-generated.patch
           git apply versal-generated.patch
           echo "name=$BRANCH" >> "$GITHUB_OUTPUT"
 
-      - name: Run non-executing source checks
-        shell: bash
+      - name: Run backend and frontend checks
         run: |
           set -euo pipefail
-          git diff --check
-          python -m py_compile scripts/versal_code_agent.py
+          python -m compileall -q backend/app backend/tests
+          python -m unittest discover -s backend/tests -v
+          node --check web/app.js
+          node --check web/self-learning.js
+          node --check web/sw.js
 
-      - name: Open draft pull request (candidate code is not executed here)
+      - name: Open draft pull request (never merge)
         env:
-          GH_TOKEN: \${{ github.token }}
-          BRANCH: \${{ steps.branch.outputs.name }}
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.branch.outputs.name }}
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A -- backend/app backend/tests web
+          # .gitignore excludes generated Python bytecode and caches.
+          git add -A -- backend/app backend/tests web .gitignore
           git commit -m "Propose VERSAL AI code improvement"
-          # Configure write access only after generated code has been applied and no candidate code is executed.
-          gh auth setup-git
           git push --set-upstream origin "$BRANCH"
           gh pr create --draft --base main --head "$BRANCH" \
             --title "$(cat versal-pr-title.txt)" \
