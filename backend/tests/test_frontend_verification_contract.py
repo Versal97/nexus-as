@@ -15,7 +15,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn('id="refreshRecursiveEvolution"', page)
         self.assertIn("evolution-engine.js?v=7", page)
         self.assertIn("evolution-engine.css?v=6", page)
-        self.assertIn("nexus-pwa-v187", worker)
+        self.assertIn("nexus-pwa-v188", worker)
         self.assertIn("self-learning.js?v=4", page)
         self.assertIn("./self-learning.js?v=4", worker)
         self.assertIn('id="runLearningAudit"', page)
@@ -36,7 +36,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn('id="voiceCreateConcept"', page)
         self.assertIn("app.js?v=146", page)
         self.assertIn("./app.js?v=146", worker)
-        self.assertIn("./file-intelligence.js?v=1", worker)
+        self.assertIn("./file-intelligence.js?v=2", worker)
         self.assertIn("./file-intelligence.css?v=1", worker)
         self.assertIn("/v1/audio/voices", main)
         self.assertIn("versal_voice_profiles", main)
@@ -68,6 +68,23 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("audio_base_64", app)
         self.assertIn("enable_logging=false", main)
 
+    def test_office_document_preview_is_authenticated_and_does_not_call_ai(self):
+        main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
+        script = (ROOT / "web" / "file-intelligence.js").read_text(encoding="utf-8")
+        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+        self.assertIn('/v1/documents/preview', main)
+        route_start = main.index('/v1/documents/preview')
+        self.assertIn('dependencies=[Depends(auth)]', main[route_start-100:route_start+120])
+        self.assertIn('extract_docx_text(content)', main)
+        self.assertIn('extract_tabular_or_presentation_text(extension, content)', main)
+        self.assertIn("fetch(server+'/v1/documents/preview'", script)
+        self.assertIn('Authorization:', script)
+        self.assertIn('renderOfficePreview', script)
+        self.assertIn('file-intelligence.js?v=2', page)
+        self.assertIn('file-intelligence.js?v=2', worker)
+        self.assertIn('nexus-pwa-v188', worker)
+
     def test_neutral_russian_pronunciation_mode_is_persisted_and_applied(self):
         page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
@@ -87,7 +104,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn('"language_boost": "Russian"', main)
         self.assertIn("app.js?v=146", page)
         self.assertIn("./app.js?v=146", worker)
-        self.assertIn("nexus-pwa-v187", worker)
+        self.assertIn("nexus-pwa-v188", worker)
 
 
     def test_consciousness_workbench_connects_analysis_forecast_and_reviewed_learning(self):
@@ -106,7 +123,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("human_reviewed_self_improvement", core)
         self.assertIn("not_a_guarantee", core)
         self.assertIn("progress", core)
-        self.assertIn("nexus-pwa-v187", worker)
+        self.assertIn("nexus-pwa-v188", worker)
         self.assertIn("./consciousness.js?v=3", worker)
 
     def test_camera_frames_are_sent_during_voice_conversations(self):
@@ -120,7 +137,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("stopVoiceVision()", app)
         self.assertIn("/v1/vision/observe", app)
         self.assertIn('{"type": "input_image", "image_url": body.image_data}', main)
-        self.assertIn("nexus-pwa-v187", worker)
+        self.assertIn("nexus-pwa-v188", worker)
         self.assertIn("./app.js?v=146", worker)
 
     def test_second_pass_toggle_is_persisted_and_sent_to_chat(self):
@@ -164,7 +181,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("nexus_token", app)
         self.assertIn("Authorization", app)
         self.assertIn("./project-workspaces.js?v=1", worker)
-        self.assertIn("nexus-pwa-v187", worker)
+        self.assertIn("nexus-pwa-v188", worker)
         self.assertNotIn('data-versal-module="intelligence"', page)
         self.assertIn('id="openIntelligenceSkills"', page)
         self.assertIn('id="versalIntelligenceSkillsPanel" class="versal-intelligence-skills-panel" aria-label="Интеллект и навыки VERSAL" hidden', page)
@@ -180,7 +197,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertLess(code_skills_start, intelligence_end)
         self.assertIn("VERSAL Scientific Modeling & Hypothesis Lab", page)
         self.assertLess(page.index('id="scientificLabPanel"'), page.index('id="versalCodeSkill"'))
-        self.assertIn("nexus-pwa-v187", worker)
+        self.assertIn("nexus-pwa-v188", worker)
         self.assertIn('id="versalCodeSkill"', page)
         self.assertIn('id="refreshIntelligenceCore"', page)
         self.assertIn("bindToolsLauncher('openIntelligenceSkills','versalIntelligenceSkillsPanel'", page)
