@@ -319,7 +319,7 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
  const status=document.getElementById('serverControlStatus');
  const refresh=document.getElementById('refreshRenderServices');
  const close=document.getElementById('closeServerPanel');
- const cfg=()=>({server:(localStorage.getItem('nexus_server')||'https://nexus-ai-api-5zcj.onrender.com').replace(/\/+$/,''),token:localStorage.getItem('nexus_token')||''});
+ const cfg=()=>({server:(localStorage.getItem('nexus_server')||'https://nexus-ai-api-5zcj.onrender.com').replace(/\/+$/,''),token:localStorage.getItem('nexus_service_token')||localStorage.getItem('nexus_token')||''});
  const request=async(path,options={})=>{
   const {server,token}=cfg();
   if(!server||!token)throw new Error('Сначала сохрани адрес API и токен в профиле.');
@@ -410,7 +410,7 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
  const message=text=>{if(status)status.textContent=text;};
  const readConfig=()=>{
   const server=(serverInput?.value||'').trim().replace(/\/+$/,'');
-  const token=(tokenInput?.value||'').trim()||localStorage.getItem('nexus_token')||'';
+  const token=(tokenInput?.value||'').trim()||localStorage.getItem('nexus_service_token')||localStorage.getItem('nexus_token')||'';
   let parsed;
   try{parsed=new URL(server);}catch{throw new Error('Введи полный адрес сервера, например https://nexus-ai-api-5zcj.onrender.com');}
   if(parsed.protocol!=='https:'&&parsed.hostname!=='localhost'&&parsed.hostname!=='127.0.0.1')throw new Error('Адрес сервера должен начинаться с https://');
@@ -424,8 +424,8 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
     const {server,token}=readConfig();
     localStorage.setItem('nexus_profile_name',(nameInput?.value||'').trim());
     localStorage.setItem('nexus_server',server);
-    if(token){localStorage.setItem('nexus_token',token);}
-    if(localStorage.getItem('nexus_server')!==server)throw new Error('Safari не подтвердил сохранение. Проверь разрешение на хранение данных сайта.');
+    if(token){localStorage.setItem('nexus_service_token',token);}
+    if(localStorage.getItem('nexus_server')!==server||(token&&localStorage.getItem('nexus_service_token')!==token))throw new Error('Safari не подтвердил сохранение. Проверь разрешение на хранение данных сайта.');
     message('Сохранено на этом устройстве.');
     const dialog=document.getElementById('settings');
     if(dialog?.open)dialog.close();
