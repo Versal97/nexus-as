@@ -2,7 +2,7 @@ import io
 import zipfile
 import unittest
 
-from backend.app.document_extractors import extract_tabular_or_presentation_text
+from backend.app.document_extractors import extract_tabular_or_presentation_text, extract_zip_members
 
 
 def make_archive(entries):
@@ -43,6 +43,24 @@ class DocumentExtractorTests(unittest.TestCase):
     def test_rejects_csv_over_text_limit(self):
         with self.assertRaises(ValueError):
             extract_tabular_or_presentation_text("csv", ("x" * 100001).encode())
+
+
+    def test_zip_returns_supported_documents_without_extracting_to_disk(self):
+        content = make_archive({"docs/readme.txt": "Hello VERSAL", "data/table.csv": "a,b\\n1,2"})
+        members = extract_zip_members(content)
+        self.assertEqual([item[0] for item in members], ["docs/readme.txt", "data/table.csv"])
+        self.assertEqual(members[0][1], "txt")
+        self.assertEqual(members[0][2], b"Hello VERSAL")
+
+    def test_zip_rejects_path_traversal(self):
+        content = make_archive({"../outside.txt": "not safe"})
+        with self.assertRaises(ValueError):
+            extract_zip_members(content)
+
+    def test_zip_ignores_unsupported_entries_but_requires_supported_file(self):
+        content = make_archive({"notes.exe": "binary"})
+        with self.assertRaises(ValueError):
+            extract_zip_members(content)
 
 
 if __name__ == "__main__":
