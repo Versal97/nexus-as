@@ -53,4 +53,6 @@ jobs:
           node --check web/wallpaper-studio.js
           node --check web/music-search.js
           node --check web/apple-music.js
+          node --check web/scientific-lab.js
+          node --check web/device-compatibility.js
           node --check web/sw.js
