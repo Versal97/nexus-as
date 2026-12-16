@@ -1,7 +1,7 @@
 /* VERSAL AI bottom navigation — option 4: premium gold */
 main{grid-template-rows:minmax(0,1fr) auto auto auto auto!important}
 .versal-bottom-nav{
- width:100%;min-height:76px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:center;
+ width:100%;min-height:76px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;
  padding:6px 8px;border:1.5px solid rgba(255,190,92,.88);border-radius:42px;
  background:linear-gradient(110deg,rgba(8,15,32,.88),rgba(22,23,39,.78) 50%,rgba(7,15,32,.88));
  box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 9px rgba(255,179,66,.85),0 0 24px rgba(255,145,35,.30),0 10px 28px rgba(0,0,0,.32);
@@ -44,3 +44,15 @@ main{grid-template-rows:minmax(0,1fr) auto auto auto auto!important}
 @media (pointer:coarse){
  .history-search-wrap input{font-size:16px}
 }
+
+
+/* Project Memory is opened only from the Tools panel. */
+.project-memory-launcher{width:100%;display:flex;align-items:center;gap:12px;margin:12px 0;padding:13px 15px;border:1px solid rgba(255,190,92,.42);border-radius:16px;background:linear-gradient(110deg,rgba(31,43,67,.96),rgba(17,29,49,.96));color:#f5f7ff;text-align:left;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+.project-memory-launcher:active{transform:scale(.99)}
+.project-memory-launcher-icon{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:13px;background:rgba(255,190,92,.13);color:#ffd05c;font-size:26px}
+.project-memory-launcher-copy{display:grid;gap:4px;min-width:0;flex:1}
+.project-memory-launcher-copy strong{font-size:14px;color:#fff}
+.project-memory-launcher-copy small{font-size:11px;line-height:1.35;color:#aab8cf}
+.project-memory-launcher-arrow{font-size:22px;color:#ffd05c;transition:transform .18s}
+.project-memory-launcher[aria-expanded="true"] .project-memory-launcher-arrow{transform:rotate(180deg)}
+.versal-workspace[hidden]{display:none!important}
