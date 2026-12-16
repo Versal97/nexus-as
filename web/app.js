@@ -25,6 +25,9 @@ webSearchToggle?.addEventListener('change',()=>storageSet(webSearchKey,String(we
 const verifyAnswerToggle=$('#verifyAnswerEnabled'),verifyAnswerKey='versal_verify_answer_v1';
 if(verifyAnswerToggle)verifyAnswerToggle.checked=storageGet(verifyAnswerKey)==='true';
 verifyAnswerToggle?.addEventListener('change',()=>storageSet(verifyAnswerKey,String(verifyAnswerToggle.checked)));
+const chatStakesSelect=$('#chatStakesSelect'),chatStakesKey='versal_chat_stakes_v1';
+if(chatStakesSelect){const savedStakes=storageGet(chatStakesKey);if(['low','normal','high','critical'].includes(savedStakes))chatStakesSelect.value=savedStakes;}
+chatStakesSelect?.addEventListener('change',()=>storageSet(chatStakesKey,chatStakesSelect.value));
 const voiceMic=$('#voiceMic'), voiceStatus=$('#voiceStatus'), voiceSelect=$('#voiceSelect'), voiceAutoSpeak=$('#voiceAutoSpeak');
 const voiceAutoKey='versal_voice_auto', voiceChoiceKey='versal_voice_choice';
 let voiceSessionActive=false, voiceRecorder=null, voiceStream=null, voiceChunks=[], voiceAudio=null, voiceBusy=false, voiceAudioContext=null, voiceAudioSource=null;
@@ -1253,7 +1256,7 @@ async function send(){
     const response=await fetch(server+'/v1/chat',{
       method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'text/event-stream'},
-      body:JSON.stringify({message,image_data:imageData,session_id:requestSession,project_id:storageGet("versal_active_project_"+requestSession)||null,model:modelSelect.value,reasoning_effort:reasoningSelect.value,memory:readMemoryItems().map(item=>item.content),feedback_preferences:readFeedbackPreferences(),web_search:webSearchToggle?.checked===true,verify_answer:verifyAnswerToggle?.checked===true,include_runtime_diagnostics:includeRuntimeDiagnostics}),
+      body:JSON.stringify({message,image_data:imageData,session_id:requestSession,project_id:storageGet("versal_active_project_"+requestSession)||null,model:modelSelect.value,reasoning_effort:reasoningSelect.value,memory:readMemoryItems().map(item=>item.content),feedback_preferences:readFeedbackPreferences(),web_search:webSearchToggle?.checked===true,verify_answer:verifyAnswerToggle?.checked===true,stakes:chatStakesSelect?.value||"normal",include_runtime_diagnostics:includeRuntimeDiagnostics}),
       signal:controller.signal
     });
     if(!response.ok)throw new Error((await responseJson(response)).detail||`Ошибка сервера: HTTP ${response.status}`);
@@ -1275,6 +1278,7 @@ async function send(){
         chat.scrollTop=chat.scrollHeight;
       }
       if(data.verification_note){waiting.textContent+=(waiting.textContent?'\n\n':'')+data.verification_note;chat.scrollTop=chat.scrollHeight}
+      if(data.meta_observer_note){waiting.textContent+=(waiting.textContent?'\n\n':'')+data.meta_observer_note;chat.scrollTop=chat.scrollHeight}
       if(data.done){completed=true;assistantMessageId=data.message_id||null;}
     };
     while(true){
