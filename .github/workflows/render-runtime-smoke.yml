@@ -18,6 +18,7 @@ on:
       - "web/sw.js"
       - "web/evolution-engine.js"
       - "backend/app/main.py"
+      - "backend/app/omni_intelligence.py"
       - "backend/app/hypermemory.py"
       - "backend/app/meta_learning.py"
       - "backend/app/training_data.py"
@@ -300,6 +301,30 @@ jobs:
             -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
             -H "Accept: application/json" \
             "$base_url/v1/meta-architecture/status")"
+
+          omni_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/omni-intelligence/status")"
+
+          printf '%s' "$omni_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          assert payload.get("engine") == "VERSAL OMNI-INTELLIGENCE", payload
+          assert payload.get("version") == "1.0.0", payload
+          assert isinstance(payload.get("available"), bool), payload
+          providers = payload.get("providers") or []
+          assert {item.get("id") for item in providers} == {"openai", "claude", "gemini"}, payload
+          assert all(isinstance(item.get("configured"), bool) for item in providers), payload
+          safety = payload.get("safety") or {}
+          assert safety.get("memory_write") is False, payload
+          assert safety.get("code_execution") is False, payload
+          assert safety.get("external_actions") is False, payload
+          assert safety.get("production_changes") is False, payload
+          print("PASS: live VERSAL Omni-Intelligence route, provider readiness and read-only safety contract.")
+          '
+
 
           printf '%s' "$omega_json" | python -c '
           import json, sys
