@@ -294,7 +294,7 @@ import uuid as _uuid
 from datetime import datetime, timezone
 from pydantic import BaseModel as _BaseModel, Field as _Field
 
-EVOLUTION_ENGINE_VERSION = "3.2.0"
+EVOLUTION_ENGINE_VERSION = "3.3.0"
 _ENGINE_IDEAS = [
     {
         "key": "persistent-memory-evaluation",
@@ -457,12 +457,18 @@ def evolution_engine_status(session_id: str = Query(default="default", min_lengt
             "persistent_audit_log": True,
             "scheduled_proposal_cycles": True,
             "scheduler_interval_hours": 1,
+            "isolated_candidate_validation": True,
+            "candidate_validation_runner": "ephemeral_github_hosted_runner",
+            "candidate_runner_has_production_secrets": False,
+            "candidate_runner_token_permission": "contents:read",
+            "candidate_version_comparison": "same_test_suite_baseline_vs_candidate",
+            "candidate_evidence_artifact": True,
             "automatic_code_execution": False,
             "automatic_production_changes": False,
             "automatic_deployment": False,
             "human_approval_required": True,
         },
-        "next_step": "Connect approved proposals to an isolated code-builder and CI workflow; do not grant production write access.",
+        "next_step": "Review the candidate validation artifact and CI checks on the draft pull request; merging and deployment remain separate human-controlled actions.",
     }
 
 
