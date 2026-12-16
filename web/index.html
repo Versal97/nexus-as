@@ -92,7 +92,7 @@
  <div class="voice-dock-top"><div class="voice-dock-title"><span class="voice-pulse" aria-hidden="true"></span><b>Голосовой режим</b><small id="voiceStatus" role="status">Готов к разговору</small></div></div>
  <div class="voice-dock-options"><label class="voice-auto"><input id="voiceAutoSpeak" type="checkbox" checked><span>Озвучивать ответы</span></label><label class="voice-choice">Голос<select id="voiceSelect" aria-label="Выбор голоса"><option value="coral">Coral — мягкий</option><option value="alloy">Alloy — нейтральный</option><option value="ash">Ash — низкий</option><option value="ballad">Ballad — выразительный</option><option value="echo">Echo</option><option value="fable">Fable</option><option value="onyx">Onyx — глубокий</option><option value="nova">Nova</option><option value="sage">Sage</option><option value="shimmer">Shimmer</option><option value="verse">Verse</option></select></label></div>
   <div class="voice-advanced" aria-label="Расширенные настройки тембра">
-   <label>Движок голоса<select id="voiceEngineSelect"><option value="openai">Стандартный</option><option value="minimax">MiniMax — изменяемый тембр</option></select></label>
+   <label>Движок голоса<select id="voiceEngineSelect"><option value="openai">Стандартный</option><option value="elevenlabs">ElevenLabs — создать новый голос</option><option value="minimax">MiniMax — изменяемый тембр</option></select></label>
    <label>Основа тембра<select id="voiceMiniMaxVoice"><option value="Friendly_Person">Friendly Person</option><option value="Deep_Voice_Man">Deep Voice Man</option><option value="Calm_Woman">Calm Woman</option><option value="Casual_Guy">Casual Guy</option><option value="Patient_Man">Patient Man</option><option value="Elegant_Man">Elegant Man</option><option value="Inspirational_girl">Inspirational Girl</option><option value="Lively_Girl">Lively Girl</option><option value="Young_Knight">Young Knight</option><option value="Determined_Man">Determined Man</option></select></label>
    <label>Тембр <output id="voiceTimbreValue">0</output><input id="voiceTimbre" type="range" min="-100" max="100" value="0"></label>
    <label>Высота голоса <output id="voicePitchValue">0</output><input id="voicePitch" type="range" min="-12" max="12" value="0"></label>
@@ -108,6 +108,7 @@
    <label>Каким он должен звучать?<textarea id="voiceCreateConcept" maxlength="1200" rows="2" placeholder="Например: глубокий, тёплый, уверенный голос; спокойный темп, чёткая дикция и мягкие интонации."></textarea></label>
    <button id="voiceCreateButton" type="button" class="secondary">✦ Создать и сохранить голос</button>
    <small id="voiceCreateStatus" role="status" aria-live="polite">Голоса сохраняются в аккаунте и доступны при следующем входе.</small>
+   <div id="voiceDesignPreviews" class="voice-design-previews" aria-live="polite"></div>
   </div>
 </section>
   <section id="builtInMemoryPanel" class="memory-card" aria-label="Постоянная память" hidden>
