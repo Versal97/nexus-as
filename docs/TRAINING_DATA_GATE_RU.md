@@ -6,6 +6,7 @@ LoRA trainer. It never reads or harvests chat history automatically.
 ## API
 - `POST /v1/training-data/examples`: explicitly submit one example. The caller must
   affirm rights and permission with `consent_confirmed: true`.
+- `GET /v1/training-data/examples?session_id=...&status=pending`: list examples for review.
 - `POST /v1/training-data/examples/{id}/review`: approve or reject a pending example
   within the same session.
 - `GET /v1/training-data/export?session_id=...`: download JSONL containing approved
