@@ -18,6 +18,12 @@ on:
       - "web/sw.js"
       - "web/evolution-engine.js"
       - "backend/app/main.py"
+      - "backend/app/hypermemory.py"
+      - "backend/app/meta_learning.py"
+      - "backend/app/training_data.py"
+      - "backend/tests/test_hypermemory.py"
+      - "backend/tests/test_meta_learning.py"
+      - "backend/tests/test_training_data_gate.py"
       - "backend/app/scientific_lab.py"
       - "backend/app/self_analysis.py"
       - "backend/app/learning_evaluation.py"
@@ -122,6 +128,58 @@ jobs:
           if not isinstance(payload.get("last_created_count"), int):
               raise SystemExit("Learning proposal count is not an integer")
           print("PASS: live scheduled learning audit schema and migration are available.")
+          '
+
+          hypermemory_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/hypermemory/status?session_id=versal-runtime-smoke")"
+
+          printf '%s' "$hypermemory_json" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          assert payload.get("engine") == "VERSAL HYPERMEMORY", payload
+          assert payload.get("version") == "1.0.0", payload
+          assert payload.get("state") == "ready", payload
+          assert payload.get("isolation") == "session_scoped", payload
+          assert payload.get("semantic_embeddings") is False, payload
+          print("PASS: live HyperMemory route, schema and session isolation status.")
+          '
+
+          meta_learning_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/meta-learning/status?session_id=versal-runtime-smoke")"
+
+          printf '%s' "$meta_learning_json" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          assert payload.get("engine") == "VERSAL META-LEARNING", payload
+          assert payload.get("version") == "1.0.0", payload
+          assert payload.get("state") == "ready", payload
+          assert isinstance(payload.get("observations"), int), payload
+          assert payload.get("uses_aggregate_metrics_only") is True, payload
+          assert payload.get("updates_model_weights") is False, payload
+          assert payload.get("automatic_promotion") is False, payload
+          print("PASS: live Meta-Learning route, metric-only inputs and human promotion boundary.")
+          '
+
+          training_data_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/training-data/status?session_id=versal-runtime-smoke")"
+
+          printf '%s' "$training_data_json" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          assert payload.get("engine") == "VERSAL TRAINING DATA GATE", payload
+          assert payload.get("version") == "1.0.0", payload
+          for key in ("total", "pending_review", "approved_for_export", "rejected"):
+              assert isinstance(payload.get(key), int), payload
+          assert payload.get("automatic_chat_collection") is False, payload
+          assert payload.get("automatic_training") is False, payload
+          assert payload.get("export_requires_human_approval") is True, payload
+          print("PASS: live consent-gated training-data route and explicit approval boundary.")
           '
 
           evolution_engine_json=""
