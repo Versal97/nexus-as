@@ -12,3 +12,13 @@
 /* Device Support launcher uses the same compact interaction pattern as Project Memory. */
 .device-support-launcher .project-memory-launcher-icon{background:rgba(106,168,255,.14);color:#9bc8ff}
 .device-compatibility[hidden]{display:none!important}
+
+
+/* Expandable Intelligence Core and Skills panel inside the Tools sheet. */
+.versal-intelligence-skills-panel{display:grid;gap:14px;margin:12px 0;padding:14px;border:1px solid rgba(151,133,255,.24);border-radius:18px;background:rgba(22,25,48,.58)}
+.versal-intelligence-skills-panel[hidden]{display:none}
+.intelligence-core-card{padding:14px;border:1px solid rgba(151,133,255,.2);border-radius:14px;background:rgba(10,15,30,.62)}
+.intelligence-core-card h3{margin:0 0 7px}
+.intelligence-core-card p,.intelligence-core-card pre{font-size:12px;line-height:1.55;color:var(--muted,#aab5ca)}
+.intelligence-core-card pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto}
+.intelligence-core-card button{min-height:40px;padding:9px 13px;border:1px solid rgba(151,133,255,.35);border-radius:11px;background:rgba(110,91,220,.2);color:inherit;font-weight:700}
