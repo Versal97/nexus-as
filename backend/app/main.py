@@ -23,6 +23,7 @@ from .config import OPENAI_API_KEY, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY, DB_P
 from .config import TURSO_DATABASE_URL, TURSO_AUTH_TOKEN
 from .provider_errors import provider_error_detail
 from .security import auth, backup_auth
+from .accounts import router as account_router
 from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories, select_relevant_history
 from .dialogue_intelligence import build_dialogue_guidance, augment_history_with_semantic_context
@@ -144,6 +145,7 @@ def startup():
                 "Set NEXUS_DB_PATH=/var/data/nexus_memory.sqlite3 and attach a disk at /var/data."
             )
 
+app.include_router(account_router)
 app.include_router(render_control_router)
 app.include_router(self_learning_router)
 app.include_router(learning_evaluation_router)
