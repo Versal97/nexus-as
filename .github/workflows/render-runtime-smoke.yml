@@ -124,10 +124,28 @@ jobs:
           print("PASS: live scheduled learning audit schema and migration are available.")
           '
 
-          evolution_engine_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
-            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
-            -H "Accept: application/json" \
-            "$base_url/v1/evolution/engine/status?session_id=versal-runtime-smoke")"
+          evolution_engine_json=""
+          engine_ready=0
+          for attempt in $(seq 1 24); do
+            evolution_engine_json="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 20 \
+              -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+              -H "Accept: application/json" \
+              "$base_url/v1/evolution/engine/status?session_id=versal-runtime-smoke" 2>/dev/null || true)"
+            if printf '%s' "$evolution_engine_json" | python -c '
+          import json, sys
+          try:
+              payload = json.load(sys.stdin)
+              raise SystemExit(0 if payload.get("version") == "3.3.0" else 1)
+          except (ValueError, TypeError):
+              raise SystemExit(1)
+          ' >/dev/null 2>&1; then
+              engine_ready=1
+              break
+            fi
+            echo "Render still serves the previous Evolution Engine; waiting for 3.3.0 ($attempt/24)."
+            sleep 10
+          done
+          test "$engine_ready" -eq 1 || { echo "Render did not expose Evolution Engine 3.3.0 within four minutes."; exit 1; }
 
           printf '%s' "$evolution_engine_json" | python -c '
           import json, sys
