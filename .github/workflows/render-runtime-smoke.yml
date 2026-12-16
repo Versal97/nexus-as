@@ -8,6 +8,8 @@ on:
       - "backend/app/config.py"
       - "backend/app/security.py"
       - "backend/app/profile_intelligence.py"
+      - "backend/app/evolution_lab.py"
+      - "backend/app/living_brain.py"
       - "backend/tests/test_security_identity.py"
       - "backend/tests/test_profile_intelligence.py"
       - "web/app.js"
