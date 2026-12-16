@@ -690,14 +690,33 @@ $('#test').addEventListener('click',async()=>{
     setSettingsStatus(error.message||'Не удалось проверить сервер. Проверь адрес, токен и настройки Render.');
   }
 });
-$('#newChatBtn')?.addEventListener('click',()=>{
+async function issueSignedChatSession(clientSessionId){
+  const {server,token}=config();
+  const response=await fetch(server+'/v1/auth/session',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'},
+    body:JSON.stringify({client_session_id:clientSessionId}),
+    cache:'no-store'
+  });
+  const data=await responseJson(response);
+  if(data.profile_session_id)storageSet('nexus_profile_session_id',data.profile_session_id);
+  return data.session_id;
+}
+$('#newChatBtn')?.addEventListener('click',async()=>{
   if(chat.querySelector('.bubble')&&!window.confirm('Начать новый диалог? Текущая история останется на сервере.'))return;
-  sessionId=createSessionId();
-  storageSet(sessionKey,sessionId);
-  window.versalWorkspaceSessionChanged?.();
-  rememberChat();
-  showWelcome();
-  input.focus();
+  const rawSessionId=createSessionId();
+  try{
+    sessionId=storageGet('nexus_account_email')
+      ? await issueSignedChatSession(rawSessionId)
+      : rawSessionId;
+    storageSet(sessionKey,sessionId);
+    window.versalWorkspaceSessionChanged?.();
+    rememberChat();
+    showWelcome();
+    input.focus();
+  }catch(error){
+    bubble('Не удалось создать защищённую сессию: '+(error.message||'ошибка сервера'),'assistant');
+  }
 });
 
 const featureStateKey='versal_feature_state_v1';
