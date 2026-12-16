@@ -171,3 +171,69 @@ def extract_tabular_or_presentation_text(extension: str, content: bytes) -> str:
     if extension == "pptx":
         return _extract_pptx(content)
     raise ValueError("Формат файла не поддерживается.")
+
+MAX_ZIP_FILES = 20
+MAX_ZIP_TOTAL_BYTES = 80 * 1024 * 1024
+ZIP_ALLOWED_EXTENSIONS = {"pdf", "docx", "txt", "md", "csv", "xlsx", "pptx"}
+
+
+def extract_zip_members(content: bytes) -> list[tuple[str, str, bytes]]:
+    """Read supported ZIP members in memory with traversal and bomb protections."""
+    archive = _bounded_zip(content)
+    try:
+        selected = []
+        total = 0
+        seen = set()
+        for item in archive.infolist():
+            if item.is_dir():
+                continue
+            name = item.filename
+            normalized = name.replace("\\", "/")
+            parts = normalized.split("/")
+            if normalized.startswith("/") or any(part in {"", ".", ".."} for part in parts) or ":" in parts[0]:
+                raise ValueError("В ZIP найден небезопасный путь к файлу.")
+            if name in seen:
+                raise ValueError("В ZIP обнаружены повторяющиеся имена файлов.")
+            seen.add(name)
+            mode = (item.external_attr >> 16) & 0xFFFF
+            if (mode & 0o170000) == 0o120000:
+                raise ValueError("Символические ссылки внутри ZIP не поддерживаются.")
+            if item.flag_bits & 0x1:
+                raise ValueError("Зашифрованные ZIP-архивы не поддерживаются.")
+            extension = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+            if extension not in ZIP_ALLOWED_EXTENSIONS:
+                continue
+            if len(selected) >= MAX_ZIP_FILES:
+                raise ValueError("В ZIP допускается не более 20 поддерживаемых файлов.")
+            total += item.file_size
+            if total > MAX_ZIP_TOTAL_BYTES:
+                raise ValueError("Общий распакованный размер ZIP превышает 80 МБ.")
+            try:
+                data = archive.read(item)
+            except (OSError, RuntimeError, zipfile.BadZipFile) as exc:
+                raise ValueError("Не удалось безопасно прочитать файл из ZIP.") from exc
+            if len(data) != item.file_size:
+                raise ValueError("Размер файла внутри ZIP не совпадает с заголовком.")
+            selected.append((name, extension, data))
+        if not selected:
+            raise ValueError("В ZIP не найдены поддерживаемые документы.")
+        return selected
+    finally:
+        archive.close()
+
+
+def extract_docx_text(content: bytes) -> str:
+    """Extract DOCX paragraph text with bounded archive protections."""
+    archive = _bounded_zip(content)
+    try:
+        if "word/document.xml" not in archive.namelist():
+            raise ValueError("В DOCX отсутствует основной текстовый документ.")
+        root = _read_xml(archive, "word/document.xml")
+        paragraphs = [
+            "".join(node.itertext()).strip()
+            for node in root.iter()
+            if node.tag.endswith("}p")
+        ]
+        return _clip("\n".join(value for value in paragraphs if value))
+    finally:
+        archive.close()
