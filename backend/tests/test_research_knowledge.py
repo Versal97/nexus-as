@@ -196,7 +196,7 @@ class KnowledgeResearchTests(unittest.TestCase):
             ]
         }
         responses = [
-            FakeResponse(json.dumps(plan), []),
+            FakeResponse("```json\\n" + json.dumps(plan) + "\\n```", []),
             FakeResponse("Подтверждающая сводка.", ["https://one.example/a", "https://two.example/b"]),
             FakeResponse("Контрпримерная сводка.", ["https://three.example/a", "https://four.example/b"]),
         ]
@@ -252,6 +252,43 @@ class KnowledgeResearchTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 502)
         with self.connect() as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM knowledge_research").fetchone()[0], 0)
+
+
+    def test_autonomous_research_keeps_success_when_one_subresearch_fails(self):
+        plan = {"subquestions": [
+            {"question": "Какие наблюдения поддерживают гипотезу?", "purpose": "Проверка", "evidence_target": "Данные"},
+            {"question": "Какие наблюдения противоречат гипотезе?", "purpose": "Опровержение", "evidence_target": "Контрпримеры"},
+        ]}
+        class SequenceClient:
+            def __init__(self):
+                self.responses = self
+                self.calls = 0
+            def create(self, **kwargs):
+                self.calls += 1
+                if self.calls == 1:
+                    return FakeResponse(json.dumps(plan), [])
+                if self.calls == 2:
+                    return FakeResponse("Есть независимые источники.", ["https://a.example/x", "https://b.example/y"])
+                raise RuntimeError("provider temporarily unavailable")
+
+        fake = SequenceClient()
+        with patch.object(knowledge, "client", fake):
+            result = knowledge.autonomous_research(
+                knowledge.AutonomousResearchIn(
+                    session_id="session-a",
+                    question="Исследуй проверяемость этой гипотезы подробно",
+                    max_subquestions=2,
+                )
+            )
+        self.assertEqual(result["status"], "pending_review")
+        self.assertEqual(result["saved_pending_count"], 1)
+        self.assertEqual(result["research_failed_count"], 1)
+        self.assertFalse(result["memory_writes"])
+        with self.connect() as db:
+            rows = db.execute("SELECT status FROM knowledge_research").fetchall()
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["status"], "pending")
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM memories").fetchone()[0], 0)
 
 
 if __name__ == "__main__":
