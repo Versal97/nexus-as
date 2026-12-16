@@ -90,11 +90,11 @@ CAPABILITY_DEFINITIONS = [
         "name": "Научное моделирование и проверка гипотез",
         "status": "available",
         "source": "backend/app/scientific_lab.py",
-        "endpoints": ["/v1/scientific-lab/status", "/v1/scientific-lab/simulate"],
+        "endpoints": ["/v1/scientific-lab/status", "/v1/scientific-lab/simulate", "/v1/scientific-lab/experiments", "/v1/scientific-lab/experiments/{experiment_id}", "/v1/scientific-lab/experiments/{experiment_id}/review"],
         "tests": ["backend/tests/test_scientific_lab.py"],
         "execution": "Детерминированное моделирование параметров, альтернативных сценариев, однофакторный анализ чувствительности и метрики ошибки по фактическим данным.",
         "conditions": ["Требуется задавать формулы и параметры; выводы зависят от корректности модели.",
-                       "Эксперименты не сохраняются; произвольный код не исполняется; AI-провайдер не требуется."],
+                       "Эксперименты сохраняются в рамках сессии; отметка проверки является решением пользователя, а не научным доказательством; произвольный код не исполняется; AI-провайдер не требуется."],
     },
     {
         "id": "coding",
