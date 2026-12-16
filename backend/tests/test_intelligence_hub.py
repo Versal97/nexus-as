@@ -1,0 +1,35 @@
+import unittest
+
+from backend.app.intelligence_hub import build_intelligence_overview
+
+
+class IntelligenceHubTests(unittest.TestCase):
+    def test_overview_reports_only_registered_routes(self):
+        result = build_intelligence_overview({
+            "/v1/chat",
+            "/v1/cognition/status",
+            "/v1/vision/observe",
+        })
+        self.assertEqual(result["name"], "VERSAL INTELLIGENCE 3.0")
+        self.assertEqual(result["count"], 12)
+        items = {item["id"]: item for item in result["items"]}
+        self.assertEqual(items["unified_cognition"]["status"], "available")
+        self.assertEqual(items["perception"]["status"], "available")
+        self.assertEqual(items["scientific_research"]["status"], "not_registered")
+        self.assertTrue(items["scientific_research"]["missing_routes"])
+
+    def test_overview_never_claims_uncontrolled_self_modification(self):
+        result = build_intelligence_overview({"/v1/chat"})
+        self.assertFalse(result["safety"]["automatic_model_weight_training"])
+        self.assertFalse(result["safety"]["unreviewed_knowledge_promotion"])
+        self.assertFalse(result["safety"]["unapproved_production_changes"])
+
+    def test_partial_routes_are_reported_as_partial(self):
+        result = build_intelligence_overview({"/v1/knowledge/research"})
+        item = next(x for x in result["items"] if x["id"] == "scientific_research")
+        self.assertEqual(item["status"], "partial")
+        self.assertEqual(item["registered_routes"], ["/v1/knowledge/research"])
+
+
+if __name__ == "__main__":
+    unittest.main()
