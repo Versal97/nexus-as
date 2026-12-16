@@ -24,6 +24,8 @@ on:
       - "backend/app/main.py"
       - "backend/app/horizon_engine.py"
       - "backend/tests/test_cognitive_horizons.py"
+      - "backend/app/horizon_workflows.py"
+      - "backend/tests/test_horizon_workflows.py"
       - "backend/app/omni_intelligence.py"
       - "backend/app/meta_observer.py"
       - "backend/tests/test_meta_observer_service.py"
