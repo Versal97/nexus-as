@@ -135,19 +135,25 @@ jobs:
           python -m compileall -q backend/app backend/tests
           compile_status=$?
           if [ "$compile_status" -eq 0 ]; then
+            PYTHONPATH="$GITHUB_WORKSPACE/candidate" python -m unittest discover -s "$GITHUB_WORKSPACE/baseline/backend/tests" -v
+            baseline_suite_status=$?
             python -m unittest discover -s backend/tests -v
-            test_status=$?
+            candidate_suite_status=$?
           else
-            test_status=$compile_status
+            baseline_suite_status=$compile_status
+            candidate_suite_status=$compile_status
           fi
           node --check web/app.js
           js_status=$?
-          if [ "$compile_status" -eq 0 ] && [ "$test_status" -eq 0 ] && [ "$js_status" -eq 0 ]; then
+          echo "baseline_suite_exit_code=$baseline_suite_status" >> "$GITHUB_OUTPUT"
+          echo "candidate_suite_exit_code=$candidate_suite_status" >> "$GITHUB_OUTPUT"
+          echo "javascript_exit_code=$js_status" >> "$GITHUB_OUTPUT"
+          if [ "$compile_status" -eq 0 ] && [ "$baseline_suite_status" -eq 0 ] && [ "$candidate_suite_status" -eq 0 ] && [ "$js_status" -eq 0 ]; then
             echo "exit_code=0" >> "$GITHUB_OUTPUT"
-            echo "Candidate passed."
+            echo "Candidate passed the baseline suite and its own full suite."
           else
             echo "exit_code=1" >> "$GITHUB_OUTPUT"
-            echo "Candidate failed: compile=$compile_status tests=$test_status javascript=$js_status"
+            echo "Candidate failed: compile=$compile_status baseline_suite=$baseline_suite_status candidate_suite=$candidate_suite_status javascript=$js_status"
           fi
           exit 0
 
@@ -158,6 +164,9 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BASELINE_EXIT: ${{ steps.baseline.outputs.exit_code }}
           CANDIDATE_EXIT: ${{ steps.candidate.outputs.exit_code }}
+          CANDIDATE_BASELINE_SUITE_EXIT: ${{ steps.candidate.outputs.baseline_suite_exit_code }}
+          CANDIDATE_FULL_SUITE_EXIT: ${{ steps.candidate.outputs.candidate_suite_exit_code }}
+          CANDIDATE_JS_EXIT: ${{ steps.candidate.outputs.javascript_exit_code }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           python - <<'PY'
@@ -183,8 +192,12 @@ jobs:
               "candidate_sha": os.environ["HEAD_SHA"],
               "baseline_exit_code": baseline or None,
               "candidate_exit_code": candidate or None,
+              "candidate_baseline_suite_exit_code": os.environ.get("CANDIDATE_BASELINE_SUITE_EXIT") or None,
+              "candidate_full_suite_exit_code": os.environ.get("CANDIDATE_FULL_SUITE_EXIT") or None,
+              "candidate_javascript_exit_code": os.environ.get("CANDIDATE_JS_EXIT") or None,
               "outcome": outcome,
-              "same_test_suite": True,
+              "same_baseline_suite_compared": True,
+              "candidate_full_suite_includes_new_tests": True,
               "runner": "ephemeral_github_hosted_runner",
               "production_secrets_provided": False,
               "github_token_permissions": "contents:read",
@@ -214,4 +227,4 @@ jobs:
         run: |
           test "$BASELINE_EXIT" = "0" || { echo "Baseline is not green; candidate cannot be certified."; exit 1; }
           test "$CANDIDATE_EXIT" = "0" || { echo "Candidate failed the baseline test suite."; exit 1; }
-          echo "PASS: baseline and candidate both passed the same test suite."
+          echo "PASS: baseline and candidate passed the same baseline suite; candidate-specific tests also passed."
