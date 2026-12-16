@@ -74,7 +74,7 @@
  resetButton.textContent='Сохранить новый пароль';resetButton.hidden=true;
  if(accountSection&&accountStatus)accountStatus.before(forgotButton,resetPassword,resetButton);
  function getServer(){
-  const value=(serverInput?.value||localStorage.getItem('nexus_server')||DEFAULT_API_SERVER).trim().replace(/\\/+$/,'');
+  const value=(serverInput?.value||localStorage.getItem('nexus_server')||DEFAULT_API_SERVER).trim().replace(/\/+$/, '');
   let parsed;try{parsed=new URL(value);}catch{throw new Error('Укажи корректный адрес сервера.');}
   if(parsed.protocol!=='https:'&&parsed.hostname!=='localhost'&&parsed.hostname!=='127.0.0.1')throw new Error('Адрес сервера должен использовать HTTPS.');
   return value;
