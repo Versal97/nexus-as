@@ -21,9 +21,9 @@ PROTECTED_PATHS = {
 }
 PROTECTED_PARTS = {".github", "migrations", "secrets", "infra", "deploy"}
 SECRET_PATTERNS = [
-    re.compile(r"(?i)(Bearer\\s+)[A-Za-z0-9._~+/-]{12,}"),
+    re.compile(r"(?i)(Bearer\s+)[A-Za-z0-9._~+/-]{12,}"),
     re.compile(r"(?i)(sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,})"),
-    re.compile(r"(?i)((?:api[_ -]?key|password|token|secret)\\s*[:=]\\s*)[^\\s\"']+"),
+    re.compile(r"(?i)((?:api[_ -]?key|password|token|secret)\s*[:=]\s*)[^\s\"']+"),
 ]
 
 
@@ -72,8 +72,8 @@ def tracked_context():
             continue
         content = redact(path.read_text(encoding="utf-8", errors="replace"))
         if len(content) > 18000:
-            content = content[:18000] + "\\n[FILE TRUNCATED FOR CONTEXT]\\n"
-        piece = f"\\n--- FILE: {name} ---\\n{content}\\n"
+            content = content[:18000] + "\n[FILE TRUNCATED FOR CONTEXT]\n"
+        piece = f"\n--- FILE: {name} ---\n{content}\n"
         if total + len(piece) > MAX_CONTEXT_CHARS:
             break
         chunks.append(piece)
@@ -114,7 +114,7 @@ def main():
     response = OpenAI(api_key=api_key).responses.create(
         model=model,
         instructions=instructions,
-        input="TASK:\\n" + task + "\\n\\nREPOSITORY CONTEXT:\\n" + context,
+        input="TASK:\n" + task + "\n\nREPOSITORY CONTEXT:\n" + context,
         max_output_tokens=12000,
         store=False,
     )
@@ -145,7 +145,7 @@ def main():
             changed.append(old)
         if line.startswith(("GIT binary patch", "Binary files ", "new file mode ", "deleted file mode ", "rename from ", "rename to ", "copy from ", "copy to ", "old mode ", "new mode ")):
             raise SystemExit("Only in-place text edits to existing files are allowed.")
-        if line.startswith(("--- ", "+++ ")) and ("/dev/null" in line):
+        if line.startswith(("--- ", "+++ ")) and "/dev/null" in line:
             raise SystemExit("File creation and deletion are not allowed.")
     if not changed:
         raise SystemExit("Patch contains no allowed file changes.")
@@ -158,11 +158,11 @@ def main():
     run(["git", "apply", "--check", str(patch_path)])
     Path("versal-pr-title.txt").write_text(title, encoding="utf-8")
     Path("versal-pr-body.md").write_text(
-        "## AI-generated change proposal\\n\\n" + summary +
-        "\\n\\n## Safety\\n- Generated in an isolated workflow run.\\n"
-        "- Limited to allowlisted frontend files, non-protected backend modules, and existing backend tests.\\n"
-        "- Candidate CI must pass before a draft pull request is opened.\\n"
-        "- Nothing is merged or deployed automatically.\\n",
+        "## AI-generated change proposal\n\n" + summary +
+        "\n\n## Safety\n- Generated in an isolated workflow run.\n"
+        "- Limited to allowlisted frontend files, non-protected backend modules, and existing backend tests.\n"
+        "- Candidate CI must pass before a draft pull request is opened.\n"
+        "- Nothing is merged or deployed automatically.\n",
         encoding="utf-8",
     )
     print("Validated patch for: " + ", ".join(changed))
