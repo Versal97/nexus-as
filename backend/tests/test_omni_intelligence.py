@@ -43,6 +43,19 @@ class OmniIntelligenceTests(unittest.TestCase):
         self.assertTrue(result["signals"][0]["source_language_detected"])
         self.assertEqual(result["signals"][0]["source_verification"], "not_performed")
         self.assertIn("не проверялись", result["assessment"])
+        self.assertEqual(result["signals"][0]["source_verification"], "not_performed")
+
+    def test_meta_observer_handles_empty_and_non_string_payloads(self):
+        result = observe_outputs([
+            {"provider": "openai", "status": "completed", "answer": None},
+            {"provider": "gemini", "status": "completed", "answer": 123},
+        ], "normal")
+        self.assertEqual(result["signals"], [
+            {"provider": "gemini", "word_count": 1, "length_signal": "very_short",
+             "uncertainty_language_detected": False, "source_language_detected": False,
+             "source_verification": "not_performed"}
+        ])
+        self.assertIn("no_completed_answers", result["flags"])
 
     def test_meta_observer_escalates_critical_stakes(self):
         result = observe_outputs([
@@ -83,6 +96,8 @@ class OmniIntelligenceTests(unittest.TestCase):
         self.assertFalse(result["execution"]["memory_write"])
         self.assertFalse(result["execution"]["code_execution"])
         self.assertFalse(result["execution"]["production_changes"])
+        self.assertEqual(result["meta_observer"]["observer"], "VERSAL META-OBSERVER")
+        self.assertEqual(result["meta_observer"]["mode"], "deterministic_heuristics")
 
 
 if __name__ == "__main__":
