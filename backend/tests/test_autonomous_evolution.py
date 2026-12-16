@@ -41,6 +41,7 @@ class AutonomousEvolutionEngineTests(unittest.TestCase):
         self.assertEqual(automation["candidate_runner_token_permission"], "contents:read")
         self.assertEqual(automation["candidate_version_comparison"], "same_test_suite_baseline_vs_candidate")
         self.assertTrue(automation["candidate_evidence_artifact"])
+        self.assertTrue(automation["meta_observer_aggregate_feedback"])
         self.assertFalse(automation["automatic_code_execution"])
         self.assertFalse(automation["automatic_production_changes"])
         self.assertFalse(automation["automatic_deployment"])
