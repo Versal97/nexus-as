@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from backend.app import evolution_lab as lab
+from backend.app.evolution_lab import MetaObserverFeedbackIn
 
 
 class AutonomousEvolutionEngineTests(unittest.TestCase):
@@ -79,6 +80,70 @@ class AutonomousEvolutionEngineTests(unittest.TestCase):
         self.assertEqual(history["count"], 1)
         self.assertEqual(history["items"][0]["id"], result["cycle_id"])
         self.assertEqual(history["items"][0]["inventory"]["session_id"], "scheduled-test")
+
+    def test_meta_observer_feedback_is_aggregated_and_creates_review_proposal(self):
+        feedback = lab.submit_meta_observer_feedback(MetaObserverFeedbackIn(
+            session_id="observer-alpha",
+            review_priority="high",
+            flags=["provider_failures", "no_source_language:openai"],
+            signals=[{
+                "provider": "openai", "word_count": 14,
+                "source_language_detected": False,
+                "uncertainty_language_detected": False,
+            }],
+        ))
+        self.assertEqual(feedback["status"], "recorded")
+        self.assertFalse(feedback["raw_answers_saved"])
+        self.assertFalse(feedback["task_text_saved"])
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT flags_json, signals_json FROM evolution_observer_feedback WHERE session_id=?",
+                ("observer-alpha",),
+            ).fetchone()
+        self.assertIn("provider_failures", row["flags_json"])
+        self.assertNotIn("сырой ответ", row["flags_json"] + row["signals_json"])
+
+        cycle = lab.run_evolution_cycle(lab.EvolutionCycleIn(session_id="observer-alpha"))
+        proposals = [item for item in cycle["created_proposals"] if item["key"].startswith("meta-observer:")]
+        self.assertEqual(len(proposals), 1)
+        self.assertEqual(proposals[0]["risk"], "medium")
+        self.assertIn("meta_observer_aggregate_flags", cycle["adaptive_feedback_sources"])
+        self.assertFalse(cycle["code_executed"])
+        self.assertFalse(cycle["production_changed"])
+
+    def test_meta_observer_feedback_deduplicates_and_is_session_scoped(self):
+        body = MetaObserverFeedbackIn(
+            session_id="observer-alpha",
+            review_priority="critical",
+            flags=["human_review_required_by_risk_level"],
+            signals=[],
+        )
+        first = lab.submit_meta_observer_feedback(body)
+        second = lab.submit_meta_observer_feedback(body)
+        self.assertEqual(first["status"], "recorded")
+        self.assertEqual(second["status"], "duplicate")
+        alpha = lab.run_evolution_cycle(lab.EvolutionCycleIn(session_id="observer-alpha"))
+        beta = lab.run_evolution_cycle(lab.EvolutionCycleIn(session_id="observer-beta"))
+        self.assertTrue(any(item["key"].startswith("meta-observer:") for item in alpha["created_proposals"]))
+        self.assertFalse(any(item["key"].startswith("meta-observer:") for item in beta["created_proposals"]))
+
+    def test_meta_observer_feedback_rejects_unknown_flags(self):
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException) as error:
+            lab.submit_meta_observer_feedback(MetaObserverFeedbackIn(
+                session_id="observer-alpha",
+                review_priority="normal",
+                flags=["execute_code:please"],
+            ))
+        self.assertEqual(error.exception.status_code, 422)
+
+    def test_meta_observer_feedback_route_is_authenticated(self):
+        route = next(
+            item for item in lab.router.routes
+            if getattr(item, "path", None) == "/v1/evolution/engine/observer-feedback"
+            and "POST" in getattr(item, "methods", set())
+        )
+        self.assertTrue(route.dependencies)
 
     def test_invalid_cycle_trigger_is_rejected(self):
         from pydantic import ValidationError
