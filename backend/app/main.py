@@ -902,7 +902,7 @@ def transcribe_audio(
 ):
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
-    filename = (file.filename or "voice.m4a").replace("\\\\", "/").rsplit("/", 1)[-1]
+    filename = (file.filename or "voice.m4a").replace("\\", "/").rsplit("/", 1)[-1]
     content = file.file.read(10 * 1024 * 1024 + 1)
     if not content:
         raise HTTPException(400, "Аудиозапись пустая.")
@@ -1298,7 +1298,7 @@ def animate_image(
 @app.post("/v1/documents/archive/preview", dependencies=[Depends(auth)])
 def preview_zip_archive(file: UploadFile = File(...)):
     """List a ZIP's safe, supported document members and preview readable text."""
-    filename = (file.filename or "").replace("\\\\", "/").rsplit("/", 1)[-1]
+    filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
     if not filename.lower().endswith(".zip"):
         raise HTTPException(415, "Для просмотра содержимого требуется ZIP-архив.")
     content = file.file.read(MAX_DOCUMENT_BYTES + 1)
@@ -1340,7 +1340,7 @@ def extract_zip_archive_member(
     member_path: str = Form(..., max_length=1024),
 ):
     """Safely extract one supported ZIP member as a download; never writes to disk."""
-    filename = (file.filename or "").replace("\\\\", "/").rsplit("/", 1)[-1]
+    filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
     if not filename.lower().endswith(".zip"):
         raise HTTPException(415, "Для извлечения требуется ZIP-архив.")
     content = file.file.read(MAX_DOCUMENT_BYTES + 1)
