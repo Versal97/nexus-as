@@ -40,6 +40,8 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("versal_voice_profiles", main)
         self.assertIn("instructions=body.instructions", main)
         self.assertIn("customVoiceProfiles", app)
+        self.assertIn("parseVoiceCreationCommand", app)
+        self.assertIn("createVoiceFromChat", app)
         self.assertIn("Создать и сохранить голос", page)
 
     def test_second_pass_toggle_is_persisted_and_sent_to_chat(self):
