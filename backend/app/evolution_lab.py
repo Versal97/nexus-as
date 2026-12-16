@@ -412,7 +412,11 @@ def _evolution_inventory(session_id: str) -> dict:
         if _table_exists(db, "learning_proposals"):
             row = db.execute("SELECT COUNT(*) AS n FROM learning_proposals WHERE session_id=? AND status='pending'", (session_id,)).fetchone()
             inventory["learning_proposals_pending"] = row["n"]
-        if _table_exists(db, "evolution_benchmarks"):
+        benchmark_columns = (
+            {row["name"] for row in db.execute("PRAGMA table_info(evolution_benchmarks)").fetchall()}
+            if _table_exists(db, "evolution_benchmarks") else set()
+        )
+        if {"id", "session_id", "suite_version", "results_json"}.issubset(benchmark_columns):
             row = db.execute("SELECT COUNT(*) AS n FROM evolution_benchmarks WHERE session_id=?", (session_id,)).fetchone()
             inventory["benchmark_runs"] = row["n"]
     return inventory
@@ -526,7 +530,11 @@ def _adaptive_evolution_ideas(session_id: str) -> list[dict]:
                         ],
                     })
 
-        if _table_exists(db, "learning_evaluations"):
+        evaluation_columns = (
+            {row["name"] for row in db.execute("PRAGMA table_info(learning_evaluations)").fetchall()}
+            if _table_exists(db, "learning_evaluations") else set()
+        )
+        if {"id", "session_id", "scores_json"}.issubset(evaluation_columns):
             row = db.execute(
                 "SELECT id, scores_json FROM learning_evaluations "
                 "WHERE session_id=? ORDER BY id DESC LIMIT 1",
