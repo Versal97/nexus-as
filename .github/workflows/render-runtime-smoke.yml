@@ -19,6 +19,8 @@ on:
       - "web/evolution-engine.js"
       - "backend/app/main.py"
       - "backend/app/omni_intelligence.py"
+      - "backend/app/meta_observer.py"
+      - "backend/tests/test_meta_observer_service.py"
       - "backend/app/hypermemory.py"
       - "backend/app/meta_learning.py"
       - "backend/app/training_data.py"
@@ -347,6 +349,47 @@ jobs:
           assert safety.get("external_actions") is False, payload
           assert safety.get("production_changes") is False, payload
           print("PASS: live VERSAL Omni-Intelligence route, provider readiness and read-only safety contract.")
+          '
+
+          meta_observer_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/meta-observer/status")"
+
+          printf '%s' "$meta_observer_json" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          assert payload.get("engine") == "VERSAL META-OBSERVER", payload
+          assert payload.get("version") == "1.1.0", payload
+          assert payload.get("available") is True, payload
+          assert payload.get("mode") == "deterministic_heuristics", payload
+          assert payload.get("fact_checking") is False, payload
+          assert payload.get("source_verification") is False, payload
+          assert payload.get("answer_retention") is False, payload
+          assert payload.get("production_changes") is False, payload
+          print("PASS: standalone Meta-Observer API is deployed with explicit no-retention and no-mutation limits.")
+          '
+
+          meta_observer_audit="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -X POST "$base_url/v1/meta-observer/audit" \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"task":"Runtime smoke test","answers":[{"provider":"smoke","answer":"Краткий тестовый ответ без источников."}],"stakes":"critical"}')"
+
+          printf '%s' "$meta_observer_audit" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          audit = payload.get("audit") or {}
+          execution = payload.get("execution") or {}
+          assert audit.get("observer") == "VERSAL META-OBSERVER", payload
+          assert audit.get("review_priority") == "critical", payload
+          assert "human_review_required_by_risk_level" in audit.get("flags", []), payload
+          assert execution.get("provider_calls") == 0, payload
+          assert execution.get("answer_retention") is False, payload
+          assert execution.get("memory_write") is False, payload
+          assert execution.get("code_execution") is False, payload
+          assert execution.get("production_changes") is False, payload
+          print("PASS: live Meta-Observer audit route flags critical-risk answers without provider calls or side effects.")
           '
 
 
