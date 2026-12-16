@@ -211,6 +211,8 @@ async def auth(
         "/v1/admin/",
         "/v1/server-control/render",
         "/v1/learning/run-due",
+        "/v1/evolution/global",
+        "/v1/evolution/experiments",
     )
     if any(
         request.url.path == path or request.url.path.startswith(path)
