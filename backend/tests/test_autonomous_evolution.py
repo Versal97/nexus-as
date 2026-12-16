@@ -30,6 +30,15 @@ class AutonomousEvolutionEngineTests(unittest.TestCase):
         db.row_factory = sqlite3.Row
         return db
 
+    def test_cycle_post_route_invokes_persistent_cycle_runner(self):
+        route = next(
+            item for item in lab.router.routes
+            if getattr(item, "path", None) == "/v1/evolution/engine/cycles"
+            and "POST" in getattr(item, "methods", set())
+        )
+        self.assertIs(route.endpoint, lab.run_evolution_cycle)
+        self.assertTrue(route.dependencies)
+
     def test_cycle_persists_inventory_and_bounded_proposals(self):
         with self.connect() as db:
             db.execute("INSERT INTO chat_messages(session_id) VALUES ('default')")
