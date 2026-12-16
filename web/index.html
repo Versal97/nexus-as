@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
 <title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=60"><link rel="stylesheet" href="versal-universe-v70.css?v=17"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
-<link rel="stylesheet" href="bottom-nav-v60.css?v=66"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=6"><style>
+<link rel="stylesheet" href="bottom-nav-v60.css?v=66"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=6"><link rel="stylesheet" href="consciousness.css?v=1"><style>
 .server-control-panel{position:fixed;z-index:35;inset:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 86px);overflow:auto;padding:20px 16px 24px;border:1px solid rgba(115,183,255,.25);border-radius:24px;background:rgba(7,13,28,.97);color:#f4f8ff;box-shadow:0 18px 70px #000b;backdrop-filter:blur(22px)}
 .server-control-panel[hidden]{display:none}
 .server-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
@@ -43,6 +43,7 @@
 <button id="openSelfLearning" class="project-memory-launcher self-learning-launcher" type="button" aria-controls="selfLearningPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">⚙️</span><span class="project-memory-launcher-copy"><strong>Самообучение VERSAL</strong><small>Анализ опыта, предложения, тестовые версии и откат</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openAutonomousResearch" class="project-memory-launcher autonomous-research-launcher" type="button" aria-controls="autonomousResearchPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">🔬</span><span class="project-memory-launcher-copy"><strong>Autonomous Research</strong><small>Самостоятельные исследования, источники и критический синтез</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openIntelligenceSkills" class="project-memory-launcher intelligence-skills-launcher" type="button" aria-controls="versalIntelligenceSkillsPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">🧠</span><span class="project-memory-launcher-copy"><strong>Интеллект и навыки VERSAL</strong><small>Intelligence Core, лаборатория навыков и анализ возможностей</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
+<button id="openConsciousness" class="project-memory-launcher consciousness-launcher" type="button" aria-controls="versalConsciousnessPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">◉</span><span class="project-memory-launcher-copy"><strong>Разум и самосознание VERSAL</strong><small>Состояние, цели, память опыта и непрерывность</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 
   <section id="versalWorkspace" class="versal-workspace" aria-label="Память проекта" hidden><div class="versal-workspace-heading"><strong>Проектная память</strong><span>Цели и задачи для этого диалога</span></div><div class="versal-workspace-create"><input id="versalWorkspaceTitle" type="text" maxlength="120" placeholder="Название проекта" aria-label="Название проекта"><input id="versalWorkspaceGoal" type="text" maxlength="2000" placeholder="Главная цель (необязательно)" aria-label="Главная цель проекта"><button id="versalWorkspaceCreate" type="button">Создать</button></div><div class="versal-workspace-select-row"><select id="versalWorkspaceSelect" aria-label="Выбрать проект"><option value="">Без проекта</option></select><button id="versalWorkspaceDelete" type="button" disabled aria-label="Удалить проект">Удалить</button></div><div id="versalWorkspaceRecords" class="versal-workspace-records" aria-live="polite"></div><div class="versal-workspace-task-row"><input id="versalWorkspaceTask" type="text" maxlength="160" placeholder="Новая задача…" aria-label="Новая задача" disabled><button id="versalWorkspaceAddTask" type="button" disabled>Добавить</button></div><p id="versalWorkspaceStatus" class="versal-workspace-status" role="status" aria-live="polite">Загрузка проектной памяти…</p></section>
 
@@ -212,6 +213,35 @@ profit = price * units - cost</textarea><small>По одной формуле в
    <div id="codePatchProposals" class="code-patch-proposals"><p class="code-skill-empty">Заявки появятся здесь.</p></div>
    <p class="code-skill-safety">Одобрение заявки не меняет файлы. Публикация создаёт отдельную ветку и черновой Pull Request; слияние и деплой остаются ручными.</p>
   </section>
+  </section>
+  <section id="versalConsciousnessPanel" class="versal-consciousness-panel" aria-label="Функциональная модель самосознания VERSAL" hidden>
+   <div class="consciousness-head"><div><h3>Разум VERSAL</h3><p>Функциональная модель состояния, целей и записей опыта.</p></div><button id="closeConsciousness" type="button" aria-label="Закрыть панель">✕</button></div>
+   <div class="consciousness-stats">
+    <div class="consciousness-stat"><strong id="consciousnessGoalCount">—</strong><small>Активные цели</small></div>
+    <div class="consciousness-stat"><strong id="consciousnessExperienceCount">—</strong><small>Записи опыта</small></div>
+    <div class="consciousness-stat"><strong id="consciousnessModelVersion">—</strong><small>Версия модели</small></div>
+   </div>
+   <div id="versalConsciousnessStatus" class="consciousness-status" role="status" aria-live="polite">Открой панель, чтобы загрузить состояние.</div>
+   <div class="consciousness-actions"><button id="refreshConsciousness" type="button">↻ Обновить состояние</button></div>
+   <form id="versalConsciousnessGoalForm" class="consciousness-form">
+    <h4>Новая долгосрочная цель</h4>
+    <input id="consciousnessGoalTitle" maxlength="160" placeholder="Например: улучшить качество исследований" required>
+    <textarea id="consciousnessGoalDescription" maxlength="1200" placeholder="Описание и критерий результата (необязательно)"></textarea>
+    <select id="consciousnessGoalPriority" aria-label="Приоритет цели"><option value="1">Приоритет 1 · низкий</option><option value="2">Приоритет 2</option><option value="3" selected>Приоритет 3 · обычный</option><option value="4">Приоритет 4</option><option value="5">Приоритет 5 · высокий</option></select>
+    <button id="consciousnessGoalSave" type="submit">Сохранить цель</button>
+   </form>
+   <h4 class="consciousness-section-title">Активные и завершённые цели</h4>
+   <div id="versalConsciousnessGoals" class="consciousness-goals" aria-live="polite"></div>
+   <form id="versalConsciousnessExperienceForm" class="consciousness-form">
+    <h4>Записать опыт</h4>
+    <select id="consciousnessExperienceType" aria-label="Тип записи"><option value="observation">Наблюдение</option><option value="decision">Решение</option><option value="outcome">Результат</option><option value="correction">Исправление</option><option value="reflection">Размышление</option></select>
+    <textarea id="consciousnessExperienceSummary" maxlength="1500" placeholder="Что произошло или чему научился VERSAL?" required></textarea>
+    <input id="consciousnessExperienceOutcome" maxlength="1000" placeholder="Итог (необязательно)">
+    <button id="consciousnessExperienceSave" type="submit">Сохранить запись</button>
+   </form>
+   <h4 class="consciousness-section-title">Журнал опыта</h4>
+   <div id="versalConsciousnessExperiences" class="consciousness-experiences" aria-live="polite"></div>
+   <p class="consciousness-note">Это проверяемые функции самонаблюдения и памяти, а не доказательство субъективного сознания или человеческих чувств. Записи опыта добавляются явно, цели меняются только по действию пользователя.</p>
   </section>
   <div class="tools-section-label">ПАРАМЕТРЫ ИИ</div>
   <div class="tool-settings">
@@ -476,4 +506,5 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
 <script src="account-auth.js?v=2"></script><script src="versal-modules.js?v=7"></script><script src="./evolution-engine.js?v=7"></script><script src="scientific-lab.js?v=2"></script><script src="autonomous-research.js?v=2"></script><script src="device-compatibility.js?v=3"></script>
 <script src="versal-universe-v70.js?v=15"></script>
 <script type="module" src="versal-avatar-3d-v90.js?v=43"></script>
+<script src="consciousness.js?v=1"></script>
 </body></html>
