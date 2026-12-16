@@ -27,6 +27,7 @@ function renderSynthesis(data){
  synthesis.append(card);
 }
 function renderItems(items){
+ approvedIds.clear();
  results.replaceChildren();
  if(!items.length){results.append(el('p','science-meta','Записей пока нет.'));return;}
  for(const item of items){
@@ -77,9 +78,9 @@ $('runAutonomousResearch')?.addEventListener('click',async()=>{
   summary.append(el('h4','','План исследования · '+data.planned_count+' вопросов'));
   summary.append(el('p','science-meta','Сохранено для проверки: '+data.saved_pending_count+'. Автоматическое одобрение отключено.'));
   for(const q of data.plan||[])summary.append(el('p','science-metric',q.question+' — '+q.evidence_target));
-  results.append(summary);
   say(data.saved_pending_count?'Исследование завершено. Проверь источники и отдельно одобри подходящие материалы.':'Недостаточно независимых источников. Результаты не добавлены в базу знаний.',!data.saved_pending_count);
   await refresh();
+  results.prepend(summary);
  }catch(error){say(error.message||'Автоисследование не завершилось.',true);}
  finally{button.disabled=false;}
 });
