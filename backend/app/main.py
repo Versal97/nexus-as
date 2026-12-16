@@ -22,7 +22,7 @@ from PIL import Image, ImageOps
 from .config import OPENAI_API_KEY, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY, DB_PATH
 from .config import TURSO_DATABASE_URL, TURSO_AUTH_TOKEN
 from .provider_errors import provider_error_detail
-from .security import auth, backup_auth
+from .security import auth, backup_auth, router as identity_router, init_identity_db
 from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories, select_relevant_history
 from .dialogue_intelligence import build_dialogue_guidance, augment_history_with_semantic_context
@@ -120,6 +120,7 @@ client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 @app.on_event("startup")
 def startup():
     init_db()
+    init_identity_db()
     init_learning_db()
     init_learning_audit_db()
     init_brain_db()
@@ -145,7 +146,7 @@ def startup():
                 "Set NEXUS_DB_PATH=/var/data/nexus_memory.sqlite3 and attach a disk at /var/data."
             )
 
-app.include_router(render_control_router)
+app.include_router(identity_router)\napp.include_router(render_control_router)
 app.include_router(self_learning_router)
 app.include_router(learning_evaluation_router)
 app.include_router(agent_router)
