@@ -302,10 +302,29 @@ jobs:
             -H "Accept: application/json" \
             "$base_url/v1/meta-architecture/status")"
 
-          omni_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
-            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
-            -H "Accept: application/json" \
-            "$base_url/v1/omni-intelligence/status")"
+          omni_json=""
+          omni_ready=0
+          for attempt in $(seq 1 24); do
+            omni_json="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 20 \
+              -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+              -H "Accept: application/json" \
+              "$base_url/v1/omni-intelligence/status" 2>/dev/null || true)"
+            if printf '%s' "$omni_json" | python -c '
+          import json, sys
+          try:
+              payload = json.load(sys.stdin)
+              observer = payload.get("meta_observer") or {}
+              raise SystemExit(0 if observer.get("available") is True else 1)
+          except (ValueError, TypeError):
+              raise SystemExit(1)
+          ' >/dev/null 2>&1; then
+              omni_ready=1
+              break
+            fi
+            echo "Render still serves the pre-Meta-Observer API; waiting for deployment ($attempt/24)."
+            sleep 10
+          done
+          test "$omni_ready" -eq 1 || { echo "Render did not expose Meta-Observer status within four minutes."; exit 1; }
 
           printf '%s' "$omni_json" | python -c '
           import json, sys
