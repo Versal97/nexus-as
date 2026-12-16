@@ -404,7 +404,15 @@ def _evolution_inventory(session_id: str) -> dict:
             row = db.execute("SELECT COUNT(*) AS n FROM chat_messages WHERE session_id=?", (session_id,)).fetchone()
             inventory["chat_messages"] = row["n"]
         if _table_exists(db, "memories"):
-            row = db.execute("SELECT COUNT(*) AS n FROM memories WHERE session_id IN (?, 'profile')", (session_id,)).fetchone()
+            if session_id.startswith("u1."):
+                row = db.execute(
+                    "SELECT COUNT(*) AS n FROM memories WHERE session_id = ?", (session_id,)
+                ).fetchone()
+            else:
+                row = db.execute(
+                    "SELECT COUNT(*) AS n FROM memories WHERE session_id IN (?, 'profile')",
+                    (session_id,),
+                ).fetchone()
             inventory["memories"] = row["n"]
         if _table_exists(db, "agent_tasks"):
             row = db.execute("SELECT COUNT(*) AS n FROM agent_tasks WHERE session_id=?", (session_id,)).fetchone()

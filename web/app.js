@@ -468,17 +468,22 @@ async function loadHistory(){
   }
 }
 
-const memoryStorageKey='versal_permanent_memory';
-const feedbackStorageKey='versal_feedback_preferences';
+const memoryStorageKey=()=>storageGet('nexus_account_email')
+  ? 'versal_permanent_memory_account_'+storageGet('nexus_account_email').toLowerCase()
+  : 'versal_permanent_memory';
+const memorySessionId=()=>storageGet('nexus_profile_session_id')||'profile';
+const feedbackStorageKey=()=>storageGet('nexus_account_email')
+  ? 'versal_feedback_preferences_account_'+storageGet('nexus_account_email').toLowerCase()
+  : 'versal_feedback_preferences';
 function readMemoryItems(){
-  try{const items=JSON.parse(storageGet(memoryStorageKey)||'[]');return Array.isArray(items)?items.filter(item=>item&&typeof item.content==='string').slice(0,100):[]}
+  try{const items=JSON.parse(storageGet(memoryStorageKey())||'[]');return Array.isArray(items)?items.filter(item=>item&&typeof item.content==='string').slice(0,100):[]}
   catch{return []}
 }
 function saveMemoryItem(content){
   const items=readMemoryItems();
   if(items.some(item=>item.content.trim().toLocaleLowerCase('ru-RU')===content.trim().toLocaleLowerCase('ru-RU')))return;
   items.unshift({id:'local-'+createSessionId(),content:content.slice(0,2000),created:Date.now()});
-  storageSet(memoryStorageKey,JSON.stringify(items.slice(0,100)));
+  storageSet(memoryStorageKey(),JSON.stringify(items.slice(0,100)));
 }
 function renderMemoryItems(items){
   const list=$('#memoryList');
@@ -493,11 +498,11 @@ function renderMemoryItems(items){
       const {server,token}=config();
       try{
         if(server&&token&&/^\d+$/.test(String(item.id))){
-          const response=await fetch(server+'/v1/memory/'+encodeURIComponent(item.id),{method:'DELETE',headers:{'Authorization':'Bearer '+token}});
+          const response=await fetch(server+'/v1/memory/'+encodeURIComponent(item.id)+'?session_id='+encodeURIComponent(memorySessionId()),{method:'DELETE',headers:{'Authorization':'Bearer '+token}});
           await responseJson(response);
         }
         const remaining=readMemoryItems().filter(entry=>String(entry.id)!==String(item.id));
-        storageSet(memoryStorageKey,JSON.stringify(remaining));
+        storageSet(memoryStorageKey(),JSON.stringify(remaining));
         renderMemoryItems(remaining);
         $('#memoryStatus').textContent='Запись удалена из облачной памяти.';
       }catch(error){$('#memoryStatus').textContent='Не удалось удалить запись из облака: '+(error.message||'ошибка сервера');}
@@ -512,7 +517,7 @@ async function loadMemory(){
   const {server,token}=config();
   if(!server||!token)return;
   try{
-    let response=await fetch(server+'/v1/memory?session_id=profile',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
+    let response=await fetch(server+'/v1/memory?session_id='+encodeURIComponent(memorySessionId()),{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
     let data=await responseJson(response);
     let remote=Array.isArray(data.items)?data.items:[];
     const local=readMemoryItems();
@@ -524,18 +529,18 @@ async function loadMemory(){
         await responseJson(await fetch(server+'/v1/memory',{
           method:'POST',
           headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
-          body:JSON.stringify({session_id:'profile',content:item.content})
+          body:JSON.stringify({session_id:memorySessionId(),content:item.content})
         }));
         known.add(key);migrated=true;
       }
     }
     if(migrated){
-      response=await fetch(server+'/v1/memory?session_id=profile',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
+      response=await fetch(server+'/v1/memory?session_id='+encodeURIComponent(memorySessionId()),{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
       data=await responseJson(response);
       remote=Array.isArray(data.items)?data.items:[];
     }
     const normalized=remote.map(item=>({id:String(item.id),content:String(item.content||''),created:item.created_at?Date.parse(item.created_at)||Date.now():Date.now()})).filter(item=>item.content);
-    storageSet(memoryStorageKey,JSON.stringify(normalized));
+    storageSet(memoryStorageKey(),JSON.stringify(normalized));
     renderMemoryItems(normalized);
     $('#memoryStatus').textContent='Облачная память синхронизирована.';
   }catch(error){
@@ -607,14 +612,14 @@ async function saveMemoryToCloud(content){
   const response=await fetch(server+'/v1/memory',{
     method:'POST',
     headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
-    body:JSON.stringify({session_id:'profile',content})
+    body:JSON.stringify({session_id:memorySessionId(),content})
   });
   await responseJson(response);
   await loadMemory();
   return true;
 }
 function readFeedbackPreferences(){
-  try{const items=JSON.parse(storageGet(feedbackStorageKey)||'[]');return Array.isArray(items)?items.filter(item=>['concise','detailed','examples','steps','verify'].includes(item)).slice(0,10):[]}
+  try{const items=JSON.parse(storageGet(feedbackStorageKey())||'[]');return Array.isArray(items)?items.filter(item=>['concise','detailed','examples','steps','verify'].includes(item)).slice(0,10):[]}
   catch{return []}
 }
 $('#saveMemory')?.addEventListener('click',async()=>{
@@ -687,14 +692,33 @@ $('#test').addEventListener('click',async()=>{
     setSettingsStatus(error.message||'Не удалось проверить сервер. Проверь адрес, токен и настройки Render.');
   }
 });
-$('#newChatBtn')?.addEventListener('click',()=>{
+async function issueSignedChatSession(clientSessionId){
+  const {server,token}=config();
+  const response=await fetch(server+'/v1/auth/session',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'},
+    body:JSON.stringify({client_session_id:clientSessionId}),
+    cache:'no-store'
+  });
+  const data=await responseJson(response);
+  if(data.profile_session_id)storageSet('nexus_profile_session_id',data.profile_session_id);
+  return data.session_id;
+}
+$('#newChatBtn')?.addEventListener('click',async()=>{
   if(chat.querySelector('.bubble')&&!window.confirm('Начать новый диалог? Текущая история останется на сервере.'))return;
-  sessionId=createSessionId();
-  storageSet(sessionKey,sessionId);
-  window.versalWorkspaceSessionChanged?.();
-  rememberChat();
-  showWelcome();
-  input.focus();
+  const rawSessionId=createSessionId();
+  try{
+    sessionId=storageGet('nexus_account_email')
+      ? await issueSignedChatSession(rawSessionId)
+      : rawSessionId;
+    storageSet(sessionKey,sessionId);
+    window.versalWorkspaceSessionChanged?.();
+    rememberChat();
+    showWelcome();
+    input.focus();
+  }catch(error){
+    bubble('Не удалось создать защищённую сессию: '+(error.message||'ошибка сервера'),'assistant');
+  }
 });
 
 const featureStateKey='versal_feature_state_v1';

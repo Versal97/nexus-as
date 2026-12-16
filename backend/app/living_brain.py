@@ -88,10 +88,16 @@ def brain_status(session_id: str = Query(default="default", min_length=1, max_le
             "SELECT COUNT(*) AS count FROM chat_messages WHERE session_id = ?",
             (session_id,),
         ).fetchone()
-        memories = db.execute(
-            "SELECT COUNT(*) AS count FROM memories WHERE session_id IN (?, 'profile')",
-            (session_id,),
-        ).fetchone()
+        if session_id.startswith("u1."):
+            memories = db.execute(
+                "SELECT COUNT(*) AS count FROM memories WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+        else:
+            memories = db.execute(
+                "SELECT COUNT(*) AS count FROM memories WHERE session_id IN (?, 'profile')",
+                (session_id,),
+            ).fetchone()
         tasks = db.execute(
             "SELECT status, COUNT(*) AS count FROM agent_tasks "
             "WHERE session_id = ? GROUP BY status",

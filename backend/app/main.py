@@ -22,7 +22,7 @@ from PIL import Image, ImageOps
 from .config import OPENAI_API_KEY, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY, DB_PATH
 from .config import TURSO_DATABASE_URL, TURSO_AUTH_TOKEN
 from .provider_errors import provider_error_detail
-from .security import auth, backup_auth
+from .security import auth, backup_auth, router as identity_router, init_identity_db, create_signed_session_id
 from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories, select_relevant_history
 from .dialogue_intelligence import build_dialogue_guidance, augment_history_with_semantic_context
@@ -120,6 +120,7 @@ client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 @app.on_event("startup")
 def startup():
     init_db()
+    init_identity_db()
     init_learning_db()
     init_learning_audit_db()
     init_brain_db()
@@ -145,6 +146,7 @@ def startup():
                 "Set NEXUS_DB_PATH=/var/data/nexus_memory.sqlite3 and attach a disk at /var/data."
             )
 
+app.include_router(identity_router)
 app.include_router(render_control_router)
 app.include_router(self_learning_router)
 app.include_router(learning_evaluation_router)
@@ -364,21 +366,37 @@ def export_database_backup():
         },
     )
 
-@app.post("/v1/chat", dependencies=[Depends(auth)])
-def chat(body: ChatIn):
+@app.post("/v1/chat")
+def chat(body: ChatIn, principal: dict = Depends(auth)):
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     with connect() as db:
-        rows = db.execute(
-            "SELECT content FROM memories WHERE session_id IN (?, 'profile') "
-            "ORDER BY id DESC LIMIT 30",
-            (body.session_id,),
-        ).fetchall()
+        if principal.get("type") == "user":
+            profile_session_id = create_signed_session_id(
+                principal["user_id"], "0" * 32
+            )
+            rows = db.execute(
+                "SELECT content FROM memories WHERE session_id IN (?, ?) "
+                "ORDER BY id DESC LIMIT 50",
+                (body.session_id, profile_session_id),
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT content FROM memories WHERE session_id IN (?, 'profile') "
+                "ORDER BY id DESC LIMIT 30",
+                (body.session_id,),
+            ).fetchall()
         history = db.execute(
             "SELECT role, content FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 40",
             (body.session_id,),
         ).fetchall()
-        profile_preferences = get_profile_feedback_preferences(db)
+        session_owner = (
+            body.session_id.split(".", 2)[1]
+            if principal.get("type") == "user" else None
+        )
+        profile_preferences = get_profile_feedback_preferences(
+            db, user_id=session_owner
+        )
         feedback = db.execute(
             "SELECT preference, COUNT(*) AS count FROM ("
             "SELECT preference FROM feedback WHERE session_id = ? AND preference IS NOT NULL "
@@ -908,11 +926,14 @@ def list_memory(session_id: str = "default"):
     return {"items": [dict(row) for row in rows]}
 
 @app.delete("/v1/memory/{memory_id}", dependencies=[Depends(auth)])
-def delete_memory(memory_id: int):
+def delete_memory(
+    memory_id: int,
+    session_id: str = Query(default="profile", min_length=1, max_length=128),
+):
     with connect() as db:
         result = db.execute(
-            "DELETE FROM memories WHERE id = ? AND session_id = 'profile'",
-            (memory_id,),
+            "DELETE FROM memories WHERE id = ? AND session_id = ?",
+            (memory_id, session_id),
         )
         if result.rowcount == 0:
             raise HTTPException(404, "Запись памяти не найдена")

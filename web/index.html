@@ -298,9 +298,17 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
 </script>
 <button id="settingsBtn" type="button" hidden aria-hidden="true"></button>
 <dialog id="featureConfirm" class="feature-confirm"><form method="dialog"><h2>Подтверждение изменения</h2><p id="featureConfirmText">Изменить настройку?</p><div class="actions"><button id="featureConfirmNo" type="button" class="secondary">Нет</button><button id="featureConfirmYes" type="button" class="send">Да</button></div></form></dialog>
-<dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Профиль</h2><button class="ghost" value="cancel">✕</button></div><label>Имя<input id="profileName" type="text" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться"></label><label>HTTPS-адрес сервера<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><label>Ключ API / токен<input id="token" type="password" autocomplete="off" placeholder="Вставь секретный токен"></label><p class="warning">Токен хранится в этом браузере. Не используйте общий или публичный токен.</p><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
+<dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Профиль</h2><button class="ghost" value="cancel">✕</button></div><label>Имя<input id="profileName" type="text" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться"></label><label>HTTPS-адрес сервера<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><section class="account-auth" aria-label="Аккаунт VERSAL">
+ <h3>Аккаунт VERSAL</h3>
+ <p class="server-subtitle">Личный вход, отдельная память и защищённая сессия.</p>
+ <label>Электронная почта<input id="accountEmail" type="email" autocomplete="email" maxlength="254" placeholder="name@example.com"></label>
+ <label>Пароль<input id="accountPassword" type="password" autocomplete="current-password" minlength="12" maxlength="256" placeholder="Не менее 12 символов"></label>
+ <div class="actions"><button id="accountLogin" type="button" class="secondary">Войти</button><button id="accountRegister" type="button" class="send">Создать аккаунт</button><button id="accountLogout" type="button" class="secondary" hidden>Выйти</button></div>
+ <p id="accountStatus" class="status" role="status" aria-live="polite"></p>
+</section>
+<details><summary>Служебное подключение (для владельца сервера)</summary><label>Старый служебный токен<input id="token" type="password" autocomplete="off" placeholder="Только для совместимости и администрирования"></label><p class="warning">Для обычного использования входи через аккаунт VERSAL. Не передавай служебный токен другим людям.</p></details><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget)document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
-<script src="app.js?v=133"></script><script src="project-workspaces.js?v=1"></script><script src="self-learning.js?v=4"></script>
+<script src="app.js?v=135"></script><script src="project-workspaces.js?v=1"></script><script src="self-learning.js?v=4"></script>
 <script src="evolution-lab.js?v=1"></script><script src="code-review.js?v=1"></script>
 <script src="wallpaper-studio.js?v=1"></script>
 <script>
@@ -311,7 +319,7 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
  const status=document.getElementById('serverControlStatus');
  const refresh=document.getElementById('refreshRenderServices');
  const close=document.getElementById('closeServerPanel');
- const cfg=()=>({server:(localStorage.getItem('nexus_server')||'https://nexus-ai-api-5zcj.onrender.com').replace(/\/+$/,''),token:localStorage.getItem('nexus_token')||''});
+ const cfg=()=>({server:(localStorage.getItem('nexus_server')||'https://nexus-ai-api-5zcj.onrender.com').replace(/\/+$/,''),token:localStorage.getItem('nexus_service_token')||localStorage.getItem('nexus_token')||''});
  const request=async(path,options={})=>{
   const {server,token}=cfg();
   if(!server||!token)throw new Error('Сначала сохрани адрес API и токен в профиле.');
@@ -402,23 +410,23 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
  const message=text=>{if(status)status.textContent=text;};
  const readConfig=()=>{
   const server=(serverInput?.value||'').trim().replace(/\/+$/,'');
-  const token=(tokenInput?.value||'').trim();
+  const serviceToken=(tokenInput?.value||'').trim()||localStorage.getItem('nexus_service_token')||'';
+  const token=serviceToken||localStorage.getItem('nexus_token')||'';
   let parsed;
   try{parsed=new URL(server);}catch{throw new Error('Введи полный адрес сервера, например https://nexus-ai-api-5zcj.onrender.com');}
   if(parsed.protocol!=='https:'&&parsed.hostname!=='localhost'&&parsed.hostname!=='127.0.0.1')throw new Error('Адрес сервера должен начинаться с https://');
-  if(!token)throw new Error('Вставь API-токен из переменных Render.');
-  return {server,token};
+  return {server,token,serviceToken};
  };
  if(save){
   save.addEventListener('click',event=>{
    event.preventDefault();
    event.stopImmediatePropagation();
    try{
-    const {server,token}=readConfig();
+    const {server,serviceToken}=readConfig();
     localStorage.setItem('nexus_profile_name',(nameInput?.value||'').trim());
     localStorage.setItem('nexus_server',server);
-    localStorage.setItem('nexus_token',token);
-    if(localStorage.getItem('nexus_server')!==server||localStorage.getItem('nexus_token')!==token)throw new Error('Safari не подтвердил сохранение. Проверь разрешение на хранение данных сайта.');
+    if(serviceToken){localStorage.setItem('nexus_service_token',serviceToken);}
+    if(localStorage.getItem('nexus_server')!==server||(serviceToken&&localStorage.getItem('nexus_service_token')!==serviceToken))throw new Error('Safari не подтвердил сохранение. Проверь разрешение на хранение данных сайта.');
     message('Сохранено на этом устройстве.');
     const dialog=document.getElementById('settings');
     if(dialog?.open)dialog.close();
@@ -430,7 +438,7 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
    event.preventDefault();
    event.stopImmediatePropagation();
    let server,token;
-   try{({server,token}=readConfig());}catch(error){message(error.message);return;}
+   try{({server,token}=readConfig());if(!token)throw new Error('Сначала войди в аккаунт VERSAL.');}catch(error){message(error.message);return;}
    message('Проверяю соединение с сервером…');
    test.disabled=true;
    try{
@@ -444,13 +452,14 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
    }finally{test.disabled=false;}
   },true);
  }
-})();
+
+ })();
 </script>
 
 
 
 
-<script src="versal-modules.js?v=7"></script><script src="./evolution-engine.js?v=6"></script><script src="scientific-lab.js?v=2"></script><script src="autonomous-research.js?v=2"></script><script src="device-compatibility.js?v=3"></script>
+<script src="account-auth.js?v=1"></script><script src="versal-modules.js?v=7"></script><script src="./evolution-engine.js?v=7"></script><script src="scientific-lab.js?v=2"></script><script src="autonomous-research.js?v=2"></script><script src="device-compatibility.js?v=3"></script>
 <script src="versal-universe-v70.js?v=15"></script>
 <script type="module" src="versal-avatar-3d-v90.js?v=43"></script>
 </body></html>

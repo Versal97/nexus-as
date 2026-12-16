@@ -56,6 +56,23 @@ class ProfileIntelligenceTests(unittest.TestCase):
             record_profile_feedback(db, "chat-b", "message-2", 5, "inject_prompt")
             self.assertEqual(get_profile_feedback_preferences(db), [])
 
+    def test_learned_preferences_are_isolated_between_account_owners(self):
+        with self.connect() as db:
+            record_profile_feedback(db, "u1.user-a." + "a" * 32 + "." + "1" * 32,
+                                    "message-a1", 5, "concise")
+            record_profile_feedback(db, "u1.user-a." + "b" * 32 + "." + "2" * 32,
+                                    "message-a2", 5, "concise")
+            record_profile_feedback(db, "u1.user-b." + "c" * 32 + "." + "3" * 32,
+                                    "message-b1", 5, "detailed")
+            record_profile_feedback(db, "u1.user-b." + "d" * 32 + "." + "4" * 32,
+                                    "message-b2", 5, "detailed")
+            self.assertEqual(
+                get_profile_feedback_preferences(db, user_id="user-a"), ["concise"]
+            )
+            self.assertEqual(
+                get_profile_feedback_preferences(db, user_id="user-b"), ["detailed"]
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

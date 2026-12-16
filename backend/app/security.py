@@ -1,23 +1,351 @@
+import hashlib
+import hmac
+import inspect
+import re
 import secrets
+import time
+import uuid
 from typing import Optional
 
-from fastapi import Depends, HTTPException
+import jwt
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from pydantic import BaseModel, Field
 
-from .config import API_TOKEN, NEXUS_BACKUP_TOKEN
+from .config import API_TOKEN, NEXUS_BACKUP_TOKEN, VERSAL_AUTH_SECRET, VERSAL_REGISTRATION_ENABLED
 
 bearer_scheme = HTTPBearer(auto_error=False)
+router = APIRouter(prefix="/v1/auth", tags=["account-authentication"])
+PASSWORD_ITERATIONS = 310_000
+ACCESS_TOKEN_TTL_SECONDS = 12 * 60 * 60
+EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
-def auth(credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme)):
-    if not API_TOKEN:
-        raise HTTPException(503, "NEXUS_API_TOKEN не настроен")
+class AccountCredentials(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=256)
+
+
+def _signing_secret() -> str:
+    secret = (VERSAL_AUTH_SECRET or API_TOKEN).strip()
+    if len(secret) < 32:
+        raise HTTPException(503, "Авторизация аккаунтов временно не настроена")
+    return secret
+
+
+def _db():
+    from .db import connect
+    return connect()
+
+
+def init_identity_db():
+    with _db() as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS versal_users (
+                id TEXT PRIMARY KEY,
+                email TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                disabled INTEGER NOT NULL DEFAULT 0,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS versal_users_email ON versal_users(email)"
+        )
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS versal_revoked_tokens (
+                jti TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                expires_at INTEGER NOT NULL
+            )
+        """)
+        db.execute("DELETE FROM versal_revoked_tokens WHERE expires_at <= ?", (int(time.time()),))
+
+
+def _normalize_email(value: str) -> str:
+    email = value.strip().casefold()
+    if len(email) > 254 or not EMAIL_PATTERN.fullmatch(email):
+        raise HTTPException(422, "Укажи корректный адрес электронной почты")
+    return email
+
+
+def _hash_password(password: str, salt: Optional[bytes] = None) -> str:
+    salt = salt or secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), salt, PASSWORD_ITERATIONS
+    )
+    return "$".join((
+        "pbkdf2_sha256", str(PASSWORD_ITERATIONS), salt.hex(), digest.hex()
+    ))
+
+
+def _verify_password(password: str, encoded: str) -> bool:
+    try:
+        algorithm, iterations, salt_hex, digest_hex = encoded.split("$", 3)
+        if algorithm != "pbkdf2_sha256":
+            return False
+        digest = hashlib.pbkdf2_hmac(
+            "sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), int(iterations)
+        )
+        return hmac.compare_digest(digest.hex(), digest_hex)
+    except (ValueError, TypeError):
+        return False
+
+
+def _issue_access_token(user_id: str) -> str:
+    now = int(time.time())
+    return jwt.encode(
+        {
+            "sub": user_id,
+            "typ": "access",
+            "iat": now,
+            "exp": now + ACCESS_TOKEN_TTL_SECONDS,
+            "jti": uuid.uuid4().hex,
+            "iss": "versal-ai",
+        },
+        _signing_secret(),
+        algorithm="HS256",
+    )
+
+
+def _decode_access_payload(token: str) -> dict:
+    try:
+        payload = jwt.decode(
+            token,
+            _signing_secret(),
+            algorithms=["HS256"],
+            issuer="versal-ai",
+            options={"require": ["sub", "typ", "iat", "exp", "jti", "iss"]},
+        )
+        if payload.get("typ") != "access":
+            raise ValueError("wrong token type")
+        return payload
+    except (jwt.PyJWTError, ValueError, KeyError, TypeError):
+        raise HTTPException(401, "Сеанс входа недействителен или истёк")
+
+
+def _decode_access_token(token: str) -> str:
+    return str(_decode_access_payload(token)["sub"])
+
+
+def create_signed_session_id(user_id: str, nonce: Optional[str] = None) -> str:
+    nonce = nonce or uuid.uuid4().hex
+    if not re.fullmatch(r"[a-f0-9]{32}", nonce):
+        raise HTTPException(422, "Недопустимый идентификатор сессии")
+    payload = f"u1.{user_id}.{nonce}"
+    signature = hmac.new(
+        _signing_secret().encode("utf-8"), payload.encode("utf-8"), hashlib.sha256
+    ).hexdigest()[:32]
+    return f"{payload}.{signature}"
+
+
+def verify_signed_session_id(session_id: str, user_id: str) -> bool:
+    try:
+        version, owner_id, nonce, signature = session_id.split(".", 3)
+        if version != "u1" or owner_id != user_id or len(nonce) != 32:
+            return False
+        payload = f"{version}.{owner_id}.{nonce}"
+        expected = hmac.new(
+            _signing_secret().encode("utf-8"), payload.encode("utf-8"), hashlib.sha256
+        ).hexdigest()[:32]
+        return hmac.compare_digest(signature, expected)
+    except (AttributeError, ValueError, HTTPException):
+        return False
+
+
+def _model_has_session_field(model_type) -> bool:
+    fields = getattr(model_type, "model_fields", None) or getattr(model_type, "__fields__", {})
+    return "session_id" in fields
+
+
+def _route_requires_session(request: Request) -> bool:
+    route = request.scope.get("route")
+    dependant = getattr(route, "dependant", None)
+    if dependant is not None:
+        query_and_path = (
+            list(getattr(dependant, "query_params", []))
+            + list(getattr(dependant, "path_params", []))
+        )
+        if any(getattr(parameter, "name", None) == "session_id" for parameter in query_and_path):
+            return True
+        for parameter in getattr(dependant, "body_params", []):
+            model_type = getattr(parameter, "type_", None)
+            if _model_has_session_field(model_type):
+                return True
+
+    endpoint = getattr(route, "endpoint", None)
+    if endpoint is None:
+        return False
+    try:
+        parameters = inspect.signature(endpoint).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    for parameter in parameters:
+        if parameter.name == "session_id" or _model_has_session_field(parameter.annotation):
+            return True
+    return False
+
+
+async def _request_session_id(request: Request) -> Optional[str]:
+    value = request.query_params.get("session_id")
+    if value:
+        return value
+    if request.method in {"POST", "PUT", "PATCH"}:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                value = body.get("session_id")
+        except Exception:
+            value = None
+    return value if isinstance(value, str) and value else None
+
+
+async def user_auth(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+):
     if (
         credentials is None
         or credentials.scheme.lower() != "bearer"
-        or not secrets.compare_digest(credentials.credentials, API_TOKEN)
+        or not credentials.credentials
     ):
-        raise HTTPException(401, "Неверный токен")
+        raise HTTPException(401, "Требуется вход в аккаунт VERSAL")
+    payload = _decode_access_payload(credentials.credentials)
+    user_id = str(payload["sub"])
+    token_id = str(payload["jti"])
+    with _db() as db:
+        row = db.execute(
+            "SELECT id, email, disabled FROM versal_users WHERE id = ?", (user_id,)
+        ).fetchone()
+        revoked = db.execute(
+            "SELECT 1 FROM versal_revoked_tokens WHERE jti = ? AND expires_at > ?",
+            (token_id, int(time.time())),
+        ).fetchone()
+    if not row or row["disabled"] or revoked:
+        raise HTTPException(401, "Аккаунт не найден, отключён или выполнен выход")
+    return {
+        "user_id": row["id"],
+        "email": row["email"],
+        "token_id": token_id,
+        "token_expires_at": int(payload["exp"]),
+    }
+
+
+async def auth(
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+):
+    if (
+        credentials is None
+        or credentials.scheme.lower() != "bearer"
+        or not credentials.credentials
+    ):
+        raise HTTPException(401, "Неверная авторизация")
+    presented = credentials.credentials
+    if API_TOKEN and secrets.compare_digest(presented, API_TOKEN):
+        return {"type": "service"}
+    principal = await user_auth(credentials)
+    service_only_paths = (
+        "/v1/admin/",
+        "/v1/server-control/render",
+        "/v1/learning/run-due",
+        "/v1/evolution/global",
+        "/v1/evolution/experiments",
+    )
+    if any(
+        request.url.path == path or request.url.path.startswith(path)
+        for path in service_only_paths
+    ):
+        raise HTTPException(403, "Это действие доступно только служебной авторизации владельца")
+    if _route_requires_session(request):
+        session_id = await _request_session_id(request)
+        if not session_id or not verify_signed_session_id(
+            session_id, principal["user_id"]
+        ):
+            raise HTTPException(
+                403,
+                "Сессия отсутствует или не принадлежит этому аккаунту. Создай новую сессию входа.",
+            )
+    return {"type": "user", **principal}
+
+
+@router.post("/register")
+def register_account(body: AccountCredentials):
+    if not VERSAL_REGISTRATION_ENABLED:
+        raise HTTPException(403, "Регистрация новых аккаунтов временно закрыта")
+    email = _normalize_email(body.email)
+    if len(body.password) < 12:
+        raise HTTPException(422, "Пароль должен содержать не менее 12 символов")
+    _signing_secret()
+    user_id = uuid.uuid4().hex
+    try:
+        with _db() as db:
+            db.execute(
+                "INSERT INTO versal_users(id, email, password_hash) VALUES (?, ?, ?)",
+                (user_id, email, _hash_password(body.password)),
+            )
+    except Exception as exc:
+        if "unique" in str(exc).casefold() or "constraint" in str(exc).casefold():
+            raise HTTPException(409, "Этот адрес уже используется") from exc
+        raise HTTPException(503, "Хранилище аккаунтов временно недоступно") from exc
+    return {
+        "access_token": _issue_access_token(user_id),
+        "token_type": "bearer",
+        "expires_in": ACCESS_TOKEN_TTL_SECONDS,
+        "user": {"id": user_id, "email": email},
+    }
+
+
+@router.post("/login")
+def login_account(body: AccountCredentials):
+    email = _normalize_email(body.email)
+    with _db() as db:
+        row = db.execute(
+            "SELECT id, email, password_hash, disabled FROM versal_users WHERE email = ?",
+            (email,),
+        ).fetchone()
+    if not row or row["disabled"] or not _verify_password(body.password, row["password_hash"]):
+        raise HTTPException(401, "Неверный адрес электронной почты или пароль")
+    return {
+        "access_token": _issue_access_token(row["id"]),
+        "token_type": "bearer",
+        "expires_in": ACCESS_TOKEN_TTL_SECONDS,
+        "user": {"id": row["id"], "email": row["email"]},
+    }
+
+
+class SessionCreateIn(BaseModel):
+    client_session_id: Optional[str] = Field(default=None, min_length=32, max_length=36)
+
+
+@router.post("/session")
+def create_account_session(
+    body: Optional[SessionCreateIn] = None,
+    principal: dict = Depends(user_auth),
+):
+    client_id = (body.client_session_id or "").replace("-", "") if body else ""
+    if client_id and not re.fullmatch(r"[a-f0-9]{32}", client_id):
+        raise HTTPException(422, "Недопустимый идентификатор сессии")
+    return {
+        "session_id": create_signed_session_id(principal["user_id"], client_id or None),
+        "profile_session_id": create_signed_session_id(principal["user_id"], "0" * 32),
+        "user_id": principal["user_id"],
+    }
+
+
+@router.get("/me")
+def get_account_profile(principal: dict = Depends(user_auth)):
+    return {"id": principal["user_id"], "email": principal["email"]}
+
+
+@router.post("/logout")
+def logout_account(principal: dict = Depends(user_auth)):
+    with _db() as db:
+        db.execute(
+            "INSERT OR IGNORE INTO versal_revoked_tokens(jti, user_id, expires_at) "
+            "VALUES (?, ?, ?)",
+            (principal["token_id"], principal["user_id"], principal["token_expires_at"]),
+        )
+    return {"logged_out": True}
 
 
 def backup_auth(credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme)):
