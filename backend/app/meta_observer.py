@@ -90,7 +90,7 @@ def audit_answers(body: MetaObserverAuditIn):
     report = observe_outputs(results, body.stakes)
     return {
         "engine": "VERSAL META-OBSERVER",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "task": body.task,
         "audit": report,
         "execution": {
