@@ -1337,6 +1337,11 @@ async function send(){
     if(buffer.trim())consumeBlock(buffer);
     if(!started)throw new Error('Модель не вернула текст. Проверь доступность модели и лимиты API.');
     if(!completed)console.warn('Поток завершился без маркера done; текст ответа сохранён.');
+    for(const attachment of attachmentCards){
+      if(attachment.state)attachment.state.textContent=completed
+        ? 'Содержимое передано VERSAL в сообщении'
+        : 'Содержимое включено в запрос; поток завершился без подтверждения';
+    }
     await speakAnswer(assistantAnswer);
   }catch(error){
     if(error.name==='AbortError'){
