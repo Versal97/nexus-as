@@ -16,6 +16,7 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
         self.assertIn("server+'/v1/chat'", app)
         self.assertIn("'Authorization':'Bearer '+token", app)
+        self.assertIn("multipart.append('payload',JSON.stringify(chatPayload))", app)
         self.assertIn("multipart.append('files',file,file.name)", app)
         self.assertIn("message:chatMessage", app)
         self.assertIn("clearAttachedFile()", app)
@@ -50,13 +51,13 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
 
     def test_zip_extracted_contents_are_returned_for_the_actual_chat_request(self):
         main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
-        analyzer = main[main.index('@app.post("/v1/documents/analyze"'):main.index('@app.get("/v1/history/search"')]
-        self.assertIn('archive_chat_context.append(', analyzer)
-        self.assertIn('"chat_context": chat_context or result.output_text', analyzer)
-        self.assertIn('===== НАЧАЛО ФАЙЛА В ZIP:', analyzer)
+        chat_route = main[main.index('@app.post("/v1/chat")'):main.index('@app.get("/v1/history/search"')]
+        self.assertIn('extension == "zip"', chat_route)
+        self.assertIn('"type": "input_file"', chat_route)
+        self.assertIn('"file_data": "data:application/pdf;base64,"', chat_route)
+        self.assertIn('"Содержимое файла из архива "', chat_route)
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-        self.assertIn('const suppliedContent=attachedFile.name.toLowerCase().endsWith(\'.zip\')', app)
-        self.assertIn('filesToSend.forEach(file=>multipart.append('files',file,file.name))', app)
+        self.assertIn("multipart.append('files',file,file.name)", app)
 
     def test_analysis_uploads_original_file_as_responses_input_file_and_cleans_up(self):
         main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
