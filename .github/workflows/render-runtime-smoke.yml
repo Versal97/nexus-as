@@ -196,7 +196,7 @@ jobs:
           ready=0
           for attempt in $(seq 1 24); do
             intelligence_json="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 20 \
-              -H "Authorization: Bearer \${VERSAL_API_TOKEN}" \
+              -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
               -H "Accept: application/json" \
               "$base_url/v1/intelligence/overview" 2>/dev/null || true)"
             if printf '%s' "$intelligence_json" | python -c '
