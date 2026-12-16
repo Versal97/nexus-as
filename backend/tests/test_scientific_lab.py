@@ -37,7 +37,7 @@ class ScientificModelingTests(unittest.TestCase):
         metrics = _error_metrics({"x": 110.0, "y": 18.0}, {"x": 100.0, "y": 20.0})
         self.assertEqual(metrics["compared_outputs"], 2)
         self.assertEqual(metrics["mae"], 6)
-        self.assertAlmostEqual(metrics["rmse"], (104 ** 0.5))
+        self.assertAlmostEqual(metrics["rmse"], (52 ** 0.5))
         self.assertEqual(metrics["mape_percent"], 10)
 
     def test_zero_actual_is_excluded_from_mape(self):
