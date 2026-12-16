@@ -9,7 +9,9 @@ on:
       - "backend/app/scientific_lab.py"
       - "backend/app/self_analysis.py"
       - "backend/app/learning_evaluation.py"
+      - "backend/app/evolution_lab.py"
       - "backend/tests/test_learning_evaluation.py"
+      - "backend/tests/test_adaptive_evolution.py"
       - "backend/app/research_knowledge.py"
       - "backend/tests/test_research_knowledge.py"
       - "backend/tests/test_scientific_lab.py"
@@ -61,6 +63,27 @@ jobs:
           else:
               print("WARNING: storage is not confirmed persistent; memory may be lost after restart or redeploy.")
               print("Storage engine:", engine or "unknown")
+          '
+
+          evolution_engine_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/evolution/engine/status?session_id=versal-runtime-smoke")"
+
+          printf '%s' "$evolution_engine_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          assert payload.get("engine") == "VERSAL AUTONOMOUS EVOLUTION ENGINE", payload
+          assert payload.get("version") == "3.1.0", payload
+          automation = payload.get("automation") or {}
+          assert automation.get("adaptive_benchmark_feedback") is True, payload
+          assert automation.get("dialogue_quality_feedback") is True, payload
+          assert automation.get("automatic_code_execution") is False, payload
+          assert automation.get("automatic_production_changes") is False, payload
+          assert automation.get("automatic_deployment") is False, payload
+          assert automation.get("human_approval_required") is True, payload
+          print("PASS: live VERSAL Evolution Engine 3.1; adaptive benchmark/dialogue feedback and human approval gates.")
           '
 
           simulation_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
