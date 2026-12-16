@@ -161,8 +161,5 @@
   });
   refresh.addEventListener('click',loadProposals);
   filter.addEventListener('change',loadProposals);
-  document.querySelector('[data-nav="tools"]')?.addEventListener('click',()=>{if(!document.getElementById('toolsPanel').hidden)loadProposals();});
-  loadProposals();
-  loadSchedule();
-  loadVersions();
+  window.versalRefreshSelfLearning=()=>{loadProposals();loadSchedule();loadVersions();};
 })();
