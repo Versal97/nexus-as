@@ -7,6 +7,8 @@ on:
       - "backend/app/capability_registry.py"
       - "backend/app/main.py"
       - "backend/app/scientific_lab.py"
+      - "backend/app/research_knowledge.py"
+      - "backend/tests/test_research_knowledge.py"
       - "backend/tests/test_scientific_lab.py"
       - ".github/workflows/render-runtime-smoke.yml"
   workflow_dispatch:
