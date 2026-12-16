@@ -234,6 +234,6 @@ def extract_docx_text(content: bytes) -> str:
             for node in root.iter()
             if node.tag.endswith("}p")
         ]
-        return _clip("\\n".join(value for value in paragraphs if value))
+        return _clip("\n".join(value for value in paragraphs if value))
     finally:
         archive.close()
