@@ -115,8 +115,10 @@ def _decode_access_token(token: str) -> str:
         raise HTTPException(401, "Сеанс входа недействителен или истёк")
 
 
-def create_signed_session_id(user_id: str) -> str:
-    nonce = uuid.uuid4().hex
+def create_signed_session_id(user_id: str, nonce: Optional[str] = None) -> str:
+    nonce = nonce or uuid.uuid4().hex
+    if not re.fullmatch(r"[a-f0-9]{32}", nonce):
+        raise HTTPException(422, "Недопустимый идентификатор сессии")
     payload = f"u1.{user_id}.{nonce}"
     signature = hmac.new(
         _signing_secret().encode("utf-8"), payload.encode("utf-8"), hashlib.sha256
@@ -259,10 +261,21 @@ def login_account(body: AccountCredentials):
     }
 
 
+class SessionCreateIn(BaseModel):
+    client_session_id: Optional[str] = Field(default=None, min_length=32, max_length=36)
+
+
 @router.post("/session")
-def create_account_session(principal: dict = Depends(user_auth)):
+def create_account_session(
+    body: Optional[SessionCreateIn] = None,
+    principal: dict = Depends(user_auth),
+):
+    client_id = (body.client_session_id or "").replace("-", "") if body else ""
+    if client_id and not re.fullmatch(r"[a-f0-9]{32}", client_id):
+        raise HTTPException(422, "Недопустимый идентификатор сессии")
     return {
-        "session_id": create_signed_session_id(principal["user_id"]),
+        "session_id": create_signed_session_id(principal["user_id"], client_id or None),
+        "profile_session_id": create_signed_session_id(principal["user_id"], "0" * 32),
         "user_id": principal["user_id"],
     }
 
