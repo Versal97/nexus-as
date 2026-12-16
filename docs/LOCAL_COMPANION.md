@@ -1,6 +1,6 @@
 # VERSAL Local Companion
 
-A lightweight, cross-platform desktop companion foundation for Windows, macOS and Linux. It is intentionally read-only in this release.
+A lightweight, cross-platform desktop companion foundation for Windows, macOS and Linux. It is intentionally read-only.
 
 ## Requirements
 
@@ -33,6 +33,16 @@ $token = Get-Content "$HOME\.versal\local-companion.token" -Raw
 Invoke-RestMethod -Headers @{ Authorization = "Bearer $($token.Trim())" } http://127.0.0.1:8765/v1/status
 ```
 
+## Optional cloud status connection
+
+After an account owner approves this device in VERSAL and receives its one-time `vdev_` token, save that token in `~/.versal/device-token` with POSIX permissions `0600`. Then run:
+
+```bash
+python scripts/versal_cloud_agent.py --api-url https://nexus-ai-api-5zcj.onrender.com --device-token-file ~/.versal/device-token --once
+```
+
+Omit `--once` for periodic status checks (default 5 minutes). This agent initiates outbound HTTPS GET requests only and uses the VERSAL device token, not the local Companion token. It refuses redirects and non-HTTPS URLs. It does not upload USB inventory or accept inbound connections. On Windows, protect the token file using an owner-only ACL; native Credential Manager integration is still pending.
+
 ## API
 
 - `GET /health`: minimal health response, no sensitive details.
@@ -46,7 +56,7 @@ Invoke-RestMethod -Headers @{ Authorization = "Bearer $($token.Trim())" } http:/
 - Bearer authentication uses constant-time comparison.
 - Host header allowlist mitigates DNS-rebinding attacks.
 - No CORS headers are sent.
-- Token is generated with the OS cryptographic random source and stored with 0600 permissions on POSIX.
+- Local Companion token is generated with the OS cryptographic random source and stored with 0600 permissions on POSIX.
 - No serial numbers are collected.
 - No arbitrary command execution, firmware writing, bootloader unlocking, remote shell, or software installation.
 - Stop with Ctrl+C. Do not expose this port through a router, reverse proxy, or tunnel.
@@ -81,4 +91,4 @@ For macOS, use a user LaunchAgent only after reviewing the plist and replacing t
 
 ## Current limitations
 
-This companion does not yet authenticate to or synchronize with the hosted VERSAL API. It does not install itself automatically, control connected devices, or run as a privileged system service. The next step is a reviewed, signed installer and an explicit, per-device permission model.
+The cloud status agent is a separate, manually started process. It does not yet run as part of the Companion lifecycle, store tokens in native OS credential stores, transfer USB inventory, control connected devices, or install itself. Device support remains dependent on OS permissions, hardware vendor support, and explicit owner approval.
