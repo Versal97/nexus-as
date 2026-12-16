@@ -139,6 +139,8 @@ class MindForgeTests(unittest.TestCase):
         self.assertFalse(result["approved"])
         self.assertFalse(result["added_to_memory"])
         self.assertEqual(result["critique"]["score"], 42)
+        self.assertIn("не являешься независимой моделью", fake.last_args["instructions"])
+        self.assertIn("ту же настроенную модель и провайдера", fake.last_args["instructions"])
         with self.connect() as db:
             row = db.execute(
                 "SELECT status, critique_json FROM mind_forge_items WHERE id=?", (item_id,)
