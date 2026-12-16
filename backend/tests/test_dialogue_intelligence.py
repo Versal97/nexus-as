@@ -60,7 +60,7 @@ class DialogueIntelligenceTests(unittest.TestCase):
     def test_guidance_handles_frustration_without_escalation(self):
         guidance = build_dialogue_guidance("Ничего не изменилось, опять ошибка.")
         self.assertIn("без спора и оправданий", guidance)
-        self.assertIn("проверить", guidance)
+        self.assertIn("проверь причину", guidance)
 
     def test_guidance_supports_english_dialogue(self):
         guidance = build_dialogue_guidance("Please continue the project.")
