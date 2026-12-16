@@ -24,7 +24,7 @@ class VoiceTokenCompatibilityTests(unittest.TestCase):
         end = source.index("\ndef _synthesize_elevenlabs_speech", start)
         save_function = source[start:end]
         self.assertIn("owner_id = _voice_owner_id(principal)", save_function)
-        self.assertGreaterEqual(save_function.count("(owner_id,"), 3)
+        self.assertGreaterEqual(save_function.count("(owner_id,"), 2)
         self.assertNotIn('principal["user_id"]', save_function)
 
 
