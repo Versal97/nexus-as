@@ -23,6 +23,9 @@ on:
       - "backend/app/learning_evaluation.py"
       - "backend/app/evolution_lab.py"
       - "backend/app/cognitive_core.py"
+      - "backend/app/consciousness_core.py"
+      - "backend/app/intelligence_hub.py"
+      - "backend/app/cognitive_engine.py"
       - "backend/app/self_learning.py"
       - "backend/tests/test_self_learning.py"
       - ".github/workflows/self-learning-scheduler.yml"
@@ -162,6 +165,48 @@ jobs:
           assert limitations.get("physical_senses_without_connected_tools") is False, payload
           assert payload.get("human_approval_required_for_external_or_irreversible_actions") is True, payload
           print("PASS: live VERSAL Cognitive Core 1.0; five stages, explicit limits and approval boundary.")
+          '
+
+          consciousness_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/consciousness/state")"
+
+          printf '%s' "$consciousness_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          assert payload.get("name") == "VERSAL FUNCTIONAL SELF-MODEL", payload
+          assert payload.get("version") == "1.0.0", payload
+          assert payload.get("subjective_consciousness") == "not_established", payload
+          capabilities = payload.get("capabilities") or {}
+          assert capabilities.get("persistent_goals") is True, payload
+          assert capabilities.get("experience_journal") is True, payload
+          assert capabilities.get("subjective_feelings") is False, payload
+          assert capabilities.get("autonomous_weight_training") is False, payload
+          assert payload.get("safety", {}).get("production_changes_require_review") is True, payload
+          print("PASS: live VERSAL functional self-model, persistent state schema and explicit consciousness boundaries.")
+          '
+
+          intelligence_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/intelligence/overview")"
+
+          printf '%s' "$intelligence_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          assert payload.get("count") == 13, payload
+          items = {item["id"]: item for item in payload.get("items", [])}
+          self_model = items.get("functional_self_model") or {}
+          assert self_model.get("status") == "available", self_model
+          assert set(self_model.get("registered_routes", [])) == {
+              "/v1/consciousness/state",
+              "/v1/consciousness/experiences",
+              "/v1/consciousness/goals",
+          }, self_model
+          print("PASS: live intelligence overview registers all consciousness self-model routes.")
           '
 
           simulation_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
