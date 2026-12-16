@@ -44,7 +44,7 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
         self.assertIn("message-file-attachment", app)
         self.assertIn("message-file-icon", app)
-        self.assertIn("Архив и его содержимое отправляются", app)
+        self.assertIn("Архив и его содержимое отправляются…", app)
         self.assertIn("Содержимое ZIP извлечено; добавляю его в сообщение", app)
         self.assertIn("form.append('file',attachedFile,attachedFile.name)", app)
 
