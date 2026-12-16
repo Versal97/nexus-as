@@ -23,8 +23,12 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("app.js?v=133", page)
         self.assertIn("./app.js?v=133", worker)
         self.assertIn("./project-workspaces.js?v=1", worker)
-        self.assertIn("nexus-pwa-v152", worker)
+        self.assertIn("nexus-pwa-v153", worker)
         self.assertIn('data-versal-module="intelligence"', page)
+        self.assertIn('data-nav="memory"', page)
+        self.assertIn("nav==='memory'", page)
+        self.assertIn("bottom-nav-v60.css?v=65", page)
+        self.assertIn("bottom-nav-v60.css?v=65", worker)
         self.assertIn("versal-modules.js?v=6", page)
         self.assertIn("./versal-modules.js?v=6", worker)
 
