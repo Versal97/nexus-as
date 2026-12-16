@@ -196,7 +196,7 @@ class KnowledgeResearchTests(unittest.TestCase):
             ]
         }
         responses = [
-            FakeResponse("```json\\n" + json.dumps(plan) + "\\n```", []),
+            FakeResponse("```json\n" + json.dumps(plan) + "\n```", []),
             FakeResponse("Подтверждающая сводка.", ["https://one.example/a", "https://two.example/b"]),
             FakeResponse("Контрпримерная сводка.", ["https://three.example/a", "https://four.example/b"]),
         ]
