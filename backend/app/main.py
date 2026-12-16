@@ -13,7 +13,7 @@ import urllib.error
 from io import BytesIO
 from xml.etree import ElementTree
 from typing import Literal, Optional
-from fastapi import FastAPI, HTTPException, Depends, Query, File, Form, UploadFile
+from fastapi import FastAPI, HTTPException, Depends, Query, File, Form, UploadFile, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, Response
 from pydantic import BaseModel, Field
@@ -625,7 +625,83 @@ def export_database_backup():
     )
 
 @app.post("/v1/chat")
-def chat(body: ChatIn, principal: dict = Depends(auth)):
+async def chat(request: Request, principal: dict = Depends(auth)):
+    # Accept legacy JSON requests and multipart requests carrying the actual originals.
+    uploaded_provider_files = []
+    attachment_content = []
+    if request.headers.get("content-type", "").lower().startswith("multipart/form-data"):
+        form = await request.form()
+        raw_payload = form.get("payload")
+        if not isinstance(raw_payload, str):
+            raise HTTPException(400, "В multipart-запросе отсутствует поле payload.")
+        try:
+            body = ChatIn.model_validate_json(raw_payload)
+        except Exception as exc:
+            raise HTTPException(400, "Некорректные параметры сообщения.") from exc
+        incoming_files = form.getlist("files")
+        if len(incoming_files) > 5:
+            raise HTTPException(413, "В одном сообщении можно отправить не более 5 файлов.")
+        for incoming in incoming_files:
+            if not isinstance(incoming, UploadFile):
+                continue
+            filename = (incoming.filename or "attachment").replace("\\\\", "/").rsplit("/", 1)[-1]
+            extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+            if extension not in {"pdf", "docx", "txt", "md", "csv", "xlsx", "pptx", "zip"}:
+                raise HTTPException(415, "Неподдерживаемый формат вложения: " + filename)
+            data = await incoming.read(MAX_DOCUMENT_BYTES + 1)
+            if not data or len(data) > MAX_DOCUMENT_BYTES:
+                raise HTTPException(413, "Файл пуст или превышает лимит 40 МБ: " + filename)
+            if extension == "zip":
+                try:
+                    members = extract_zip_members(data)
+                    for member_name, member_extension, member_data in members:
+                        safe_name = member_name.replace("\\\\", "/").rsplit("/", 1)[-1]
+                        if member_extension == "pdf":
+                            if not member_data.startswith(b"%PDF-"):
+                                raise ValueError("Некорректный PDF внутри ZIP: " + safe_name)
+                            attachment_content.append({
+                                "type": "input_file",
+                                "filename": safe_name,
+                                "file_data": "data:application/pdf;base64," + base64.b64encode(member_data).decode("ascii"),
+                            })
+                        else:
+                            if member_extension == "docx":
+                                member_text = extract_docx_text(member_data)
+                            elif member_extension in {"csv", "xlsx", "pptx"}:
+                                member_text = extract_tabular_or_presentation_text(member_extension, member_data)
+                            else:
+                                member_text = member_data.decode("utf-8-sig")
+                            if member_text.strip():
+                                attachment_content.append({
+                                    "type": "input_text",
+                                    "text": "Содержимое файла из архива " + filename + " / " + safe_name + ":\\n" + member_text[:100000],
+                                })
+                    if not attachment_content:
+                        raise ValueError("В архиве не найдено поддерживаемых файлов.")
+                except (ValueError, UnicodeDecodeError) as exc:
+                    raise HTTPException(400, "Не удалось открыть ZIP «" + filename + "»: " + str(exc)) from exc
+            else:
+                if extension == "pdf" and not data.startswith(b"%PDF-"):
+                    raise HTTPException(400, "Файл не похож на корректный PDF: " + filename)
+                try:
+                    provider_file = client.files.create(
+                        file=(filename, data, incoming.content_type or "application/octet-stream"),
+                        purpose="user_data",
+                    )
+                    uploaded_provider_files.append(provider_file.id)
+                    attachment_content.append({"type": "input_file", "file_id": provider_file.id})
+                except Exception as exc:
+                    for provider_id in uploaded_provider_files:
+                        try:
+                            client.files.delete(provider_id)
+                        except Exception:
+                            pass
+                    raise HTTPException(502, "Не удалось передать оригинал «" + filename + "» модели: " + type(exc).__name__) from exc
+    else:
+        try:
+            body = ChatIn.model_validate(await request.json())
+        except Exception as exc:
+            raise HTTPException(400, "Некорректные параметры сообщения.") from exc
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     profile_session_id = (
@@ -743,16 +819,11 @@ def chat(body: ChatIn, principal: dict = Depends(auth)):
     ]
     dialogue_history = augment_history_with_semantic_context(dialogue_history, body.message)
     input_messages = select_relevant_history(dialogue_history, body.message)
+    user_content = [{"type": "input_text", "text": body.message}]
     if body.image_data:
-        input_messages.append({
-            "role": "user",
-            "content": [
-                {"type": "input_text", "text": body.message},
-                {"type": "input_image", "image_url": body.image_data},
-            ],
-        })
-    else:
-        input_messages.append({"role": "user", "content": body.message})
+        user_content.append({"type": "input_image", "image_url": body.image_data})
+    user_content.extend(attachment_content)
+    input_messages.append({"role": "user", "content": user_content if (body.image_data or attachment_content) else body.message})
 
     def events():
         answer_parts = []
@@ -792,6 +863,12 @@ def chat(body: ChatIn, principal: dict = Depends(auth)):
             detail = provider_error_detail(exc)
             yield "data: " + json.dumps({"error": detail}, ensure_ascii=False) + "\n\n"
             return
+        finally:
+            for provider_id in uploaded_provider_files:
+                try:
+                    client.files.delete(provider_id)
+                except Exception as cleanup_error:
+                    logger.warning("Could not delete temporary chat attachment %s: %s", provider_id, type(cleanup_error).__name__)
 
         answer = "".join(answer_parts).strip()
         if answer:
