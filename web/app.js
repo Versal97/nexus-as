@@ -122,7 +122,7 @@ function applyVoiceProfile(profile){
 try{
  const saved=JSON.parse(storageGet(voiceAdvancedKey)||'null');
  if(saved&&typeof saved==='object'){
-  if(voiceEngineSelect&&['openai','minimax'].includes(saved.engine))voiceEngineSelect.value=saved.engine;
+  if(voiceEngineSelect&&['openai','minimax','elevenlabs'].includes(saved.engine))voiceEngineSelect.value=saved.engine;
   if(voiceMiniMaxVoice&&saved.minimax_voice_id)voiceMiniMaxVoice.value=saved.minimax_voice_id;
   if(voiceTimbre)voiceTimbre.value=String(Math.max(-100,Math.min(100,Number(saved.timbre)||0)));
   if(voicePitch)voicePitch.value=String(Math.max(-12,Math.min(12,Number(saved.pitch)||0)));
@@ -142,15 +142,62 @@ async function refreshAudioProviders(){
   const response=await fetch(server+'/v1/audio/providers',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
   if(!response.ok)throw new Error('HTTP '+response.status);
   const data=await response.json();
-  const enabled=data.providers?.minimax===true;
-  const option=voiceEngineSelect?.querySelector('option[value="minimax"]');
-  if(option)option.disabled=!enabled;
-  if(!enabled&&voiceEngineSelect?.value==='minimax')voiceEngineSelect.value='openai';
-  if(voiceEngineStatus)voiceEngineStatus.textContent=enabled?'MiniMax подключён: доступны индивидуальные настройки тембра, высоты, энергии и эмоции.':'MiniMax пока не подключён к серверу. Стандартный голос работает как прежде.';
+  const minimaxEnabled=data.providers?.minimax===true;
+  const elevenEnabled=data.providers?.elevenlabs===true;
+  const minimaxOption=voiceEngineSelect?.querySelector('option[value="minimax"]');
+  const elevenOption=voiceEngineSelect?.querySelector('option[value="elevenlabs"]');
+  if(minimaxOption)minimaxOption.disabled=!minimaxEnabled;
+  if(elevenOption)elevenOption.disabled=!elevenEnabled;
+  if(!minimaxEnabled&&voiceEngineSelect?.value==='minimax')voiceEngineSelect.value='openai';
+  if(!elevenEnabled&&voiceEngineSelect?.value==='elevenlabs')voiceEngineSelect.value='openai';
+  if(voiceEngineStatus)voiceEngineStatus.textContent=elevenEnabled?'ElevenLabs подключён: можно создавать новые голоса по описанию и сохранять выбранный вариант.':(minimaxEnabled?'MiniMax подключён: доступны настройки тембра, высоты и энергии.':'Для создания новых голосов добавь ELEVENLABS_API_KEY в сервер VERSAL. Стандартный движок продолжает работать.');
  }catch(error){if(voiceEngineStatus)voiceEngineStatus.textContent='Не удалось проверить расширенный движок. Стандартное озвучивание остаётся доступным.';}
 }
 refreshAudioProviders();
 const voicePreviewButton=$('#voicePreviewButton');
+async function designElevenLabsVoice(server,token,name,description){
+ const previewsNode=$('#voiceDesignPreviews');
+ if(voiceCreateStatus)voiceCreateStatus.textContent='ElevenLabs создаёт варианты нового голоса…';
+ if(previewsNode)previewsNode.replaceChildren();
+ const response=await fetch(server+'/v1/audio/voices/design',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({voice_description:description,preview_text:'Здравствуйте! Я новый голос Версала. Я могу спокойно и понятно разговаривать с тобой, отвечать на вопросы и помогать в повседневных задачах. Я внимательно слушаю, объясняю сложные темы простыми словами и стараюсь быть полезным в каждом разговоре.'})});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+ if(!Array.isArray(data.previews)||!data.previews.length)throw new Error('Сервис не вернул варианты для прослушивания.');
+ data.previews.forEach((preview,index)=>{
+  const card=document.createElement('div');card.className='voice-design-option';
+  const heading=document.createElement('b');heading.textContent='Вариант '+(index+1);card.append(heading);
+  const play=document.createElement('button');play.type='button';play.textContent='▶ Прослушать';
+  play.addEventListener('click',async()=>{
+   try{
+    const binary=atob(preview.audio_base_64),bytes=new Uint8Array(binary.length);
+    for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+    const url=URL.createObjectURL(new Blob([bytes],{type:preview.media_type||'audio/mpeg'}));
+    const audio=new Audio(url);audio.onended=()=>URL.revokeObjectURL(url);audio.onerror=()=>URL.revokeObjectURL(url);
+    await audio.play();
+   }catch(error){if(voiceCreateStatus)voiceCreateStatus.textContent='Safari не смог воспроизвести образец. Попробуй ещё раз.';}
+  });
+  const save=document.createElement('button');save.type='button';save.textContent='Сохранить этот голос';
+  save.addEventListener('click',async()=>{
+   save.disabled=true;
+   try{
+    const saved=await fetch(server+'/v1/audio/voices/save',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({preview_id:preview.preview_id,voice_name:name})});
+    const result=await saved.json().catch(()=>({}));
+    if(!saved.ok)throw new Error(result.detail||('HTTP '+saved.status));
+    customVoiceProfiles.unshift(result);
+    const option=new Option('✦ '+result.name,'custom:'+result.id);option.dataset.customVoice='true';voiceSelect?.add(option);
+    if(voiceSelect)voiceSelect.value=option.value;
+    storageSet(voiceChoiceKey,option.value);applyVoiceProfile(result);
+    if(previewsNode)previewsNode.replaceChildren();
+    if(voiceCreateStatus)voiceCreateStatus.textContent='Новый голос «'+result.name+'» сохранён. Теперь Версал может разговаривать с тобой этим голосом.';
+    if(voiceCreateName)voiceCreateName.value='';
+    if(voiceCreateConcept)voiceCreateConcept.value='';
+   }catch(error){if(voiceCreateStatus)voiceCreateStatus.textContent=error.message||'Не удалось сохранить голос.';save.disabled=false;}
+  });
+  card.append(play,save);previewsNode?.append(card);
+ });
+ if(voiceCreateStatus)voiceCreateStatus.textContent='Готово: выбери вариант, прослушай его и сохрани понравившийся голос.';
+ return {name,pending:true};
+}
 voicePreviewButton?.addEventListener('click',()=>{
  unlockVoiceAudio();
  speakAnswer('Здравствуйте! Это голос, который выбран сейчас в VERSAL AI. Я могу отвечать тебе этим голосом в голосовом режиме.',true);
@@ -162,6 +209,10 @@ voiceCreateButton?.addEventListener('click',async()=>{
  try{
   const {server,token}=voiceConfig();
   voiceCreateButton.disabled=true;
+  if(readVoiceSettings().engine==='elevenlabs'){
+   await designElevenLabsVoice(server,token,name,concept);
+   return;
+  }
   if(voiceCreateStatus)voiceCreateStatus.textContent='VERSAL проектирует оригинальную манеру речи…';
   const response=await fetch(server+'/v1/audio/voices',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({name,concept,base_voice:voiceSelect?.value?.startsWith('custom:')?(customVoiceProfiles.find(v=>'custom:'+v.id===voiceSelect.value)?.base_voice||'coral'):(voiceSelect?.value||'coral'),...readVoiceSettings()})});
   const data=await response.json().catch(()=>({}));
@@ -292,7 +343,7 @@ async function speakAnswer(text,force=false){
  try{
   const {server,token}=voiceConfig();
   setVoiceStatus('Готовлю голосовой ответ…');
-  const response=await fetch(server+'/v1/audio/speech',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify((()=>{const selected=voiceSelect?.value||'coral';const profile=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;return {text:text.trim(),voice:profile?.base_voice||selected,instructions:profile?.instructions||undefined,...readVoiceSettings()}})())});
+  const response=await fetch(server+'/v1/audio/speech',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify((()=>{const selected=voiceSelect?.value||'coral';const profile=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;return {text:text.trim(),voice:profile?.base_voice||selected,instructions:profile?.instructions||undefined,eleven_voice_id:profile?.eleven_voice_id||undefined,...readVoiceSettings()}})())});
   if(!response.ok){let detail='Ошибка озвучивания: HTTP '+response.status;try{detail=(await response.json()).detail||detail}catch{}throw new Error(detail)}
   const audioData=await response.arrayBuffer();
   if(voiceAudioSource){try{voiceAudioSource.stop()}catch{}voiceAudioSource=null}
@@ -341,6 +392,7 @@ function parseVoiceCreationCommand(raw){
 }
 async function createVoiceFromChat(command){
  const {server,token}=voiceConfig();
+ if(readVoiceSettings().engine==='elevenlabs')return designElevenLabsVoice(server,token,command.name,command.concept);
  const selected=voiceSelect?.value||'coral';
  const current=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;
  const response=await fetch(server+'/v1/audio/voices',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({name:command.name,concept:command.concept,base_voice:current?.base_voice||selected,...readVoiceSettings()})});
@@ -958,7 +1010,7 @@ async function send(){
   if(voiceCreation){
     input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
     const notice=bubble('Создаю оригинальный голос «'+voiceCreation.name+'»…','assistant');
-    try{const profile=await createVoiceFromChat(voiceCreation);notice.textContent='Голос «'+profile.name+'» создан и сохранён. Я уже выбрал его для озвучивания ответов.';}
+    try{const profile=await createVoiceFromChat(voiceCreation);notice.textContent=profile.pending?'Варианты нового голоса готовы. Прослушай их в настройках голоса и сохрани понравившийся.':'Голос «'+profile.name+'» создан и сохранён. Я уже выбрал его для озвучивания ответов.';}
     catch(error){notice.textContent='Не удалось создать голос: '+(error.message||'ошибка сервера');}
     return;
   }
