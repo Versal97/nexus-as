@@ -1,7 +1,7 @@
-"""Cross-session style preference learning from explicit answer ratings.
+"""Account-scoped style preference learning from explicit answer ratings.
 
 Only preference labels and ratings are aggregated; message contents are never copied
-into this profile signal. The deployment currently has one shared bearer-auth profile.
+into this profile signal. Signed session IDs keep account-level aggregates isolated.
 """
 from __future__ import annotations
 
