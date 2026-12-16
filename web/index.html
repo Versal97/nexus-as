@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
 <title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=57"><link rel="stylesheet" href="versal-universe-v70.css?v=17"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
-<link rel="stylesheet" href="bottom-nav-v60.css?v=66"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=5"><style>
+<link rel="stylesheet" href="bottom-nav-v60.css?v=66"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=6"><style>
 .server-control-panel{position:fixed;z-index:35;inset:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 86px);overflow:auto;padding:20px 16px 24px;border:1px solid rgba(115,183,255,.25);border-radius:24px;background:rgba(7,13,28,.97);color:#f4f8ff;box-shadow:0 18px 70px #000b;backdrop-filter:blur(22px)}
 .server-control-panel[hidden]{display:none}
 .server-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
@@ -215,6 +215,14 @@ profit = price * units - cost</textarea><small>По одной формуле в
    </div>
    <div class="evolution-actions"><button id="runEvolutionCycle" type="button">✦ Запустить анализ</button><button id="refreshEvolutionEngine" type="button">↻ Обновить</button></div>
    <p id="evolutionEngineMessage" class="evolution-message" role="status" aria-live="polite">Подключение к серверу…</p>
+   <section class="evolution-recursive-card" aria-label="VERSAL Recursive Evolution 5.0">
+    <div class="evolution-recursive-heading"><div><span class="evolution-kicker">RECURSIVE INTELLIGENCE 5.0</span><h4>Контур самоэволюции</h4><p class="evolution-registry-note">Сводит CI, возможности, benchmark и результаты экспериментов в один проверяемый план следующего улучшения.</p></div><button id="refreshRecursiveEvolution" type="button">↻ Проверить</button></div>
+    <p id="recursiveEvolutionStage" class="evolution-state">ОЖИДАНИЕ ДАННЫХ</p>
+    <div id="recursiveEvolutionScorecard" class="evolution-recursive-scorecard"><p>Загружаю доказательства…</p></div>
+    <div id="recursiveEvolutionNext" class="evolution-registry-item"><p>Следующее действие появится после проверки данных.</p></div>
+    <div id="recursiveEvolutionFindings"></div>
+    <p class="evolution-registry-note">Этот контур не расходует запросы к ИИ, не читает содержимое переписок и памяти, не исполняет код и не меняет production. Он ранжирует реальные свидетельства и результаты экспериментов.</p>
+   </section>
    <h4>Предложения системы</h4><div id="evolutionEngineProposals" class="evolution-proposals-list"><p>Загружаю предложения…</p></div>
    <details class="evolution-registry"><summary>Проверяемый реестр возможностей VERSAL</summary><p class="evolution-registry-note">Статус строится по реально зарегистрированным API-маршрутам. Успешный CI-тест не заявляется без отдельного подтверждения.</p><div id="evolutionCapabilityRegistry"><p>Загружаю реестр…</p></div><div class="global-evolution-tools"><button id="runGlobalStrategy" type="button">✦ Глобальная стратегия развития</button><div id="globalEvolutionResult" aria-live="polite"></div><button id="runEvolutionCouncil" type="button">✦ Совет независимых специалистов · Evolution 4.0</button><div id="evolutionCouncilResult" aria-live="polite"></div><h4>Лаборатория гипотез и экспериментов</h4><p class="evolution-registry-note">Результаты подтверждаются только по внесённым доказательствам и измерениям.</p><div id="evolutionExperiments"><p>Загружаю эксперименты…</p></div></div></details>
    <details class="evolution-audit"><summary>Журнал действий</summary><div id="evolutionEngineAudit">Загружаю журнал…</div></details>
@@ -439,7 +447,7 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
 
 
 
-<script src="versal-modules.js?v=7"></script><script src="./evolution-engine.js?v=5"></script><script src="scientific-lab.js?v=2"></script><script src="autonomous-research.js?v=2"></script><script src="device-compatibility.js?v=3"></script>
+<script src="versal-modules.js?v=7"></script><script src="./evolution-engine.js?v=6"></script><script src="scientific-lab.js?v=2"></script><script src="autonomous-research.js?v=2"></script><script src="device-compatibility.js?v=3"></script>
 <script src="versal-universe-v70.js?v=15"></script>
 <script type="module" src="versal-avatar-3d-v90.js?v=43"></script>
 </body></html>

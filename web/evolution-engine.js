@@ -36,7 +36,8 @@
    const results=await Promise.allSettled([
     request('/v1/evolution/engine/proposals?session_id='+encodeURIComponent(sessionId)+'&status=all&limit=30'),
     request('/v1/evolution/engine/audit?session_id='+encodeURIComponent(sessionId)+'&limit=20'),
-    request('/v1/capabilities/registry')
+    request('/v1/capabilities/registry'),
+    request('/v1/evolution/recursive/report?session_id='+encodeURIComponent(sessionId))
    ]);
    if(results[0].status==='fulfilled')renderProposals(results[0].value.items||[]);
    else $('evolutionEngineProposals').replaceChildren(el('p','',results[0].reason.message||'Не удалось загрузить предложения.'));
@@ -44,6 +45,8 @@
    else $('evolutionEngineAudit').textContent=results[1].reason.message||'Не удалось загрузить журнал.';
    if(results[2].status==='fulfilled')renderRegistry(results[2].value);
    else $('evolutionCapabilityRegistry').replaceChildren(el('p','',results[2].reason.message||'Не удалось загрузить реестр возможностей.'));
+   if(results[3].status==='fulfilled')renderRecursiveEvolution(results[3].value);
+   else $('recursiveEvolutionScorecard').replaceChildren(el('p','',results[3].reason.message||'Контур эволюции пока недоступен.'));
    const failed=results.filter(x=>x.status==='rejected').length;
    message(failed?'Движок подключён, но не все данные удалось загрузить. Нажми «Обновить».':'Движок подключён · версия '+status.version+'. Автоматическое исполнение кода и деплой отключены.');
   }catch(error){
@@ -104,6 +107,38 @@
   if(data.note)root.append(el('p','evolution-registry-note',data.note));
   const strategyButton=$('runGlobalStrategy');
   if(strategyButton)strategyButton.addEventListener('click',runGlobalStrategy);
+ }
+ function renderRecursiveEvolution(data){
+  const stage=$('recursiveEvolutionStage'),score=$('recursiveEvolutionScorecard'),next=$('recursiveEvolutionNext'),findings=$('recursiveEvolutionFindings');
+  if(!stage||!score||!next||!findings)return;
+  const labels={stabilize:'СТАБИЛИЗАЦИЯ',instrument:'ИЗМЕРЕНИЕ БАЗОВОГО УРОВНЯ',experiment:'ЗАПУСК ЭКСПЕРИМЕНТОВ',learn_from_results:'АНАЛИЗ РЕЗУЛЬТАТОВ',measured_improvement:'ИЗМЕРЯЕМОЕ УЛУЧШЕНИЕ'};
+  stage.textContent=labels[data.stage]||String(data.stage||'СТАТУС НЕИЗВЕСТЕН').toUpperCase();
+  score.replaceChildren();
+  const c=data.scorecard||{},caps=c.capabilities||{},bench=c.benchmark||{},experiments=c.experiments||{};
+  const metrics=[
+   ['CI',c.ci==='passed'?'Успешно':c.ci==='attention'?'Требует внимания':'Нет данных'],
+   ['Возможности',(caps.available??0)+' / '+(caps.total??0)+' доступны'],
+   ['Benchmark',bench.runs?('Δ '+(bench.delta??'—')+' · '+(bench.suite_version||'версия неизвестна')):'Базовая линия отсутствует'],
+   ['Эксперименты',(experiments.validated??0)+' подтверждено · '+(experiments.rejected??0)+' отклонено']
+  ];
+  for(const [name,value] of metrics){const card=el('div','evolution-recursive-metric');card.append(el('small','',name),el('strong','',value));score.append(card);}
+  const action=data.next_best_action||{};
+  next.replaceChildren(el('strong','', 'Следующий приоритет: '+(action.id||'не определён')),el('p','',action.evidence||''),el('p','',action.action||''),el('small','', 'Приоритет: '+(action.priority??'—')+' · Дополнительные запросы к ИИ: '+(action.provider_calls??0)));
+  findings.replaceChildren();
+  for(const item of data.ranked_findings||[]){const row=el('article','evolution-registry-item');row.append(el('strong','',item.id+' · '+item.state),el('p','',item.evidence),el('small','',item.action));findings.append(row);}
+  const button=$('refreshRecursiveEvolution');
+  if(button)button.disabled=false;
+ }
+ async function refreshRecursiveEvolution(){
+  const button=$('refreshRecursiveEvolution'),score=$('recursiveEvolutionScorecard');
+  if(button)button.disabled=true;
+  if(score)score.replaceChildren(el('p','','Собираю доказательства CI, benchmark и экспериментов…'));
+  try{
+   const data=await request('/v1/evolution/recursive/report?session_id='+encodeURIComponent(sessionId));
+   renderRecursiveEvolution(data);
+   message('Контур Recursive Evolution обновлён. Следующий приоритет рассчитан по сохранённым результатам; запросы к модели не выполнялись.');
+  }catch(error){if(score)score.replaceChildren(el('p','',error.message||'Не удалось обновить контур эволюции.'));}
+  finally{if(button)button.disabled=false;}
  }
  async function runGlobalStrategy(){
   const button=$('runGlobalStrategy'),root=$('globalEvolutionResult');
@@ -189,6 +224,7 @@
   finally{button.disabled=false;}
  });
  $('refreshEvolutionEngine')?.addEventListener('click',load);
+ $('refreshRecursiveEvolution')?.addEventListener('click',refreshRecursiveEvolution);
  $('runEvolutionCouncil')?.addEventListener('click',runEvolutionCouncil);
  loadExperiments();
  load();

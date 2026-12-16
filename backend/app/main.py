@@ -33,7 +33,7 @@ from .agent_orchestrator import router as agent_router, CAPABILITIES
 from .living_brain import router as living_brain_router, init_brain_db, brain_status, list_brain_tasks
 from .evolution_lab import (router as evolution_router, init_evolution_db,
                              init_evolution_engine_db, _evolution_inventory)
-from .self_analysis import build_self_analysis_report
+from .self_analysis import build_self_analysis_report, build_recursive_evolution_report
 from .capability_registry import build_capability_registry
 from .global_evolution import router as global_evolution_router, init_global_evolution_db
 from .evolution_lab_v4 import router as evolution_lab_v4_router, init_evolution_lab_db
@@ -235,6 +235,43 @@ def self_analysis_report(session_id: str = Query(default="default", min_length=1
     )
     inventory = _evolution_inventory(session_id)
     return build_self_analysis_report(registry, inventory)
+
+
+@app.get("/v1/evolution/recursive/report", dependencies=[Depends(auth)])
+def recursive_evolution_report(session_id: str = Query(default="default", min_length=1, max_length=128)):
+    """Return a budget-free evidence scorecard and the next measurable evolution action."""
+    ci_status = fetch_ci_status()
+    registry = build_capability_registry(
+        app.openapi().get("paths", {}).keys(),
+        ci_status=ci_status,
+        provider_configured=bool(OPENAI_API_KEY),
+    )
+    inventory = _evolution_inventory(session_id)
+    with connect() as db:
+        experiment_table = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='evolution_experiments'"
+        ).fetchone()
+        benchmark_table = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='evolution_benchmarks'"
+        ).fetchone()
+        experiments = []
+        benchmarks = []
+        if experiment_table:
+            experiments = [
+                dict(row) for row in db.execute(
+                    "SELECT name, status, metric, metric_value, observed_result, evidence, updated_at "
+                    "FROM evolution_experiments ORDER BY updated_at DESC LIMIT 50"
+                ).fetchall()
+            ]
+        if benchmark_table:
+            benchmarks = [
+                dict(row) for row in db.execute(
+                    "SELECT baseline_model, candidate_model, suite_version, baseline_score, candidate_score, created_at "
+                    "FROM evolution_benchmarks WHERE session_id=? ORDER BY id DESC LIMIT 20",
+                    (session_id,),
+                ).fetchall()
+            ]
+    return build_recursive_evolution_report(registry, inventory, experiments, benchmarks)
 
 
 @app.get("/health")
