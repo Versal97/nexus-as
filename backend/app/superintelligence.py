@@ -46,6 +46,21 @@ class Scenario(BaseModel):
     expected_benefits: list[str] = Field(default_factory=list, max_length=8)
     risks: list[str] = Field(default_factory=list, max_length=8)
 
+class PlanTask(BaseModel):
+    task_id: str = Field(min_length=1, max_length=64, pattern="^[A-Za-z0-9_-]+$")
+    title: str = Field(min_length=1, max_length=160)
+    duration_days: int = Field(default=1, ge=1, le=3650)
+    dependencies: list[str] = Field(default_factory=list, max_length=20)
+    priority: int = Field(default=3, ge=1, le=5)
+    risk_probability: float = Field(default=0.0, ge=0.0, le=1.0)
+    risk_impact: int = Field(default=1, ge=1, le=10)
+
+
+class StrategicPlanIn(BaseModel):
+    goal: str = Field(min_length=3, max_length=1000)
+    tasks: list[PlanTask] = Field(min_length=1, max_length=50)
+
+
 class LogicExpressionIn(BaseModel):
     expression: str = Field(min_length=1, max_length=500)
     include_truth_table: bool = False
@@ -257,6 +272,90 @@ def _walk_logic_tree(tree):
         yield from _walk_logic_tree(tree[2])
 
 
+def build_strategic_plan(goal: str, tasks: list[PlanTask]) -> dict[str, Any]:
+    by_id: dict[str, PlanTask] = {}
+    for task in tasks:
+        if task.task_id in by_id:
+            raise ValueError(f"Повторяется идентификатор этапа: {task.task_id}.")
+        by_id[task.task_id] = task
+    indegree = {task_id: 0 for task_id in by_id}
+    dependents: dict[str, list[str]] = {task_id: [] for task_id in by_id}
+    for task in tasks:
+        if len(set(task.dependencies)) != len(task.dependencies):
+            raise ValueError(f"Повторяется зависимость в этапе {task.task_id}.")
+        for dependency in task.dependencies:
+            if dependency not in by_id:
+                raise ValueError(f"Неизвестная зависимость {dependency} в этапе {task.task_id}.")
+            if dependency == task.task_id:
+                raise ValueError(f"Этап {task.task_id} не может зависеть от самого себя.")
+            indegree[task.task_id] += 1
+            dependents[dependency].append(task.task_id)
+    ready = deque(sorted(task_id for task_id, count in indegree.items() if count == 0))
+    order = []
+    earliest_finish: dict[str, int] = {}
+    best_path: dict[str, list[str]] = {}
+    for task_id in ready:
+        task = by_id[task_id]
+        earliest_finish[task_id] = task.duration_days
+        best_path[task_id] = [task_id]
+    while ready:
+        task_id = ready.popleft()
+        order.append(task_id)
+        for child in sorted(dependents[task_id]):
+            task = by_id[child]
+            predecessors = task.dependencies
+            if predecessors:
+                critical_predecessor = max(
+                    predecessors,
+                    key=lambda item: (earliest_finish.get(item, 0), item),
+                )
+                start_day = earliest_finish[critical_predecessor]
+                best_path[child] = best_path[critical_predecessor] + [child]
+            else:
+                start_day = 0
+                best_path[child] = [child]
+            earliest_finish[child] = start_day + task.duration_days
+            indegree[child] -= 1
+            if indegree[child] == 0:
+                ready.append(child)
+    if len(order) != len(by_id):
+        raise ValueError("Обнаружен цикл зависимостей между этапами.")
+    schedule = []
+    for task_id in order:
+        task = by_id[task_id]
+        finish = earliest_finish[task_id]
+        start = finish - task.duration_days
+        schedule.append({
+            "task_id": task_id,
+            "title": task.title,
+            "start_day": start,
+            "finish_day": finish,
+            "duration_days": task.duration_days,
+            "dependencies": task.dependencies,
+            "priority": task.priority,
+            "risk_probability": task.risk_probability,
+            "risk_impact": task.risk_impact,
+            "risk_exposure": round(task.risk_probability * task.risk_impact, 2),
+        })
+    critical_task = max(order, key=lambda item: (earliest_finish[item], item))
+    risk_exposure = round(sum(task.risk_probability * task.risk_impact for task in tasks), 2)
+    return {
+        "goal": goal,
+        "task_count": len(tasks),
+        "schedule": schedule,
+        "critical_path": best_path[critical_task],
+        "estimated_duration_days": max(earliest_finish.values()),
+        "aggregate_risk_exposure": risk_exposure,
+        "priority_order": [item.task_id for item in sorted(tasks, key=lambda item: (-item.priority, item.task_id))],
+        "method": "dependency_topological_sort_and_critical_path",
+        "limitations": [
+            "Durations and risk values are estimates supplied by the caller.",
+            "The schedule assumes tasks can run in parallel when dependencies permit.",
+            "This plan does not execute tasks or reserve external resources.",
+        ],
+    }
+
+
 def assess(body: SuperAssessmentIn) -> dict[str, Any]:
     evidence = " ".join(body.evidence)
     objective_terms = _tokens(body.objective + " " + body.context)
@@ -351,6 +450,14 @@ def superintelligence_status():
 def superintelligence_assess(body: SuperAssessmentIn):
     return assess(body)
 
+@router.post("/plan", dependencies=[Depends(auth)])
+def strategic_plan(body: StrategicPlanIn):
+    try:
+        return build_strategic_plan(body.goal, body.tasks)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
 @router.post("/logic/evaluate", dependencies=[Depends(auth)])
 def evaluate_logic(body: LogicExpressionIn):
     try:
@@ -369,6 +476,7 @@ def intelligence_arena():
         "logic_tautology_verified": evaluate_logic_expression("A OR NOT A")["tautology"],
         "logic_contradiction_verified": evaluate_logic_expression("A AND NOT A")["contradiction"],
         "logic_implication_verified": evaluate_logic_expression("A AND B -> A")["tautology"],
+        "strategic_critical_path_available": callable(build_strategic_plan),
         "no_automatic_production_mutation": True,
         "no_automatic_weight_training": True,
     }

@@ -1,7 +1,7 @@
 import unittest
 
 from backend.app.superintelligence import (
-    CAPABILITIES, CausalEdge, SuperAssessmentIn, _validate_causal_graph, assess, evaluate_logic_expression,
+    CAPABILITIES, CausalEdge, PlanTask, SuperAssessmentIn, _validate_causal_graph, assess, build_strategic_plan, evaluate_logic_expression,
 )
 
 
@@ -76,6 +76,35 @@ class SuperintelligenceArchitectureTests(unittest.TestCase):
         expression = " AND ".join(f"V{i}" for i in range(9))
         with self.assertRaises(ValueError):
             evaluate_logic_expression(expression, include_truth_table=True)
+
+    def test_strategic_planner_orders_dependencies(self):
+        result = build_strategic_plan("Build system", [
+            PlanTask(task_id="design", title="Design", duration_days=2),
+            PlanTask(task_id="build", title="Build", duration_days=5, dependencies=["design"]),
+            PlanTask(task_id="docs", title="Documentation", duration_days=3, dependencies=["design"]),
+            PlanTask(task_id="release", title="Release", duration_days=1, dependencies=["build", "docs"]),
+        ])
+        self.assertEqual(result["estimated_duration_days"], 8)
+        self.assertEqual(result["critical_path"], ["design", "build", "release"])
+
+    def test_strategic_planner_rejects_dependency_cycle(self):
+        with self.assertRaises(ValueError):
+            build_strategic_plan("Cyclic", [
+                PlanTask(task_id="a", title="A", dependencies=["b"]),
+                PlanTask(task_id="b", title="B", dependencies=["a"]),
+            ])
+
+    def test_strategic_planner_rejects_unknown_dependency(self):
+        with self.assertRaises(ValueError):
+            build_strategic_plan("Unknown", [
+                PlanTask(task_id="a", title="A", dependencies=["missing"]),
+            ])
+
+    def test_strategic_planner_calculates_risk_exposure(self):
+        result = build_strategic_plan("Risk", [
+            PlanTask(task_id="a", title="A", risk_probability=0.5, risk_impact=8),
+        ])
+        self.assertEqual(result["aggregate_risk_exposure"], 4.0)
 
     def test_governance_blocks_side_effects(self):
         result = assess(SuperAssessmentIn(objective="Проверить план"))
