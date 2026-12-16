@@ -31,6 +31,14 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         self.assertIn("fileAnalyses.join", app)
         self.assertIn("userBubble=bubble(message+(attachedFiles.length?", app)
 
+
+    def test_file_picker_opens_preview_workbench_automatically(self):
+        module = (ROOT / "web" / "file-intelligence.js").read_text(encoding="utf-8")
+        self.assertIn("panel.hidden=false", module)
+        self.assertIn("if(!firstPreview)firstPreview=doc", module)
+        self.assertIn("await showPreview(firstPreview)", module)
+        self.assertIn("Открыть PDF отдельно", module)
+
     def test_analysis_uploads_original_file_as_responses_input_file_and_cleans_up(self):
         main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
         analyzer = main[main.index('@app.post("/v1/documents/analyze"'):main.index('@app.get("/v1/history/search"')]
