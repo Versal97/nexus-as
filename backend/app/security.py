@@ -234,8 +234,6 @@ async def auth(
     request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
 ):
-    if not API_TOKEN:
-        raise HTTPException(503, "NEXUS_API_TOKEN не настроен")
     if (
         credentials is None
         or credentials.scheme.lower() != "bearer"
@@ -243,7 +241,7 @@ async def auth(
     ):
         raise HTTPException(401, "Неверная авторизация")
     presented = credentials.credentials
-    if secrets.compare_digest(presented, API_TOKEN):
+    if API_TOKEN and secrets.compare_digest(presented, API_TOKEN):
         return {"type": "service"}
     principal = await user_auth(credentials)
     service_only_paths = (
