@@ -292,7 +292,7 @@ async function speakAnswer(text,force=false){
  try{
   const {server,token}=voiceConfig();
   setVoiceStatus('Готовлю голосовой ответ…');
-  const response=await fetch(server+'/v1/audio/speech',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify((()=>{const selected=voiceSelect?.value||'coral';const profile=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;return {text:text.trim(),voice:profile?.base_voice||selected,instructions:profile?.instructions||undefined,...(profile?{engine:profile.engine||'openai',minimax_voice_id:profile.minimax_voice_id||'Friendly_Person',timbre:profile.timbre??0,pitch:profile.pitch??0,intensity:profile.intensity??0,speed:profile.speed??1,emotion:profile.emotion||null}:readVoiceSettings())}})())});
+  const response=await fetch(server+'/v1/audio/speech',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify((()=>{const selected=voiceSelect?.value||'coral';const profile=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;return {text:text.trim(),voice:profile?.base_voice||selected,instructions:profile?.instructions||undefined,...readVoiceSettings()}})())});
   if(!response.ok){let detail='Ошибка озвучивания: HTTP '+response.status;try{detail=(await response.json()).detail||detail}catch{}throw new Error(detail)}
   const audioData=await response.arrayBuffer();
   if(voiceAudioSource){try{voiceAudioSource.stop()}catch{}voiceAudioSource=null}
