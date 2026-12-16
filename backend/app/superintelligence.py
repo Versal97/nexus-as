@@ -11,7 +11,7 @@ from itertools import product
 from collections import defaultdict, deque
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from .security import auth
