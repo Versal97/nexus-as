@@ -18,7 +18,9 @@ const PILLARS=[
  {name:'Мобильная оптимизация',ids:[],note:'Есть диагностика текущего браузера и PWA; это не нативное iOS-приложение и не доказательство тестирования всех устройств.'}
 ];
 async function intelligenceCore(){
- say('Проверяю десять направлений VERSAL Intelligence Core…');
+ const intelligenceStatus=$('#versalIntelligenceStatus');
+ const intelligenceSay=message=>{if(intelligenceStatus)intelligenceStatus.textContent=message;};
+ intelligenceSay('Проверяю десять направлений VERSAL Intelligence Core…');
  try{
   const registry=await api('/v1/capabilities/registry');
   const items=Array.isArray(registry.items)?registry.items:[];
@@ -35,15 +37,17 @@ async function intelligenceCore(){
    const details=matched.map(item=>(item.name||item.id)+': '+(item.status_label||item.status)).join('; ');
    return (index+1)+'. '+pillar.name+' — '+state+'\n   '+(details||'Отдельная возможность не найдена в реестре.')+'\n   Ограничение: '+pillar.note;
   });
-  say('VERSAL INTELLIGENCE CORE\nСверка с реальным API-реестром. Это диагностика, не обещание полной готовности.\n\n'+lines.join('\n\n')+'\n\nВозможностей в реестре: '+items.length+'. Неизвестные или неподтверждённые функции не помечаются как готовые.');
- }catch(e){say('Проверка Intelligence Core не завершена: '+e.message)}
+  intelligenceSay('VERSAL INTELLIGENCE CORE\nСверка с реальным API-реестром. Это диагностика, не обещание полной готовности.\n\n'+lines.join('\n\n')+'\n\nВозможностей в реестре: '+items.length+'. Неизвестные или неподтверждённые функции не помечаются как готовые.');
+ }catch(e){intelligenceSay('Проверка Intelligence Core не завершена: '+e.message)}
 }
+window.versalRefreshIntelligenceCore=intelligenceCore;
+$('#refreshIntelligenceCore')?.addEventListener('click',intelligenceCore);
 
 document.querySelectorAll('[data-versal-module]').forEach(button=>button.addEventListener('click',()=>{
  const name=button.dataset.versalModule;
  if(name==='security')security();
  if(name==='analytics')analytics();
- if(name==='intelligence')intelligenceCore();
+
  if(name==='avatar'){$('#toolsPanel').hidden=true;$('#chat')?.scrollTo({top:0,behavior:'smooth'});say('3D-модуль открыт на главном экране.');}
  if(name==='creative'){const target=$('.versal-image-studio');target?.scrollIntoView({behavior:'smooth',block:'start'});}
  if(name==='servers'){$('#toolsPanel').hidden=true;document.querySelector('[data-nav="servers"]')?.click();}
