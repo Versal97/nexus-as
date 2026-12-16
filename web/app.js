@@ -78,7 +78,7 @@ async function startVoiceVision(){
   voiceVisionVideo.muted=true;voiceVisionVideo.playsInline=true;voiceVisionVideo.autoplay=true;
   voiceVisionVideo.srcObject=stream;
   await voiceVisionVideo.play();
-  await analyzeVoiceVisionFrame();
+  analyzeVoiceVisionFrame();
   voiceVisionTimer=setInterval(analyzeVoiceVisionFrame,7000);
   return true;
  }catch(error){
@@ -443,12 +443,12 @@ voiceMic?.addEventListener('click',async(event)=>{
   voiceTranscribeController?.abort();voiceTranscribeController=null;
   if(voiceAudioSource){try{voiceAudioSource.stop()}catch{}voiceAudioSource=null;}
   if(voiceAudio){voiceAudio.pause();voiceAudio=null;}
-  stopVoiceCapture();stopVoiceVision();setVoiceStatus('Голосовой режим остановлен');return;
+  voiceStarting=false;stopVoiceCapture();stopVoiceVision();setVoiceStatus('Голосовой режим остановлен');return;
  }
  try{
   voiceConfig();voiceSessionId++;voiceSessionActive=true;
   if(voiceAudio){voiceAudio.pause();voiceAudio=null;}
-  voiceStarting=true;await startVoiceVision();if(!voiceSessionActive)return;await startVoiceCapture();voiceStarting=false;
+  voiceStarting=true;await startVoiceVision();if(voiceSessionActive)await startVoiceCapture();voiceStarting=false;
   if(voiceSessionActive)setVoiceStatus('Слушаю… Говори — отправлю фразу автоматически после паузы');
  }catch(error){voiceStarting=false;if(voiceSessionActive){voiceSessionActive=false;voiceSessionId++;stopVoiceCapture();stopVoiceVision();setVoiceStatus(error.message||'Не удалось запустить микрофон');}}
 });
