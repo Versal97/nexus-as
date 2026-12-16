@@ -92,8 +92,10 @@
   }catch(e){setStatus(e.message||'Восстановление временно недоступно.');}
   finally{forgotButton.disabled=false;}
  });
- const resetToken=new URLSearchParams(location.search).get('reset_token');
+ const resetToken=new URLSearchParams(location.hash.startsWith('#')?location.hash.slice(1):location.hash).get('reset_token');
  if(resetToken){
+  // Remove the one-time secret from browser history/address bar immediately.
+  history.replaceState({},document.title,location.pathname+location.search);
   const settingsDialog=document.getElementById('settings');
   if(settingsDialog&&typeof settingsDialog.showModal==='function')settingsDialog.showModal();
   forgotButton.hidden=true;resetPassword.hidden=false;resetButton.hidden=false;
