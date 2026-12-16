@@ -23,7 +23,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("app.js?v=133", page)
         self.assertIn("./app.js?v=133", worker)
         self.assertIn("./project-workspaces.js?v=1", worker)
-        self.assertIn("nexus-pwa-v154", worker)
+        self.assertIn("nexus-pwa-v155", worker)
         self.assertIn('data-versal-module="intelligence"', page)
         self.assertNotIn('data-nav="memory"', page)
         self.assertNotIn("nav==='memory'", page)
@@ -33,7 +33,12 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("bottom-nav-v60.css?v=66", page)
         self.assertIn("bottom-nav-v60.css?v=66", worker)
         self.assertIn("versal-modules.js?v=6", page)
+        self.assertIn('id="openDeviceSupport"', page)
+        self.assertIn('id="deviceCompatibility" class="device-compatibility" aria-label="Поддержка устройств" hidden', page)
+        self.assertNotIn('data-versal-module="devices"', page)
+        self.assertIn("device-compatibility.js?v=2", page)
         self.assertIn("./versal-modules.js?v=6", worker)
+        self.assertIn("./device-compatibility.js?v=2", worker)
 
 
 if __name__ == "__main__":
