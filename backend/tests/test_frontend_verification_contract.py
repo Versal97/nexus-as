@@ -66,7 +66,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn('id="deviceCompatibility" class="device-compatibility" aria-label="Поддержка устройств" hidden', page)
         self.assertNotIn('data-versal-module="devices"', page)
         self.assertIn("device-compatibility.js?v=3", page)
-        self.assertIn("./versal-modules.js?v=6", worker)
+        self.assertIn("./versal-modules.js?v=7", worker)
         self.assertIn("./device-compatibility.js?v=3", worker)
 
 
