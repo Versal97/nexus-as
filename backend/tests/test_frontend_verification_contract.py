@@ -13,14 +13,17 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("versal_verify_answer_v1", app)
         self.assertIn("verify_answer:verifyAnswerToggle?.checked===true", app)
         self.assertIn("data.verification_note", app)
+        self.assertIn("function attachAnswerFeedback", app)
+        self.assertIn("v1/feedback", app)
+        self.assertIn("Boolean(item.feedback_submitted)", app)
 
     def test_service_worker_precaches_current_chat_and_workspace_scripts(self):
         page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
-        self.assertIn("app.js?v=131", page)
-        self.assertIn("./app.js?v=131", worker)
+        self.assertIn("app.js?v=132", page)
+        self.assertIn("./app.js?v=132", worker)
         self.assertIn("./project-workspaces.js?v=1", worker)
-        self.assertIn("nexus-pwa-v149", worker)
+        self.assertIn("nexus-pwa-v150", worker)
 
 
 if __name__ == "__main__":
