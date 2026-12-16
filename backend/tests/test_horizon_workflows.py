@@ -61,9 +61,11 @@ class HorizonWorkflowTests(unittest.TestCase):
     def test_full_workflow_requires_each_real_artifact_and_human_decision(self):
         self.checkpoint(2, "10")
         self.db.execute("UPDATE knowledge_research SET status='approved' WHERE id=10")
+        self.db.commit()
         self.checkpoint(3, "10")
         self.checkpoint(4, "20")
         self.db.execute("UPDATE mind_forge_items SET critique_json=? WHERE id=20", (json.dumps({"verdict":"weak"}),))
+        self.db.commit()
         self.checkpoint(5, "20")
         self.checkpoint(6, "exp-a")
         result = self.checkpoint(7, decision="approve", note="Результаты и метрики проверены человеком")
@@ -97,8 +99,10 @@ class HorizonWorkflowTests(unittest.TestCase):
         self.checkpoint(3, "10")
         self.checkpoint(4, "20")
         self.db.execute("UPDATE mind_forge_items SET critique_json='{}' WHERE id=20")
+        self.db.commit()
         self.checkpoint(5, "20")
         self.db.execute("UPDATE evolution_experiments SET status='proposed' WHERE id='exp-a'")
+        self.db.commit()
         with self.assertRaises(HTTPException) as error:
             self.checkpoint(6, "exp-a")
         self.assertEqual(error.exception.status_code, 422)
