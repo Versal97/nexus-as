@@ -21,7 +21,7 @@ router = APIRouter(prefix="/v1/superintelligence", tags=["superintelligence"])
 CAPABILITIES = [
     {"id": "meta_reasoning", "name": "Meta-Reasoning 2.0", "status": "integrated", "basis": "OMEGA meta-architecture and chat guidance", "limitation": "No private chain-of-thought inspection."},
     {"id": "causal_intelligence", "name": "Causal Intelligence", "status": "implemented_v1", "basis": "Explicit causal graph validation and evidence tagging", "limitation": "Graph edges are user-supplied hypotheses, not proven causation."},
-    {"id": "world_model", "name": "World Model", "status": "partial", "basis": "Structured context, state assumptions and scenario records", "limitation": "No continuously updated real-world simulator."},
+    {"id": "world_model", "name": "World Model", "status": "implemented_v1", "basis": "Persistent session-scoped entities, relations and timestamped observations", "limitation": "No continuously updated real-world simulator or automatic multimodal ingestion."},
     {"id": "counterfactual", "name": "Counterfactual Intelligence", "status": "implemented_v1", "basis": "Alternative-scenario comparison scaffold", "limitation": "Outcomes are qualitative unless supplied with validated data."},
     {"id": "neuro_symbolic", "name": "Neuro-Symbolic Reasoning", "status": "implemented_v1", "basis": "Bounded propositional-logic parser and exhaustive truth-table evaluator", "limitation": "No first-order logic, arithmetic prover or general theorem prover is bundled."},
     {"id": "hypermemory", "name": "HyperMemory", "status": "partial", "basis": "Existing session memory and memory evaluation", "limitation": "Semantic recall quality is not proven by storage tests."},
@@ -29,7 +29,7 @@ CAPABILITIES = [
     {"id": "meta_learning", "name": "Meta-Learning", "status": "planned", "basis": "Evaluation signals can inform future training strategy", "limitation": "No automated optimizer-of-learning-strategies yet."},
     {"id": "autonomous_discovery", "name": "Autonomous Discovery", "status": "partial", "basis": "Mind Forge research proposals and approval-gated cycle", "limitation": "Research proposals need source review and human approval."},
     {"id": "distributed_intelligence", "name": "Distributed Intelligence", "status": "partial", "basis": "Cognitive Council multi-pass roles", "limitation": "Current council uses the same configured model/provider."},
-    {"id": "strategic_intelligence", "name": "Strategic Intelligence", "status": "implemented_v1", "basis": "Bounded milestone and risk planning", "limitation": "No autonomous external execution."},
+    {"id": "strategic_intelligence", "name": "Strategic Intelligence", "status": "implemented_v1", "basis": "Dependency-aware scheduling, critical-path calculation and risk exposure analysis", "limitation": "Durations and risks are caller estimates; no autonomous external execution."},
     {"id": "multimodal_intelligence", "name": "Multimodal Intelligence", "status": "partial", "basis": "Existing image observation and voice routes", "limitation": "No unified persistent audio-video world representation."},
     {"id": "self_model", "name": "Self-Model", "status": "implemented_v1", "basis": "Explicit capability and limitation registry", "limitation": "Registry describes software, not subjective self-awareness."},
     {"id": "intelligence_arena", "name": "Intelligence Arena", "status": "implemented_v1", "basis": "Deterministic architecture checks and benchmark endpoint", "limitation": "This is not a validated general-intelligence score."},
