@@ -138,7 +138,8 @@ profit = price * units - cost</textarea><small>По одной формуле в
     </div>
     <div class="science-actions"><button id="runScientificSimulation" type="button">✦ Рассчитать модель</button><button id="scientificLoadExample" type="button">Загрузить пример</button><button id="refreshScientificLab" type="button">↻ Проверить API</button></div>
     <div id="scientificLabResult" class="science-results" aria-live="polite"></div>
-    <p class="science-meta">Результаты зависят от корректности заданной модели. Анализ чувствительности меняет по одному параметру и не моделирует взаимодействия. Данные эксперимента пока не сохраняются.</p>
+    <div class="science-history"><div class="science-actions"><strong>История экспериментов</strong><button id="refreshScientificHistory" type="button">↻ Обновить историю</button></div><div id="scientificExperimentHistory" aria-live="polite"><p class="science-meta">История появится после первого расчёта.</p></div></div>
+    <p class="science-meta">Результаты зависят от корректности заданной модели. Анализ чувствительности меняет по одному параметру и не моделирует взаимодействия. Каждый расчёт сохраняется в истории текущей сессии. Отметка «Проверено пользователем» не является научным доказательством и не переносит результат в базу знаний.</p>
    </section>
 
   <section id="versalCodeSkill" class="versal-code-skill" aria-label="Навыки анализа и исправления кода">
@@ -380,7 +381,7 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
 
 
 
-<script src="versal-modules.js?v=5"></script><script src="./evolution-engine.js?v=5"></script><script src="scientific-lab.js?v=1"></script><script src="device-compatibility.js?v=1"></script>
+<script src="versal-modules.js?v=5"></script><script src="./evolution-engine.js?v=5"></script><script src="scientific-lab.js?v=2"></script><script src="device-compatibility.js?v=1"></script>
 <script src="versal-universe-v70.js?v=15"></script>
 <script type="module" src="versal-avatar-3d-v90.js?v=43"></script>
 </body></html>
