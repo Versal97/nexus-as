@@ -245,13 +245,24 @@ document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>butto
   }
  }
 }));
+// Keep each expandable tool panel directly beneath its own launcher in the Tools sheet.
+[
+ ['openProjectMemory','versalWorkspace'],
+ ['openDeviceSupport','deviceCompatibility'],
+ ['openBuiltInMemory','builtInMemoryPanel'],
+ ['openSelfLearning','selfLearningPanel'],
+ ['openAutonomousResearch','autonomousResearchPanel']
+].forEach(([triggerId,panelId])=>{
+ const trigger=document.getElementById(triggerId),panel=document.getElementById(panelId);
+ if(trigger&&panel)trigger.insertAdjacentElement('afterend',panel);
+});
 const projectMemoryTrigger=document.getElementById('openProjectMemory');
 projectMemoryTrigger?.addEventListener('click',()=>{
  const workspace=document.getElementById('versalWorkspace');
  if(!workspace)return;
  workspace.hidden=!workspace.hidden;
  projectMemoryTrigger.setAttribute('aria-expanded',String(!workspace.hidden));
- if(!workspace.hidden)workspace.scrollIntoView({behavior:'smooth',block:'start'});
+ 
 });
 function bindToolsLauncher(triggerId,panelId,onOpen){
  const trigger=document.getElementById(triggerId),section=document.getElementById(panelId);
@@ -259,7 +270,7 @@ function bindToolsLauncher(triggerId,panelId,onOpen){
   if(!section)return;
   section.hidden=!section.hidden;
   trigger.setAttribute('aria-expanded',String(!section.hidden));
-  if(!section.hidden){onOpen?.();section.scrollIntoView({behavior:'smooth',block:'start'});}
+  if(!section.hidden)onOpen?.();
  });
 }
 bindToolsLauncher('openBuiltInMemory','builtInMemoryPanel');
@@ -421,7 +432,7 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
 
 
 
-<script src="versal-modules.js?v=6"></script><script src="./evolution-engine.js?v=5"></script><script src="scientific-lab.js?v=2"></script><script src="autonomous-research.js?v=2"></script><script src="device-compatibility.js?v=2"></script>
+<script src="versal-modules.js?v=6"></script><script src="./evolution-engine.js?v=5"></script><script src="scientific-lab.js?v=2"></script><script src="autonomous-research.js?v=2"></script><script src="device-compatibility.js?v=3"></script>
 <script src="versal-universe-v70.js?v=15"></script>
 <script type="module" src="versal-avatar-3d-v90.js?v=43"></script>
 </body></html>

@@ -38,6 +38,6 @@ deviceTrigger?.addEventListener('click',()=>{
  if(!section)return;
  section.hidden=!section.hidden;
  deviceTrigger.setAttribute('aria-expanded',String(!section.hidden));
- if(!section.hidden){run();section.scrollIntoView({behavior:'smooth',block:'start'});}
+ if(!section.hidden)run();
 });
 })();
