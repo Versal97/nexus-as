@@ -231,7 +231,10 @@ def autonomous_research(body: AutonomousResearchIn):
             max_output_tokens=1400,
             store=False,
         )
-        plan = json.loads((planned.output_text or "").strip())
+        raw_plan = (planned.output_text or "").strip()
+        if raw_plan.startswith("```"):
+            raw_plan = raw_plan.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+        plan = json.loads(raw_plan)
         raw_questions = plan.get("subquestions") if isinstance(plan, dict) else None
         if not isinstance(raw_questions, list):
             raise ValueError("missing subquestions")
