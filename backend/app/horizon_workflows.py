@@ -57,8 +57,7 @@ def init_horizon_workflows_db():
                 plan_json TEXT NOT NULL,
                 checkpoints_json TEXT NOT NULL DEFAULT '[]',
                 current_stage INTEGER NOT NULL DEFAULT 1,
-                status TEXT NOT NULL DEFAULT 'in_progress'
-                    CHECK(status IN ('in_progress', 'approved_for_release', 'rejected')),
+                status TEXT NOT NULL DEFAULT 'in_progress',
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
