@@ -153,8 +153,26 @@ def verify_signed_session_id(session_id: str, user_id: str) -> bool:
         return False
 
 
+def _model_has_session_field(model_type) -> bool:
+    fields = getattr(model_type, "model_fields", None) or getattr(model_type, "__fields__", {})
+    return "session_id" in fields
+
+
 def _route_requires_session(request: Request) -> bool:
     route = request.scope.get("route")
+    dependant = getattr(route, "dependant", None)
+    if dependant is not None:
+        query_and_path = (
+            list(getattr(dependant, "query_params", []))
+            + list(getattr(dependant, "path_params", []))
+        )
+        if any(getattr(parameter, "name", None) == "session_id" for parameter in query_and_path):
+            return True
+        for parameter in getattr(dependant, "body_params", []):
+            model_type = getattr(parameter, "type_", None)
+            if _model_has_session_field(model_type):
+                return True
+
     endpoint = getattr(route, "endpoint", None)
     if endpoint is None:
         return False
@@ -163,10 +181,7 @@ def _route_requires_session(request: Request) -> bool:
     except (TypeError, ValueError):
         return False
     for parameter in parameters:
-        if parameter.name == "session_id":
-            return True
-        fields = getattr(parameter.annotation, "model_fields", {})
-        if "session_id" in fields:
+        if parameter.name == "session_id" or _model_has_session_field(parameter.annotation):
             return True
     return False
 
