@@ -44,8 +44,9 @@ def _send_reset_email(email: str, token: str) -> None:
     if parts.scheme != "https" or not parts.netloc:
         raise RuntimeError("Password reset URL must use HTTPS")
     query = dict(parse_qsl(parts.query, keep_blank_values=True))
-    query["reset_token"] = token
-    link = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), ""))
+    # Keep the bearer-like reset secret in the URL fragment: fragments are not
+    # sent in HTTP requests, Referer headers, or routine server access logs.
+    link = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), urlencode({"reset_token": token})))
     message = EmailMessage()
     message["Subject"] = "Восстановление пароля VERSAL AI"
     message["From"] = VERSAL_SMTP_FROM
@@ -133,8 +134,9 @@ def reset_password(body: ResetPassword):
     now = int(time.time())
     digest = _token_digest(body.token)
     with security._db() as db:
+        # Atomic consume prevents two simultaneous requests from using one link.
         row = db.execute(
-            "SELECT user_id FROM versal_password_reset_tokens WHERE token_hash = ? AND expires_at > ?",
+            "DELETE FROM versal_password_reset_tokens WHERE token_hash = ? AND expires_at > ? RETURNING user_id",
             (digest, now),
         ).fetchone()
         if not row:
