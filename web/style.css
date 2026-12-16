@@ -515,3 +515,5 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 .password-visibility-toggle[aria-pressed="true"] .password-eye-open{display:none}
 .password-visibility-toggle[aria-pressed="true"] .password-eye-closed{display:block}
 .password-visibility-toggle:active{background:rgba(70,151,220,.32)}
+
+.password-input-wrap[hidden]{display:none!important}
