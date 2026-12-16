@@ -31,7 +31,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn('id="versalWorkspace" class="versal-workspace" aria-label="Память проекта" hidden', page)
         self.assertIn("projectMemoryTrigger?.addEventListener", page)
         self.assertIn("bottom-nav-v60.css?v=66", page)
-        self.assertIn("bottom-nav-v60.css?v=65", worker)
+        self.assertIn("bottom-nav-v60.css?v=66", worker)
         self.assertIn("versal-modules.js?v=6", page)
         self.assertIn("./versal-modules.js?v=6", worker)
 
