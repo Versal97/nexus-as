@@ -16,7 +16,9 @@ class OmniFrontendContractTests(unittest.TestCase):
 
     def test_ui_explains_verification_and_cost_limits(self):
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
-        self.assertIn('Совпадение ответов не доказывает истинность', html)
+        script = (ROOT / "web" / "omni-intelligence.js").read_text(encoding="utf-8")
+        self.assertIn('Совпадение мнений не является доказательством фактов', html)
+        self.assertIn('Совпадение ответов не доказывает истинность', script)
         self.assertIn('могут тарифицироваться отдельно', html)
 
 
