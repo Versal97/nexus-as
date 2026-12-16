@@ -30,6 +30,70 @@ const voiceAutoKey='versal_voice_auto', voiceChoiceKey='versal_voice_choice';
 let voiceSessionActive=false, voiceRecorder=null, voiceStream=null, voiceChunks=[], voiceAudio=null, voiceBusy=false, voiceAudioContext=null, voiceAudioSource=null;
 let voiceSessionId=0,voiceTranscribeController=null;
 let voiceMonitorTimer=null, voiceAnalyser=null, voiceAnalyserSource=null, voiceAnalyserData=null, voiceSpeechDetectedAt=0, voiceLastSoundAt=0, voiceStarting=false;
+
+// VERSAL VOICE VISION: camera frames are sent to the vision model during an
+// explicitly user-started voice session. Camera and microphone permissions
+// remain separate; denial of camera access never blocks voice-only chat.
+let voiceVisionStream=null,voiceVisionVideo=null,voiceVisionTimer=null,voiceVisionBusy=false,voiceVisionLastDescription='';
+function captureVoiceVisionFrame(){
+ if(!voiceVisionVideo||voiceVisionVideo.readyState<2||!voiceVisionVideo.videoWidth)return null;
+ const canvas=document.createElement('canvas');
+ const scale=Math.min(1,768/voiceVisionVideo.videoWidth);
+ canvas.width=Math.max(1,Math.round(voiceVisionVideo.videoWidth*scale));
+ canvas.height=Math.max(1,Math.round(voiceVisionVideo.videoHeight*scale));
+ const context=canvas.getContext('2d',{alpha:false});
+ if(!context)return null;
+ context.drawImage(voiceVisionVideo,0,0,canvas.width,canvas.height);
+ return canvas.toDataURL('image/jpeg',0.64);
+}
+async function analyzeVoiceVisionFrame(){
+ if(!voiceSessionActive||!voiceVisionStream||voiceVisionBusy||document.hidden)return;
+ const imageData=captureVoiceVisionFrame();
+ if(!imageData)return;
+ voiceVisionBusy=true;
+ try{
+  const {server,token}=voiceConfig();
+  const response=await fetch(server+'/v1/vision/observe',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'},
+   body:JSON.stringify({image_data:imageData,question:'Это кадр камеры во время текущего голосового разговора. Опиши кратко важные для диалога видимые детали. Не идентифицируй людей и не делай выводов о чувствительных признаках.'})
+  });
+  const result=await responseJson(response);
+  if(!response.ok)throw new Error(result.detail||'Ошибка анализа кадра');
+  voiceVisionLastDescription=result.description||'';
+  setVoiceStatus('Голос и зрение активны · камера обновлена '+new Date().toLocaleTimeString());
+ }catch(error){
+  console.warn('VERSAL voice vision frame failed:',error);
+  if(voiceSessionActive)setVoiceStatus('Голос активен · временно не удалось обновить зрение');
+ }finally{voiceVisionBusy=false;}
+}
+async function startVoiceVision(){
+ if(voiceVisionStream)return true;
+ if(!navigator.mediaDevices?.getUserMedia)return false;
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:540}},audio:false});
+  if(!voiceSessionActive){stream.getTracks().forEach(track=>track.stop());return false;}
+  voiceVisionStream=stream;
+  voiceVisionVideo=document.createElement('video');
+  voiceVisionVideo.muted=true;voiceVisionVideo.playsInline=true;voiceVisionVideo.autoplay=true;
+  voiceVisionVideo.srcObject=stream;
+  await voiceVisionVideo.play();
+  analyzeVoiceVisionFrame();
+  voiceVisionTimer=setInterval(analyzeVoiceVisionFrame,7000);
+  return true;
+ }catch(error){
+  stopVoiceVision();
+  console.info('Камера для голосового режима недоступна:',error.message||error);
+  if(voiceSessionActive)setVoiceStatus('Голос активен · камера не подключена (проверь разрешение Safari)');
+  return false;
+ }
+}
+function stopVoiceVision(){
+ if(voiceVisionTimer){clearInterval(voiceVisionTimer);voiceVisionTimer=null;}
+ if(voiceVisionStream){voiceVisionStream.getTracks().forEach(track=>track.stop());voiceVisionStream=null;}
+ if(voiceVisionVideo){voiceVisionVideo.pause();voiceVisionVideo.srcObject=null;voiceVisionVideo=null;}
+ voiceVisionBusy=false;voiceVisionLastDescription='';
+}
 if(voiceAutoSpeak)voiceAutoSpeak.checked=storageGet(voiceAutoKey)!=='false';
 const voiceOptions=[['coral','Coral — мягкий'],['alloy','Alloy — нейтральный'],['ash','Ash — низкий'],['ballad','Ballad — выразительный'],['echo','Echo'],['fable','Fable'],['onyx','Onyx — глубокий'],['nova','Nova'],['sage','Sage'],['shimmer','Shimmer'],['verse','Verse']];
 if(voiceSelect){
@@ -66,7 +130,7 @@ function unlockVoiceAudio(){
   if(voiceAudioContext.state==='suspended')voiceAudioContext.resume().catch(()=>{});
  }catch(error){console.warn('Не удалось подготовить аудиовывод:',error)}
 }
-voiceSelect?.addEventListener('change',()=>storageSet(voiceChoiceKey,voiceSelect.value));
+voiceSelect?.addEventListener('change',()=>{storageSet(voiceChoiceKey,voiceSelect.value);const profile=voiceSelect.value.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===voiceSelect.value):null;if(profile)applyVoiceProfile(profile);else if(voiceEngineSelect){voiceEngineSelect.value='openai';updateVoiceSettingsLabels()}});
 
 let customVoiceProfiles=[];
 async function refreshCustomVoiceProfiles(){
@@ -83,6 +147,9 @@ async function refreshCustomVoiceProfiles(){
   }
   const saved=storageGet(voiceChoiceKey)||'coral';
   if([...voiceSelect.options].some(option=>option.value===saved))voiceSelect.value=saved;
+  const selectedProfile=customVoiceProfiles.find(item=>'custom:'+item.id===voiceSelect.value);
+  if(selectedProfile)applyVoiceProfile(selectedProfile);
+  else if(voiceEngineSelect?.value==='elevenlabs'){voiceEngineSelect.value='openai';updateVoiceSettingsLabels(false);}
  }catch(error){console.info('Список собственных голосов пока недоступен:',error.message||error)}
 }
 refreshCustomVoiceProfiles();
@@ -90,15 +157,133 @@ const voiceCreateButton=$('#voiceCreateButton');
 const voiceCreateName=$('#voiceCreateName');
 const voiceCreateConcept=$('#voiceCreateConcept');
 const voiceCreateStatus=$('#voiceCreateStatus');
+const voiceEngineSelect=$('#voiceEngineSelect');
+const voiceMiniMaxVoice=$('#voiceMiniMaxVoice');
+const voiceTimbre=$('#voiceTimbre'),voicePitch=$('#voicePitch'),voiceIntensity=$('#voiceIntensity'),voiceSpeed=$('#voiceSpeed'),voiceEmotion=$('#voiceEmotion');
+const voiceEngineStatus=$('#voiceEngineStatus');
+const voiceAdvancedKey='versal_voice_advanced_v1';
+function readVoiceSettings(){
+ return {engine:voiceEngineSelect?.value||'openai',minimax_voice_id:voiceMiniMaxVoice?.value||'Friendly_Person',
+  timbre:Number(voiceTimbre?.value||0),pitch:Number(voicePitch?.value||0),intensity:Number(voiceIntensity?.value||0),
+  speed:Number(voiceSpeed?.value||1),emotion:voiceEmotion?.value||null};
+}
+function updateVoiceSettingsLabels(save=true){
+ const values=readVoiceSettings();
+ const pairs=[['voiceTimbreValue',values.timbre],['voicePitchValue',values.pitch],['voiceIntensityValue',values.intensity],['voiceSpeedValue',values.speed.toFixed(1)+'×']];
+ for(const [id,value] of pairs){const node=document.getElementById(id);if(node)node.textContent=String(value);}
+ if(save)storageSet(voiceAdvancedKey,JSON.stringify(values));
+}
+function applyVoiceProfile(profile){
+ if(!profile)return;
+ if(voiceEngineSelect)voiceEngineSelect.value=profile.engine||'openai';
+ if(voiceMiniMaxVoice)voiceMiniMaxVoice.value=profile.minimax_voice_id||'Friendly_Person';
+ if(voiceTimbre)voiceTimbre.value=String(profile.timbre??0);
+ if(voicePitch)voicePitch.value=String(profile.pitch??0);
+ if(voiceIntensity)voiceIntensity.value=String(profile.intensity??0);
+ if(voiceSpeed)voiceSpeed.value=String(profile.speed??1);
+ if(voiceEmotion)voiceEmotion.value=profile.emotion||'';
+ updateVoiceSettingsLabels(false);
+}
+try{
+ const saved=JSON.parse(storageGet(voiceAdvancedKey)||'null');
+ if(saved&&typeof saved==='object'){
+  if(voiceEngineSelect&&['openai','minimax','elevenlabs'].includes(saved.engine))voiceEngineSelect.value=saved.engine;
+  if(voiceMiniMaxVoice&&saved.minimax_voice_id)voiceMiniMaxVoice.value=saved.minimax_voice_id;
+  if(voiceTimbre)voiceTimbre.value=String(Math.max(-100,Math.min(100,Number(saved.timbre)||0)));
+  if(voicePitch)voicePitch.value=String(Math.max(-12,Math.min(12,Number(saved.pitch)||0)));
+  if(voiceIntensity)voiceIntensity.value=String(Math.max(-100,Math.min(100,Number(saved.intensity)||0)));
+  if(voiceSpeed)voiceSpeed.value=String(Math.max(.5,Math.min(2,Number(saved.speed)||1)));
+  if(voiceEmotion)voiceEmotion.value=saved.emotion||'';
+ }
+}catch{}
+[voiceEngineSelect,voiceMiniMaxVoice,voiceTimbre,voicePitch,voiceIntensity,voiceSpeed,voiceEmotion].forEach(control=>{
+ control?.addEventListener('input',()=>updateVoiceSettingsLabels());
+ control?.addEventListener('change',()=>updateVoiceSettingsLabels());
+});
+updateVoiceSettingsLabels(false);
+async function refreshAudioProviders(){
+ try{
+  const {server,token}=voiceConfig();
+  const response=await fetch(server+'/v1/audio/providers',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  const data=await response.json();
+  const minimaxEnabled=data.providers?.minimax===true;
+  const elevenEnabled=data.providers?.elevenlabs===true;
+  const minimaxOption=voiceEngineSelect?.querySelector('option[value="minimax"]');
+  const elevenOption=voiceEngineSelect?.querySelector('option[value="elevenlabs"]');
+  if(minimaxOption)minimaxOption.disabled=!minimaxEnabled;
+  if(elevenOption)elevenOption.disabled=!elevenEnabled;
+  if(!minimaxEnabled&&voiceEngineSelect?.value==='minimax')voiceEngineSelect.value='openai';
+  if(!elevenEnabled&&voiceEngineSelect?.value==='elevenlabs')voiceEngineSelect.value='openai';
+  if(voiceEngineStatus)voiceEngineStatus.textContent=elevenEnabled?'ElevenLabs подключён: можно создавать новые голоса по описанию и сохранять выбранный вариант.':(minimaxEnabled?'MiniMax подключён: доступны настройки тембра, высоты и энергии.':'Для создания новых голосов добавь ELEVENLABS_API_KEY в сервер VERSAL. Стандартный движок продолжает работать.');
+ }catch(error){if(voiceEngineStatus)voiceEngineStatus.textContent='Не удалось проверить расширенный движок. Стандартное озвучивание остаётся доступным.';}
+}
+refreshAudioProviders();
+const voicePreviewButton=$('#voicePreviewButton');
+async function designElevenLabsVoice(server,token,name,description){
+ const previewsNode=$('#voiceDesignPreviews');
+ if(voiceCreateStatus)voiceCreateStatus.textContent='ElevenLabs создаёт варианты нового голоса…';
+ if(previewsNode)previewsNode.replaceChildren();
+ const response=await fetch(server+'/v1/audio/voices/design',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({voice_description:description,preview_text:'Здравствуйте! Я новый голос Версала. Я могу спокойно и понятно разговаривать с тобой, отвечать на вопросы и помогать в повседневных задачах. Я внимательно слушаю, объясняю сложные темы простыми словами и стараюсь быть полезным в каждом разговоре.'})});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+ if(!Array.isArray(data.previews)||!data.previews.length)throw new Error('Сервис не вернул варианты для прослушивания.');
+ data.previews.forEach((preview,index)=>{
+  const card=document.createElement('div');card.className='voice-design-option';
+  const heading=document.createElement('b');heading.textContent='Вариант '+(index+1);card.append(heading);
+  const play=document.createElement('button');play.type='button';play.textContent='▶ Прослушать';
+  play.addEventListener('click',async()=>{
+   try{
+    const binary=atob(preview.audio_base_64),bytes=new Uint8Array(binary.length);
+    for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+    const url=URL.createObjectURL(new Blob([bytes],{type:preview.media_type||'audio/mpeg'}));
+    const audio=new Audio(url);audio.onended=()=>URL.revokeObjectURL(url);audio.onerror=()=>URL.revokeObjectURL(url);
+    await audio.play();
+   }catch(error){if(voiceCreateStatus)voiceCreateStatus.textContent='Safari не смог воспроизвести образец. Попробуй ещё раз.';}
+  });
+  const save=document.createElement('button');save.type='button';save.textContent='Сохранить этот голос';
+  save.addEventListener('click',async()=>{
+   save.disabled=true;
+   try{
+    const saved=await fetch(server+'/v1/audio/voices/save',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({preview_id:preview.preview_id,voice_name:name})});
+    const result=await saved.json().catch(()=>({}));
+    if(!saved.ok)throw new Error(result.detail||('HTTP '+saved.status));
+    customVoiceProfiles.unshift(result);
+    const option=new Option('✦ '+result.name,'custom:'+result.id);option.dataset.customVoice='true';voiceSelect?.add(option);
+    if(voiceSelect)voiceSelect.value=option.value;
+    storageSet(voiceChoiceKey,option.value);applyVoiceProfile(result);
+    if(previewsNode)previewsNode.replaceChildren();
+    if(voiceCreateStatus)voiceCreateStatus.textContent='Новый голос «'+result.name+'» сохранён. Теперь Версал может разговаривать с тобой этим голосом.';
+    if(voiceCreateName)voiceCreateName.value='';
+    if(voiceCreateConcept)voiceCreateConcept.value='';
+   }catch(error){if(voiceCreateStatus)voiceCreateStatus.textContent=error.message||'Не удалось сохранить голос.';save.disabled=false;}
+  });
+  card.append(play,save);previewsNode?.append(card);
+ });
+ if(voiceCreateStatus)voiceCreateStatus.textContent='Готово: выбери вариант, прослушай его и сохрани понравившийся голос.';
+ return {name,pending:true};
+}
+voicePreviewButton?.addEventListener('click',()=>{
+ const selected=voiceSelect?.value||'coral';
+ const profile=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;
+ if(readVoiceSettings().engine==='elevenlabs'&&!profile?.eleven_voice_id){if(voiceCreateStatus)voiceCreateStatus.textContent='Сначала создай голос ElevenLabs и сохрани понравившийся вариант.';return;}
+ unlockVoiceAudio();
+ speakAnswer('Здравствуйте! Это голос, который выбран сейчас в VERSAL AI. Я могу отвечать тебе этим голосом в голосовом режиме.',true);
+});
 voiceCreateButton?.addEventListener('click',async()=>{
  const name=(voiceCreateName?.value||'').trim();
  const concept=(voiceCreateConcept?.value||'').trim();
- if(name.length<1||concept.length<8){if(voiceCreateStatus)voiceCreateStatus.textContent='Укажи название и опиши желаемый голос минимум в 8 символах.';return;}
+ const minConceptLength=readVoiceSettings().engine==='elevenlabs'?20:8;
+ if(name.length<1||concept.length<minConceptLength){if(voiceCreateStatus)voiceCreateStatus.textContent='Укажи название и описание голоса минимум в '+minConceptLength+' символов.';return;}
  try{
   const {server,token}=voiceConfig();
   voiceCreateButton.disabled=true;
+  if(readVoiceSettings().engine==='elevenlabs'){
+   await designElevenLabsVoice(server,token,name,concept);
+   return;
+  }
   if(voiceCreateStatus)voiceCreateStatus.textContent='VERSAL проектирует оригинальную манеру речи…';
-  const response=await fetch(server+'/v1/audio/voices',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({name,concept,base_voice:voiceSelect?.value?.startsWith('custom:')?(customVoiceProfiles.find(v=>'custom:'+v.id===voiceSelect.value)?.base_voice||'coral'):(voiceSelect?.value||'coral')})});
+  const response=await fetch(server+'/v1/audio/voices',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({name,concept,base_voice:voiceSelect?.value?.startsWith('custom:')?(customVoiceProfiles.find(v=>'custom:'+v.id===voiceSelect.value)?.base_voice||'coral'):(voiceSelect?.value||'coral'),...readVoiceSettings()})});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
   customVoiceProfiles.unshift(data);
@@ -220,14 +405,14 @@ async function startVoiceCapture(){
  try{recorder.start()}catch(error){stopVoiceCapture();throw new Error('Не удалось начать запись: '+(error.message||'ошибка Safari'))}
  startVoiceMonitor(voiceStream,recorder);
  voiceMic?.classList.add('listening');
- setVoiceStatus('Слушаю… Говори — отправлю фразу автоматически после паузы');
+ setVoiceStatus(voiceVisionStream?'Слушаю… Камера передаёт кадры нейросети.':'Слушаю… Голос активен, камера не подключена.');
 }
-async function speakAnswer(text){
- if((!voiceAutoSpeak?.checked&&!voiceSessionActive)||!text.trim())return;
+async function speakAnswer(text,force=false){
+ if((!force&&!voiceAutoSpeak?.checked&&!voiceSessionActive)||!text.trim())return;
  try{
   const {server,token}=voiceConfig();
   setVoiceStatus('Готовлю голосовой ответ…');
-  const response=await fetch(server+'/v1/audio/speech',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify((()=>{const selected=voiceSelect?.value||'coral';const profile=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;return {text:text.trim(),voice:profile?.base_voice||selected,instructions:profile?.instructions||undefined}})())});
+  const response=await fetch(server+'/v1/audio/speech',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify((()=>{const selected=voiceSelect?.value||'coral';const profile=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;return {text:text.trim(),voice:profile?.base_voice||selected,instructions:profile?.instructions||undefined,eleven_voice_id:profile?.eleven_voice_id||undefined,...readVoiceSettings()}})())});
   if(!response.ok){let detail='Ошибка озвучивания: HTTP '+response.status;try{detail=(await response.json()).detail||detail}catch{}throw new Error(detail)}
   const audioData=await response.arrayBuffer();
   if(voiceAudioSource){try{voiceAudioSource.stop()}catch{}voiceAudioSource=null}
@@ -258,14 +443,14 @@ voiceMic?.addEventListener('click',async(event)=>{
   voiceTranscribeController?.abort();voiceTranscribeController=null;
   if(voiceAudioSource){try{voiceAudioSource.stop()}catch{}voiceAudioSource=null;}
   if(voiceAudio){voiceAudio.pause();voiceAudio=null;}
-  stopVoiceCapture();setVoiceStatus('Голосовой режим остановлен');return;
+  voiceStarting=false;stopVoiceCapture();stopVoiceVision();setVoiceStatus('Голосовой режим остановлен');return;
  }
  try{
   voiceConfig();voiceSessionId++;voiceSessionActive=true;
   if(voiceAudio){voiceAudio.pause();voiceAudio=null;}
-  voiceStarting=true;await startVoiceCapture();voiceStarting=false;
+  voiceStarting=true;await startVoiceVision();if(voiceSessionActive)await startVoiceCapture();voiceStarting=false;
   if(voiceSessionActive)setVoiceStatus('Слушаю… Говори — отправлю фразу автоматически после паузы');
- }catch(error){voiceStarting=false;if(voiceSessionActive){voiceSessionActive=false;voiceSessionId++;stopVoiceCapture();setVoiceStatus(error.message||'Не удалось запустить микрофон');}}
+ }catch(error){voiceStarting=false;if(voiceSessionActive){voiceSessionActive=false;voiceSessionId++;stopVoiceCapture();stopVoiceVision();setVoiceStatus(error.message||'Не удалось запустить микрофон');}}
 });
 
 function parseVoiceCreationCommand(raw){
@@ -276,9 +461,10 @@ function parseVoiceCreationCommand(raw){
 }
 async function createVoiceFromChat(command){
  const {server,token}=voiceConfig();
+ if(readVoiceSettings().engine==='elevenlabs')return designElevenLabsVoice(server,token,command.name,command.concept);
  const selected=voiceSelect?.value||'coral';
  const current=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;
- const response=await fetch(server+'/v1/audio/voices',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({name:command.name,concept:command.concept,base_voice:current?.base_voice||selected})});
+ const response=await fetch(server+'/v1/audio/voices',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({name:command.name,concept:command.concept,base_voice:current?.base_voice||selected,...readVoiceSettings()})});
  const data=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
  customVoiceProfiles.unshift(data);
@@ -893,7 +1079,7 @@ async function send(){
   if(voiceCreation){
     input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
     const notice=bubble('Создаю оригинальный голос «'+voiceCreation.name+'»…','assistant');
-    try{const profile=await createVoiceFromChat(voiceCreation);notice.textContent='Голос «'+profile.name+'» создан и сохранён. Я уже выбрал его для озвучивания ответов.';}
+    try{const profile=await createVoiceFromChat(voiceCreation);notice.textContent=profile.pending?'Варианты нового голоса готовы. Прослушай их в настройках голоса и сохрани понравившийся.':'Голос «'+profile.name+'» создан и сохранён. Я уже выбрал его для озвучивания ответов.';}
     catch(error){notice.textContent='Не удалось создать голос: '+(error.message||'ошибка сервера');}
     return;
   }
@@ -945,6 +1131,7 @@ async function send(){
   const userBubble=bubble(message,'user');
   showMemoryCandidate(extractMemoryCandidate(message),userBubble);
   let imageData=null;
+  if(!attachedImage&&voiceSessionActive)imageData=captureVoiceVisionFrame();
   if(attachedImage){
     try{
       imageData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Не удалось прочитать прикреплённое фото.'));reader.readAsDataURL(attachedImage);});
@@ -1428,6 +1615,8 @@ visionStart?.addEventListener('click',async()=>{
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&visionStream){stopVision();setVisionStatus('Камера остановлена, потому что вкладка стала неактивной. Нажми «Включить камеру», чтобы продолжить.');}});
 window.addEventListener('pagehide',stopVision);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&voiceVisionStream){stopVoiceVision();if(voiceSessionActive)setVoiceStatus('Голосовой режим активен · камера остановлена в фоне. Для возобновления перезапусти голосовой режим.');}});
+window.addEventListener('pagehide',stopVoiceVision);
 
 function clearAttachedPhoto(){
  imageInput.value='';
