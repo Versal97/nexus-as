@@ -19,7 +19,7 @@ from fastapi.responses import StreamingResponse, Response
 from pydantic import BaseModel, Field
 from openai import OpenAI, RateLimitError
 from PIL import Image, ImageOps
-from .config import OPENAI_API_KEY, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY, DB_PATH
+from .config import OPENAI_API_KEY, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY, DB_PATH, FAL_KEY
 from .config import TURSO_DATABASE_URL, TURSO_AUTH_TOKEN
 from .provider_errors import provider_error_detail
 from .security import auth, backup_auth, router as identity_router, init_identity_db, create_signed_session_id
@@ -224,15 +224,39 @@ def observe_vision(body: VisionObserveIn):
         raise HTTPException(502, "Не удалось проанализировать изображение: " + type(exc).__name__)
 
 
+MINIMAX_VOICE_IDS = Literal[
+    "Wise_Woman", "Friendly_Person", "Inspirational_girl", "Deep_Voice_Man",
+    "Calm_Woman", "Casual_Guy", "Lively_Girl", "Patient_Man", "Young_Knight",
+    "Determined_Man", "Lovely_Girl", "Decent_Boy", "Imposing_Manner",
+    "Elegant_Man", "Abbess", "Sweet_Girl_2", "Exuberant_Girl"
+]
+VOICE_EMOTIONS = Literal["happy", "sad", "angry", "fearful", "disgusted", "surprised", "neutral"]
+
+
 class SpeechIn(BaseModel):
     text: str = Field(min_length=1, max_length=12000)
     voice: Literal["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse"] = "coral"
     instructions: Optional[str] = Field(default=None, max_length=1000)
+    engine: Literal["openai", "minimax"] = "openai"
+    minimax_voice_id: MINIMAX_VOICE_IDS = "Friendly_Person"
+    speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    pitch: int = Field(default=0, ge=-12, le=12)
+    timbre: int = Field(default=0, ge=-100, le=100)
+    intensity: int = Field(default=0, ge=-100, le=100)
+    emotion: Optional[VOICE_EMOTIONS] = None
+
 
 class VoiceProfileIn(BaseModel):
     name: str = Field(min_length=1, max_length=48)
     concept: str = Field(min_length=8, max_length=1200)
     base_voice: Literal["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse"] = "coral"
+    engine: Literal["openai", "minimax"] = "openai"
+    minimax_voice_id: MINIMAX_VOICE_IDS = "Friendly_Person"
+    speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    pitch: int = Field(default=0, ge=-12, le=12)
+    timbre: int = Field(default=0, ge=-100, le=100)
+    intensity: int = Field(default=0, ge=-100, le=100)
+    emotion: Optional[VOICE_EMOTIONS] = None
 
 
 def init_voice_profiles_db():
@@ -249,6 +273,21 @@ def init_voice_profiles_db():
                 UNIQUE(user_id, name)
             )
         """)
+        migrations = [
+            ("engine", "TEXT NOT NULL DEFAULT 'openai'"),
+            ("minimax_voice_id", "TEXT NOT NULL DEFAULT 'Friendly_Person'"),
+            ("speed", "REAL NOT NULL DEFAULT 1.0"),
+            ("pitch", "INTEGER NOT NULL DEFAULT 0"),
+            ("timbre", "INTEGER NOT NULL DEFAULT 0"),
+            ("intensity", "INTEGER NOT NULL DEFAULT 0"),
+            ("emotion", "TEXT"),
+        ]
+        for column, definition in migrations:
+            try:
+                db.execute(f"ALTER TABLE versal_voice_profiles ADD COLUMN {column} {definition}")
+            except Exception as exc:
+                if "duplicate column" not in str(exc).casefold():
+                    raise
 
 
 @app.get("/v1/audio/voices", dependencies=[Depends(auth)])
@@ -257,7 +296,8 @@ def list_voice_profiles(principal: dict = Depends(auth)):
         raise HTTPException(403, "Голосовые профили доступны после входа в аккаунт VERSAL")
     with connect() as db:
         rows = db.execute(
-            "SELECT id, name, concept, base_voice, instructions, created_at "
+            "SELECT id, name, concept, base_voice, instructions, created_at, engine, "
+            "minimax_voice_id, speed, pitch, timbre, intensity, emotion "
             "FROM versal_voice_profiles WHERE user_id = ? ORDER BY created_at DESC",
             (principal["user_id"],),
         ).fetchall()
@@ -303,14 +343,19 @@ def create_voice_profile(body: VoiceProfileIn, principal: dict = Depends(auth)):
         with connect() as db:
             db.execute(
                 "INSERT INTO versal_voice_profiles "
-                "(id, user_id, name, concept, base_voice, instructions, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "(id, user_id, name, concept, base_voice, instructions, created_at, engine, "
+                "minimax_voice_id, speed, pitch, timbre, intensity, emotion) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (profile_id, principal["user_id"], body.name.strip(), body.concept.strip(),
-                 body.base_voice, instructions, created_at),
+                 body.base_voice, instructions, created_at, body.engine, body.minimax_voice_id,
+                 body.speed, body.pitch, body.timbre, body.intensity, body.emotion),
             )
         return {
             "id": profile_id, "name": body.name.strip(), "concept": body.concept.strip(),
-            "base_voice": body.base_voice, "instructions": instructions, "created_at": created_at
+            "base_voice": body.base_voice, "instructions": instructions, "created_at": created_at,
+            "engine": body.engine, "minimax_voice_id": body.minimax_voice_id,
+            "speed": body.speed, "pitch": body.pitch, "timbre": body.timbre,
+            "intensity": body.intensity, "emotion": body.emotion
         }
     except HTTPException:
         raise
@@ -752,8 +797,57 @@ def transcribe_audio(file: UploadFile = File(...)):
     return {"text": result.text}
 
 
+@app.get("/v1/audio/providers", dependencies=[Depends(auth)])
+def audio_provider_status():
+    return {"providers": {"openai": bool(client), "minimax": bool(FAL_KEY)}}
+
+
+def _synthesize_minimax_speech(body: SpeechIn) -> Response:
+    if not FAL_KEY:
+        raise HTTPException(503, "Расширенный синтез не подключён: добавь FAL_KEY в переменные окружения сервера VERSAL")
+    payload = {
+        "prompt": body.text,
+        "output_format": "url",
+        "voice_setting": {
+            "voice_id": body.minimax_voice_id,
+            "speed": body.speed,
+            "pitch": body.pitch,
+            "emotion": body.emotion,
+        },
+        "voice_modify": {"timbre": body.timbre, "intensity": body.intensity},
+        "audio_setting": {"format": "mp3", "sample_rate": 32000, "channel": 1, "bitrate": 128000},
+        "enable_safety_checker": True,
+    }
+    request = urllib.request.Request(
+        "https://fal.run/fal-ai/minimax/speech-2.8-hd",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Authorization": "Key " + FAL_KEY, "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=90) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        audio_url = result.get("audio", {}).get("url")
+        parsed = urllib.parse.urlparse(audio_url or "")
+        if parsed.scheme != "https" or not parsed.hostname or not parsed.hostname.endswith(".fal.media"):
+            raise HTTPException(502, "Провайдер вернул некорректную ссылку на аудио")
+        with urllib.request.urlopen(audio_url, timeout=90) as audio_response:
+            audio_bytes = audio_response.read()
+        if not audio_bytes:
+            raise HTTPException(502, "Провайдер вернул пустой аудиофайл")
+        return Response(content=audio_bytes, media_type="audio/mpeg",
+                        headers={"Cache-Control": "no-store"})
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("MiniMax speech provider request failed")
+        raise HTTPException(502, "Не удалось создать голос MiniMax: " + type(exc).__name__) from exc
+
+
 @app.post("/v1/audio/speech", dependencies=[Depends(auth)])
 def synthesize_speech(body: SpeechIn):
+    if body.engine == "minimax":
+        return _synthesize_minimax_speech(body)
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     try:
