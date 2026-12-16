@@ -172,7 +172,7 @@ def horizons_status():
                         "main_chat": False},
         "connected_modules": [
             {"id": "research_knowledge", "endpoint": "/v1/knowledge/research", "mode": "explicit_handoff"},
-            {"id": "mind_forge", "endpoint": "/v1/mind-forge/research-cycle", "mode": "approved_knowledge_only"},
+            {"id": "mind_forge", "endpoint": "/v1/mind-forge/from-knowledge", "mode": "approved_knowledge_only"},
             {"id": "evolution_council", "endpoint": "/v1/evolution/lab/council/review", "mode": "explicit_handoff"},
             {"id": "evolution_gate", "endpoint": "/v1/evolution/engine/proposals/{proposal_id}/decision", "mode": "human_approval"},
         ],
