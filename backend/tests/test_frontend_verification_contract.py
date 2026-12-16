@@ -83,9 +83,9 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("без иностранного или регионального акцента", main)
         self.assertIn('"language_code": "ru"', main)
         self.assertIn('"language_boost": "Russian"', main)
-        self.assertIn("app.js?v=143", page)
-        self.assertIn("./app.js?v=143", worker)
-        self.assertIn("nexus-pwa-v183", worker)
+        self.assertIn("app.js?v=144", page)
+        self.assertIn("./app.js?v=144", worker)
+        self.assertIn("nexus-pwa-v184", worker)
 
 
     def test_consciousness_workbench_connects_analysis_forecast_and_reviewed_learning(self):
@@ -104,7 +104,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("human_reviewed_self_improvement", core)
         self.assertIn("not_a_guarantee", core)
         self.assertIn("progress", core)
-        self.assertIn("nexus-pwa-v183", worker)
+        self.assertIn("nexus-pwa-v184", worker)
         self.assertIn("./consciousness.js?v=3", worker)
 
     def test_camera_frames_are_sent_during_voice_conversations(self):
@@ -118,8 +118,8 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("stopVoiceVision()", app)
         self.assertIn("/v1/vision/observe", app)
         self.assertIn('{"type": "input_image", "image_url": body.image_data}', main)
-        self.assertIn("nexus-pwa-v183", worker)
-        self.assertIn("./app.js?v=143", worker)
+        self.assertIn("nexus-pwa-v184", worker)
+        self.assertIn("./app.js?v=144", worker)
 
     def test_second_pass_toggle_is_persisted_and_sent_to_chat(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
@@ -147,8 +147,8 @@ class FrontendVerificationContractTests(unittest.TestCase):
         page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-        self.assertIn("app.js?v=143", page)
-        self.assertIn("./app.js?v=143", worker)
+        self.assertIn("app.js?v=144", page)
+        self.assertIn("./app.js?v=144", worker)
         self.assertIn("account-auth.js?v=2", page)
         self.assertIn("./account-auth.js?v=2", worker)
         # Token-only sign-in is the active settings contract; account form fields stay absent.
@@ -162,7 +162,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("nexus_token", app)
         self.assertIn("Authorization", app)
         self.assertIn("./project-workspaces.js?v=1", worker)
-        self.assertIn("nexus-pwa-v183", worker)
+        self.assertIn("nexus-pwa-v184", worker)
         self.assertNotIn('data-versal-module="intelligence"', page)
         self.assertIn('id="openIntelligenceSkills"', page)
         self.assertIn('id="versalIntelligenceSkillsPanel" class="versal-intelligence-skills-panel" aria-label="Интеллект и навыки VERSAL" hidden', page)
@@ -178,7 +178,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertLess(code_skills_start, intelligence_end)
         self.assertIn("VERSAL Scientific Modeling & Hypothesis Lab", page)
         self.assertLess(page.index('id="scientificLabPanel"'), page.index('id="versalCodeSkill"'))
-        self.assertIn("nexus-pwa-v183", worker)
+        self.assertIn("nexus-pwa-v184", worker)
         self.assertIn('id="versalCodeSkill"', page)
         self.assertIn('id="refreshIntelligenceCore"', page)
         self.assertIn("bindToolsLauncher('openIntelligenceSkills','versalIntelligenceSkillsPanel'", page)
