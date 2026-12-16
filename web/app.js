@@ -30,6 +30,70 @@ const voiceAutoKey='versal_voice_auto', voiceChoiceKey='versal_voice_choice';
 let voiceSessionActive=false, voiceRecorder=null, voiceStream=null, voiceChunks=[], voiceAudio=null, voiceBusy=false, voiceAudioContext=null, voiceAudioSource=null;
 let voiceSessionId=0,voiceTranscribeController=null;
 let voiceMonitorTimer=null, voiceAnalyser=null, voiceAnalyserSource=null, voiceAnalyserData=null, voiceSpeechDetectedAt=0, voiceLastSoundAt=0, voiceStarting=false;
+
+// VERSAL VOICE VISION: camera frames are sent to the vision model during an
+// explicitly user-started voice session. Camera and microphone permissions
+// remain separate; denial of camera access never blocks voice-only chat.
+let voiceVisionStream=null,voiceVisionVideo=null,voiceVisionTimer=null,voiceVisionBusy=false,voiceVisionLastDescription='';
+function captureVoiceVisionFrame(){
+ if(!voiceVisionVideo||voiceVisionVideo.readyState<2||!voiceVisionVideo.videoWidth)return null;
+ const canvas=document.createElement('canvas');
+ const scale=Math.min(1,768/voiceVisionVideo.videoWidth);
+ canvas.width=Math.max(1,Math.round(voiceVisionVideo.videoWidth*scale));
+ canvas.height=Math.max(1,Math.round(voiceVisionVideo.videoHeight*scale));
+ const context=canvas.getContext('2d',{alpha:false});
+ if(!context)return null;
+ context.drawImage(voiceVisionVideo,0,0,canvas.width,canvas.height);
+ return canvas.toDataURL('image/jpeg',0.64);
+}
+async function analyzeVoiceVisionFrame(){
+ if(!voiceSessionActive||!voiceVisionStream||voiceVisionBusy||document.hidden)return;
+ const imageData=captureVoiceVisionFrame();
+ if(!imageData)return;
+ voiceVisionBusy=true;
+ try{
+  const {server,token}=voiceConfig();
+  const response=await fetch(server+'/v1/vision/observe',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'},
+   body:JSON.stringify({image_data:imageData,question:'Это кадр камеры во время текущего голосового разговора. Опиши кратко важные для диалога видимые детали. Не идентифицируй людей и не делай выводов о чувствительных признаках.'})
+  });
+  const result=await responseJson(response);
+  if(!response.ok)throw new Error(result.detail||'Ошибка анализа кадра');
+  voiceVisionLastDescription=result.description||'';
+  setVoiceStatus('Голос и зрение активны · камера обновлена '+new Date().toLocaleTimeString());
+ }catch(error){
+  console.warn('VERSAL voice vision frame failed:',error);
+  if(voiceSessionActive)setVoiceStatus('Голос активен · временно не удалось обновить зрение');
+ }finally{voiceVisionBusy=false;}
+}
+async function startVoiceVision(){
+ if(voiceVisionStream)return true;
+ if(!navigator.mediaDevices?.getUserMedia)return false;
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:540}},audio:false});
+  if(!voiceSessionActive){stream.getTracks().forEach(track=>track.stop());return false;}
+  voiceVisionStream=stream;
+  voiceVisionVideo=document.createElement('video');
+  voiceVisionVideo.muted=true;voiceVisionVideo.playsInline=true;voiceVisionVideo.autoplay=true;
+  voiceVisionVideo.srcObject=stream;
+  await voiceVisionVideo.play();
+  await analyzeVoiceVisionFrame();
+  voiceVisionTimer=setInterval(analyzeVoiceVisionFrame,7000);
+  return true;
+ }catch(error){
+  stopVoiceVision();
+  console.info('Камера для голосового режима недоступна:',error.message||error);
+  if(voiceSessionActive)setVoiceStatus('Голос активен · камера не подключена (проверь разрешение Safari)');
+  return false;
+ }
+}
+function stopVoiceVision(){
+ if(voiceVisionTimer){clearInterval(voiceVisionTimer);voiceVisionTimer=null;}
+ if(voiceVisionStream){voiceVisionStream.getTracks().forEach(track=>track.stop());voiceVisionStream=null;}
+ if(voiceVisionVideo){voiceVisionVideo.pause();voiceVisionVideo.srcObject=null;voiceVisionVideo=null;}
+ voiceVisionBusy=false;voiceVisionLastDescription='';
+}
 if(voiceAutoSpeak)voiceAutoSpeak.checked=storageGet(voiceAutoKey)!=='false';
 const voiceOptions=[['coral','Coral — мягкий'],['alloy','Alloy — нейтральный'],['ash','Ash — низкий'],['ballad','Ballad — выразительный'],['echo','Echo'],['fable','Fable'],['onyx','Onyx — глубокий'],['nova','Nova'],['sage','Sage'],['shimmer','Shimmer'],['verse','Verse']];
 if(voiceSelect){
@@ -379,14 +443,14 @@ voiceMic?.addEventListener('click',async(event)=>{
   voiceTranscribeController?.abort();voiceTranscribeController=null;
   if(voiceAudioSource){try{voiceAudioSource.stop()}catch{}voiceAudioSource=null;}
   if(voiceAudio){voiceAudio.pause();voiceAudio=null;}
-  stopVoiceCapture();setVoiceStatus('Голосовой режим остановлен');return;
+  stopVoiceCapture();stopVoiceVision();setVoiceStatus('Голосовой режим остановлен');return;
  }
  try{
   voiceConfig();voiceSessionId++;voiceSessionActive=true;
   if(voiceAudio){voiceAudio.pause();voiceAudio=null;}
-  voiceStarting=true;await startVoiceCapture();voiceStarting=false;
+  voiceStarting=true;await startVoiceVision();if(!voiceSessionActive)return;await startVoiceCapture();voiceStarting=false;
   if(voiceSessionActive)setVoiceStatus('Слушаю… Говори — отправлю фразу автоматически после паузы');
- }catch(error){voiceStarting=false;if(voiceSessionActive){voiceSessionActive=false;voiceSessionId++;stopVoiceCapture();setVoiceStatus(error.message||'Не удалось запустить микрофон');}}
+ }catch(error){voiceStarting=false;if(voiceSessionActive){voiceSessionActive=false;voiceSessionId++;stopVoiceCapture();stopVoiceVision();setVoiceStatus(error.message||'Не удалось запустить микрофон');}}
 });
 
 function parseVoiceCreationCommand(raw){
@@ -1067,6 +1131,7 @@ async function send(){
   const userBubble=bubble(message,'user');
   showMemoryCandidate(extractMemoryCandidate(message),userBubble);
   let imageData=null;
+  if(!attachedImage&&voiceSessionActive)imageData=captureVoiceVisionFrame();
   if(attachedImage){
     try{
       imageData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Не удалось прочитать прикреплённое фото.'));reader.readAsDataURL(attachedImage);});
@@ -1550,6 +1615,7 @@ visionStart?.addEventListener('click',async()=>{
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&visionStream){stopVision();setVisionStatus('Камера остановлена, потому что вкладка стала неактивной. Нажми «Включить камеру», чтобы продолжить.');}});
 window.addEventListener('pagehide',stopVision);
+window.addEventListener('pagehide',stopVoiceVision);
 
 function clearAttachedPhoto(){
  imageInput.value='';
