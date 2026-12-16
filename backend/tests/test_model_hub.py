@@ -45,6 +45,31 @@ class ModelHubTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 model_hub._post_json("https://example.test", {}, {})
 
+    def test_multi_provider_council_fans_out_to_distinct_providers(self):
+        calls = []
+        def fake(provider, task):
+            calls.append(provider)
+            return {"provider": provider, "status": "completed", "answer": provider + " answer"}
+        body = model_hub.CouncilIn(task="Compare the approaches", providers=["openai", "claude", "gemini"])
+        with patch.object(model_hub, "call_provider", side_effect=fake):
+            result = model_hub.consult_model_council(body)
+        self.assertEqual(set(calls), {"openai", "claude", "gemini"})
+        self.assertEqual(set(result["comparison"]["completed"]), {"openai", "claude", "gemini"})
+        self.assertEqual(result["status"], "completed")
+        self.assertIn("не доказывает истинность", result["comparison"]["note"])
+
+    def test_council_reports_partial_availability_without_fabricating_results(self):
+        body = model_hub.CouncilIn(task="Compare", providers=["openai", "claude"])
+        def fake(provider, task):
+            if provider == "openai":
+                return {"provider": provider, "status": "completed", "answer": "A"}
+            return {"provider": provider, "status": "not_configured", "answer": ""}
+        with patch.object(model_hub, "call_provider", side_effect=fake):
+            result = model_hub.consult_model_council(body)
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["comparison"]["completed"], ["openai"])
+        self.assertEqual(result["comparison"]["failed_or_unconfigured"][0]["status"], "not_configured")
+
 
 if __name__ == "__main__":
     unittest.main()
