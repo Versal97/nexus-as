@@ -65,7 +65,8 @@ from .advanced_intelligence import router as advanced_intelligence_router
 from .cognitive_council import router as cognitive_council_router
 from .model_hub import router as model_hub_router
 from .omni_intelligence import router as omni_intelligence_router
-from .meta_observer import router as meta_observer_router
+from .meta_observer import (router as meta_observer_router, audit_chat_answer,
+                            meta_observer_chat_note)
 from .proactive_dialogue import router as proactive_dialogue_router
 from .mind_forge import router as mind_forge_router, init_mind_forge_db
 from .research_cycle import router as research_cycle_router
@@ -218,6 +219,7 @@ class ChatIn(BaseModel):
     include_runtime_diagnostics: bool = False
     project_id: Optional[str] = Field(default=None, max_length=64)
     verify_answer: bool = False
+    stakes: Literal["low", "normal", "high", "critical"] = "normal"
 class VisionObserveIn(BaseModel):
     image_data: str = Field(min_length=30, max_length=12_000_000)
     question: str = Field(default="Опиши, что видно на изображении.", min_length=1, max_length=2000)
@@ -779,15 +781,32 @@ def chat(body: ChatIn, principal: dict = Depends(auth)):
             return
 
         answer = "".join(answer_parts).strip()
-        if answer and body.verify_answer:
+        if answer:
             try:
-                review = review_answer(client, body.model, body.message, answer)
-                note = verification_note(review)
+                observer_report = audit_chat_answer(body.message, answer, body.stakes)
+                observer_note = meta_observer_chat_note(observer_report)
+                if observer_note:
+                    answer += "\n\n" + observer_note
+                    yield "data: " + json.dumps({"meta_observer_note": observer_note}, ensure_ascii=False) + "\n\n"
+                yield "data: " + json.dumps({
+                    "meta_observer": {
+                        "review_priority": observer_report.get("review_priority"),
+                        "flags": observer_report.get("flags", []),
+                        "input_truncated": observer_report.get("input_truncated", False),
+                        "fact_checking": False,
+                    }
+                }, ensure_ascii=False) + "\n\n"
             except Exception as exc:
-                logger.warning("VERSAL second-pass review failed: %s", type(exc).__name__)
-                note = "Второй проход проверки не завершился; исходный ответ не подтверждён."
-            answer += "\n\n" + note
-            yield "data: " + json.dumps({"verification_note": note}, ensure_ascii=False) + "\n\n"
+                logger.warning("VERSAL Meta-Observer chat audit failed: %s", type(exc).__name__)
+            if body.verify_answer:
+                try:
+                    review = review_answer(client, body.model, body.message, answer)
+                    note = verification_note(review)
+                except Exception as exc:
+                    logger.warning("VERSAL second-pass review failed: %s", type(exc).__name__)
+                    note = "Второй проход проверки не завершился; исходный ответ не подтверждён."
+                answer += "\n\n" + note
+                yield "data: " + json.dumps({"verification_note": note}, ensure_ascii=False) + "\n\n"
         if answer:
             with connect() as db:
                 db.executemany(
