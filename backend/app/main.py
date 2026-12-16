@@ -48,6 +48,7 @@ from .ci_evidence import router as ci_evidence_router, fetch_ci_status
 from .meta_intelligence import router as meta_intelligence_router
 from .meta_architecture import router as meta_architecture_router
 from .meta_architecture import build_meta_architecture_guidance
+from .predictive_reasoning import build_predictive_reasoning_guidance
 from .genesis_engine import router as genesis_router
 from .research_knowledge import router as knowledge_router, init_knowledge_db
 from .code_review_skill import router as skills_router
@@ -632,6 +633,9 @@ def chat(body: ChatIn, principal: dict = Depends(auth)):
     instructions += "\n\n" + build_meta_architecture_guidance(
         body.message, has_image=bool(body.image_data), web_search=body.web_search
     )
+    predictive_guidance = build_predictive_reasoning_guidance(body.message)
+    if predictive_guidance:
+        instructions += "\n\n" + predictive_guidance
     instructions += "\n\n" + build_cognitive_guidance(
         body.message, has_image=bool(body.image_data), web_search=body.web_search
     )
