@@ -82,6 +82,15 @@ class IdentitySecurityTests(unittest.TestCase):
                 )
             )
 
+    def test_profile_memory_session_is_stable_and_account_specific(self):
+        profile_a = security.create_signed_session_id("user-a", "0" * 32)
+        profile_a_again = security.create_signed_session_id("user-a", "0" * 32)
+        profile_b = security.create_signed_session_id("user-b", "0" * 32)
+        self.assertEqual(profile_a, profile_a_again)
+        self.assertNotEqual(profile_a, profile_b)
+        self.assertTrue(security.verify_signed_session_id(profile_a, "user-a"))
+        self.assertFalse(security.verify_signed_session_id(profile_a, "user-b"))
+
     def test_account_token_cannot_read_another_accounts_signed_session(self):
         from fastapi import Request
         from fastapi.security import HTTPAuthorizationCredentials
