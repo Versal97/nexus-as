@@ -192,6 +192,29 @@ jobs:
           print("PASS: live VERSAL functional self-model, persistent state schema and explicit consciousness boundaries.")
           '
 
+          omega_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/meta-architecture/status")"
+
+          printf '%s' "$omega_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          assert payload.get("engine") == "VERSAL OMEGA META-ARCHITECTURE", payload
+          assert payload.get("version") == "1.1.0", payload
+          assert payload.get("available") is True, payload
+          assert payload.get("chat_integration") == "enabled", payload
+          assert payload.get("integration_scope") == "main_chat_instruction_protocol", payload
+          layers = {item.get("id") for item in payload.get("layers", [])}
+          expected = {"metacognition", "epistemology", "causality", "world_models", "possibility", "self_evolution", "governance"}
+          assert layers == expected, payload
+          governance = payload.get("governance") or {}
+          assert governance.get("production_mutation") is False, payload
+          assert governance.get("human_approval_required_for_changes") is True, payload
+          print("PASS: live VERSAL OMEGA is deployed, registered and integrated into main chat.")
+          '
+
           intelligence_json=""
           ready=0
           for attempt in $(seq 1 24); do
