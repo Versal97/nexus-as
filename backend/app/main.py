@@ -1295,6 +1295,80 @@ def animate_image(
         "animation_type": "camera_motion",
     }
 
+@app.post("/v1/documents/archive/preview", dependencies=[Depends(auth)])
+def preview_zip_archive(file: UploadFile = File(...)):
+    """List a ZIP's safe, supported document members and preview readable text."""
+    filename = (file.filename or "").replace("\\\\", "/").rsplit("/", 1)[-1]
+    if not filename.lower().endswith(".zip"):
+        raise HTTPException(415, "Для просмотра содержимого требуется ZIP-архив.")
+    content = file.file.read(MAX_DOCUMENT_BYTES + 1)
+    if len(content) > MAX_DOCUMENT_BYTES:
+        raise HTTPException(413, "Файл больше 40 МБ.")
+    if not content:
+        raise HTTPException(400, "ZIP-архив пуст.")
+    try:
+        members = extract_zip_members(content)
+        entries = []
+        for member_name, extension, member_data in members:
+            text_preview = None
+            if extension in {"txt", "md"}:
+                try:
+                    text_preview = member_data.decode("utf-8-sig")[:20000]
+                except UnicodeDecodeError:
+                    text_preview = "Текстовый файл не в кодировке UTF-8; его можно извлечь отдельно."
+            elif extension == "docx":
+                text_preview = extract_docx_text(member_data)[:20000]
+            elif extension in {"csv", "xlsx", "pptx"}:
+                text_preview = extract_tabular_or_presentation_text(extension, member_data)[:20000]
+            elif extension == "pdf":
+                text_preview = "PDF включён в архив. Его можно извлечь отдельно или отправить архив на анализ ИИ."
+            entries.append({
+                "name": member_name,
+                "format": extension,
+                "size": len(member_data),
+                "preview": text_preview,
+            })
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"filename": filename, "entries": entries, "count": len(entries),
+            "expanded_bytes": sum(item["size"] for item in entries)}
+
+
+@app.post("/v1/documents/archive/extract", dependencies=[Depends(auth)])
+def extract_zip_archive_member(
+    file: UploadFile = File(...),
+    member_path: str = Form(..., max_length=1024),
+):
+    """Safely extract one supported ZIP member as a download; never writes to disk."""
+    filename = (file.filename or "").replace("\\\\", "/").rsplit("/", 1)[-1]
+    if not filename.lower().endswith(".zip"):
+        raise HTTPException(415, "Для извлечения требуется ZIP-архив.")
+    content = file.file.read(MAX_DOCUMENT_BYTES + 1)
+    if len(content) > MAX_DOCUMENT_BYTES:
+        raise HTTPException(413, "Файл больше 40 МБ.")
+    try:
+        members = extract_zip_members(content)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    selected = next((item for item in members if item[0] == member_path), None)
+    if not selected:
+        raise HTTPException(404, "Файл не найден в архиве или его формат не поддерживается.")
+    name, extension, member_data = selected
+    media_types = {
+        "pdf": "application/pdf", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "txt": "text/plain; charset=utf-8", "md": "text/markdown; charset=utf-8",
+        "csv": "text/csv; charset=utf-8", "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    }
+    safe_name = name.rsplit("/", 1)[-1].replace('"', "")
+    headers = {
+        "Content-Disposition": "attachment; filename*=UTF-8''" + urllib.parse.quote(safe_name),
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+    }
+    return Response(content=member_data, media_type=media_types[extension], headers=headers)
+
+
 @app.post("/v1/documents/preview", dependencies=[Depends(auth)])
 def preview_document(file: UploadFile = File(...)):
     """Return bounded, extracted office text for an in-browser preview; never calls an AI provider."""
