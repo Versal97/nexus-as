@@ -59,6 +59,60 @@
  }
  accountLogin?.addEventListener('click',()=>accountAction('login'));
  accountRegister?.addEventListener('click',()=>accountAction('register'));
+
+ const accountSection=document.querySelector('.account-auth');
+ const forgotButton=document.createElement('button');
+ forgotButton.type='button';forgotButton.className='secondary';
+ forgotButton.id='accountForgotPassword';forgotButton.textContent='Забыли пароль?';
+ const resetPassword=document.createElement('input');
+ resetPassword.type='password';resetPassword.autocomplete='new-password';
+ resetPassword.minLength=12;resetPassword.maxLength=256;
+ resetPassword.placeholder='Новый пароль — не менее 12 символов';
+ resetPassword.setAttribute('aria-label','Новый пароль');resetPassword.hidden=true;
+ const resetButton=document.createElement('button');
+ resetButton.type='button';resetButton.className='send';
+ resetButton.textContent='Сохранить новый пароль';resetButton.hidden=true;
+ if(accountSection&&accountStatus)accountStatus.before(forgotButton,resetPassword,resetButton);
+ function getServer(){
+  const value=(serverInput?.value||localStorage.getItem('nexus_server')||DEFAULT_API_SERVER).trim().replace(/\\/+$/,'');
+  let parsed;try{parsed=new URL(value);}catch{throw new Error('Укажи корректный адрес сервера.');}
+  if(parsed.protocol!=='https:'&&parsed.hostname!=='localhost'&&parsed.hostname!=='127.0.0.1')throw new Error('Адрес сервера должен использовать HTTPS.');
+  return value;
+ }
+ forgotButton.addEventListener('click',async()=>{
+  let server;try{server=getServer();}catch(e){setStatus(e.message);return;}
+  const email=(accountEmail?.value||'').trim();
+  if(!email){setStatus('Сначала введи электронную почту аккаунта.');return;}
+  forgotButton.disabled=true;setStatus('Отправляю запрос на восстановление…');
+  try{
+   const response=await fetch(server+'/v1/auth/request-password-reset',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({email}),cache:'no-store'});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data.detail||'Не удалось отправить запрос.');
+   setStatus(data.message||'Если аккаунт существует, письмо будет отправлено.');
+  }catch(e){setStatus(e.message||'Восстановление временно недоступно.');}
+  finally{forgotButton.disabled=false;}
+ });
+ const resetToken=new URLSearchParams(location.search).get('reset_token');
+ if(resetToken){
+  forgotButton.hidden=true;resetPassword.hidden=false;resetButton.hidden=false;
+  setStatus('Создай новый пароль для аккаунта.');
+  resetButton.addEventListener('click',async()=>{
+   let server;try{server=getServer();}catch(e){setStatus(e.message);return;}
+   const password=resetPassword.value;
+   if(password.length<12){setStatus('Новый пароль должен содержать не менее 12 символов.');return;}
+   resetButton.disabled=true;setStatus('Меняю пароль…');
+   try{
+    const response=await fetch(server+'/v1/auth/reset-password',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({token:resetToken,password}),cache:'no-store'});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.detail||'Ссылка недействительна или истекла.');
+    resetPassword.value='';resetPassword.hidden=true;resetButton.hidden=true;
+    history.replaceState({},document.title,location.pathname+location.hash);
+    setStatus('Пароль изменён. Все прежние входы отключены. Войди с новым паролем.');
+   }catch(e){setStatus(e.message||'Не удалось изменить пароль.');}
+   finally{resetButton.disabled=false;}
+  });
+ }
+
  const savedAccount=localStorage.getItem('nexus_account_email');
  if(savedAccount&&accountStatus)accountStatus.textContent='Аккаунт подключён: '+savedAccount;
  if(accountLogout&&savedAccount)accountLogout.hidden=false;
