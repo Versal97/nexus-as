@@ -1,7 +1,7 @@
 import unittest
 
 from backend.app.superintelligence import (
-    CAPABILITIES, CausalEdge, SuperAssessmentIn, _validate_causal_graph, assess,
+    CAPABILITIES, CausalEdge, SuperAssessmentIn, _validate_causal_graph, assess, evaluate_logic_expression,
 )
 
 
@@ -48,6 +48,34 @@ class SuperintelligenceArchitectureTests(unittest.TestCase):
         ))
         self.assertEqual(result["counterfactual_scenarios"][0]["risk_count"], 1)
         self.assertIn("not outcome predictions", result["counterfactual_scenarios"][0]["comparison_note"])
+
+    def test_logic_engine_recognizes_tautology(self):
+        result = evaluate_logic_expression("A OR NOT A")
+        self.assertTrue(result["tautology"])
+        self.assertTrue(result["satisfiable"])
+
+    def test_logic_engine_recognizes_contradiction(self):
+        result = evaluate_logic_expression("A AND NOT A")
+        self.assertTrue(result["contradiction"])
+        self.assertFalse(result["satisfiable"])
+
+    def test_logic_engine_respects_implication_precedence(self):
+        result = evaluate_logic_expression("A AND B -> A")
+        self.assertTrue(result["tautology"])
+
+    def test_logic_engine_returns_truth_table_when_requested(self):
+        result = evaluate_logic_expression("(A AND B) OR C", include_truth_table=True)
+        self.assertEqual(result["assignment_count"], 8)
+        self.assertEqual(len(result["truth_table"]), 8)
+
+    def test_logic_engine_rejects_malformed_expression(self):
+        with self.assertRaises(ValueError):
+            evaluate_logic_expression("A AND (B OR")
+
+    def test_logic_engine_rejects_oversized_truth_table(self):
+        expression = " AND ".join(f"V{i}" for i in range(9))
+        with self.assertRaises(ValueError):
+            evaluate_logic_expression(expression, include_truth_table=True)
 
     def test_governance_blocks_side_effects(self):
         result = assess(SuperAssessmentIn(objective="Проверить план"))
