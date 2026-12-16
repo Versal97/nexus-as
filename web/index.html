@@ -153,13 +153,7 @@
     <button id="createClip" class="studio-primary" type="button">▶ Создать видеосцену MP4</button><div id="clipResult" class="studio-result" aria-live="polite"></div>
     <p class="studio-note">Seedance 2.5 поддерживает видео до 30 секунд. Стоимость списывается Runway за генерацию; проверь баланс перед запуском. 4K стоит значительно дороже.</p>
    </section>  </div>
-  <div class="tools-section-label">ДОКУМЕНТЫ</div>
-  <div class="tools-doc-row">
-   <label class="tool-menu-item file-picker"><span>▤</span><b>Выбрать документ</b><small>PDF, DOCX, TXT, MD, CSV, XLSX, PPTX, ZIP</small><input id="documentFile" type="file" accept=".pdf,.docx,.txt,.md,.csv,.xlsx,.pptx,.zip,application/zip,application/x-zip-compressed,application/pdf,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation"></label>
-   <button id="analyzeDocument" class="tool-menu-item" type="button" disabled><span>⌕</span><b>Анализировать</b><small>Разобрать содержимое</small></button>
-  </div>
-  <div class="tool-menu-files"><span id="selectedImage" class="document-name"></span><span id="selectedDocument" class="document-name"></span></div>
-  <div class="tools-section-label">ГОЛОСОВОЙ РЕЖИМ</div>
+  <div class="tools-section-label">ОТПРАВКА ФАЙЛОВ</div>\n  <p class="media-note">Прикрепи один или несколько документов кнопкой 📄 рядом с полем сообщения. Напиши вопрос и нажми «Отправить» — файлы уйдут вместе с сообщением.</p>\n  <div class="tools-section-label">ГОЛОСОВОЙ РЕЖИМ</div>
   <section class="voice-dock" aria-label="Голосовой режим">
  <div class="voice-dock-top"><div class="voice-dock-title"><span class="voice-pulse" aria-hidden="true"></span><b>Голосовой режим</b><small id="voiceStatus" role="status">Готов к разговору</small></div></div>
  <div class="voice-dock-options"><label class="voice-auto"><input id="voiceAutoSpeak" type="checkbox" checked><span>Озвучивать ответы</span></label><label class="voice-choice">Голос<select id="voiceSelect" aria-label="Выбор голоса"><option value="coral">Coral — мягкий</option><option value="alloy">Alloy — нейтральный</option><option value="ash">Ash — низкий</option><option value="ballad">Ballad — выразительный</option><option value="echo">Echo</option><option value="fable">Fable</option><option value="onyx">Onyx — глубокий</option><option value="nova">Nova</option><option value="sage">Sage</option><option value="shimmer">Shimmer</option><option value="verse">Verse</option></select></label></div>
