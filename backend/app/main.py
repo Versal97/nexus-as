@@ -146,7 +146,8 @@ def startup():
                 "Set NEXUS_DB_PATH=/var/data/nexus_memory.sqlite3 and attach a disk at /var/data."
             )
 
-app.include_router(identity_router)\napp.include_router(render_control_router)
+app.include_router(identity_router)
+app.include_router(render_control_router)
 app.include_router(self_learning_router)
 app.include_router(learning_evaluation_router)
 app.include_router(agent_router)
