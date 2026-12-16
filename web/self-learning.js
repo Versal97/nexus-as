@@ -13,6 +13,8 @@
   const interval=document.getElementById('learningInterval');
   const saveSchedule=document.getElementById('saveLearningSchedule');
   const scheduleInfo=document.getElementById('learningScheduleInfo');
+  const auditButton=document.getElementById('runLearningAudit');
+  const auditReport=document.getElementById('learningAuditReport');
   const config=()=>({server:(localStorage.getItem('nexus_server')||'https://nexus-ai-api-5zcj.onrender.com').replace(/\/+$/,''),token:localStorage.getItem('nexus_token')||''});
   const session=()=>typeof sessionId==='string'?sessionId:'';
   const setStatus=(message,isError=false)=>{status.textContent=message;status.dataset.state=isError?'error':'ok';};
@@ -159,7 +161,43 @@
     }catch(error){setStatus(error.message||'Не удалось запустить анализ.',true);}
     finally{run.disabled=false;refresh.disabled=false;}
   });
+  async function loadAuditHistory(){
+    if(!auditReport)return;
+    try{
+      const data=await request('/v1/learning/evaluations?session_id='+encodeURIComponent(session()||'default')+'&limit=5');
+      auditReport.replaceChildren();
+      const items=Array.isArray(data.items)?data.items:[];
+      if(!items.length){const empty=document.createElement('p');empty.className='learning-empty';empty.textContent='Отчётов пока нет. Запусти оценку качества диалога.';auditReport.append(empty);return;}
+      const labels={clarity:'Ясность',relevance:'Соответствие запросу',reasoning:'Рассуждение',calibration:'Работа с неопределённостью',usefulness:'Полезность'};
+      for(const item of items){
+        const card=document.createElement('article');card.className='learning-proposal';
+        const title=document.createElement('strong');title.textContent='Качество диалога: '+item.overall_score+'/100';
+        const date=document.createElement('small');date.textContent=item.created_at?new Date(item.created_at+'Z').toLocaleString('ru-RU'):'';
+        const scores=document.createElement('p');scores.className='learning-content';
+        scores.textContent=Object.entries(item.scores||{}).map(([key,value])=>(labels[key]||key)+': '+value+'/100').join(' · ');
+        card.append(title,date,scores);
+        if(item.summary){const summary=document.createElement('p');summary.className='learning-rationale';summary.textContent=item.summary;card.append(summary);}
+        for(const [key,label] of [['strengths','Сильные стороны'],['improvements','Что улучшить']]){
+          if(Array.isArray(item[key])&&item[key].length){const line=document.createElement('p');line.className='learning-rationale';line.textContent=label+': '+item[key].join('; ');card.append(line);}
+        }
+        auditReport.append(card);
+      }
+    }catch(error){
+      auditReport.replaceChildren();
+      const empty=document.createElement('p');empty.className='learning-empty';empty.textContent=error.message||'Не удалось загрузить отчёты.';auditReport.append(empty);
+    }
+  }
+  auditButton?.addEventListener('click',async()=>{
+    if(!window.confirm('Оценить последние сообщения этого диалога? Они будут переданы настроенному AI-провайдеру после маскировки распространённых секретов и контактных данных. Сам отчёт не меняет память или поведение модели.'))return;
+    auditButton.disabled=true;
+    const original=auditButton.textContent;auditButton.textContent='Оцениваю диалог…';
+    try{
+      const data=await request('/v1/learning/evaluate',{method:'POST',body:JSON.stringify({session_id:session()||'default',message_limit:20})});
+      setStatus(data.note||'Оценка завершена.');await loadAuditHistory();
+    }catch(error){setStatus(error.message||'Не удалось оценить диалог.',true);}
+    finally{auditButton.disabled=false;auditButton.textContent=original;}
+  });
   refresh.addEventListener('click',loadProposals);
   filter.addEventListener('change',loadProposals);
-  window.versalRefreshSelfLearning=()=>{loadProposals();loadSchedule();loadVersions();};
+  window.versalRefreshSelfLearning=()=>{loadProposals();loadSchedule();loadVersions();loadAuditHistory();};
 })();
