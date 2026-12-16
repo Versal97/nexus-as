@@ -120,7 +120,7 @@ class SuperintelligenceArchitectureTests(unittest.TestCase):
     def test_continual_learning_registry_reflects_curated_data_gate_and_gpu_limit(self):
         item = next(item for item in CAPABILITIES if item["id"] == "continual_learning")
         self.assertEqual(item["status"], "partial")
-        self.assertIn("consent-gated", item["basis"])
+        self.assertIn("consent-gated", item["basis"].casefold())
         self.assertIn("CUDA training environment", item["limitation"])
         self.assertIn("actual training run", item["limitation"])
 
