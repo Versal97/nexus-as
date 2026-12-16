@@ -10,7 +10,7 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         self.assertIn('id="attachFile"', html)
         self.assertIn('id="chatFileInput"', html)
-        self.assertIn('.pdf,.docx,.txt,.md,.csv,.xlsx,.pptx', html)
+        self.assertIn('.pdf,.docx,.txt,.md,.csv,.xlsx,.pptx,.zip', html)
 
     def test_chat_uploads_document_through_authenticated_analysis_endpoint(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
@@ -27,7 +27,7 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
 
     def test_client_enforces_supported_extensions_and_forty_megabyte_limit(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-        self.assertIn("['pdf','docx','txt','md','csv','xlsx','pptx']", app)
+        self.assertIn("['pdf','docx','txt','md','csv','xlsx','pptx','zip']", app)
         self.assertIn("attachedFile.size>40*1024*1024", app)
         self.assertIn("Файл больше 40 МБ", app)
 
@@ -38,6 +38,16 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         extractor = (ROOT / "backend" / "app" / "document_extractors.py").read_text(encoding="utf-8")
         for marker in ("def _extract_csv", "def _extract_xlsx", "def _extract_pptx"):
             self.assertIn(marker, extractor)
+
+
+    def test_zip_archives_are_enabled_with_safe_member_extraction(self):
+        main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
+        extractor = (ROOT / "backend" / "app" / "document_extractors.py").read_text(encoding="utf-8")
+        self.assertIn('"zip"', main)
+        self.assertIn("extract_zip_members", main)
+        self.assertIn("extract_docx_text", extractor)
+        self.assertIn("MAX_ZIP_FILES = 20", extractor)
+        self.assertIn("MAX_ZIP_TOTAL_BYTES = 80 * 1024 * 1024", extractor)
 
 
 if __name__ == "__main__":
