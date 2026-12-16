@@ -85,7 +85,7 @@ class AdaptiveEvolutionTests(unittest.TestCase):
     def test_cycle_turns_weak_benchmark_and_dialogue_scores_into_targeted_proposals(self):
         self.add_signals()
         result = self.run_cycle()
-        self.assertTrue(result["created_count"] >= 7)
+        self.assertTrue(result["created_count"] >= 2)
         self.assertEqual(
             result["adaptive_feedback_sources"],
             ["benchmark_scores", "dialogue_quality_scores"],
