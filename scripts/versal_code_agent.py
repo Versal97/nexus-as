@@ -60,12 +60,13 @@ def validate_patch_structure(patch):
     active_path = None
     saw_old = False
     saw_new = False
+    in_hunk = False
 
     for line in patch.splitlines():
         if line.startswith("diff --git "):
             if active_path is not None and not (saw_old and saw_new):
                 raise ValueError("Incomplete unified-diff file headers.")
-            match = re.fullmatch(r"diff --git a/([^\\s]+) b/([^\\s]+)", line)
+            match = re.fullmatch(r"diff --git a/([^\s]+) b/([^\s]+)", line)
             if not match:
                 raise ValueError("Malformed or ambiguous diff path header.")
             old, new = match.groups()
@@ -77,25 +78,31 @@ def validate_patch_structure(patch):
             active_path = old
             saw_old = False
             saw_new = False
+            in_hunk = False
             continue
 
-        if line.startswith("--- "):
-            if active_path is None or saw_old:
+        if active_path is not None and not in_hunk and line.startswith("--- "):
+            if saw_old:
                 raise ValueError("Unexpected old-file header.")
-            old = line[4:].split("\\t", 1)[0]
+            old = line[4:].split("\t", 1)[0]
             if old != "a/" + active_path:
                 raise ValueError("Unified-diff old path does not match its diff header.")
             saw_old = True
             continue
 
-        if line.startswith("+++ "):
-            if active_path is None or not saw_old or saw_new:
+        if active_path is not None and not in_hunk and line.startswith("+++ "):
+            if not saw_old or saw_new:
                 raise ValueError("Unexpected new-file header.")
-            new = line[4:].split("\\t", 1)[0]
+            new = line[4:].split("\t", 1)[0]
             if new != "b/" + active_path:
                 raise ValueError("Unified-diff new path does not match its diff header.")
             saw_new = True
             continue
+
+        if line.startswith("@@"):
+            if not (saw_old and saw_new):
+                raise ValueError("Diff hunk is missing matching file headers.")
+            in_hunk = True
 
         if line.startswith(("GIT binary patch", "Binary files ", "new file mode ", "deleted file mode ", "rename from ", "rename to ", "copy from ", "copy to ", "old mode ", "new mode ")):
             raise ValueError("Only in-place text edits to existing files are allowed.")
@@ -107,7 +114,6 @@ def validate_patch_structure(patch):
     if len(changed) > MAX_CHANGED_FILES:
         raise ValueError("Patch exceeds the changed-file limit.")
     return changed
-
 
 def tracked_context():
     names = run(["git", "ls-files"]).stdout.splitlines()
