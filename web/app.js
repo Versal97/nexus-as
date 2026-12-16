@@ -443,44 +443,6 @@ async function runNextSteps(){
 }
 nextStepsBtn?.addEventListener('click',runNextSteps);
 
-function attachAnswerFeedback(messageNode,messageId,targetSession,alreadySubmitted=false){
- if(!messageNode||!messageId)return;
- const wrap=document.createElement('div');wrap.className='answer-feedback';
- const title=document.createElement('span');title.className='answer-feedback-title';
- title.textContent=alreadySubmitted?'Оценка сохранена — её можно изменить':'Оцени ответ VERSAL';
- const preference=document.createElement('select');preference.setAttribute('aria-label','Предпочитаемый стиль ответа');
- for(const [value,label] of [['','Стиль (необязательно)'],['concise','Кратко'],['detailed','Подробно'],['examples','С примерами'],['steps','По шагам'],['verify','С дополнительной проверкой']]){
-  preference.add(new Option(label,value));
- }
- const positive=document.createElement('button');positive.type='button';positive.textContent='👍 Полезно';
- const negative=document.createElement('button');negative.type='button';negative.textContent='👎 Не помогло';
- const status=document.createElement('small');status.setAttribute('role','status');
- async function submit(rating,button){
-  const {server,token}=config();
-  if(!server||!token){status.textContent='Подключи сервер, чтобы сохранить оценку.';return;}
-  positive.disabled=true;negative.disabled=true;preference.disabled=true;
-  status.textContent='Сохраняю оценку…';
-  try{
-   const response=await fetch(server+'/v1/feedback',{
-    method:'POST',
-    headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
-    body:JSON.stringify({session_id:targetSession,message_id:messageId,rating,preference:preference.value||null}),
-    cache:'no-store'
-   });
-   await responseJson(response);
-   status.textContent='Оценка сохранена. VERSAL учтёт повторяющиеся предпочтения в других диалогах.';
-   title.textContent='Спасибо за обратную связь';
-  }catch(error){
-   status.textContent='Не удалось сохранить оценку: '+(error.message||'ошибка сервера');
-   positive.disabled=false;negative.disabled=false;preference.disabled=false;
-  }
- }
- positive.addEventListener('click',()=>submit(5,positive));
- negative.addEventListener('click',()=>submit(2,negative));
- wrap.append(title,preference,positive,negative,status);
- messageNode.append(wrap);
-}
-
 async function loadHistory(){
   const {server,token}=config();
   const requestedSession=sessionId;
@@ -497,7 +459,6 @@ async function loadHistory(){
     if(data.items?.length){
       for(const item of data.items){
         const messageNode=bubble(item.content,item.role==='user'?'user':'assistant');
-        if(item.role==='assistant'&&item.message_id)attachAnswerFeedback(messageNode,item.message_id,requestedSession,Boolean(item.feedback_submitted));
       }
     }else{
       showWelcome();
@@ -1025,7 +986,6 @@ async function send(){
     if(buffer.trim())consumeBlock(buffer);
     if(!started)throw new Error('Модель не вернула текст. Проверь доступность модели и лимиты API.');
     if(!completed)console.warn('Поток завершился без маркера done; текст ответа сохранён.');
-    if(assistantMessageId)attachAnswerFeedback(waiting,assistantMessageId,requestSession,false);
     await speakAnswer(assistantAnswer);
   }catch(error){
     if(error.name==='AbortError'){
