@@ -10,7 +10,7 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         self.assertIn('id="attachFile"', html)
         self.assertIn('id="chatFileInput"', html)
-        self.assertIn('.pdf,.docx,.txt,.md,.csv,.xlsx,.pptx', html)
+        self.assertIn('.pdf,.docx,.txt,.md,.csv,.xlsx,.pptx,.zip', html)
 
     def test_chat_uploads_document_through_authenticated_analysis_endpoint(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
@@ -27,16 +27,17 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
 
     def test_client_enforces_supported_extensions_and_forty_megabyte_limit(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-        self.assertIn("['pdf','docx','txt','md','csv','xlsx','pptx']", app)
+        self.assertIn("['pdf','docx','txt','md','csv','xlsx','pptx','zip']", app)
         self.assertIn("attachedFile.size>40*1024*1024", app)
         self.assertIn("Файл больше 40 МБ", app)
 
     def test_spreadsheet_and_presentation_extractors_are_integrated(self):
         main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
         self.assertIn("extract_tabular_or_presentation_text", main)
+        self.assertIn("extract_zip_archive", main)
         self.assertIn('{"csv", "xlsx", "pptx"}', main)
         extractor = (ROOT / "backend" / "app" / "document_extractors.py").read_text(encoding="utf-8")
-        for marker in ("def _extract_csv", "def _extract_xlsx", "def _extract_pptx"):
+        for marker in ("def _extract_csv", "def _extract_xlsx", "def _extract_pptx", "def extract_zip_archive"):
             self.assertIn(marker, extractor)
 
 

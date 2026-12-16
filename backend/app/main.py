@@ -80,7 +80,7 @@ from .scientific_lab import router as scientific_lab_router, init_scientific_lab
 from .project_workspaces import router as project_workspaces_router, init_workspace_db, build_project_context
 from .profile_intelligence import init_profile_intelligence_db, record_profile_feedback, get_profile_feedback_preferences
 from .answer_verification import review_answer, verification_note
-from .document_extractors import extract_tabular_or_presentation_text
+from .document_extractors import extract_tabular_or_presentation_text, extract_zip_archive
 
 logger = logging.getLogger(__name__)
 
@@ -1307,22 +1307,39 @@ def analyze_document(
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
     extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-    if extension not in {"pdf", "docx", "txt", "md", "csv", "xlsx", "pptx"}:
-        raise HTTPException(415, "Поддерживаются PDF, DOCX, TXT, MD, CSV, XLSX и PPTX.")
+    if extension not in {"pdf", "docx", "txt", "md", "csv", "xlsx", "pptx", "zip"}:
+        raise HTTPException(415, "Поддерживаются PDF, DOCX, TXT, MD, CSV, XLSX, PPTX и ZIP.")
     content = file.file.read(MAX_DOCUMENT_BYTES + 1)
     if len(content) > MAX_DOCUMENT_BYTES:
         raise HTTPException(413, "Файл больше 40 МБ.")
     if not content:
         raise HTTPException(400, "Файл пуст.")
 
-    if extension == "pdf":
+    file_contents = []
+    if extension == "zip":
+        try:
+            archive_result = extract_zip_archive(content)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if archive_result["text"]:
+            file_contents.append({
+                "type": "input_text",
+                "text": "Текст из архива " + filename + ":\n" + archive_result["text"],
+            })
+        for pdf_name, pdf_bytes in archive_result["pdf_files"]:
+            file_contents.append({
+                "type": "input_file",
+                "filename": pdf_name.rsplit("/", 1)[-1],
+                "file_data": "data:application/pdf;base64," + base64.b64encode(pdf_bytes).decode("ascii"),
+            })
+    elif extension == "pdf":
         if not content.startswith(b"%PDF-"):
             raise HTTPException(400, "Файл не похож на корректный PDF.")
-        file_content = {
+        file_contents.append({
             "type": "input_file",
             "filename": filename,
             "file_data": "data:application/pdf;base64," + base64.b64encode(content).decode("ascii"),
-        }
+        })
     elif extension == "docx":
         try:
             with zipfile.ZipFile(BytesIO(content)) as archive:
@@ -1338,10 +1355,10 @@ def analyze_document(
         document_text = "\n".join(text for text in paragraphs if text)
         if not document_text:
             raise HTTPException(400, "В документе нет текста для анализа.")
-        file_content = {
+        file_contents.append({
             "type": "input_text",
             "text": "Текст документа " + filename + ":\n" + document_text,
-        }
+        })
     elif extension in {"csv", "xlsx", "pptx"}:
         try:
             document_text = extract_tabular_or_presentation_text(extension, content)
@@ -1349,10 +1366,10 @@ def analyze_document(
             raise HTTPException(400, str(exc)) from exc
         if not document_text.strip():
             raise HTTPException(400, "В файле нет текста для анализа.")
-        file_content = {
+        file_contents.append({
             "type": "input_text",
             "text": "Содержимое файла " + filename + ":\n" + document_text,
-        }
+        })
     else:
         try:
             document_text = content.decode("utf-8-sig")
@@ -1360,12 +1377,14 @@ def analyze_document(
             raise HTTPException(400, "Текстовый файл должен быть в кодировке UTF-8.")
         if not document_text.strip():
             raise HTTPException(400, "В документе нет текста для анализа.")
-        file_content = {
+        file_contents.append({
             "type": "input_text",
             "text": "Текст документа " + filename + ":\n" + document_text,
-        }
+        })
 
-    if file_content["type"] == "input_text" and len(file_content["text"]) > MAX_DOCUMENT_TEXT_CHARS:
+    if not file_contents:
+        raise HTTPException(400, "В файле нет содержимого для анализа.")
+    if sum(len(item.get("text", "")) for item in file_contents) > MAX_DOCUMENT_TEXT_CHARS:
         raise HTTPException(413, "В документе больше 100 000 символов.")
     try:
         result = client.responses.create(
@@ -1380,7 +1399,7 @@ def analyze_document(
                 "role": "user",
                 "content": [
                     {"type": "input_text", "text": prompt.strip() or "Кратко проанализируй документ и выдели ключевые выводы."},
-                    file_content,
+                    *file_contents,
                 ],
             }],
             max_output_tokens=1500,

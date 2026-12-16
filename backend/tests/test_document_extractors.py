@@ -2,7 +2,7 @@ import io
 import zipfile
 import unittest
 
-from backend.app.document_extractors import extract_tabular_or_presentation_text
+from backend.app.document_extractors import extract_tabular_or_presentation_text, extract_zip_archive
 
 
 def make_archive(entries):
@@ -43,6 +43,34 @@ class DocumentExtractorTests(unittest.TestCase):
     def test_rejects_csv_over_text_limit(self):
         with self.assertRaises(ValueError):
             extract_tabular_or_presentation_text("csv", ("x" * 100001).encode())
+
+    def test_zip_extracts_multiple_supported_text_documents(self):
+        content = make_archive({
+            "folder/notes.txt": "Important note",
+            "data.csv": "name,score\nAda,98\\n",
+        })
+        result = extract_zip_archive(content)
+        self.assertEqual(result["files_count"], 2)
+        self.assertIn("Important note", result["text"])
+        self.assertIn("Ada", result["text"])
+        self.assertEqual(result["pdf_files"], [])
+
+    def test_zip_rejects_nested_archives(self):
+        content = make_archive({"inner.zip": b"PK\x03\x04"})
+        with self.assertRaisesRegex(ValueError, "Вложенные ZIP"):
+            extract_zip_archive(content)
+
+    def test_zip_rejects_path_traversal(self):
+        content = make_archive({"../outside.txt": "no"})
+        with self.assertRaises(ValueError):
+            extract_zip_archive(content)
+
+    def test_zip_preserves_pdf_for_model_analysis(self):
+        content = make_archive({"report.pdf": b"%PDF-1.7\nbody"})
+        result = extract_zip_archive(content)
+        self.assertEqual(result["files_count"], 1)
+        self.assertEqual(result["pdf_files"][0][0], "report.pdf")
+        self.assertTrue(result["pdf_files"][0][1].startswith(b"%PDF-"))
 
 
 if __name__ == "__main__":
