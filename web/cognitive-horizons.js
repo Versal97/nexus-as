@@ -52,4 +52,38 @@ planButton.addEventListener('click',async()=>{
  catch(error){setStatus('Не удалось построить план: '+error.message);}
  finally{planButton.disabled=false;}
 });
+
+async function loadWorkflow(){
+ const id=$('horizonsWorkflowId').value.trim();if(!id){setStatus('Укажи ID рабочего процесса.');return;}
+ try{const data=await request('/v1/horizons/workflows/'+encodeURIComponent(id)+'?session_id=default');renderWorkflow(data);setStatus('Рабочий процесс загружен. Следующий этап: '+(data.next_stage??'нет')+'.');}
+ catch(error){setStatus('Не удалось загрузить процесс: '+error.message);}
+}
+function renderWorkflow(data){
+ const box=$('horizonsWorkflowState');box.replaceChildren();
+ box.append(node('h4','','Состояние процесса · '+data.status));
+ box.append(node('p','', 'Завершено этапов: '+data.checkpoints.length+' из 7. Текущий этап: '+data.current_stage+'. Следующий: '+(data.next_stage??'нет')+'.'));
+ for(const item of data.checkpoints||[]){const card=node('article','horizon-card');card.append(node('strong','',item.stage+'. '+item.name),node('p','',item.status+' · '+(item.artifact_type||'решение')),node('small','',item.note||''));box.append(card);}
+ box.hidden=false;
+ if(data.next_stage)$('horizonsWorkflowStage').value=String(data.next_stage);
+}
+$('horizonsWorkflowCreate').addEventListener('click',async()=>{
+ const objective=$('horizonsObjective').value.trim();if(objective.length<3){setStatus('Сначала введи цель.');return;}
+ const button=$('horizonsWorkflowCreate');button.disabled=true;setStatus('Создаю сохраняемый рабочий процесс…');
+ try{const data=await request('/v1/horizons/workflows',{method:'POST',body:JSON.stringify({session_id:'default',objective,context:$('horizonsContext').value,evidence:$('horizonsEvidence').value.split(/\n+/).map(x=>x.trim()).filter(Boolean).slice(0,30),constraints:[],stakes:$('horizonsStakes').value})});
+ $('horizonsWorkflowId').value=data.workflow_id;renderWorkflow(data);setStatus('Рабочий процесс создан. Исследование и другие действия не запускались автоматически.');}
+ catch(error){setStatus('Не удалось создать процесс: '+error.message);}
+ finally{button.disabled=false;}
+});
+$('horizonsWorkflowRefresh').addEventListener('click',loadWorkflow);
+$('horizonsWorkflowCheckpoint').addEventListener('click',async()=>{
+ const id=$('horizonsWorkflowId').value.trim();if(!id){setStatus('Сначала создай или загрузи рабочий процесс.');return;}
+ const stage=Number($('horizonsWorkflowStage').value),decision=$('horizonsWorkflowDecision').value;
+ const body={session_id:'default',stage,artifact_id:$('horizonsWorkflowArtifact').value.trim(),note:$('horizonsWorkflowNote').value.trim()};
+ if(stage===7){if(!decision){setStatus('Для этапа 7 выбери решение человека.');return;}body.decision=decision;}
+ else if(decision){setStatus('Решение approve/reject допустимо только на этапе 7.');return;}
+ const button=$('horizonsWorkflowCheckpoint');button.disabled=true;
+ try{const data=await request('/v1/horizons/workflows/'+encodeURIComponent(id)+'/checkpoint',{method:'POST',body:JSON.stringify(body)});renderWorkflow(data);setStatus(data.note||'Этап зафиксирован.');}
+ catch(error){setStatus('Этап не принят: '+error.message);}
+ finally{button.disabled=false;}
+});
 })();
