@@ -66,7 +66,7 @@ function unlockVoiceAudio(){
   if(voiceAudioContext.state==='suspended')voiceAudioContext.resume().catch(()=>{});
  }catch(error){console.warn('Не удалось подготовить аудиовывод:',error)}
 }
-voiceSelect?.addEventListener('change',()=>{storageSet(voiceChoiceKey,voiceSelect.value);const profile=voiceSelect.value.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===voiceSelect.value):null;if(profile)applyVoiceProfile(profile)});
+voiceSelect?.addEventListener('change',()=>{storageSet(voiceChoiceKey,voiceSelect.value);const profile=voiceSelect.value.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===voiceSelect.value):null;if(profile)applyVoiceProfile(profile);else if(voiceEngineSelect){voiceEngineSelect.value='openai';updateVoiceSettingsLabels()}});
 
 let customVoiceProfiles=[];
 async function refreshCustomVoiceProfiles(){
@@ -85,6 +85,7 @@ async function refreshCustomVoiceProfiles(){
   if([...voiceSelect.options].some(option=>option.value===saved))voiceSelect.value=saved;
   const selectedProfile=customVoiceProfiles.find(item=>'custom:'+item.id===voiceSelect.value);
   if(selectedProfile)applyVoiceProfile(selectedProfile);
+  else if(voiceEngineSelect?.value==='elevenlabs'){voiceEngineSelect.value='openai';updateVoiceSettingsLabels(false);}
  }catch(error){console.info('Список собственных голосов пока недоступен:',error.message||error)}
 }
 refreshCustomVoiceProfiles();
@@ -199,6 +200,9 @@ async function designElevenLabsVoice(server,token,name,description){
  return {name,pending:true};
 }
 voicePreviewButton?.addEventListener('click',()=>{
+ const selected=voiceSelect?.value||'coral';
+ const profile=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;
+ if(readVoiceSettings().engine==='elevenlabs'&&!profile?.eleven_voice_id){if(voiceCreateStatus)voiceCreateStatus.textContent='Сначала создай голос ElevenLabs и сохрани понравившийся вариант.';return;}
  unlockVoiceAudio();
  speakAnswer('Здравствуйте! Это голос, который выбран сейчас в VERSAL AI. Я могу отвечать тебе этим голосом в голосовом режиме.',true);
 });
