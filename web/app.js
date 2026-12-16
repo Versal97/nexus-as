@@ -472,7 +472,9 @@ const memoryStorageKey=()=>storageGet('nexus_account_email')
   ? 'versal_permanent_memory_account_'+storageGet('nexus_account_email').toLowerCase()
   : 'versal_permanent_memory';
 const memorySessionId=()=>storageGet('nexus_profile_session_id')||'profile';
-const feedbackStorageKey='versal_feedback_preferences';
+const feedbackStorageKey=()=>storageGet('nexus_account_email')
+  ? 'versal_feedback_preferences_account_'+storageGet('nexus_account_email').toLowerCase()
+  : 'versal_feedback_preferences';
 function readMemoryItems(){
   try{const items=JSON.parse(storageGet(memoryStorageKey())||'[]');return Array.isArray(items)?items.filter(item=>item&&typeof item.content==='string').slice(0,100):[]}
   catch{return []}
@@ -617,7 +619,7 @@ async function saveMemoryToCloud(content){
   return true;
 }
 function readFeedbackPreferences(){
-  try{const items=JSON.parse(storageGet(feedbackStorageKey)||'[]');return Array.isArray(items)?items.filter(item=>['concise','detailed','examples','steps','verify'].includes(item)).slice(0,10):[]}
+  try{const items=JSON.parse(storageGet(feedbackStorageKey())||'[]');return Array.isArray(items)?items.filter(item=>['concise','detailed','examples','steps','verify'].includes(item)).slice(0,10):[]}
   catch{return []}
 }
 $('#saveMemory')?.addEventListener('click',async()=>{
