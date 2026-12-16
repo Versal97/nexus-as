@@ -20,10 +20,26 @@ jobs:
           set -euo pipefail
           test -n "$VERSAL_API_URL" || { echo 'Missing VERSAL_API_URL secret'; exit 1; }
           test -n "$VERSAL_API_TOKEN" || { echo 'Missing VERSAL_API_TOKEN secret'; exit 1; }
-          curl --fail-with-body --silent --show-error --retry 2 \
+          learning_json="$(curl --fail-with-body --silent --show-error --retry 2 \
             -X POST "${VERSAL_API_URL%/}/v1/learning/run-due" \
             -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
-            -H "Accept: application/json"
+            -H "Accept: application/json")"
+          printf '%s' "$learning_json" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          results = payload.get("results", [])
+          failed = sum(1 for item in results if item.get("status") != "ok")
+          successful = sum(1 for item in results if item.get("status") == "ok")
+          created = sum(int(item.get("created", 0) or 0) for item in results)
+          processed = int(payload.get("processed", 0) or 0)
+          print(
+              "VERSAL learning cycle: "
+              f"processed={processed}, successful={successful}, "
+              f"failed={failed}, proposals_created={created}"
+          )
+          if failed:
+              raise SystemExit("One or more scheduled learning cycles failed")
+          '
 
           registry_json="$(curl --fail-with-body --silent --show-error --retry 2 \
             -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
