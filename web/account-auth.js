@@ -6,6 +6,28 @@
  const accountRegister=document.getElementById('accountRegister');
  const accountLogout=document.getElementById('accountLogout');
  const serverInput=document.getElementById('server');
+ const passwordInput=document.getElementById('accountPassword');
+ if(passwordInput){
+  const wrapper=document.createElement('span');
+  wrapper.className='password-input-wrap';
+  passwordInput.parentNode.insertBefore(wrapper,passwordInput);
+  wrapper.appendChild(passwordInput);
+  const toggle=document.createElement('button');
+  toggle.type='button';
+  toggle.className='password-visibility-toggle';
+  toggle.setAttribute('aria-label','Показать пароль');
+  toggle.setAttribute('aria-pressed','false');
+  toggle.title='Показать пароль';
+  toggle.innerHTML='<svg class="password-eye password-eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="password-eye password-eye-closed" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7s-3.6 7-10 7a10 10 0 0 1-4-.8"/></svg>';
+  toggle.addEventListener('click',()=>{
+   const visible=passwordInput.type==='password';
+   passwordInput.type=visible?'text':'password';
+   toggle.setAttribute('aria-label',visible?'Скрыть пароль':'Показать пароль');
+   toggle.setAttribute('aria-pressed',String(visible));
+   toggle.title=visible?'Скрыть пароль':'Показать пароль';
+  });
+  wrapper.appendChild(toggle);
+ }
  const DEFAULT_API_SERVER='https://nexus-ai-api-5zcj.onrender.com';
  const setStatus=value=>{if(accountStatus)accountStatus.textContent=value;};
  async function accountAction(action){
