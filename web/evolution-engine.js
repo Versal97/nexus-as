@@ -223,7 +223,8 @@
   catch(error){message(error.message||'Не удалось запустить анализ.');}
   finally{button.disabled=false;}
  });
- $('refreshEvolutionEngine')?.addEventListener('click',load);\n $('refreshRecursiveEvolution')?.addEventListener('click',refreshRecursiveEvolution);
+ $('refreshEvolutionEngine')?.addEventListener('click',load);
+ $('refreshRecursiveEvolution')?.addEventListener('click',refreshRecursiveEvolution);
  $('runEvolutionCouncil')?.addEventListener('click',runEvolutionCouncil);
  loadExperiments();
  load();
