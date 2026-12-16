@@ -22,7 +22,7 @@ from PIL import Image, ImageOps
 from .config import OPENAI_API_KEY, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY, DB_PATH
 from .config import TURSO_DATABASE_URL, TURSO_AUTH_TOKEN
 from .provider_errors import provider_error_detail
-from .security import auth, backup_auth, router as identity_router, init_identity_db
+from .security import auth, backup_auth, router as identity_router, init_identity_db, create_signed_session_id
 from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories, select_relevant_history
 from .dialogue_intelligence import build_dialogue_guidance, augment_history_with_semantic_context
@@ -372,10 +372,13 @@ def chat(body: ChatIn, principal: dict = Depends(auth)):
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     with connect() as db:
         if principal.get("type") == "user":
+            profile_session_id = create_signed_session_id(
+                principal["user_id"], "0" * 32
+            )
             rows = db.execute(
-                "SELECT content FROM memories WHERE session_id = ? "
-                "ORDER BY id DESC LIMIT 30",
-                (body.session_id,),
+                "SELECT content FROM memories WHERE session_id IN (?, ?) "
+                "ORDER BY id DESC LIMIT 50",
+                (body.session_id, profile_session_id),
             ).fetchall()
         else:
             rows = db.execute(
