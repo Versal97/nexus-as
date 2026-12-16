@@ -47,7 +47,7 @@ class DocumentExtractorTests(unittest.TestCase):
     def test_zip_extracts_multiple_supported_text_documents(self):
         content = make_archive({
             "folder/notes.txt": "Important note",
-            "data.csv": "name,score\\nAda,98\\n",
+            "data.csv": "name,score\nAda,98\\n",
         })
         result = extract_zip_archive(content)
         self.assertEqual(result["files_count"], 2)
@@ -55,13 +55,18 @@ class DocumentExtractorTests(unittest.TestCase):
         self.assertIn("Ada", result["text"])
         self.assertEqual(result["pdf_files"], [])
 
+    def test_zip_rejects_nested_archives(self):
+        content = make_archive({"inner.zip": b"PK\x03\x04"})
+        with self.assertRaisesRegex(ValueError, "Вложенные ZIP"):
+            extract_zip_archive(content)
+
     def test_zip_rejects_path_traversal(self):
         content = make_archive({"../outside.txt": "no"})
         with self.assertRaises(ValueError):
             extract_zip_archive(content)
 
     def test_zip_preserves_pdf_for_model_analysis(self):
-        content = make_archive({"report.pdf": b"%PDF-1.7\\nbody"})
+        content = make_archive({"report.pdf": b"%PDF-1.7\nbody"})
         result = extract_zip_archive(content)
         self.assertEqual(result["files_count"], 1)
         self.assertEqual(result["pdf_files"][0][0], "report.pdf")
