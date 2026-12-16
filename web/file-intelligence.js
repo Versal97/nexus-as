@@ -197,7 +197,7 @@
   }
   async function previewZipDocument(doc,root){
     if(typeof getServer!=='function'||typeof getToken!=='function')throw new Error('Не удалось получить настройки подключения. Обнови страницу и войди в VERSAL.');
-    const server=getServer().replace(/\\/+$/,'');
+    const server=getServer().replace(/\/+$/,'');
     const token=getToken();
     if(!token)throw new Error('Для просмотра ZIP войди в аккаунт VERSAL.');
     status('Безопасно изучаю содержимое ZIP-архива…');
@@ -225,10 +225,10 @@
   async function downloadArchiveMember(doc,memberPath){
     if(typeof getServer!=='function'||typeof getToken!=='function')throw new Error('Не удалось получить настройки подключения.');
     const form=new FormData();form.append('file',doc.blob,doc.name);form.append('member_path',memberPath);
-    const response=await fetch(getServer().replace(/\\/+$/,'')+'/v1/documents/archive/extract',{method:'POST',headers:{Authorization:'Bearer '+getToken()},body:form,cache:'no-store'});
+    const response=await fetch(getServer().replace(/\/+$/,'')+'/v1/documents/archive/extract',{method:'POST',headers:{Authorization:'Bearer '+getToken()},body:form,cache:'no-store'});
     if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.detail||('Ошибка извлечения: HTTP '+response.status));}
     const blob=await response.blob();
-    const name=memberPath.replace(/\\\\/g,'/').split('/').pop()||'extracted-file';
+    const name=memberPath.split('/').pop()||'extracted-file';
     const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
     status('Файл извлечён из ZIP и подготовлен к скачиванию: '+name);
   }
