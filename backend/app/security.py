@@ -46,9 +46,13 @@ def init_identity_db():
                 email TEXT NOT NULL UNIQUE,
                 password_hash TEXT NOT NULL,
                 disabled INTEGER NOT NULL DEFAULT 0,
+                token_version INTEGER NOT NULL DEFAULT 0,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        user_columns = {row["name"] for row in db.execute("PRAGMA table_info(versal_users)")}
+        if "token_version" not in user_columns:
+            db.execute("ALTER TABLE versal_users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0")
         db.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS versal_users_email ON versal_users(email)"
         )
@@ -92,11 +96,18 @@ def _verify_password(password: str, encoded: str) -> bool:
         return False
 
 
+def _user_token_version(user_id: str) -> int:
+    with _db() as db:
+        row = db.execute("SELECT token_version FROM versal_users WHERE id = ?", (user_id,)).fetchone()
+    return int(row["token_version"]) if row else 0
+
+
 def _issue_access_token(user_id: str) -> str:
     now = int(time.time())
     return jwt.encode(
         {
             "sub": user_id,
+            "ver": _user_token_version(user_id),
             "typ": "access",
             "iat": now,
             "exp": now + ACCESS_TOKEN_TTL_SECONDS,
@@ -214,13 +225,14 @@ async def user_auth(
     token_id = str(payload["jti"])
     with _db() as db:
         row = db.execute(
-            "SELECT id, email, disabled FROM versal_users WHERE id = ?", (user_id,)
+            "SELECT id, email, disabled, token_version FROM versal_users WHERE id = ?", (user_id,)
         ).fetchone()
         revoked = db.execute(
             "SELECT 1 FROM versal_revoked_tokens WHERE jti = ? AND expires_at > ?",
             (token_id, int(time.time())),
         ).fetchone()
-    if not row or row["disabled"] or revoked:
+    if (not row or row["disabled"] or revoked
+            or int(payload.get("ver", 0)) != int(row["token_version"] if row else -1)):
         raise HTTPException(401, "Аккаунт не найден, отключён или выполнен выход")
     return {
         "user_id": row["id"],
