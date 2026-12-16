@@ -69,6 +69,11 @@
         if(action==='pick') $('#chatFileInput')?.click();
         if(action==='refresh') await refreshLibrary();
         if(action==='analyze') attachSelectedAndSend();
+        if(button.dataset.archiveMember) {
+          const doc=await getOne(button.dataset.archiveDoc);
+          if(!doc)throw new Error('Исходный архив не найден в библиотеке.');
+          await downloadArchiveMember(doc,button.dataset.archiveMember);
+        }
         if(button.dataset.doc) {
           const doc=await getOne(button.dataset.doc);
           if(!doc)return;
@@ -177,6 +182,8 @@
       reader.onerror=()=>status('Не удалось прочитать файл.');
       reader.readAsText(doc.blob);
       status('Текст загружается в просмотрщик.');
+    } else if(extension==='zip'){
+      await previewZipDocument(doc,root);
     } else if(['docx','xlsx','pptx'].includes(extension)){
       await previewOfficeDocument(doc,root,extension);
     } else {
@@ -187,6 +194,43 @@
       info.append(icon,text,download);root.append(info);
       status('Оригинал сохранён без изменений.');
     }
+  }
+  async function previewZipDocument(doc,root){
+    if(typeof getServer!=='function'||typeof getToken!=='function')throw new Error('Не удалось получить настройки подключения. Обнови страницу и войди в VERSAL.');
+    const server=getServer().replace(/\\/+$/,'');
+    const token=getToken();
+    if(!token)throw new Error('Для просмотра ZIP войди в аккаунт VERSAL.');
+    status('Безопасно изучаю содержимое ZIP-архива…');
+    const form=new FormData();form.append('file',doc.blob,doc.name);
+    const response=await fetch(server+'/v1/documents/archive/preview',{method:'POST',headers:{Authorization:'Bearer '+token},body:form,cache:'no-store'});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.detail||('Ошибка просмотра ZIP: HTTP '+response.status));
+    if(!root.isConnected)return;
+    const summary=document.createElement('p');summary.className='vfi-note';
+    summary.textContent='Найдено документов: '+data.count+' · Распакованный размер: '+fmtSize(data.expanded_bytes||0)+'. Показаны только безопасные поддерживаемые форматы.';
+    root.append(summary);
+    (data.entries||[]).forEach(entry=>{
+      const card=document.createElement('article');card.className='vfi-archive-entry';
+      const heading=document.createElement('h4');heading.textContent=entry.name;
+      const meta=document.createElement('p');meta.className='vfi-note';meta.textContent=entry.format.toUpperCase()+' · '+fmtSize(entry.size);
+      card.append(heading,meta);
+      if(entry.preview){
+        const preview=document.createElement('pre');preview.className='vfi-text';preview.textContent=entry.preview;card.append(preview);
+      }
+      const extract=document.createElement('button');extract.type='button';extract.textContent='Извлечь файл';extract.dataset.archiveMember=entry.name;extract.dataset.archiveDoc=doc.id;card.append(extract);
+      root.append(card);
+    });
+    status('Архив открыт. Можно просматривать содержимое и извлекать отдельные файлы.');
+  }
+  async function downloadArchiveMember(doc,memberPath){
+    if(typeof getServer!=='function'||typeof getToken!=='function')throw new Error('Не удалось получить настройки подключения.');
+    const form=new FormData();form.append('file',doc.blob,doc.name);form.append('member_path',memberPath);
+    const response=await fetch(getServer().replace(/\\/+$/,'')+'/v1/documents/archive/extract',{method:'POST',headers:{Authorization:'Bearer '+getToken()},body:form,cache:'no-store'});
+    if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.detail||('Ошибка извлечения: HTTP '+response.status));}
+    const blob=await response.blob();
+    const name=memberPath.replace(/\\\\/g,'/').split('/').pop()||'extracted-file';
+    const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    status('Файл извлечён из ZIP и подготовлен к скачиванию: '+name);
   }
   async function previewOfficeDocument(doc,root,extension){
     if(typeof getServer!=='function'||typeof getToken!=='function')throw new Error('Не удалось получить настройки подключения. Обнови страницу и войди в VERSAL.');
