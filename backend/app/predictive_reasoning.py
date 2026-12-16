@@ -3,23 +3,23 @@
 Structured forecasting discipline for relevant chat requests. This is not a
 calibrated forecasting model and does not access future data.
 """
-import re
 
-_FORECAST_CUES = re.compile(
-    r"\\b(forecast|predict|prediction|scenario|outlook|projection|what.?if|will happen|contingency)\\b|"
-    r"прогноз|предска|что будет|сценар|вероятност|перспектив|последств|риск.{0,12}будущ|если.{0,20}то",
-    re.IGNORECASE,
+_FORECAST_CUES = (
+    "forecast", "predict", "prediction", "scenario", "outlook", "projection",
+    "what if", "will happen", "contingency", "прогноз", "предска", "что будет",
+    "сценар", "вероятност", "перспектив", "последств", "будущ", "если",
 )
 
 
 def is_forecasting_request(message: str) -> bool:
-    return bool(_FORECAST_CUES.search(message or ""))
+    value = (message or "").casefold()
+    return any(cue in value for cue in _FORECAST_CUES)
 
 
 def build_predictive_reasoning_guidance(message: str) -> str:
     if not is_forecasting_request(message):
         return ""
-    return "\\n".join([
+    return "\n".join([
         "VERSAL OMEGA 3.0 — PREDICTIVE AND COUNTERFACTUAL REASONING",
         "- Define the forecast target, time horizon, scope, and what outcome would count as success or failure.",
         "- Separate a forecast from a scenario; a scenario is a possibility, not a probability claim.",
