@@ -48,8 +48,8 @@ class ScientificModelingTests(unittest.TestCase):
     def test_experiment_history_is_persisted_and_session_scoped(self):
         body = SimulationIn(session_id="session-a", variables={"x": 2}, outputs={"y": "x * 3"})
         result = simulate(body)
-        self.assertEqual(list_experiments("session-a")["count"], 1)
-        self.assertEqual(list_experiments("session-b")["count"], 0)
+        self.assertEqual(list_experiments("session-a", 30)["count"], 1)
+        self.assertEqual(list_experiments("session-b", 30)["count"], 0)
         self.assertEqual(get_experiment(result["experiment_id"], "session-a")["result"]["baseline"]["predictions"]["y"], 6)
         with self.assertRaises(HTTPException) as context:
             get_experiment(result["experiment_id"], "session-b")
