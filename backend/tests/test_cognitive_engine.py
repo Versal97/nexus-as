@@ -35,6 +35,25 @@ class CognitiveEngineTests(unittest.TestCase):
         self.assertIn("не меняет веса модели", COGNITIVE_PROTOCOL)
         self.assertIn("не создаёт сознание", COGNITIVE_PROTOCOL)
 
+    def test_protocol_contains_deeper_reasoning_methods(self):
+        for section in (
+            "АДАПТИВНАЯ ГЛУБИНА РАССУЖДЕНИЯ",
+            "МОДЕЛИРОВАНИЕ И ПРИЧИННОСТЬ",
+            "ГЕНЕРАЦИЯ И ПРОВЕРКА ГИПОТЕЗ",
+            "КАЛИБРОВКА УВЕРЕННОСТИ",
+            "ПРОВЕРКА ОТ ПРОТИВНОГО",
+            "СИНТЕЗ И ПАМЯТЬ РЕШЕНИЙ",
+            "КАЧЕСТВО ИСПОЛЬЗОВАНИЯ ИНСТРУМЕНТОВ",
+            "ЗАЩИТА ОТ КОГНИТИВНЫХ ОШИБОК",
+        ):
+            with self.subTest(section=section):
+                self.assertIn(section, COGNITIVE_PROTOCOL)
+
+    def test_protocol_requires_falsification_and_calibrated_uncertainty(self):
+        self.assertIn("попробуй опровергнуть собственный предварительный вывод", COGNITIVE_PROTOCOL)
+        self.assertIn("Не используй проценты уверенности без калиброванной статистической основы", COGNITIVE_PROTOCOL)
+        self.assertIn("корреляцию от причинности", COGNITIVE_PROTOCOL)
+
 
 if __name__ == "__main__":
     unittest.main()
