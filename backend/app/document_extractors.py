@@ -172,7 +172,7 @@ def extract_tabular_or_presentation_text(extension: str, content: bytes) -> str:
         return _extract_pptx(content)
     raise ValueError("Формат файла не поддерживается.")
 
-MAX_ZIP_FILES = 20
+MAX_ZIP_FILES = 100
 MAX_ZIP_TOTAL_BYTES = 80 * 1024 * 1024
 ZIP_ALLOWED_EXTENSIONS = {"pdf", "docx", "txt", "md", "csv", "xlsx", "pptx"}
 
@@ -204,7 +204,7 @@ def extract_zip_members(content: bytes) -> list[tuple[str, str, bytes]]:
             if extension not in ZIP_ALLOWED_EXTENSIONS:
                 continue
             if len(selected) >= MAX_ZIP_FILES:
-                raise ValueError("В ZIP допускается не более 20 поддерживаемых файлов.")
+                raise ValueError("В ZIP допускается не более 100 поддерживаемых файлов.")
             total += item.file_size
             if total > MAX_ZIP_TOTAL_BYTES:
                 raise ValueError("Общий распакованный размер ZIP превышает 80 МБ.")
