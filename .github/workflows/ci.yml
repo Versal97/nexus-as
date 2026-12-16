@@ -41,6 +41,8 @@ jobs:
         run: python -m unittest backend.tests.test_provider_errors -v
       - name: Test Cognitive Horizons 18-37
         run: python -m unittest backend.tests.test_cognitive_horizons -v
+      - name: Test persistent Cognitive Horizons workflows
+        run: python -m unittest backend.tests.test_horizon_workflows -v
       - name: Run backend unit tests
         run: python -m unittest discover -s backend/tests -v
       - name: Verify Omni-Intelligence frontend contract
