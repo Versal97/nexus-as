@@ -28,6 +28,7 @@ function renderSynthesis(data){
 }
 function renderItems(items){
  approvedIds.clear();
+ $('synthesizeAutonomousResearch').disabled=true;
  results.replaceChildren();
  if(!items.length){results.append(el('p','science-meta','Записей пока нет.'));return;}
  for(const item of items){
@@ -86,7 +87,7 @@ $('runAutonomousResearch')?.addEventListener('click',async()=>{
 });
 $('refreshAutonomousResearch')?.addEventListener('click',refresh);
 $('synthesizeAutonomousResearch')?.addEventListener('click',async()=>{
- const ids=Array.from(approvedIds);if(!ids.length){say('Сначала одобри хотя бы один исследовательский материал.',true);return;}
+ const ids=Array.from(approvedIds).slice(0,12);if(!ids.length){say('Сначала одобри хотя бы один исследовательский материал.',true);return;}
  const button=$('synthesizeAutonomousResearch');button.disabled=true;say('Mind Forge синтезирует только одобренные материалы и проводит критическую проверку…');
  try{
   const data=await api('/v1/mind-forge/research-cycle',{
