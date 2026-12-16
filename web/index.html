@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest?v=42"><link rel="icon" href="icon.svg?v=42" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg?v=42">
 <title>VERSAL AI</title><link rel="stylesheet" href="style.css?v=60"><link rel="stylesheet" href="versal-universe-v70.css?v=17"><link rel="stylesheet" href="versal-theme-v56.css?v=56">
-<link rel="stylesheet" href="bottom-nav-v60.css?v=66"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=1"><link rel="stylesheet" href="evolution-engine.css?v=6"><link rel="stylesheet" href="consciousness.css?v=3"><style>
+<link rel="stylesheet" href="bottom-nav-v60.css?v=66"><link rel="stylesheet" href="voice-mode.css?v=6"><link rel="stylesheet" href="self-learning.css?v=2"><link rel="stylesheet" href="evolution-engine.css?v=6"><link rel="stylesheet" href="consciousness.css?v=3"><style>
 .server-control-panel{position:fixed;z-index:35;inset:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 86px);overflow:auto;padding:20px 16px 24px;border:1px solid rgba(115,183,255,.25);border-radius:24px;background:rgba(7,13,28,.97);color:#f4f8ff;box-shadow:0 18px 70px #000b;backdrop-filter:blur(22px)}
 .server-control-panel[hidden]{display:none}
 .server-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
@@ -41,6 +41,7 @@
 <button id="openDeviceSupport" class="project-memory-launcher device-support-launcher" type="button" aria-controls="deviceCompatibility" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">📱</span><span class="project-memory-launcher-copy"><strong>Поддержка устройств</strong><small>Открыть диагностику, совместимость и проверки</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openBuiltInMemory" class="project-memory-launcher built-in-memory-launcher" type="button" aria-controls="builtInMemoryPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">💾</span><span class="project-memory-launcher-copy"><strong>Постоянная память</strong><small>Сохранённые факты, облачная синхронизация и управление записями</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openSelfLearning" class="project-memory-launcher self-learning-launcher" type="button" aria-controls="selfLearningPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">⚙️</span><span class="project-memory-launcher-copy"><strong>Самообучение VERSAL</strong><small>Анализ опыта, предложения, тестовые версии и откат</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
+<button id="openTrainingData" class="project-memory-launcher self-learning-launcher" type="button" aria-controls="trainingDataPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">🧪</span><span class="project-memory-launcher-copy"><strong>Подготовка обучения модели</strong><small>Примеры, ручная проверка и экспорт набора данных</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openAutonomousResearch" class="project-memory-launcher autonomous-research-launcher" type="button" aria-controls="autonomousResearchPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">🔬</span><span class="project-memory-launcher-copy"><strong>Autonomous Research</strong><small>Самостоятельные исследования, источники и критический синтез</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openIntelligenceSkills" class="project-memory-launcher intelligence-skills-launcher" type="button" aria-controls="versalIntelligenceSkillsPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">🧠</span><span class="project-memory-launcher-copy"><strong>Интеллект и навыки VERSAL</strong><small>Intelligence Core, лаборатория навыков и анализ возможностей</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openConsciousness" class="project-memory-launcher consciousness-launcher" type="button" aria-controls="versalConsciousnessPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">◉</span><span class="project-memory-launcher-copy"><strong>Разум и самосознание VERSAL</strong><small>Состояние, цели, память опыта и непрерывность</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
@@ -180,6 +181,25 @@
 
 
 
+
+  <section id="trainingDataPanel" class="training-data-panel" aria-label="Подготовка обучающих данных VERSAL" hidden>
+   <h3>Подготовка обучающих данных</h3>
+   <p class="learning-rationale">Добавляй только примеры, на использование которых у тебя есть права. Каждый пример сначала ожидает ручного одобрения. VERSAL не собирает переписки автоматически и не запускает обучение из этой панели.</p>
+   <label class="training-data-field">Запрос пользователя<textarea id="trainingPrompt" rows="3" maxlength="4000" placeholder="Введи вопрос или задачу"></textarea></label>
+   <label class="training-data-field">Ответ VERSAL<textarea id="trainingAnswer" rows="4" maxlength="4000" placeholder="Введи проверенный, качественный ответ"></textarea></label>
+   <div class="training-data-controls">
+    <label>Источник примера<select id="trainingProvenance"><option value="user_authored">Собственный текст</option><option value="licensed">Есть лицензия</option><option value="public_domain">Общественное достояние</option><option value="explicitly_authorized">Есть явное разрешение</option></select></label>
+    <label>Метка набора<input id="trainingDatasetTag" maxlength="64" value="versal-curated" placeholder="Например: reasoning-v1"></label>
+   </div>
+   <label class="learning-auto training-data-consent"><input id="trainingConsent" type="checkbox"> Подтверждаю права на эти данные и разрешаю использовать их для обучения отдельного адаптера VERSAL.</label>
+   <button id="trainingSubmit" class="learning-primary" type="button">Добавить пример на проверку</button>
+   <p id="trainingDataStatus" class="learning-status" role="status" aria-live="polite"></p>
+   <div class="learning-toolbar"><strong>Очередь проверки</strong><button id="trainingRefresh" class="learning-action" type="button">↻ Обновить</button></div>
+   <p id="trainingDataCounts" class="learning-rationale">Загружаю статистику…</p>
+   <div id="trainingDataQueue" class="learning-proposals"><p class="learning-empty">Загружаю примеры…</p></div>
+   <div class="learning-toolbar"><button id="trainingExport" class="learning-action approve" type="button" disabled>Экспортировать одобренные JSONL</button></div>
+   <p class="learning-safety">Экспорт содержит только одобренные примеры текущей сессии. Для обучения требуется минимум 10 уникальных примеров и отдельная CUDA GPU-среда. Экспорт не меняет веса модели и не подключает адаптер автоматически.</p>
+  </section>
 
   <section id="autonomousResearchPanel" class="scientific-lab-panel" aria-label="Автономные исследования VERSAL" hidden>
     <h3>VERSAL Autonomous Research</h3>
@@ -394,7 +414,7 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
 <dialog id="featureConfirm" class="feature-confirm"><form method="dialog"><h2>Подтверждение изменения</h2><p id="featureConfirmText">Изменить настройку?</p><div class="actions"><button id="featureConfirmNo" type="button" class="secondary">Нет</button><button id="featureConfirmYes" type="button" class="send">Да</button></div></form></dialog>
 <dialog id="settings"><form method="dialog"><div class="modalhead"><h2>Профиль</h2><button class="ghost" value="cancel">✕</button></div><label>Имя<input id="profileName" type="text" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться"></label><label>HTTPS-адрес сервера<input id="server" type="url" placeholder="https://your-service.onrender.com"></label><details open><summary>Авторизация токеном (как раньше)</summary><label>Токен API<input id="token" type="password" autocomplete="off" placeholder="Вставь свой прежний токен"></label><p class="warning">Токен хранится в настройках этого браузера. Не отправляй его другим людям и не публикуй.</p></details><div class="actions"><button id="test" type="button" class="secondary">Проверить сервер</button><button id="save" type="button" class="send">Сохранить</button></div><p id="status" class="status" role="status" aria-live="polite"></p></form></dialog>
 <script>document.querySelectorAll("[data-open-tools]").forEach(button=>button.addEventListener("click",()=>{const settings=document.getElementById("settings");if(settings.open)settings.close();document.getElementById("historyPanel").hidden=true;document.getElementById("toolsPanel").hidden=false;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","true");}));document.getElementById("toolsPanel").addEventListener("click",event=>{if(event.target===event.currentTarget)document.getElementById("toolsPanel").hidden=true;});document.getElementById("closeTools").addEventListener("click",()=>{document.getElementById("toolsPanel").hidden=true;document.querySelector('[data-nav="tools"]').setAttribute("aria-expanded","false");});</script>
-<script src="app.js?v=141"></script><script src="project-workspaces.js?v=1"></script><script src="self-learning.js?v=4"></script>
+<script src="app.js?v=141"></script><script src="project-workspaces.js?v=1"></script><script src="self-learning.js?v=4"></script><script src="training-data.js?v=1"></script>
 <script src="evolution-lab.js?v=1"></script><script src="code-review.js?v=1"></script>
 <script src="wallpaper-studio.js?v=1"></script>
 <script>

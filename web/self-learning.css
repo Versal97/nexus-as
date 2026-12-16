@@ -41,3 +41,17 @@
 .evolution-check.evolution-fail{color:#ffaaa9}
 .evolution-answer{white-space:pre-wrap;overflow-wrap:anywhere;color:#b9c9dd;font-size:10px;line-height:1.45;max-height:180px;overflow:auto}
 @media(max-width:420px){.evolution-detail-columns{grid-template-columns:1fr}}
+
+.training-data-panel{margin:12px 0;padding:14px;border:1px solid #6cbcff33;border-radius:16px;background:linear-gradient(145deg,#0d1b30,#081426)}
+.training-data-panel h3{margin:0 0 7px;color:#eef7ff;font-size:16px}
+.training-data-field{display:block;margin:10px 0;color:#cfe0f4;font-size:12px;font-weight:650}
+.training-data-field textarea,.training-data-controls input,.training-data-controls select{display:block;width:100%;margin-top:6px;padding:11px;border:1px solid #6cbcff44;border-radius:11px;background:#071426;color:#eef6ff;font:inherit;font-weight:400;resize:vertical}
+.training-data-field textarea{min-height:76px;line-height:1.45}
+.training-data-controls{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:10px 0}
+.training-data-controls label{min-width:0;color:#9eafc8;font-size:11px}
+.training-data-controls select{min-height:40px}
+.training-data-consent{align-items:flex-start!important;line-height:1.45}
+.training-data-consent input{flex:none;margin-top:1px}
+.training-data-panel .learning-toolbar{margin-top:12px}
+.training-data-panel .learning-content{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:420px){.training-data-controls{grid-template-columns:1fr}}
