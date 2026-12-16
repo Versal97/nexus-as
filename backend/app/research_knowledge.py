@@ -289,14 +289,24 @@ def autonomous_research(body: AutonomousResearchIn):
             })
 
     saved_count = sum(1 for item in results if item["saved"])
+    failed_count = sum(1 for item in results if item["status"] == "research_failed")
+    insufficient_count = sum(1 for item in results if item["status"] == "insufficient_evidence")
+    overall_status = (
+        "pending_review" if saved_count else
+        "research_failed" if failed_count == len(results) else
+        "insufficient_evidence"
+    )
     return {
-        "status": "pending_review" if saved_count else "insufficient_evidence",
+        "status": overall_status,
         "question": body.question,
         "session_id": body.session_id,
         "plan": questions,
         "results": results,
         "planned_count": len(questions),
         "saved_pending_count": saved_count,
+        "research_failed_count": failed_count,
+        "insufficient_evidence_count": insufficient_count,
+        "provider_calls_max": len(questions) + 1,
         "approval_required": True,
         "automatic_approval": False,
         "memory_writes": False,
