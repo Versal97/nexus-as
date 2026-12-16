@@ -48,7 +48,7 @@ def _read_xml(archive: zipfile.ZipFile, name: str):
         raise ValueError("В офисном файле отсутствует обязательная часть: " + name) from exc
     if len(raw) > MAX_XML_MEMBER_BYTES:
         raise ValueError("Внутренний XML-файл слишком большой.")
-    upper = raw[:4096].upper()
+    upper = raw.upper()
     if b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
         raise ValueError("XML с DTD и внешними сущностями не поддерживается.")
     try:
