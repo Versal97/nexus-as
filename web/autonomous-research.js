@@ -100,6 +100,5 @@ $('synthesizeAutonomousResearch')?.addEventListener('click',async()=>{
  }catch(error){say(error.message||'Синтез не завершился.',true);}
  finally{button.disabled=approvedIds.size===0;}
 });
-document.querySelector('[data-versal-module="autonomousResearch"]')?.addEventListener('click',()=>panel.scrollIntoView({behavior:'smooth',block:'start'}));
-refresh();
+window.versalRefreshAutonomousResearch=refresh;
 })();
