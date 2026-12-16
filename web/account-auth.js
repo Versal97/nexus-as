@@ -42,6 +42,9 @@
     throw new Error(sessionData.detail||'Не удалось создать защищённую сессию.');
    const normalizedEmail=(data.user?.email||email).toLowerCase();
    const previousEmail=(localStorage.getItem('nexus_account_email')||'').toLowerCase();
+   const previousToken=localStorage.getItem('nexus_token')||'';
+   if(!previousEmail&&previousToken&&!localStorage.getItem('nexus_service_token'))
+    localStorage.setItem('nexus_service_token',previousToken);
    if(previousEmail!==normalizedEmail)localStorage.removeItem('nexus_recent_chats');
    localStorage.setItem('nexus_server',server);
    localStorage.setItem('nexus_token',data.access_token);
