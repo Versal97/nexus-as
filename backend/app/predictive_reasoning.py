@@ -7,7 +7,7 @@ calibrated forecasting model and does not access future data.
 _FORECAST_CUES = (
     "forecast", "predict", "prediction", "scenario", "outlook", "projection",
     "what if", "will happen", "contingency", "прогноз", "предска", "что будет",
-    "сценар", "вероятност", "перспектив", "последств", "будущ", "если",
+    "сценар", "вероятност", "перспектив", "последств", "будущ", "что если", "если произойдет", "если случится",
 )
 
 
@@ -56,3 +56,4 @@ def predictive_reasoning_status() -> dict:
         "production_mutation": False,
         "human_review_required_for_high_impact": True,
     }
+\n\n@router.get("/status", dependencies=[Depends(auth)])\ndef predictive_reasoning_status_route():\n    return predictive_reasoning_status()\n
