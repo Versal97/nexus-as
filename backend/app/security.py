@@ -57,6 +57,23 @@ def init_identity_db():
             "CREATE UNIQUE INDEX IF NOT EXISTS versal_users_email ON versal_users(email)"
         )
         db.execute("""
+            CREATE TABLE IF NOT EXISTS versal_password_reset_tokens (
+                token_hash TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                expires_at INTEGER NOT NULL,
+                created_at INTEGER NOT NULL
+            )
+        """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS versal_password_reset_limits (
+                bucket_hash TEXT PRIMARY KEY,
+                window_started INTEGER NOT NULL,
+                attempts INTEGER NOT NULL
+            )
+        """)
+        db.execute("DELETE FROM versal_password_reset_tokens WHERE expires_at <= ?", (int(time.time()),))
+        db.execute("DELETE FROM versal_password_reset_limits WHERE window_started <= ?", (int(time.time()) - 3600,))
+        db.execute("""
             CREATE TABLE IF NOT EXISTS versal_revoked_tokens (
                 jti TEXT PRIMARY KEY,
                 user_id TEXT NOT NULL,
