@@ -10,10 +10,10 @@ _STOP = {"это", "как", "что", "для", "или", "при", "над", "
 
 # Small, explicit synonym families improve recall when users change wording.
 _FAMILIES = (
-    {"общение", "диалог", "разговор", "общаться", "conversation", "dialogue", "chat"},
+    {"общение", "диалог", "диалога", "диалогом", "разговор", "разговора", "общаться", "conversation", "dialogue", "chat"},
     {"память", "контекст", "история", "воспоминания", "memory", "context", "history"},
-    {"улучшить", "усилить", "развить", "улучшение", "upgrade", "improve", "enhance"},
-    {"проект", "приложение", "система", "project", "app", "application", "system"},
+    {"улучшить", "улучши", "улучшение", "усилить", "усиль", "развить", "развивай", "upgrade", "improve", "enhance"},
+    {"проект", "проекта", "приложение", "приложения", "система", "project", "app", "application", "system"},
     {"проверить", "тестировать", "ошибки", "исправить", "test", "verify", "debug", "fix"},
     {"голос", "речь", "озвучивание", "voice", "speech", "audio"},
     {"язык", "перевод", "многоязычный", "language", "translate", "multilingual"},
