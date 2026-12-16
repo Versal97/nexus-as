@@ -55,6 +55,16 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("minimax_voice_id", main)
         self.assertIn("readVoiceSettings", app)
         self.assertIn("refreshAudioProviders", app)
+        self.assertIn('id="voiceDesignPreviews"', page)
+        self.assertIn('value="elevenlabs"', page)
+        self.assertIn("ELEVENLABS_API_KEY", main)
+        self.assertIn("/v1/audio/voices/design", main)
+        self.assertIn("/v1/audio/voices/save", main)
+        self.assertIn("versal_voice_design_previews", main)
+        self.assertIn("eleven_voice_id", main)
+        self.assertIn("designElevenLabsVoice", app)
+        self.assertIn("audio_base_64", app)
+        self.assertIn("enable_logging=false", main)
 
     def test_second_pass_toggle_is_persisted_and_sent_to_chat(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
