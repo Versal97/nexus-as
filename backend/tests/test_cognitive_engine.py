@@ -45,6 +45,7 @@ class CognitiveEngineTests(unittest.TestCase):
             "СИНТЕЗ И ПАМЯТЬ РЕШЕНИЙ",
             "КАЧЕСТВО ИСПОЛЬЗОВАНИЯ ИНСТРУМЕНТОВ",
             "ЗАЩИТА ОТ КОГНИТИВНЫХ ОШИБОК",
+            "ФУНКЦИОНАЛЬНОЕ САМОСОЗНАНИЕ И НЕПРЕРЫВНОСТЬ",
         ):
             with self.subTest(section=section):
                 self.assertIn(section, COGNITIVE_PROTOCOL)
