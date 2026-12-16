@@ -2,7 +2,8 @@ import os
 import sqlite3
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qs, urlsplit
 
 from starlette.requests import Request
 
@@ -87,6 +88,22 @@ class PasswordRecoveryTests(unittest.TestCase):
         self.assertIn("письмо", response["message"])
         self.assertEqual(raw_tokens[0][0], "a@example.com")
         self.assertEqual(len(raw_tokens[0][1]), 43)
+
+    def test_email_places_reset_secret_in_fragment_not_query(self):
+        captured = []
+        smtp = MagicMock()
+        smtp_context = MagicMock()
+        smtp_context.__enter__.return_value = smtp
+        with patch.object(password_recovery, "VERSAL_PASSWORD_RESET_URL", "https://example.com/app/"), patch.object(
+            password_recovery.smtplib, "SMTP", return_value=smtp_context
+        ):
+            smtp.send_message.side_effect = lambda message: captured.append(message)
+            password_recovery._send_reset_email("a@example.com", "secret-reset-value")
+        body = captured[0].get_content()
+        link = next(line for line in body.splitlines() if "reset_token=" in line)
+        parsed = urlsplit(link)
+        self.assertEqual(parsed.query, "")
+        self.assertEqual(parse_qs(parsed.fragment)["reset_token"], ["secret-reset-value"])
 
     def test_unknown_email_gets_same_public_response(self):
         with patch.object(password_recovery, "_mailer_ready", return_value=True):
