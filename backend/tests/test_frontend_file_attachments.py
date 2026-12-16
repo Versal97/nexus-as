@@ -50,6 +50,18 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         self.assertIn('"original_uploaded": extension != "zip"', analyzer)
         self.assertIn('extract_zip_members(content)', analyzer)
 
+
+    def test_zip_archive_preview_and_single_member_extraction_routes_exist(self):
+        main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
+        self.assertIn('/v1/documents/archive/preview', main)
+        self.assertIn('/v1/documents/archive/extract', main)
+        self.assertIn('extract_zip_members(content)', main)
+        self.assertIn('Content-Disposition', main)
+        module = (ROOT / "web" / "file-intelligence.js").read_text(encoding="utf-8")
+        self.assertIn("previewZipDocument", module)
+        self.assertIn("downloadArchiveMember", module)
+        self.assertIn("Извлечь файл", module)
+
     def test_server_enforces_forty_megabyte_limit(self):
         main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
         self.assertIn("MAX_DOCUMENT_BYTES = 40 * 1024 * 1024", main)
