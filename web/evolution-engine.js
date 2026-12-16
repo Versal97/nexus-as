@@ -1,7 +1,7 @@
 (()=>{'use strict';
  const $=id=>document.getElementById(id);
  const panel=$('evolutionEnginePanel');if(!panel)return;
- const sessionId='versal-evolution-ui';
+ const sessionId=localStorage.getItem('nexus_session_id')||'default';
  const config=()=>({server:(localStorage.getItem('nexus_server')||'https://nexus-ai-api-5zcj.onrender.com').replace(/\/+$/,''),token:localStorage.getItem('nexus_token')||''});
  const message=text=>{const el=$('evolutionEngineMessage');if(el)el.textContent=text;};
  async function request(path,options={}){
