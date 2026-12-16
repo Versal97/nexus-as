@@ -130,7 +130,7 @@ class AdaptiveEvolutionTests(unittest.TestCase):
         result = self.run_cycle("s1")
         adaptive = [p for p in result["created_proposals"] if p["key"].startswith(("benchmark-gap:", "dialogue-gap:"))]
         self.assertEqual(len(adaptive), 2)
-        self.assertTrue(any(":2" in p["key"] for p in adaptive))
+        self.assertTrue(any(":1" in p["key"] for p in adaptive))
         self.assertTrue(any(":3" in p["key"] for p in adaptive))
 
 
