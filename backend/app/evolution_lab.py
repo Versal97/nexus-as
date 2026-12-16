@@ -5,9 +5,11 @@ Context recall is not persistent-memory testing. No code is executed. No model i
 fine-tuned and no production model is changed; promotion requires human approval.
 """
 import ast
+import hashlib
 import json
 import re
 import time
+from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from openai import OpenAI
 from pydantic import BaseModel, Field
@@ -373,6 +375,33 @@ def init_evolution_engine_db():
             )
         """)
         db.execute("CREATE INDEX IF NOT EXISTS evolution_engine_audit_session ON evolution_engine_audit(session_id, created_at)")
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS evolution_observer_feedback (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL,
+                feedback_key TEXT NOT NULL,
+                review_priority TEXT NOT NULL CHECK(review_priority IN ('normal', 'medium', 'high', 'critical')),
+                flags_json TEXT NOT NULL,
+                signals_json TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(session_id, feedback_key)
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS evolution_observer_feedback_session ON evolution_observer_feedback(session_id, created_at)")
+
+
+class MetaObserverSignalIn(_BaseModel):
+    provider: Literal["openai", "claude", "gemini"]
+    word_count: int = _Field(ge=0, le=12000)
+    source_language_detected: bool
+    uncertainty_language_detected: bool
+
+
+class MetaObserverFeedbackIn(_BaseModel):
+    session_id: str = _Field(default="default", min_length=1, max_length=128)
+    review_priority: Literal["normal", "medium", "high", "critical"]
+    flags: list[str] = _Field(default_factory=list, max_length=20)
+    signals: list[MetaObserverSignalIn] = _Field(default_factory=list, max_length=3)
 
 
 class EvolutionCycleIn(_BaseModel):
@@ -384,6 +413,68 @@ class EvolutionDecisionIn(_BaseModel):
     session_id: str = _Field(default="default", min_length=1, max_length=128)
     decision: str = _Field(pattern="^(approve|reject)$")
     note: str = _Field(default="", max_length=1000)
+
+
+OBSERVER_FLAG_EXACT = {
+    "no_completed_answers", "single_provider_only", "provider_failures",
+    "providers_not_configured", "human_review_required_by_risk_level",
+}
+OBSERVER_FLAG_PREFIXES = {
+    "very_short_answer", "no_source_language", "no_explicit_uncertainty_marker",
+}
+
+
+@router.post("/engine/observer-feedback", dependencies=[Depends(auth)])
+def submit_meta_observer_feedback(body: MetaObserverFeedbackIn):
+    """Persist only allowlisted aggregate observer signals for a later review cycle."""
+    flags = sorted(set(str(flag) for flag in body.flags))
+    for flag in flags:
+        if flag in OBSERVER_FLAG_EXACT:
+            continue
+        parts = flag.split(":", 1)
+        if len(parts) != 2 or parts[0] not in OBSERVER_FLAG_PREFIXES or parts[1] not in {"openai", "claude", "gemini"}:
+            raise HTTPException(422, "Meta-Observer содержит неподдерживаемый сигнал.")
+    signals = [item.model_dump() for item in body.signals]
+    if not flags and not signals:
+        raise HTTPException(422, "Нет агрегированных сигналов для передачи в цикл развития.")
+
+    payload = {
+        "review_priority": body.review_priority,
+        "flags": flags,
+        "signals": signals,
+    }
+    serialized = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+    feedback_key = hashlib.sha256(serialized.encode("utf-8")).hexdigest()[:24]
+    feedback_id = str(_uuid.uuid4())
+    with connect() as db:
+        cursor = db.execute(
+            "INSERT OR IGNORE INTO evolution_observer_feedback "
+            "(id, session_id, feedback_key, review_priority, flags_json, signals_json) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (feedback_id, body.session_id, feedback_key, body.review_priority,
+             json.dumps(flags, ensure_ascii=False), json.dumps(signals, ensure_ascii=False)),
+        )
+        created = cursor.rowcount > 0
+        if not created:
+            row = db.execute(
+                "SELECT id FROM evolution_observer_feedback WHERE session_id=? AND feedback_key=?",
+                (body.session_id, feedback_key),
+            ).fetchone()
+            feedback_id = row["id"] if row else ""
+    return {
+        "status": "recorded" if created else "duplicate",
+        "feedback_id": feedback_id,
+        "session_id": body.session_id,
+        "review_priority": body.review_priority,
+        "flags_recorded": len(flags),
+        "provider_signals_recorded": len(signals),
+        "raw_answers_saved": False,
+        "task_text_saved": False,
+        "memory_changed": False,
+        "code_executed": False,
+        "production_changed": False,
+        "note": "Сохранены только агрегированные сигналы Meta-Observer. Сами ответы, исходный запрос и содержимое памяти не сохранялись.",
+    }
 
 
 def _table_exists(db, name: str) -> bool:
@@ -400,6 +491,7 @@ def _evolution_inventory(session_id: str) -> dict:
             "tasks": None,
             "learning_proposals_pending": None,
             "benchmark_runs": None,
+            "meta_observer_feedback_records": None,
         }
         if _table_exists(db, "chat_messages"):
             row = db.execute("SELECT COUNT(*) AS n FROM chat_messages WHERE session_id=?", (session_id,)).fetchone()
@@ -428,6 +520,12 @@ def _evolution_inventory(session_id: str) -> dict:
         if {"id", "session_id", "suite_version", "results_json"}.issubset(benchmark_columns):
             row = db.execute("SELECT COUNT(*) AS n FROM evolution_benchmarks WHERE session_id=?", (session_id,)).fetchone()
             inventory["benchmark_runs"] = row["n"]
+        if _table_exists(db, "evolution_observer_feedback"):
+            row = db.execute(
+                "SELECT COUNT(*) AS n FROM evolution_observer_feedback WHERE session_id=?",
+                (session_id,),
+            ).fetchone()
+            inventory["meta_observer_feedback_records"] = row["n"]
     return inventory
 
 
@@ -454,6 +552,7 @@ def evolution_engine_status(session_id: str = Query(default="default", min_lengt
             "improvement_proposal_generation": True,
             "adaptive_benchmark_feedback": True,
             "dialogue_quality_feedback": True,
+            "meta_observer_aggregate_feedback": True,
             "persistent_audit_log": True,
             "scheduled_proposal_cycles": True,
             "scheduler_interval_hours": 1,
@@ -611,6 +710,57 @@ def _adaptive_evolution_ideas(session_id: str) -> list[dict]:
                             "Сравнение выполнено на сопоставимых обезличенных тестовых примерах.",
                         ],
                     })
+    with connect() as db:
+        if _table_exists(db, "evolution_observer_feedback"):
+            row = db.execute(
+                "SELECT review_priority, flags_json, signals_json FROM evolution_observer_feedback "
+                "WHERE session_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                (session_id,),
+            ).fetchone()
+        else:
+            row = None
+    if row:
+        try:
+            observer_flags = json.loads(row["flags_json"] or "[]")
+            observer_signals = json.loads(row["signals_json"] or "[]")
+        except (TypeError, ValueError):
+            observer_flags, observer_signals = [], []
+        if not isinstance(observer_flags, list):
+            observer_flags = []
+        if not isinstance(observer_signals, list):
+            observer_signals = []
+        priority = str(row["review_priority"] or "normal")
+        if observer_flags or observer_signals:
+            evidence = json.dumps(
+                {"priority": priority, "flags": sorted(str(x) for x in observer_flags),
+                 "signals": observer_signals}, ensure_ascii=False, sort_keys=True,
+            )
+            fingerprint = hashlib.sha256(evidence.encode("utf-8")).hexdigest()[:12]
+            risk = "high" if priority == "critical" else "medium" if priority == "high" else "low"
+            ideas.append({
+                "key": f"meta-observer:{priority}:{fingerprint}",
+                "title": "Проверить сигналы Meta-Observer",
+                "problem": (
+                    f"Последний аудит Meta-Observer имеет приоритет {priority}; "
+                    f"зафиксированы агрегированные сигналы: {', '.join(sorted(str(x) for x in observer_flags)[:12]) or 'без флагов'}; "
+                    f"модельных сигналов: {len(observer_signals)}. "
+                    "Исходные ответы и текст запроса в цикл развития не передавались."
+                )[:1200],
+                "proposal": (
+                    "Подготовить изолированный набор синтетических регрессионных тестов "
+                    "для выявленных сигналов: проверка корректного обозначения неопределённости, "
+                    "обработки отказов провайдеров и наличия проверяемых источников. "
+                    "Сравнить кандидата с базовой версией тем же набором тестов; "
+                    "не менять рабочую систему автоматически."
+                ),
+                "risk": risk,
+                "acceptance": [
+                    "Каждый зафиксированный сигнал покрыт воспроизводимым синтетическим тестом.",
+                    "Кандидат проходит полный существующий набор регрессионных тестов.",
+                    "Результаты baseline/candidate приложены как проверяемое свидетельство.",
+                    "Публикация и изменение production требуют отдельного решения человека.",
+                ],
+            })
     return ideas
 
 
@@ -655,7 +805,7 @@ def run_evolution_cycle(body: EvolutionCycleIn):
         "created_count": len(created),
         "code_executed": False,
         "production_changed": False,
-        "adaptive_feedback_sources": ["benchmark_scores", "dialogue_quality_scores"],
+        "adaptive_feedback_sources": ["benchmark_scores", "dialogue_quality_scores", "meta_observer_aggregate_flags"],
         "private_message_content_read": False,
         "memory_content_read": False,
         "note": "Предложения учитывают только агрегированные оценки benchmark и диалога. Это не означает, что код уже написан или опубликован.",
