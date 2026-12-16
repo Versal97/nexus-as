@@ -142,6 +142,32 @@ class IdentitySecurityTests(unittest.TestCase):
             asyncio.run(security.auth(make_request(session_b), credentials))
         self.assertEqual(getattr(raised.exception, "status_code", None), 403)
 
+    def test_account_token_cannot_trigger_global_scheduler_or_server_admin(self):
+        from fastapi import Request
+        from fastapi.security import HTTPAuthorizationCredentials
+        import asyncio
+
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO versal_users(id, email, password_hash) VALUES (?, ?, ?)",
+                ("user-a", "a@example.com", security._hash_password("password-a-long-enough")),
+            )
+        credentials = HTTPAuthorizationCredentials(
+            scheme="Bearer", credentials=security._issue_access_token("user-a")
+        )
+        for path in ("/v1/learning/run-due", "/v1/server-control/render/services"):
+            request = Request({
+                "type": "http",
+                "method": "POST",
+                "path": path,
+                "query_string": b"",
+                "headers": [],
+                "route": type("Route", (), {"endpoint": lambda: None})(),
+            })
+            with self.assertRaises(Exception) as raised:
+                asyncio.run(security.auth(request, credentials))
+            self.assertEqual(getattr(raised.exception, "status_code", None), 403)
+
     def test_account_token_requires_signed_session_for_session_scoped_routes(self):
         from fastapi import Request
         from fastapi.security import HTTPAuthorizationCredentials
