@@ -41,10 +41,13 @@ jobs:
         run: python -m unittest backend.tests.test_provider_errors -v
       - name: Run backend unit tests
         run: python -m unittest discover -s backend/tests -v
+      - name: Verify Omni-Intelligence frontend contract
+        run: python -m unittest backend.tests.test_frontend_omni_contract -v
       - name: Verify SQLite persistence settings
         run: python -m unittest backend.tests.test_db_persistence -v
       - name: Check frontend JavaScript
         run: |
+          node --check web/omni-intelligence.js
           node --check web/app.js
           node --check web/account-auth.js
           node --check web/versal-avatar-3d-v90.js
