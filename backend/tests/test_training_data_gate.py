@@ -94,6 +94,18 @@ class TrainingDataGateTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             training_data.submit_training_example(body)
 
+    def test_list_returns_messages_and_status_for_current_session(self):
+        saved = training_data.submit_training_example(self.body(session="s1"))
+        items = training_data.list_training_examples("s1", status="pending")
+        self.assertEqual(items["count"], 1)
+        self.assertEqual(items["items"][0]["id"], saved["id"])
+        self.assertEqual(items["items"][0]["messages"][0]["role"], "user")
+        self.assertEqual(training_data.list_training_examples("s2")["count"], 0)
+
+    def test_list_status_filter_is_validated(self):
+        with self.assertRaises(HTTPException):
+            training_data.list_training_examples("s1", status="unknown")
+
     def test_export_is_session_isolated(self):
         saved = training_data.submit_training_example(self.body(session="s1"))
         training_data.review_training_example(

@@ -129,6 +129,40 @@ def export_approved_training_data(session_id: str) -> Response:
     )
 
 
+def list_training_examples(session_id: str, status: str = "pending", limit: int = 50) -> dict:
+    if status not in {"pending", "approved", "rejected", "all"}:
+        raise HTTPException(422, "Недопустимый фильтр статуса.")
+    with connect() as db:
+        if status == "all":
+            rows = db.execute(
+                "SELECT id,messages_json,provenance,dataset_tag,status,review_note,created_at,reviewed_at "
+                "FROM training_data_examples WHERE session_id=? ORDER BY created_at DESC,id LIMIT ?",
+                (session_id, limit),
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT id,messages_json,provenance,dataset_tag,status,review_note,created_at,reviewed_at "
+                "FROM training_data_examples WHERE session_id=? AND status=? ORDER BY created_at DESC,id LIMIT ?",
+                (session_id, status, limit),
+            ).fetchall()
+    items = []
+    for row in rows:
+        item = dict(row)
+        item["messages"] = json.loads(item.pop("messages_json"))
+        items.append(item)
+    return {"items": items, "count": len(items), "session_id": session_id,
+            "automatic_chat_collection": False}
+
+
+@router.get("/examples", dependencies=[Depends(auth)])
+def list_training_examples_route(
+    session_id: str = Query(min_length=1, max_length=128),
+    status: str = Query(default="pending", pattern="^(pending|approved|rejected|all)$"),
+    limit: int = Query(default=50, ge=1, le=100),
+):
+    return list_training_examples(session_id, status, limit)
+
+
 @router.post("/examples", dependencies=[Depends(auth)])
 def create_training_example(body: TrainingExampleIn):
     return submit_training_example(body)
