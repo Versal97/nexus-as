@@ -629,6 +629,8 @@ async def chat(request: Request, principal: dict = Depends(auth)):
     # Accept legacy JSON requests and multipart requests carrying the actual originals.
     uploaded_provider_files = []
     attachment_content = []
+    if not client:
+        raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     if request.headers.get("content-type", "").lower().startswith("multipart/form-data"):
         form = await request.form()
         raw_payload = form.get("payload")
@@ -642,7 +644,7 @@ async def chat(request: Request, principal: dict = Depends(auth)):
         if len(incoming_files) > 5:
             raise HTTPException(413, "В одном сообщении можно отправить не более 5 файлов.")
         for incoming in incoming_files:
-            if not isinstance(incoming, UploadFile):
+            if not hasattr(incoming, "read") or not getattr(incoming, "filename", None):
                 continue
             filename = (incoming.filename or "attachment").replace("\\\\", "/").rsplit("/", 1)[-1]
             extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
