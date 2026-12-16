@@ -55,7 +55,7 @@ class OmniIntelligenceTests(unittest.TestCase):
              "uncertainty_language_detected": False, "source_language_detected": False,
              "source_verification": "not_performed"}
         ])
-        self.assertIn("no_completed_answers", result["flags"])
+        self.assertIn("very_short_answer:gemini", result["flags"])
 
     def test_meta_observer_escalates_critical_stakes(self):
         result = observe_outputs([
