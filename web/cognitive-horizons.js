@@ -53,9 +53,15 @@ planButton.addEventListener('click',async()=>{
  finally{planButton.disabled=false;}
 });
 
+function workflowSessionId(){
+ const id=safeGet('nexus_session_id');
+ if(id)return id;
+ if(safeGet('nexus_account_email'))throw new Error('Защищённая сессия аккаунта не найдена. Выйди и войди в VERSAL заново.');
+ return 'default';
+}
 async function loadWorkflow(){
  const id=$('horizonsWorkflowId').value.trim();if(!id){setStatus('Укажи ID рабочего процесса.');return;}
- try{const data=await request('/v1/horizons/workflows/'+encodeURIComponent(id)+'?session_id=default');renderWorkflow(data);setStatus('Рабочий процесс загружен. Следующий этап: '+(data.next_stage??'нет')+'.');}
+ try{const session_id=workflowSessionId();const data=await request('/v1/horizons/workflows/'+encodeURIComponent(id)+'?session_id='+encodeURIComponent(session_id));renderWorkflow(data);setStatus('Рабочий процесс загружен. Следующий этап: '+(data.next_stage??'нет')+'.');}
  catch(error){setStatus('Не удалось загрузить процесс: '+error.message);}
 }
 function renderWorkflow(data){
@@ -69,7 +75,7 @@ function renderWorkflow(data){
 $('horizonsWorkflowCreate').addEventListener('click',async()=>{
  const objective=$('horizonsObjective').value.trim();if(objective.length<3){setStatus('Сначала введи цель.');return;}
  const button=$('horizonsWorkflowCreate');button.disabled=true;setStatus('Создаю сохраняемый рабочий процесс…');
- try{const data=await request('/v1/horizons/workflows',{method:'POST',body:JSON.stringify({session_id:'default',objective,context:$('horizonsContext').value,evidence:$('horizonsEvidence').value.split(/\n+/).map(x=>x.trim()).filter(Boolean).slice(0,30),constraints:[],stakes:$('horizonsStakes').value})});
+ try{const session_id=workflowSessionId();const data=await request('/v1/horizons/workflows',{method:'POST',body:JSON.stringify({session_id,objective,context:$('horizonsContext').value,evidence:$('horizonsEvidence').value.split(/\n+/).map(x=>x.trim()).filter(Boolean).slice(0,30),constraints:[],stakes:$('horizonsStakes').value})});
  $('horizonsWorkflowId').value=data.workflow_id;renderWorkflow(data);setStatus('Рабочий процесс создан. Исследование и другие действия не запускались автоматически.');}
  catch(error){setStatus('Не удалось создать процесс: '+error.message);}
  finally{button.disabled=false;}
@@ -78,7 +84,7 @@ $('horizonsWorkflowRefresh').addEventListener('click',loadWorkflow);
 $('horizonsWorkflowCheckpoint').addEventListener('click',async()=>{
  const id=$('horizonsWorkflowId').value.trim();if(!id){setStatus('Сначала создай или загрузи рабочий процесс.');return;}
  const stage=Number($('horizonsWorkflowStage').value),decision=$('horizonsWorkflowDecision').value;
- const body={session_id:'default',stage,artifact_id:$('horizonsWorkflowArtifact').value.trim(),note:$('horizonsWorkflowNote').value.trim()};
+ const body={session_id:workflowSessionId(),stage,artifact_id:$('horizonsWorkflowArtifact').value.trim(),note:$('horizonsWorkflowNote').value.trim()};
  if(stage===7){if(!decision){setStatus('Для этапа 7 выбери решение человека.');return;}body.decision=decision;}
  else if(decision){setStatus('Решение approve/reject допустимо только на этапе 7.');return;}
  const button=$('horizonsWorkflowCheckpoint');button.disabled=true;
