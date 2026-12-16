@@ -22,6 +22,9 @@ const modelSelect=$('#modelSelect'), reasoningSelect=$('#reasoningSelect');
 const webSearchToggle=$('#webSearchEnabled'),webSearchKey='versal_web_search_v1';
 if(webSearchToggle)webSearchToggle.checked=storageGet(webSearchKey)==='true';
 webSearchToggle?.addEventListener('change',()=>storageSet(webSearchKey,String(webSearchToggle.checked)));
+const verifyAnswerToggle=$('#verifyAnswerEnabled'),verifyAnswerKey='versal_verify_answer_v1';
+if(verifyAnswerToggle)verifyAnswerToggle.checked=storageGet(verifyAnswerKey)==='true';
+verifyAnswerToggle?.addEventListener('change',()=>storageSet(verifyAnswerKey,String(verifyAnswerToggle.checked)));
 const voiceMic=$('#voiceMic'), voiceStatus=$('#voiceStatus'), voiceSelect=$('#voiceSelect'), voiceAutoSpeak=$('#voiceAutoSpeak');
 const voiceAutoKey='versal_voice_auto', voiceChoiceKey='versal_voice_choice';
 let voiceSessionActive=false, voiceRecorder=null, voiceStream=null, voiceChunks=[], voiceAudio=null, voiceBusy=false, voiceAudioContext=null, voiceAudioSource=null;
@@ -807,8 +810,8 @@ async function send(){
   
   const message=input.value.trim();
   if(/(?:покажи|показать|изобрази|нарисуй)\s+(?:мне\s+)?(?:это\s+)?картинк(?:ой|у)|картинк(?:ой|у)\s+(?:покажи|изобрази)|чем\s+(?:ты|он|версал)\s+занят/i.test(message)){
-    const recentContext=[...chat.querySelectorAll('.bubble')].slice(-8).map(node=>node.textContent.trim()).filter(Boolean).join('\\n').slice(-3500);
-    const visualPrompt='Создай качественную кинематографичную иллюстрацию, которая наглядно показывает, чем сейчас занимается ИИ-помощник VERSAL, исходя из контекста разговора ниже. Изобрази рабочую сцену и визуальные символы текущей задачи: анализ информации, поиск решения, создание или обработку материала — выбери только то, что соответствует контексту. Покажи дружелюбный футуристичный ИИ-центр управления, реалистичный свет, детализированную композицию. Не добавляй надписи, текст, логотипы и не утверждай, что изображение показывает реальные внутренние процессы ИИ. Если контекста недостаточно, покажи VERSAL как цифрового помощника, который анализирует запрос и готовит ответ.\\nКонтекст диалога:\\n'+(recentContext||message);
+    const recentContext=[...chat.querySelectorAll('.bubble')].slice(-8).map(node=>node.textContent.trim()).filter(Boolean).join('\n').slice(-3500);
+    const visualPrompt='Создай качественную кинематографичную иллюстрацию, которая наглядно показывает, чем сейчас занимается ИИ-помощник VERSAL, исходя из контекста разговора ниже. Изобрази рабочую сцену и визуальные символы текущей задачи: анализ информации, поиск решения, создание или обработку материала — выбери только то, что соответствует контексту. Покажи дружелюбный футуристичный ИИ-центр управления, реалистичный свет, детализированную композицию. Не добавляй надписи, текст, логотипы и не утверждай, что изображение показывает реальные внутренние процессы ИИ. Если контекста недостаточно, покажи VERSAL как цифрового помощника, который анализирует запрос и готовит ответ.\nКонтекст диалога:\n'+(recentContext||message);
     await generateImage(null,visualPrompt);
     return;
   }
@@ -899,8 +902,8 @@ async function send(){
           const planData=await planResponse.json();
           const plan=planData.plan;
           if(plan&&Array.isArray(plan.steps)&&plan.steps.length){
-            const planText=[plan.title,plan.summary,...plan.steps.map(step=>step.number+'. '+step.description+(step.deliverable?' — результат: '+step.deliverable:'')),...(plan.risks||[]).map(risk=>'Важно: '+risk),planData.task_id?'Задача сохранена в постоянном журнале ядра VERSAL.':''].filter(Boolean).join('\\n');
-            const planBubble=bubble('План VERSAL INTELLIGENCE 6\\n'+planText,'assistant');
+            const planText=[plan.title,plan.summary,...plan.steps.map(step=>step.number+'. '+step.description+(step.deliverable?' — результат: '+step.deliverable:'')),...(plan.risks||[]).map(risk=>'Важно: '+risk),planData.task_id?'Задача сохранена в постоянном журнале ядра VERSAL.':''].filter(Boolean).join('\n');
+            const planBubble=bubble('План VERSAL INTELLIGENCE 6\n'+planText,'assistant');
             if(planData.task_id){
               for(const step of plan.steps){
                 if(!['conversation','research'].includes(step.capability)||step.requires_confirmation)continue;
@@ -923,7 +926,7 @@ async function send(){
                       signal:controller.signal
                     });
                     const result=await responseJson(execution);
-                    output.textContent='Результат шага '+step.number+':\\n'+result.result;
+                    output.textContent='Результат шага '+step.number+':\n'+result.result;
                   }catch(error){
                     if(error.name==='AbortError')output.textContent='Выполнение отменено.';
                     else output.textContent='Не удалось выполнить шаг: '+(error.message||'ошибка сервера');
@@ -946,7 +949,7 @@ async function send(){
     const response=await fetch(server+'/v1/chat',{
       method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'text/event-stream'},
-      body:JSON.stringify({message,image_data:imageData,session_id:requestSession,project_id:storageGet("versal_active_project_"+requestSession)||null,model:modelSelect.value,reasoning_effort:reasoningSelect.value,memory:readMemoryItems().map(item=>item.content),feedback_preferences:readFeedbackPreferences(),web_search:webSearchToggle?.checked===true,include_runtime_diagnostics:includeRuntimeDiagnostics}),
+      body:JSON.stringify({message,image_data:imageData,session_id:requestSession,project_id:storageGet("versal_active_project_"+requestSession)||null,model:modelSelect.value,reasoning_effort:reasoningSelect.value,memory:readMemoryItems().map(item=>item.content),feedback_preferences:readFeedbackPreferences(),web_search:webSearchToggle?.checked===true,verify_answer:verifyAnswerToggle?.checked===true,include_runtime_diagnostics:includeRuntimeDiagnostics}),
       signal:controller.signal
     });
     if(!response.ok)throw new Error((await responseJson(response)).detail||`Ошибка сервера: HTTP ${response.status}`);
@@ -967,6 +970,7 @@ async function send(){
         waiting.textContent+=data.delta;assistantAnswer+=data.delta;
         chat.scrollTop=chat.scrollHeight;
       }
+      if(data.verification_note){waiting.textContent+=(waiting.textContent?'\n\n':'')+data.verification_note;chat.scrollTop=chat.scrollHeight}
       if(data.done){completed=true;assistantMessageId=data.message_id||null;}
     };
     while(true){
@@ -1120,7 +1124,7 @@ async function animateImage(){
     return;
   }
   const prompt=input.value.trim()||'Оживи это фото естественным плавным движением. Сохрани внешность, одежду и композицию.';
-  bubble(prompt+'\\nФото для оживления: '+imageFile.name,'user');
+  bubble(prompt+'\nФото для оживления: '+imageFile.name,'user');
   rememberChat('Оживление: '+imageFile.name);
   input.value='';
   animateBtn.disabled=true;

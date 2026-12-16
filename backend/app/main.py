@@ -55,6 +55,8 @@ from .research_cycle import router as research_cycle_router
 from .reasoning_lab import router as reasoning_lab_router
 from .scientific_lab import router as scientific_lab_router, init_scientific_lab_db
 from .project_workspaces import router as project_workspaces_router, init_workspace_db, build_project_context
+from .profile_intelligence import init_profile_intelligence_db, record_profile_feedback, get_profile_feedback_preferences
+from .answer_verification import review_answer, verification_note
 
 logger = logging.getLogger(__name__)
 
@@ -128,6 +130,7 @@ def startup():
     init_mind_forge_db()
     init_scientific_lab_db()
     init_workspace_db()
+    init_profile_intelligence_db(connect)
     if using_turso():
         logger.info("VERSAL AI database backend: Turso Cloud")
     else:
@@ -175,6 +178,7 @@ class ChatIn(BaseModel):
     web_search: bool = False
     include_runtime_diagnostics: bool = False
     project_id: Optional[str] = Field(default=None, max_length=64)
+    verify_answer: bool = False
 class SpeechIn(BaseModel):
     text: str = Field(min_length=1, max_length=12000)
     voice: Literal["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse"] = "coral"
@@ -331,6 +335,7 @@ def chat(body: ChatIn):
             "SELECT role, content FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 40",
             (body.session_id,),
         ).fetchall()
+        profile_preferences = get_profile_feedback_preferences(db)
         feedback = db.execute(
             "SELECT preference, COUNT(*) AS count FROM ("
             "SELECT preference FROM feedback WHERE session_id = ? AND preference IS NOT NULL "
@@ -340,6 +345,7 @@ def chat(body: ChatIn):
     supplied_memory = [r["content"] for r in rows] + body.memory
     memory_items = select_relevant_memories(supplied_memory, body.message)
     preference_keys = [row["preference"] for row in feedback if row["preference"]]
+    preference_keys.extend(profile_preferences)
     preference_keys.extend(body.feedback_preferences)
     instructions = build_instructions(memory_items, preference_keys)
     instructions += "\n\n" + build_dialogue_guidance(body.message, history)
@@ -446,6 +452,15 @@ def chat(body: ChatIn):
             return
 
         answer = "".join(answer_parts).strip()
+        if answer and body.verify_answer:
+            try:
+                review = review_answer(client, body.model, body.message, answer)
+                note = verification_note(review)
+            except Exception as exc:
+                logger.warning("VERSAL second-pass review failed: %s", type(exc).__name__)
+                note = "Второй проход проверки не завершился; исходный ответ не подтверждён."
+            answer += "\n\n" + note
+            yield "data: " + json.dumps({"verification_note": note}, ensure_ascii=False) + "\n\n"
         if answer:
             with connect() as db:
                 db.executemany(
@@ -881,6 +896,7 @@ def feedback(body: FeedbackIn):
                 "INSERT INTO feedback(session_id, message_id, rating, preference) VALUES (?, ?, ?, ?)",
                 (body.session_id, body.message_id, body.rating, body.preference),
             )
+        record_profile_feedback(db, body.session_id, body.message_id, body.rating, body.preference)
         db.execute(
             "DELETE FROM feedback WHERE session_id = ? AND id NOT IN "
             "(SELECT id FROM feedback WHERE session_id = ? ORDER BY id DESC LIMIT 100)",
