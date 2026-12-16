@@ -61,6 +61,8 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         self.assertIn("previewZipDocument", module)
         self.assertIn("downloadArchiveMember", module)
         self.assertIn("Извлечь файл", module)
+        self.assertIn("Просмотреть PDF", module)
+        self.assertIn("previewArchiveMember", module)
 
     def test_server_enforces_forty_megabyte_limit(self):
         main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
