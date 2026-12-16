@@ -21,6 +21,7 @@ on:
       - "backend/app/omni_intelligence.py"
       - "backend/app/meta_observer.py"
       - "backend/tests/test_meta_observer_service.py"
+      - "backend/tests/test_meta_observer_chat_integration.py"
       - "backend/app/hypermemory.py"
       - "backend/app/meta_learning.py"
       - "backend/app/training_data.py"
@@ -53,7 +54,7 @@ permissions:
 jobs:
   runtime-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Check authenticated Render capability registry
         env:
@@ -351,17 +352,42 @@ jobs:
           print("PASS: live VERSAL Omni-Intelligence route, provider readiness and read-only safety contract.")
           '
 
-          meta_observer_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
-            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
-            -H "Accept: application/json" \
-            "$base_url/v1/meta-observer/status")"
+          meta_observer_json=""
+          meta_observer_ready=0
+          for attempt in $(seq 1 30); do
+            meta_observer_json="$(curl --silent --show-error --connect-timeout 10 --max-time 20 \
+              -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+              -H "Accept: application/json" \
+              "$base_url/v1/meta-observer/status" 2>/dev/null || true)"
+            if printf '%s' "$meta_observer_json" | python -c '
+          import json, sys
+          try:
+              payload = json.load(sys.stdin)
+              ready = (
+                  payload.get("engine") == "VERSAL META-OBSERVER"
+                  and payload.get("version") == "1.2.0"
+                  and payload.get("chat_integration") is True
+              )
+              raise SystemExit(0 if ready else 1)
+          except (ValueError, TypeError):
+              raise SystemExit(1)
+          ' >/dev/null 2>&1; then
+              meta_observer_ready=1
+              break
+            fi
+            echo "Render still serves an older Meta-Observer API; waiting for chat integration deployment ($attempt/30)."
+            sleep 10
+          done
+          test "$meta_observer_ready" -eq 1 || { echo "Render did not expose Meta-Observer 1.2.0 with main-chat integration within five minutes."; exit 1; }
 
           printf '%s' "$meta_observer_json" | python -c '
           import json, sys
           payload = json.load(sys.stdin)
           assert payload.get("engine") == "VERSAL META-OBSERVER", payload
-          assert payload.get("version") == "1.1.0", payload
+          assert payload.get("version") == "1.2.0", payload
           assert payload.get("available") is True, payload
+          assert payload.get("chat_integration") is True, payload
+          assert payload.get("integration_scope") == "main_chat_post_generation_audit", payload
           assert payload.get("mode") == "deterministic_heuristics", payload
           assert payload.get("fact_checking") is False, payload
           assert payload.get("source_verification") is False, payload
