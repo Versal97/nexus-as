@@ -41,7 +41,7 @@ SUBSYSTEMS = [
     {
         "id": "persistent_knowledge",
         "name": "Глубокая память и знания",
-        "routes": ["/v1/knowledge/research", "/v1/knowledge/{item_id}/decision"],
+        "routes": ["/v1/knowledge/research", "/v1/knowledge/items/{item_id}/decision"],
         "purpose": "Сохранение одобренных исследований и контекста сессии.",
         "limitation": "Неодобренные материалы не становятся подтверждёнными знаниями.",
     },
@@ -69,14 +69,14 @@ SUBSYSTEMS = [
     {
         "id": "controlled_learning",
         "name": "Контролируемое самообучение",
-        "routes": ["/v1/learning", "/v1/evolution"],
+        "routes": ["/v1/learning/overview", "/v1/evolution/status"],
         "purpose": "Оценка обратной связи, эксперименты и предложения улучшений.",
         "limitation": "Автоматическое изменение весов модели не заявляется; production-изменения требуют проверки и одобрения.",
     },
     {
         "id": "critical_verification",
         "name": "Критическая проверка",
-        "routes": ["/v1/knowledge/audit", "/v1/cognition/status"],
+        "routes": ["/v1/knowledge/audits", "/v1/cognition/status"],
         "purpose": "Поиск противоречий, пробелов в доказательствах и неопределённости.",
         "limitation": "Автоматическая проверка не заменяет первоисточники и человеческую экспертизу.",
     },
