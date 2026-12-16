@@ -38,7 +38,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("./app.js?v=139", worker)
         self.assertIn("/v1/audio/voices", main)
         self.assertIn("versal_voice_profiles", main)
-        self.assertIn("instructions=body.instructions", main)
+        self.assertIn("instructions=(", main)
         self.assertIn("customVoiceProfiles", app)
         self.assertIn("parseVoiceCreationCommand", app)
         self.assertIn("createVoiceFromChat", app)
@@ -65,6 +65,22 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("designElevenLabsVoice", app)
         self.assertIn("audio_base_64", app)
         self.assertIn("enable_logging=false", main)
+
+    def test_neutral_russian_pronunciation_mode_is_persisted_and_applied(self):
+        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
+        worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+        self.assertIn('id="voiceAccentMode"', page)
+        self.assertIn('value="neutral_ru"', page)
+        self.assertIn("versal_voice_accent_v1", app)
+        self.assertIn("accent_mode:voiceAccentMode?.value||'neutral_ru'", app)
+        self.assertIn("без иностранного или регионального акцента", main)
+        self.assertIn('"language_code": "ru"', main)
+        self.assertIn('"language_boost": "Russian"', main)
+        self.assertIn("app.js?v=140", page)
+        self.assertIn("./app.js?v=140", worker)
+        self.assertIn("nexus-pwa-v169", worker)
 
     def test_camera_frames_are_sent_during_voice_conversations(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
