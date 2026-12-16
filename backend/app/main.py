@@ -68,6 +68,7 @@ from .omni_intelligence import router as omni_intelligence_router
 from .meta_observer import (router as meta_observer_router, audit_chat_answer,
                             meta_observer_chat_note)
 from .horizon_engine import router as horizon_engine_router
+from .horizon_workflows import router as horizon_workflows_router, init_horizon_workflows_db
 from .proactive_dialogue import router as proactive_dialogue_router
 from .mind_forge import router as mind_forge_router, init_mind_forge_db
 from .research_cycle import router as research_cycle_router
@@ -145,6 +146,7 @@ def startup():
     init_global_evolution_db()
     init_evolution_lab_db()
     init_knowledge_db()
+    init_horizon_workflows_db()
     init_world_model_db()
     init_patch_proposals_db()
     init_memory_evaluation_db()
@@ -202,6 +204,7 @@ app.include_router(model_hub_router)
 app.include_router(omni_intelligence_router)
 app.include_router(meta_observer_router)
 app.include_router(horizon_engine_router)
+app.include_router(horizon_workflows_router)
 app.include_router(proactive_dialogue_router)
 app.include_router(mind_forge_router)
 app.include_router(research_cycle_router)
