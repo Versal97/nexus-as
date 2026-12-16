@@ -37,6 +37,20 @@ class CapabilityRegistryTests(unittest.TestCase):
             self.assertEqual(items[capability]["missing_endpoints"], [])
             self.assertEqual(items[capability]["verification"]["route_registration"], "passed")
 
+    def test_scientific_experiment_history_routes_are_registered(self):
+        paths = [
+            "/v1/scientific-lab/status",
+            "/v1/scientific-lab/simulate",
+            "/v1/scientific-lab/experiments",
+            "/v1/scientific-lab/experiments/{experiment_id}",
+            "/v1/scientific-lab/experiments/{experiment_id}/review",
+        ]
+        snapshot = build_capability_registry(paths)
+        item = next(item for item in snapshot["items"] if item["id"] == "scientific_modeling")
+        self.assertEqual(item["status"], "available")
+        self.assertEqual(item["missing_endpoints"], [])
+        self.assertEqual(item["verification"]["route_registration"], "passed")
+
     def test_missing_research_cycle_route_is_not_reported_as_available(self):
         snapshot = build_capability_registry([])
         cycle = next(item for item in snapshot["items"] if item["id"] == "research_cycle")

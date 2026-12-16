@@ -1,5 +1,12 @@
+import os
+import tempfile
 import unittest
+from unittest.mock import patch
 
+from backend.app import db as db_module
+from backend.app.scientific_lab import init_scientific_lab_db, list_experiments, get_experiment, review_experiment, ExperimentReviewIn
+
+from fastapi import HTTPException
 from pydantic import ValidationError
 
 from backend.app.scientific_lab import (
@@ -11,6 +18,18 @@ from backend.app.scientific_lab import (
 
 
 class ScientificModelingTests(unittest.TestCase):
+    def setUp(self):
+        handle, self.db_path = tempfile.mkstemp(suffix=".sqlite3")
+        os.close(handle)
+        self.db_path_patch = patch.object(db_module, "DB_PATH", self.db_path)
+        self.db_path_patch.start()
+        init_scientific_lab_db()
+
+    def tearDown(self):
+        self.db_path_patch.stop()
+        if os.path.exists(self.db_path):
+            os.unlink(self.db_path)
+
     def test_baseline_and_alternative_scenario(self):
         body = SimulationIn(
             variables={"price": 10, "units": 5, "cost": 20},
@@ -23,6 +42,29 @@ class ScientificModelingTests(unittest.TestCase):
         self.assertEqual(result["scenarios"][0]["predictions"]["profit"], 40)
         self.assertFalse(result["memory_write"])
         self.assertFalse(result["production_changed"])
+        self.assertIsInstance(result["experiment_id"], int)
+        self.assertEqual(result["review_status"], "unreviewed")
+
+    def test_experiment_history_is_persisted_and_session_scoped(self):
+        body = SimulationIn(session_id="session-a", variables={"x": 2}, outputs={"y": "x * 3"})
+        result = simulate(body)
+        self.assertEqual(list_experiments("session-a", 30)["count"], 1)
+        self.assertEqual(list_experiments("session-b", 30)["count"], 0)
+        self.assertEqual(get_experiment(result["experiment_id"], "session-a")["result"]["baseline"]["predictions"]["y"], 6)
+        with self.assertRaises(HTTPException) as context:
+            get_experiment(result["experiment_id"], "session-b")
+        self.assertEqual(context.exception.status_code, 404)
+
+    def test_review_marks_user_decision_without_promoting_knowledge(self):
+        result = simulate(SimulationIn(session_id="review-session", variables={"x": 2}, outputs={"y": "x + 1"}))
+        reviewed = review_experiment(
+            result["experiment_id"],
+            ExperimentReviewIn(session_id="review-session", decision="validated_by_user", note="Проверено вручную"),
+        )
+        self.assertEqual(reviewed["review_status"], "validated_by_user")
+        self.assertFalse(reviewed["scientific_proof"])
+        self.assertFalse(reviewed["knowledge_promoted"])
+        self.assertEqual(get_experiment(result["experiment_id"], "review-session")["review_note"], "Проверено вручную")
 
     def test_sensitivity_is_deterministic(self):
         outputs = {"total": "a * b"}

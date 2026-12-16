@@ -5,8 +5,13 @@ No arbitrary code execution, provider calls, memory writes, or production change
 """
 from __future__ import annotations
 
+import json
 import math
-from typing import Any
+from typing import Any, Literal
+
+from fastapi import HTTPException, Query
+
+from .db import connect
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -43,6 +48,7 @@ class SimulationIn(BaseModel):
     scenarios: list[ScenarioIn] = Field(default_factory=list, max_length=MAX_SCENARIOS)
     sensitivity_pct: float = Field(default=0.1, gt=0, le=0.5)
     actuals: dict[str, float] = Field(default_factory=dict, max_length=MAX_OUTPUTS)
+    session_id: str = Field(default="default", min_length=1, max_length=128)
 
     @field_validator("variables")
     @classmethod
@@ -157,7 +163,7 @@ def _error_metrics(predictions: dict[str, float], actuals: dict[str, float]) -> 
 def scientific_lab_status():
     return {
         "engine": "VERSAL SCIENTIFIC MODELING & HYPOTHESIS LAB",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "status": "available",
         "capabilities": [
             "deterministic_parameterized_models",
@@ -167,7 +173,7 @@ def scientific_lab_status():
             "reproducible_calculations",
         ],
         "provider_required": False,
-        "persistence": False,
+        "persistence": True,
         "execution": {
             "arbitrary_code": False,
             "eval": False,
@@ -180,7 +186,7 @@ def scientific_lab_status():
             "Результат зависит от корректности заданной пользователем формулы и параметров.",
             "Анализ чувствительности меняет по одному параметру и не оценивает взаимодействия параметров.",
             "Метрики ошибки описывают только переданные фактические значения; это не гарантия точности будущего прогноза.",
-            "Эксперименты не сохраняются между запросами.",
+            "Эксперименты сохраняются в рамках сессии; отметка проверки отражает решение пользователя, а не научное доказательство.",
         ],
     }
 
@@ -210,9 +216,9 @@ def simulate(body: SimulationIn):
             scenarios.append({"name": scenario.name, "status": "rejected",
                               "overrides": scenario.overrides, "error": str(exc)[:300]})
 
-    return {
+    result = {
         "engine": "VERSAL SCIENTIFIC MODELING & HYPOTHESIS LAB",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "status": "calculated",
         "baseline": {"parameters": body.variables, "predictions": baseline},
         "scenarios": scenarios,
@@ -224,4 +230,109 @@ def simulate(body: SimulationIn):
         "code_execution": False,
         "memory_write": False,
         "production_changed": False,
+    }
+    experiment_id = _save_experiment(body, result)
+    result["experiment_id"] = experiment_id
+    result["review_status"] = "unreviewed"
+    return result
+
+
+def init_scientific_lab_db():
+    with connect() as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS scientific_experiments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                model_json TEXT NOT NULL,
+                result_json TEXT NOT NULL,
+                review_status TEXT NOT NULL DEFAULT 'unreviewed'
+                    CHECK(review_status IN ('unreviewed', 'validated_by_user', 'rejected_by_user')),
+                review_note TEXT NOT NULL DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                reviewed_at DATETIME
+            )
+        """)
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS scientific_experiments_session_id "
+            "ON scientific_experiments(session_id, id)"
+        )
+
+
+def _save_experiment(body: SimulationIn, result: dict[str, Any]) -> int:
+    with connect() as db:
+        cursor = db.execute(
+            "INSERT INTO scientific_experiments "
+            "(session_id, model_json, result_json) VALUES (?, ?, ?)",
+            (body.session_id, body.model_dump_json(), json.dumps(result, ensure_ascii=False, allow_nan=False)),
+        )
+        return int(cursor.lastrowid)
+
+
+@router.get("/experiments", dependencies=[Depends(auth)])
+def list_experiments(session_id: str = Query(min_length=1, max_length=128), limit: int = Query(default=30, ge=1, le=100)):
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id, review_status, review_note, created_at, model_json, result_json "
+            "FROM scientific_experiments WHERE session_id = ? ORDER BY id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+    return {
+        "items": [
+            {
+                "id": row["id"],
+                "review_status": row["review_status"],
+                "review_note": row["review_note"],
+                "created_at": row["created_at"],
+                "model": json.loads(row["model_json"]),
+                "result": json.loads(row["result_json"]),
+            }
+            for row in rows
+        ],
+        "count": len(rows),
+        "limit": limit,
+    }
+
+
+@router.get("/experiments/{experiment_id}", dependencies=[Depends(auth)])
+def get_experiment(experiment_id: int, session_id: str = Query(min_length=1, max_length=128)):
+    with connect() as db:
+        row = db.execute(
+            "SELECT id, review_status, review_note, created_at, model_json, result_json "
+            "FROM scientific_experiments WHERE id = ? AND session_id = ?",
+            (experiment_id, session_id),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(404, "Эксперимент не найден в этой сессии.")
+    return {
+        "id": row["id"],
+        "review_status": row["review_status"],
+        "review_note": row["review_note"],
+        "created_at": row["created_at"],
+        "model": json.loads(row["model_json"]),
+        "result": json.loads(row["result_json"]),
+    }
+
+
+class ExperimentReviewIn(BaseModel):
+    session_id: str = Field(min_length=1, max_length=128)
+    decision: Literal["validated_by_user", "rejected_by_user"]
+    note: str = Field(default="", max_length=1000)
+
+
+@router.post("/experiments/{experiment_id}/review", dependencies=[Depends(auth)])
+def review_experiment(experiment_id: int, body: ExperimentReviewIn):
+    with connect() as db:
+        cursor = db.execute(
+            "UPDATE scientific_experiments SET review_status = ?, review_note = ?, "
+            "reviewed_at = CURRENT_TIMESTAMP WHERE id = ? AND session_id = ?",
+            (body.decision, body.note.strip(), experiment_id, body.session_id),
+        )
+        if cursor.rowcount != 1:
+            raise HTTPException(404, "Эксперимент не найден в этой сессии.")
+    return {
+        "id": experiment_id,
+        "review_status": body.decision,
+        "review_note": body.note.strip(),
+        "scientific_proof": False,
+        "knowledge_promoted": False,
     }
