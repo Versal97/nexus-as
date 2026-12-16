@@ -1,0 +1,49 @@
+import io
+import zipfile
+import unittest
+
+from app.document_extractors import extract_tabular_or_presentation_text
+
+
+def make_archive(entries):
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, value in entries.items():
+            archive.writestr(name, value)
+    return output.getvalue()
+
+
+class DocumentExtractorTests(unittest.TestCase):
+    def test_csv_extracts_delimited_rows(self):
+        result = extract_tabular_or_presentation_text("csv", "name;age\nAda;36\n".encode())
+        self.assertIn("Ada", result)
+        self.assertIn("36", result)
+
+    def test_xlsx_extracts_shared_strings_and_values(self):
+        content = make_archive({
+            "xl/sharedStrings.xml": '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Revenue</t></si></sst>',
+            "xl/worksheets/sheet1.xml": '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"><v>250</v></c></row></sheetData></worksheet>',
+        })
+        result = extract_tabular_or_presentation_text("xlsx", content)
+        self.assertIn("Revenue", result)
+        self.assertIn("250", result)
+
+    def test_pptx_extracts_slide_text(self):
+        content = make_archive({
+            "ppt/slides/slide1.xml": '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:t>Quarterly plan</a:t><a:t>Growth</a:t></p:sld>'
+        })
+        result = extract_tabular_or_presentation_text("pptx", content)
+        self.assertIn("Quarterly plan", result)
+        self.assertIn("Growth", result)
+
+    def test_rejects_malformed_office_archive(self):
+        with self.assertRaises(ValueError):
+            extract_tabular_or_presentation_text("xlsx", b"not a zip")
+
+    def test_rejects_csv_over_text_limit(self):
+        with self.assertRaises(ValueError):
+            extract_tabular_or_presentation_text("csv", ("x" * 100001).encode())
+
+
+if __name__ == "__main__":
+    unittest.main()

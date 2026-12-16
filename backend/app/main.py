@@ -80,6 +80,7 @@ from .scientific_lab import router as scientific_lab_router, init_scientific_lab
 from .project_workspaces import router as project_workspaces_router, init_workspace_db, build_project_context
 from .profile_intelligence import init_profile_intelligence_db, record_profile_feedback, get_profile_feedback_preferences
 from .answer_verification import review_answer, verification_note
+from .document_extractors import extract_tabular_or_presentation_text
 
 logger = logging.getLogger(__name__)
 
@@ -1306,8 +1307,8 @@ def analyze_document(
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
     extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-    if extension not in {"pdf", "docx", "txt", "md"}:
-        raise HTTPException(415, "Поддерживаются только PDF, DOCX, TXT и MD.")
+    if extension not in {"pdf", "docx", "txt", "md", "csv", "xlsx", "pptx"}:
+        raise HTTPException(415, "Поддерживаются PDF, DOCX, TXT, MD, CSV, XLSX и PPTX.")
     content = file.file.read(MAX_DOCUMENT_BYTES + 1)
     if len(content) > MAX_DOCUMENT_BYTES:
         raise HTTPException(413, "Файл больше 40 МБ.")
@@ -1340,6 +1341,17 @@ def analyze_document(
         file_content = {
             "type": "input_text",
             "text": "Текст документа " + filename + ":\n" + document_text,
+        }
+    elif extension in {"csv", "xlsx", "pptx"}:
+        try:
+            document_text = extract_tabular_or_presentation_text(extension, content)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if not document_text.strip():
+            raise HTTPException(400, "В файле нет текста для анализа.")
+        file_content = {
+            "type": "input_text",
+            "text": "Содержимое файла " + filename + ":\n" + document_text,
         }
     else:
         try:
