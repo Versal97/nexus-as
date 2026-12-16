@@ -224,7 +224,7 @@ def checkpoint_workflow(workflow_id: str, body: WorkflowCheckpointIn):
                 "artifact_id": body.artifact_id or None,
                 "decision": body.decision,
             }
-            status = "approved_for_release" if body.decision == "approve" else "rejected"
+            status = "human_approved_candidate" if body.decision == "approve" else "rejected"
         else:
             if body.decision is not None:
                 raise HTTPException(422, "Решение approve/reject допустимо только на последнем этапе.")
@@ -254,5 +254,5 @@ def checkpoint_workflow(workflow_id: str, body: WorkflowCheckpointIn):
         "checkpoints": checkpoints,
         "deployment_started": False,
         "production_changed": False,
-        "note": "Решение зафиксировано. Даже approved_for_release не запускает деплой автоматически.",
+        "note": "Решение человека зафиксировано. Это не разрешение на автоматический выпуск и не запуск деплоя.",
     }
