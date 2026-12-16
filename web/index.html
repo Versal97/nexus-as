@@ -433,11 +433,12 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
    event.preventDefault();
    event.stopImmediatePropagation();
    try{
-    const {server,serviceToken}=readConfig();
+    const {server,token,serviceToken}=readConfig();
     localStorage.setItem('nexus_profile_name',(nameInput?.value||'').trim());
     localStorage.setItem('nexus_server',server);
+    if(token){localStorage.setItem('nexus_token',token);}
     if(serviceToken){localStorage.setItem('nexus_service_token',serviceToken);}
-    if(localStorage.getItem('nexus_server')!==server||(serviceToken&&localStorage.getItem('nexus_service_token')!==serviceToken))throw new Error('Safari не подтвердил сохранение. Проверь разрешение на хранение данных сайта.');
+    if(localStorage.getItem('nexus_server')!==server||(token&&localStorage.getItem('nexus_token')!==token)||(serviceToken&&localStorage.getItem('nexus_service_token')!==serviceToken))throw new Error('Safari не подтвердил сохранение. Проверь разрешение на хранение данных сайта.');
     message('Сохранено на этом устройстве.');
     const dialog=document.getElementById('settings');
     if(dialog?.open)dialog.close();
