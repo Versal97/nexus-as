@@ -35,6 +35,18 @@ class OmniIntelligenceTests(unittest.TestCase):
         self.assertIn("не подтверждает истинность", result["reason"])
 
     @patch("backend.app.omni_intelligence.call_provider")
+    def test_provider_exception_does_not_discard_successful_peer(self, call):
+        call.side_effect = [
+            RuntimeError("provider transport failed"),
+            {"provider": "claude", "status": "completed", "answer": "Второй ответ."},
+        ]
+        result = run_omni_intelligence(OmniRunIn(task="Сравни два решения", providers=["openai", "claude"]))
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["results"][0]["status"], "failed")
+        self.assertEqual(result["results"][0]["error"], "RuntimeError")
+        self.assertEqual(result["execution"]["completed_providers"], ["claude"])
+
+    @patch("backend.app.omni_intelligence.call_provider")
     def test_run_omni_returns_provider_status_and_no_side_effects(self, call):
         call.side_effect = [
             {"provider": "openai", "status": "completed", "answer": "Первый ответ."},
