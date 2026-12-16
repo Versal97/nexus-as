@@ -460,7 +460,11 @@ def _adaptive_evolution_ideas(session_id: str) -> list[dict]:
     """
     ideas = []
     with connect() as db:
-        if _table_exists(db, "evolution_benchmarks"):
+        benchmark_columns = (
+            {row["name"] for row in db.execute("PRAGMA table_info(evolution_benchmarks)").fetchall()}
+            if _table_exists(db, "evolution_benchmarks") else set()
+        )
+        if {"id", "session_id", "suite_version", "results_json"}.issubset(benchmark_columns):
             row = db.execute(
                 "SELECT id, suite_version, results_json FROM evolution_benchmarks "
                 "WHERE session_id=? ORDER BY id DESC LIMIT 1",
