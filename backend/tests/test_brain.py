@@ -47,6 +47,33 @@ class BrainContextTests(unittest.TestCase):
         ])
         self.assertNotIn("Расскажи о погоде в Париже.", contents)
 
+    def test_short_follow_up_keeps_previous_task_anchor(self):
+        history = [
+            {"role": "user", "content": "Расскажи о погоде в Париже."},
+            {"role": "assistant", "content": "В Париже обычно мягкий климат."},
+            {"role": "user", "content": "Нужно улучшить общение VERSAL AI и сохранить контекст проекта."},
+            {"role": "assistant", "content": "Сначала проверю текущую архитектуру диалога."},
+            {"role": "user", "content": "Давай."},
+        ]
+        selected = select_relevant_history(history, "Давай.", recent_messages=2)
+        contents = [item["content"] for item in selected]
+        self.assertIn("Нужно улучшить общение VERSAL AI и сохранить контекст проекта.", contents)
+        self.assertIn("Сначала проверю текущую архитектуру диалога.", contents)
+        self.assertEqual(contents[-1], "Давай.")
+
+    def test_short_follow_up_does_not_exceed_context_budget(self):
+        history = [
+            {"role": "user", "content": "Предыдущая задача VERSAL " + "x" * 200},
+            {"role": "assistant", "content": "Предыдущий ответ " + "y" * 200},
+            {"role": "user", "content": "Продолжай"},
+        ]
+        selected = select_relevant_history(
+            history, "Продолжай", max_messages=2, max_chars=120, recent_messages=1
+        )
+        self.assertLessEqual(len(selected), 2)
+        self.assertLessEqual(sum(len(item["content"]) + 16 for item in selected), 120)
+        self.assertEqual(selected[-1]["content"], "Продолжай")
+
     def test_history_is_chronological_and_bounded(self):
         history = [
             {"role": "user", "content": "старый релевантный VERSAL контекст " + "x" * 100},
