@@ -277,6 +277,7 @@ def register_account(body: AccountCredentials):
     email = _normalize_email(body.email)
     if len(body.password) < 12:
         raise HTTPException(422, "Пароль должен содержать не менее 12 символов")
+    _signing_secret()
     user_id = uuid.uuid4().hex
     try:
         with _db() as db:
@@ -285,7 +286,9 @@ def register_account(body: AccountCredentials):
                 (user_id, email, _hash_password(body.password)),
             )
     except Exception as exc:
-        raise HTTPException(409, "Не удалось создать аккаунт. Возможно, адрес уже используется") from exc
+        if "unique" in str(exc).casefold() or "constraint" in str(exc).casefold():
+            raise HTTPException(409, "Этот адрес уже используется") from exc
+        raise HTTPException(503, "Хранилище аккаунтов временно недоступно") from exc
     return {
         "access_token": _issue_access_token(user_id),
         "token_type": "bearer",
