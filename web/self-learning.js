@@ -136,9 +136,17 @@
       const data=await request('/v1/learning/schedule?session_id='+encodeURIComponent(session()));
       autoEnabled.checked=!!data.enabled;
       interval.value=String(data.interval_hours||24);
-      if(data.last_success_at)scheduleInfo.textContent='Последний успешный анализ: '+new Date(data.last_success_at+'Z').toLocaleString('ru-RU');
-      else scheduleInfo.textContent='Автоматический анализ создаёт только предложения. Одобрение всегда вручную.';
-      if(data.last_error)scheduleInfo.textContent+=' Последняя ошибка: '+data.last_error;
+      const stateLabels={never:'ещё не запускался',running:'выполняется',ok:'успешно',error:'ошибка'};
+      const parts=['Автоанализ: '+(data.enabled?'включён':'выключен')];
+      if(data.last_attempt_at)parts.push('Последняя попытка: '+new Date(data.last_attempt_at+'Z').toLocaleString('ru-RU'));
+      parts.push('Статус цикла: '+(stateLabels[data.last_status]||'неизвестен'));
+      if(data.last_status==='ok'){
+        parts.push('Создано предложений: '+Number(data.last_created_count||0));
+        if(Number.isFinite(Number(data.last_duration_ms)))parts.push('Время: '+Number(data.last_duration_ms)+' мс');
+      }
+      if(data.last_error)parts.push('Ошибка: '+data.last_error);
+      parts.push('Предложения влияют на поведение только после ручного одобрения.');
+      scheduleInfo.textContent=parts.join(' · ');
     }catch(error){scheduleInfo.textContent=error.message||'Не удалось загрузить расписание.';}
   }
   saveSchedule.addEventListener('click',async()=>{
