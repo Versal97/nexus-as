@@ -98,6 +98,7 @@ class HorizonWorkflowTests(unittest.TestCase):
     def test_experiment_requires_validated_status_and_evidence(self):
         self.checkpoint(2, "10")
         self.db.execute("UPDATE knowledge_research SET status='approved' WHERE id=10")
+        self.db.commit()
         self.checkpoint(3, "10")
         self.checkpoint(4, "20")
         self.db.execute("UPDATE mind_forge_items SET critique_json='{}' WHERE id=20")
