@@ -79,8 +79,14 @@ jobs:
           payload=""
           for attempt in $(seq 1 36); do
             http_code="$(curl --silent --show-error -o /tmp/versal-horizons-status.json -w "%{http_code}" -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Accept: application/json" "$base_url/v1/horizons/status" || true)"
-            if [ "$http_code" = "200" ]; then payload="$(cat /tmp/versal-horizons-status.json)"; break; fi
-            echo "Waiting for Render to deploy Cognitive Horizons API (attempt $attempt/36; HTTP $http_code)."
+            if [ "$http_code" = "200" ]; then
+              candidate="$(cat /tmp/versal-horizons-status.json)"
+              deployed_version="$(printf "%s" "$candidate" | python -c 'import json,sys; print(json.load(sys.stdin).get("version",""))')"
+              if [ "$deployed_version" = "1.2.0" ]; then payload="$candidate"; break; fi
+              echo "Render still serves Cognitive Horizons $deployed_version; waiting for 1.2.0 (attempt $attempt/36)."
+            else
+              echo "Waiting for Render to deploy Cognitive Horizons API (attempt $attempt/36; HTTP $http_code)."
+            fi
             sleep 10
           done
           test -n "$payload" || { echo "Cognitive Horizons API was not available after deployment wait."; exit 1; }
