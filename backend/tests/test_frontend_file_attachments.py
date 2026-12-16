@@ -110,7 +110,7 @@ class FrontendFileAttachmentContractTests(unittest.TestCase):
         self.assertIn('"zip"', main)
         self.assertIn("extract_zip_members", main)
         self.assertIn("extract_docx_text", extractor)
-        self.assertIn("MAX_ZIP_FILES = 20", extractor)
+        self.assertIn("MAX_ZIP_FILES = 100", extractor)
         self.assertIn("MAX_ZIP_TOTAL_BYTES = 80 * 1024 * 1024", extractor)
 
 
