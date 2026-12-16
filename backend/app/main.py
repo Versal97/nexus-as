@@ -366,16 +366,23 @@ def export_database_backup():
         },
     )
 
-@app.post("/v1/chat", dependencies=[Depends(auth)])
-def chat(body: ChatIn):
+@app.post("/v1/chat")
+def chat(body: ChatIn, principal: dict = Depends(auth)):
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     with connect() as db:
-        rows = db.execute(
-            "SELECT content FROM memories WHERE session_id IN (?, 'profile') "
-            "ORDER BY id DESC LIMIT 30",
-            (body.session_id,),
-        ).fetchall()
+        if principal.get("type") == "user":
+            rows = db.execute(
+                "SELECT content FROM memories WHERE session_id = ? "
+                "ORDER BY id DESC LIMIT 30",
+                (body.session_id,),
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT content FROM memories WHERE session_id IN (?, 'profile') "
+                "ORDER BY id DESC LIMIT 30",
+                (body.session_id,),
+            ).fetchall()
         history = db.execute(
             "SELECT role, content FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 40",
             (body.session_id,),
@@ -910,11 +917,14 @@ def list_memory(session_id: str = "default"):
     return {"items": [dict(row) for row in rows]}
 
 @app.delete("/v1/memory/{memory_id}", dependencies=[Depends(auth)])
-def delete_memory(memory_id: int):
+def delete_memory(
+    memory_id: int,
+    session_id: str = Query(default="profile", min_length=1, max_length=128),
+):
     with connect() as db:
         result = db.execute(
-            "DELETE FROM memories WHERE id = ? AND session_id = 'profile'",
-            (memory_id,),
+            "DELETE FROM memories WHERE id = ? AND session_id = ?",
+            (memory_id, session_id),
         )
         if result.rowcount == 0:
             raise HTTPException(404, "Запись памяти не найдена")
