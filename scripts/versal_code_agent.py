@@ -41,7 +41,7 @@ def allowed_path(name):
     if not name or "\\" in name:
         return False
     path = PurePosixPath(name)
-    if path.is_absolute() or ".." in path.parts or any(part.lower() in PROTECTED_PARTS for part in path.parts):
+    if path.is_absolute() or path.as_posix() != name or ".." in path.parts or any(part.lower() in PROTECTED_PARTS for part in path.parts):
         return False
     if name in PROTECTED_PATHS:
         return False
@@ -52,6 +52,61 @@ def allowed_path(name):
     if name.startswith("backend/tests/"):
         return path.suffix.lower() == ".py" and path.name.startswith("test_")
     return False
+
+
+def validate_patch_structure(patch):
+    """Validate every diff header and its actual unified-diff file paths."""
+    changed = []
+    active_path = None
+    saw_old = False
+    saw_new = False
+
+    for line in patch.splitlines():
+        if line.startswith("diff --git "):
+            if active_path is not None and not (saw_old and saw_new):
+                raise ValueError("Incomplete unified-diff file headers.")
+            match = re.fullmatch(r"diff --git a/([^\\s]+) b/([^\\s]+)", line)
+            if not match:
+                raise ValueError("Malformed or ambiguous diff path header.")
+            old, new = match.groups()
+            if old != new or not allowed_path(old):
+                raise ValueError("Patch attempts to modify a forbidden path: " + old)
+            if old in changed:
+                raise ValueError("Duplicate file paths in patch.")
+            changed.append(old)
+            active_path = old
+            saw_old = False
+            saw_new = False
+            continue
+
+        if line.startswith("--- "):
+            if active_path is None or saw_old:
+                raise ValueError("Unexpected old-file header.")
+            old = line[4:].split("\\t", 1)[0]
+            if old != "a/" + active_path:
+                raise ValueError("Unified-diff old path does not match its diff header.")
+            saw_old = True
+            continue
+
+        if line.startswith("+++ "):
+            if active_path is None or not saw_old or saw_new:
+                raise ValueError("Unexpected new-file header.")
+            new = line[4:].split("\\t", 1)[0]
+            if new != "b/" + active_path:
+                raise ValueError("Unified-diff new path does not match its diff header.")
+            saw_new = True
+            continue
+
+        if line.startswith(("GIT binary patch", "Binary files ", "new file mode ", "deleted file mode ", "rename from ", "rename to ", "copy from ", "copy to ", "old mode ", "new mode ")):
+            raise ValueError("Only in-place text edits to existing files are allowed.")
+        if line.startswith(("--- ", "+++ ")) and "/dev/null" in line:
+            raise ValueError("File creation and deletion are not allowed.")
+
+    if active_path is None or not (saw_old and saw_new):
+        raise ValueError("Patch has no complete allowed file changes.")
+    if len(changed) > MAX_CHANGED_FILES:
+        raise ValueError("Patch exceeds the changed-file limit.")
+    return changed
 
 
 def tracked_context():
@@ -133,26 +188,10 @@ def main():
     if not patch.strip():
         raise SystemExit("No safe code patch was generated: " + summary)
 
-    changed = []
-    for line in patch.splitlines():
-        if line.startswith("diff --git "):
-            parts = line.split()
-            if len(parts) != 4 or not parts[2].startswith("a/") or not parts[3].startswith("b/"):
-                raise SystemExit("Malformed diff header.")
-            old, new = parts[2][2:], parts[3][2:]
-            if old != new or not allowed_path(old):
-                raise SystemExit("Patch attempts to modify a forbidden path: " + old)
-            changed.append(old)
-        if line.startswith(("GIT binary patch", "Binary files ", "new file mode ", "deleted file mode ", "rename from ", "rename to ", "copy from ", "copy to ", "old mode ", "new mode ")):
-            raise SystemExit("Only in-place text edits to existing files are allowed.")
-        if line.startswith(("--- ", "+++ ")) and "/dev/null" in line:
-            raise SystemExit("File creation and deletion are not allowed.")
-    if not changed:
-        raise SystemExit("Patch contains no allowed file changes.")
-    if len(set(changed)) != len(changed):
-        raise SystemExit("Duplicate file paths in patch.")
-    if len(changed) > MAX_CHANGED_FILES:
-        raise SystemExit("Patch exceeds the changed-file limit.")
+    try:
+        changed = validate_patch_structure(patch)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     patch_path = Path("versal-generated.patch")
     patch_path.write_text(patch, encoding="utf-8")
     run(["git", "apply", "--check", str(patch_path)])
