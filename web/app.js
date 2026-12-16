@@ -1490,8 +1490,8 @@ async function animateImage(){
 async function analyzeDocument(){
   const file=documentInput.files?.[0];
   if(!file||analyzeDocumentBtn.disabled)return;
-  if(file.size>10*1024*1024){
-    bubble('Файл больше 10 МБ. Выбери файл поменьше.','assistant');
+  if(file.size>40*1024*1024){
+    bubble('Файл больше 40 МБ. Выбери файл поменьше.','assistant');
     return;
   }
   const {server,token}=config();
