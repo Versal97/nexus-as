@@ -82,6 +82,85 @@ class IdentitySecurityTests(unittest.TestCase):
                 )
             )
 
+    def test_account_token_cannot_read_another_accounts_signed_session(self):
+        from fastapi import Request
+        from fastapi.security import HTTPAuthorizationCredentials
+        import asyncio
+        import json
+
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO versal_users(id, email, password_hash) VALUES (?, ?, ?)",
+                ("user-a", "a@example.com", security._hash_password("password-a-long-enough")),
+            )
+            db.execute(
+                "INSERT INTO versal_users(id, email, password_hash) VALUES (?, ?, ?)",
+                ("user-b", "b@example.com", security._hash_password("password-b-long-enough")),
+            )
+        token_a = security._issue_access_token("user-a")
+        session_a = security.create_signed_session_id("user-a")
+        session_b = security.create_signed_session_id("user-b")
+
+        class ProtectedBody:
+            model_fields = {"session_id": object()}
+
+        def protected_endpoint(body: ProtectedBody):
+            return None
+
+        def make_request(session_id):
+            async def receive():
+                return {
+                    "type": "http.request",
+                    "body": json.dumps({"session_id": session_id}).encode(),
+                    "more_body": False,
+                }
+            scope = {
+                "type": "http",
+                "method": "POST",
+                "path": "/v1/private",
+                "query_string": b"",
+                "headers": [(b"content-type", b"application/json")],
+                "route": type("Route", (), {"endpoint": protected_endpoint})(),
+            }
+            return Request(scope, receive)
+
+        credentials = HTTPAuthorizationCredentials(
+            scheme="Bearer", credentials=token_a
+        )
+        accepted = asyncio.run(security.auth(make_request(session_a), credentials))
+        self.assertEqual(accepted["user_id"], "user-a")
+        with self.assertRaises(Exception) as raised:
+            asyncio.run(security.auth(make_request(session_b), credentials))
+        self.assertEqual(getattr(raised.exception, "status_code", None), 403)
+
+    def test_account_token_requires_signed_session_for_session_scoped_routes(self):
+        from fastapi import Request
+        from fastapi.security import HTTPAuthorizationCredentials
+        import asyncio
+
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO versal_users(id, email, password_hash) VALUES (?, ?, ?)",
+                ("user-a", "a@example.com", security._hash_password("password-a-long-enough")),
+            )
+        token = security._issue_access_token("user-a")
+
+        def protected_endpoint(session_id: str = "default"):
+            return None
+
+        request = Request({
+            "type": "http",
+            "method": "GET",
+            "path": "/v1/private",
+            "query_string": b"",
+            "headers": [],
+            "route": type("Route", (), {"endpoint": protected_endpoint})(),
+        })
+        credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
+        with self.assertRaises(Exception) as raised:
+            asyncio.run(security.auth(request, credentials))
+        self.assertEqual(getattr(raised.exception, "status_code", None), 403)
+
 
 if __name__ == "__main__":
     unittest.main()
