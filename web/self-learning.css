@@ -71,3 +71,13 @@
 .hypermemory-panel .learning-content{white-space:pre-wrap;overflow-wrap:anywhere}
 .hypermemory-panel .learning-toolbar{margin-top:12px}
 @media(max-width:420px){.hypermemory-controls{grid-template-columns:1fr}.hypermemory-search{grid-template-columns:1fr}}
+
+.meta-learning-panel{margin:12px 0;padding:14px;border:1px solid #65d8c344;border-radius:16px;background:linear-gradient(145deg,#102b2b,#0a1728)}
+.meta-learning-panel h3{margin:0 0 7px;color:#e8fffa;font-size:16px}
+.meta-learning-field,.meta-learning-grid label,.meta-learning-recommend label{display:block;color:#b9d8d2;font-size:11px;min-width:0}
+.meta-learning-field input,.meta-learning-grid input,.meta-learning-recommend input,.meta-learning-grid select{display:block;width:100%;min-width:0;margin-top:6px;padding:10px;border:1px solid #65d8c355;border-radius:10px;background:#071723;color:#effffb;font:inherit}
+.meta-learning-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:10px 0}
+.meta-learning-recommend{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}
+.meta-learning-recommend button{grid-column:1/-1}
+.meta-learning-panel .learning-content{overflow-wrap:anywhere}
+@media(max-width:420px){.meta-learning-grid,.meta-learning-recommend{grid-template-columns:1fr}}
