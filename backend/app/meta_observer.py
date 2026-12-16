@@ -1,0 +1,75 @@
+"""Standalone, reusable VERSAL Meta-Observer audit service.
+
+The observer evaluates deterministic presentation/process signals only. It does
+not verify factual correctness, browse sources, retain answers, or change state.
+"""
+from typing import Literal
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+
+from .omni_intelligence import observe_outputs
+from .security import auth
+
+router = APIRouter(prefix="/v1/meta-observer", tags=["VERSAL Meta-Observer"])
+
+
+class MetaObserverAnswer(BaseModel):
+    provider: str = Field(default="versal-core", min_length=1, max_length=80)
+    answer: str = Field(min_length=1, max_length=12000)
+
+
+class MetaObserverAuditIn(BaseModel):
+    task: str = Field(min_length=3, max_length=4000)
+    answers: list[MetaObserverAnswer] = Field(min_length=1, max_length=3)
+    stakes: Literal["low", "normal", "high", "critical"] = "normal"
+
+
+@router.get("/status", dependencies=[Depends(auth)])
+def meta_observer_status():
+    return {
+        "engine": "VERSAL META-OBSERVER",
+        "version": "1.1.0",
+        "available": True,
+        "mode": "deterministic_heuristics",
+        "checks": [
+            "answer_length_signal",
+            "explicit_uncertainty_language",
+            "source_language_presence",
+            "provider_failure_and_missing_answer",
+            "risk_based_human_review",
+        ],
+        "fact_checking": False,
+        "source_verification": False,
+        "answer_retention": False,
+        "code_execution": False,
+        "production_changes": False,
+    }
+
+
+@router.post("/audit", dependencies=[Depends(auth)])
+def audit_answers(body: MetaObserverAuditIn):
+    """Audit supplied answer text without making provider calls or storing content."""
+    results = [
+        {"provider": item.provider, "status": "completed", "answer": item.answer}
+        for item in body.answers
+    ]
+    report = observe_outputs(results, body.stakes)
+    return {
+        "engine": "VERSAL META-OBSERVER",
+        "version": "1.1.0",
+        "task": body.task,
+        "audit": report,
+        "execution": {
+            "provider_calls": 0,
+            "answer_retention": False,
+            "memory_write": False,
+            "code_execution": False,
+            "external_actions": False,
+            "production_changes": False,
+        },
+        "notice": (
+            "Это эвристический аудит структуры и языковых сигналов. "
+            "Он не подтверждает истинность ответа и не проверяет источники."
+        ),
+    }
