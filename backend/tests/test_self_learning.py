@@ -127,10 +127,68 @@ class SelfLearningTests(unittest.TestCase):
         mocked.assert_called_once()
         with self.connect() as db:
             schedule = db.execute(
-                "SELECT last_success_at FROM learning_schedules WHERE session_id = ?",
+                "SELECT last_success_at, last_created_count, last_status, last_duration_ms "
+                "FROM learning_schedules WHERE session_id = ?",
                 ("session-a",),
             ).fetchone()
             self.assertIsNotNone(schedule["last_success_at"])
+            self.assertEqual(schedule["last_created_count"], 2)
+            self.assertEqual(schedule["last_status"], "ok")
+            self.assertGreaterEqual(schedule["last_duration_ms"], 0)
+        self.assertEqual(result["successful"], 1)
+        self.assertEqual(result["failed"], 0)
+        self.assertEqual(result["proposals_created"], 2)
+
+    def test_scheduled_runner_records_unexpected_failures_without_exception_text(self):
+        learning.update_schedule(
+            learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=24)
+        )
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
+                ("session-a", "user", "Проверь ошибку"),
+            )
+        with patch.object(learning, "reflect", side_effect=RuntimeError("private detail")):
+            result = learning.run_due_scheduled_reflections()
+        self.assertEqual(result["processed"], 1)
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(result["results"][0]["error"], "RuntimeError")
+        with self.connect() as db:
+            schedule = db.execute(
+                "SELECT last_error, last_status, last_created_count, last_duration_ms "
+                "FROM learning_schedules WHERE session_id = ?",
+                ("session-a",),
+            ).fetchone()
+        self.assertEqual(schedule["last_error"], "RuntimeError")
+        self.assertNotIn("private detail", schedule["last_error"])
+        self.assertEqual(schedule["last_status"], "error")
+        self.assertEqual(schedule["last_created_count"], 0)
+        self.assertGreaterEqual(schedule["last_duration_ms"], 0)
+
+    def test_learning_schedule_migrates_existing_database_without_data_loss(self):
+        with self.connect() as db:
+            db.execute("DROP TABLE learning_schedules")
+            db.execute(
+                "CREATE TABLE learning_schedules ("
+                "session_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, "
+                "interval_hours INTEGER NOT NULL DEFAULT 24, last_attempt_at DATETIME, "
+                "last_success_at DATETIME, last_error TEXT NOT NULL DEFAULT '', "
+                "updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)"
+            )
+            db.execute(
+                "INSERT INTO learning_schedules(session_id, enabled, interval_hours) "
+                "VALUES ('session-legacy', 1, 72)"
+            )
+        learning.init_learning_db()
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT enabled, interval_hours, last_status, last_created_count "
+                "FROM learning_schedules WHERE session_id = 'session-legacy'"
+            ).fetchone()
+        self.assertEqual(row["enabled"], 1)
+        self.assertEqual(row["interval_hours"], 72)
+        self.assertEqual(row["last_status"], "never")
+        self.assertEqual(row["last_created_count"], 0)
 
     def test_schedule_interval_is_limited_to_supported_choices(self):
         with self.assertRaises(Exception):
