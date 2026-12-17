@@ -431,9 +431,11 @@ def add_temporal_fact(body: TemporalFactIn):
 @router.get("/facts", dependencies=[Depends(auth)])
 def list_temporal_facts(
     session_id: str = Query(min_length=1, max_length=128),
-    limit: int = Query(default=100, ge=1, le=500),
-    include_history: bool = Query(default=False),
+    limit: int = 100,
+    include_history: bool = False,
 ):
+    if not 1 <= limit <= 500:
+        raise HTTPException(422, "Лимит должен быть от 1 до 500.")
     with connect() as db:
         rows = db.execute(
             "SELECT * FROM world_facts WHERE session_id = ? ORDER BY valid_from DESC, id DESC LIMIT ?",
