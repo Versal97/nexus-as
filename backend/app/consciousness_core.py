@@ -146,7 +146,7 @@ def build_inner_state(message: str, active_goal_count: int = 0, experience_count
         focus = "creation"
     else:
         focus = "conversation"
-    bullet_count = len(re.findall(r"(?m)^\\s*[-*]\\s", text))
+    bullet_count = len(re.findall(r"(?m)^\s*[-*]\s", text))
     complexity = "high" if len(text) > 1800 or bullet_count >= 4 else (
         "medium" if len(text) > 500 or any(term in folded for term in (" и ", " затем ", "пошаг", "несколько")) else "low"
     )
