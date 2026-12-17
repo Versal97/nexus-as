@@ -119,6 +119,26 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
         self.assertEqual(report["sample_quality"], "insufficient")
         self.assertIsNone(report["owner_assessed_alignment"])
 
+    def test_repeated_assessments_do_not_overweight_latest_forecast_outcome(self):
+        from backend.app.consciousness_core import _summarize_forecast_evaluations
+        rows = [
+            {"forecast_id": "f1", "outcome_status": "matched"},
+            {"forecast_id": "f1", "outcome_status": "not_matched"},
+            {"forecast_id": "f2", "outcome_status": "matched"},
+            {"forecast_id": "f3", "outcome_status": "matched"},
+            {"forecast_id": "f4", "outcome_status": "not_matched"},
+            {"forecast_id": "f5", "outcome_status": "matched"},
+            {"forecast_id": "f6", "outcome_status": "not_matched"},
+        ]
+        report = _summarize_forecast_evaluations(rows)
+        self.assertEqual(report["evaluation_count"], 7)
+        self.assertEqual(report["unique_forecast_count"], 6)
+        self.assertEqual(report["repeated_evaluation_count"], 1)
+        self.assertEqual(report["outcome_counts"]["matched"], 3)
+        self.assertEqual(report["outcome_counts"]["not_matched"], 3)
+        self.assertEqual(report["owner_assessed_alignment"], 0.5)
+        self.assertTrue(report["latest_evaluation_per_forecast"])
+
     def test_forecast_calibration_report_marks_small_samples_insufficient(self):
         from backend.app.consciousness_core import _summarize_forecast_evaluations
         for resolved_count in range(5):
