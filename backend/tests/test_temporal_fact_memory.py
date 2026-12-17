@@ -65,7 +65,7 @@ class TemporalFactMemoryTests(unittest.TestCase):
             ),
         )
         self.assertTrue(result["history_preserved"])
-        data = world_model.list_temporal_facts(session_id="s1", include_history=True)
+        data = world_model.list_temporal_facts(session_id="s1", limit=100, include_history=True)
         self.assertEqual(data["items"][0]["status"], "superseded")
         self.assertTrue(any(x["action"] == "human_superseded" for x in data["history"]))
 
@@ -84,7 +84,7 @@ class TemporalFactMemoryTests(unittest.TestCase):
                 session_id="s1", status="confirmed", note="Подтверждено пользователем",
             ),
         )
-        data = world_model.list_temporal_facts(session_id="s1", include_history=True)
+        data = world_model.list_temporal_facts(session_id="s1", limit=100, include_history=True)
         statuses = {item["id"]: item["status"] for item in data["items"]}
         self.assertEqual(statuses[newer["fact_id"]], "confirmed")
         self.assertEqual(statuses[older["fact_id"]], "superseded")
