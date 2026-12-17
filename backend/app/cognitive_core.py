@@ -67,7 +67,8 @@ def build_cognitive_guidance(message: str, has_image: bool = False, web_search: 
 def build_status() -> dict:
     return {
         "name": "VERSAL COGNITIVE CORE",
-        "version": VERSION,\n        "companion_layer": "1.1.0",
+        "version": VERSION,
+        "companion_layer": "1.1.0",
         "cycle": ["perceive", "understand", "anticipate", "act", "empathize", "verify", "adapt"],
         "stages": STAGES,
         "integrated_into_chat": True,
@@ -76,13 +77,19 @@ def build_status() -> dict:
             "fact_assumption_separation": True,
             "scenario_and_risk_forecasting": True,
             "permission_aware_action_planning": True,
-            "emotionally_aware_communication": True,\n            "consistent_companion_persona": True,\n            "contextual_initiative": True,\n            "permission_aware_multistep_coordination": True,\n            "explicit_feedback_learning": True,
+            "emotionally_aware_communication": True,
+            "consistent_companion_persona": True,
+            "contextual_initiative": True,
+            "permission_aware_multistep_coordination": True,
+            "explicit_feedback_learning": True,
             "result_verification_guidance": True,
         },
         "limitations": {
             "consciousness_or_subjective_feelings": False,
             "physical_senses_without_connected_tools": False,
-            "autonomous_external_actions_without_authorization": False,\n            "continuous_background_surveillance": False,\n            "self_replication_or_persistence_after_revocation": False,
+            "autonomous_external_actions_without_authorization": False,
+            "continuous_background_surveillance": False,
+            "self_replication_or_persistence_after_revocation": False,
         },
         "human_approval_required_for_external_or_irreversible_actions": True,
     }
