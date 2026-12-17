@@ -234,7 +234,7 @@ class SelfLearningTests(unittest.TestCase):
 
     def test_reflection_redacts_before_per_message_truncation(self):
         secret = "Bearer " + ("x" * 40)
-        content = ("safe " * 510) + secret
+        content = ("safe " * 496) + secret
         transcript = learning._build_redacted_transcript([
             {"role": "user", "content": content},
         ])
