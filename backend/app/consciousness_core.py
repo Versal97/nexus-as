@@ -992,7 +992,7 @@ def _summarize_forecast_evaluations(rows):
     evaluated = sum(counts.values())
     alignment = (
         (counts["matched"] + 0.5 * counts["partially_matched"]) / resolved
-        if resolved else None
+        if resolved >= 5 else None
     )
     return {
         "evaluation_count": evaluated,
