@@ -264,9 +264,7 @@ def build_companion_context(
         # A context subsystem outage must never break ordinary chat.
         return ""
 
-    audit_counts = payload["world_model_audit"].get("record_counts", {})
-    has_world_records = any(int(audit_counts.get(key, 0)) > 0 for key in ("observations", "relations", "temporal_facts"))
-    if not any(payload[key] for key in ("tasks", "recent_step_results", "world_entities", "world_observations", "world_relations", "temporal_facts")) and not has_world_records:
+    if not any(payload[key] for key in ("tasks", "recent_step_results", "world_entities", "world_observations", "world_relations", "temporal_facts")):
         return ""
     encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     if len(encoded) > max_chars:
