@@ -37,6 +37,7 @@ from .self_learning import (router as self_learning_router, init_learning_db,
 from .learning_evaluation import (router as learning_evaluation_router,
                                   init_learning_audit_db)
 from .agent_orchestrator import router as agent_router, CAPABILITIES
+from .agent_execution import router as agent_execution_router
 from .living_brain import router as living_brain_router, init_brain_db, brain_status, list_brain_tasks
 from .evolution_lab import (router as evolution_router, init_evolution_db,
                              init_evolution_engine_db, _evolution_inventory)
@@ -189,6 +190,7 @@ app.include_router(render_control_router)
 app.include_router(self_learning_router)
 app.include_router(learning_evaluation_router)
 app.include_router(agent_router)
+app.include_router(agent_execution_router)
 app.include_router(living_brain_router)
 app.include_router(evolution_router)
 app.include_router(global_evolution_router)
