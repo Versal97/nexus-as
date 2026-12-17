@@ -783,7 +783,10 @@ async def chat(request: Request, principal: dict = Depends(auth)):
     instructions += "\n\n" + build_cognitive_guidance(
         body.message, has_image=bool(body.image_data), web_search=body.web_search
     )
-    instructions = add_cognitive_protocol(instructions)
+    instructions = add_cognitive_protocol(
+        instructions, body.message, has_image=bool(body.image_data),
+        has_files=bool(attachment_content), web_search=body.web_search,
+    )
     try:
         instructions += "\n\n" + build_consciousness_guidance(
             principal, body.session_id, body.message
