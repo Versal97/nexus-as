@@ -248,10 +248,21 @@ def world_model_timeline(
             "ORDER BY created_at DESC, id DESC LIMIT ?",
             (session_id, limit),
         ).fetchall()
-        entities = db.execute(
-            "SELECT id, name, entity_type FROM world_entities WHERE session_id = ?",
-            (session_id,),
-        ).fetchall()
+        referenced_ids = {
+            row["entity_id"] for row in observations if row["entity_id"]
+        }
+        for relation in relations:
+            referenced_ids.add(relation["source_id"])
+            referenced_ids.add(relation["target_id"])
+        if referenced_ids:
+            placeholders = ",".join("?" for _ in referenced_ids)
+            entities = db.execute(
+                "SELECT id, name, entity_type FROM world_entities "
+                f"WHERE session_id = ? AND id IN ({placeholders})",
+                (session_id, *referenced_ids),
+            ).fetchall()
+        else:
+            entities = []
 
     entity_names = {row["id"]: row["name"] for row in entities}
     events = [{
