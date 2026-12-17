@@ -217,3 +217,103 @@ def list_observations(session_id: str = Query(min_length=1, max_length=128), lim
             (session_id, limit),
         ).fetchall()
     return {"items": [dict(row) for row in rows], "count": len(rows), "session_id": session_id}
+
+
+# Relations are intentionally interpreted only as owner/model-declared links.
+# The API never infers causation from timestamp proximity or text similarity.
+_CAUSAL_RELATION_TYPES = {"causes", "caused_by", "triggers", "triggered_by", "precedes"}
+_CONFLICT_RELATION_TYPES = {"contradicts", "conflicts_with", "supersedes"}
+
+
+@router.get("/timeline", dependencies=[Depends(auth)])
+def world_model_timeline(
+    session_id: str = Query(min_length=1, max_length=128),
+    limit: int = Query(default=100, ge=1, le=500),
+):
+    """Return a bounded, chronological view of session episodes and declared links.
+
+    Existing observations are retained as-is. Causal/conflict edges are exposed
+    as declared claims with their evidence and confidence, never as verified truth.
+    """
+    with connect() as db:
+        observations = db.execute(
+            "SELECT id, entity_id, content, source, evidence, created_at "
+            "FROM world_observations WHERE session_id = ? "
+            "ORDER BY created_at DESC, id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+        relations = db.execute(
+            "SELECT id, source_id, target_id, relation_type, evidence, confidence, created_at "
+            "FROM world_relations WHERE session_id = ? "
+            "ORDER BY created_at DESC, id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+        referenced_ids = {
+            row["entity_id"] for row in observations if row["entity_id"]
+        }
+        for relation in relations:
+            referenced_ids.add(relation["source_id"])
+            referenced_ids.add(relation["target_id"])
+        if referenced_ids:
+            placeholders = ",".join("?" for _ in referenced_ids)
+            entities = db.execute(
+                "SELECT id, name, entity_type FROM world_entities "
+                f"WHERE session_id = ? AND id IN ({placeholders})",
+                (session_id, *referenced_ids),
+            ).fetchall()
+        else:
+            entities = []
+
+    entity_names = {row["id"]: row["name"] for row in entities}
+    events = [{
+        "event_id": f"observation:{row['id']}",
+        "kind": "observation",
+        "entity_id": row["entity_id"],
+        "entity_name": entity_names.get(row["entity_id"]) if row["entity_id"] else None,
+        "content": row["content"],
+        "source": row["source"],
+        "evidence": row["evidence"],
+        "occurred_at": row["created_at"],
+    } for row in observations]
+    events.sort(key=lambda item: (str(item["occurred_at"] or ""), item["event_id"]), reverse=True)
+
+    causal_links = []
+    conflict_links = []
+    for row in relations:
+        relation_type = str(row["relation_type"] or "").casefold()
+        link = {
+            "relation_id": row["id"],
+            "source_id": row["source_id"],
+            "source_name": entity_names.get(row["source_id"]),
+            "target_id": row["target_id"],
+            "target_name": entity_names.get(row["target_id"]),
+            "relation": row["relation_type"],
+            "evidence": row["evidence"],
+            "confidence": float(row["confidence"]),
+            "declared_at": row["created_at"],
+            "independently_verified": False,
+        }
+        if relation_type in _CAUSAL_RELATION_TYPES:
+            causal_links.append(link)
+        elif relation_type in _CONFLICT_RELATION_TYPES:
+            conflict_links.append(link)
+
+    return {
+        "engine": "VERSAL EPISODIC TIMELINE",
+        "version": "1.0.0",
+        "session_id": session_id,
+        "events": events[:limit],
+        "causal_hypotheses": causal_links[:limit],
+        "conflict_links": conflict_links[:limit],
+        "counts": {
+            "events": len(events),
+            "causal_hypotheses": len(causal_links),
+            "conflict_links": len(conflict_links),
+        },
+        "interpretation_policy": {
+            "raw_observations_preserved": True,
+            "causation_inferred_automatically": False,
+            "conflicts_resolved_automatically": False,
+            "links_are_verified_truth": False,
+        },
+    }
