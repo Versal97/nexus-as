@@ -24,6 +24,13 @@ _ALLOWED_CAPABILITIES = {
     "conversation", "research", "coding", "documents", "images",
     "video", "audio", "memory", "learning",
 }
+_HIGH_IMPACT_TERMS = (
+    "удал", "публикац", "оплат", "покуп", "перевод", "отправ",
+    "прошив", "установ", "изменить доступ", "открыть доступ",
+    "управлять устрой", "разблокир", "сбросить", "стереть",
+    "delete", "publish", "purchase", "pay", "transfer", "send",
+    "flash firmware", "install firmware", "change permissions",
+)
 
 
 class CompanionCycleIn(BaseModel):
@@ -74,7 +81,12 @@ def _steps(value):
         capability = item.get("capability")
         if not isinstance(capability, str) or capability not in _ALLOWED_CAPABILITIES:
             capability = "conversation"
-        confirmation = item.get("requires_confirmation")
+        confirmation = item.get("requires_confirmation") is True
+        action_text = (description + " " + _text(item.get("deliverable"), 300)).casefold()
+        if any(term in action_text for term in _HIGH_IMPACT_TERMS):
+            confirmation = True
+        if capability in {"images", "video", "audio"}:
+            confirmation = True
         result.append({
             "number": len(result) + 1,
             "description": description,
