@@ -105,7 +105,7 @@ def runtime_snapshot() -> dict:
         "application": {"model_id": MODEL, "model_provider_configured": bool(OPENAI_API_KEY), "database_backend": database_backend,
             "dependencies": {"fastapi": package_version("fastapi"), "pydantic": package_version("pydantic"), "openai": package_version("openai")}},
         "access_policy": {"mode": "read_only_introspection", "shell_execution": False, "arbitrary_python_execution": False,
-            "filesystem_read": False, "filesystem_write": False, "environment_values_exposed": False,
+            "arbitrary_filesystem_read": False, "filesystem_write": False, "environment_values_exposed": False,
             "production_database_records_exposed": False, "network_proxy": False},
         "limitations": ["Снимок описывает только текущий процесс API, а не весь хост Render.",
             "Это не терминал и не универсальная среда запуска пользовательского кода.",
