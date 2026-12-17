@@ -84,6 +84,7 @@ from .document_extractors import extract_tabular_or_presentation_text, extract_z
 from .file_library import router as file_library_router, init_file_library_db, save_file_record
 from .unified_core import router as unified_core_router, build_unified_core_guidance
 from .companion_context import build_companion_context
+from .companion_persona import build_companion_persona_guidance
 
 logger = logging.getLogger(__name__)
 
@@ -773,6 +774,7 @@ async def chat(request: Request, principal: dict = Depends(auth)):
         web_search=body.web_search
     )
     instructions += "\n\n" + build_dialogue_guidance(body.message, history)
+    instructions += "\n\n" + build_companion_persona_guidance(profile_preferences)
     instructions += "\n\n" + build_meta_architecture_guidance(
         body.message, has_image=bool(body.image_data), web_search=body.web_search
     )
