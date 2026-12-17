@@ -133,6 +133,8 @@ def world_model_status():
             ("world_entities", "entities"),
             ("world_relations", "relations"),
             ("world_observations", "observations"),
+            ("world_facts", "temporal_facts"),
+            ("world_fact_history", "fact_history_entries"),
         ):
             try:
                 counts[key] = int(db.execute(f"SELECT COUNT(*) AS n FROM {table}").fetchone()["n"])
@@ -144,11 +146,12 @@ def world_model_status():
         "state": "available",
         "storage": "session_scoped",
         "counts": counts,
-        "capabilities": ["entities", "directed_relations", "evidence_labels", "confidence_scores", "timestamped_observations"],
+        "capabilities": ["entities", "directed_relations", "evidence_labels", "confidence_scores", "timestamped_observations", "temporal_fact_intervals", "overlap_conflict_detection", "append_only_fact_history", "human_reviewed_resolution"],
         "limitations": [
             "The graph stores explicit claims; it does not independently establish truth or causation.",
             "No continuously synchronized external-world simulator is included.",
             "Graph data is not automatically promoted into conversational memory.",
+            "Temporal fact conflicts are surfaced for human review and are never silently resolved.",
         ],
     }
 
