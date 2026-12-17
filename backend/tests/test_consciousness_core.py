@@ -94,7 +94,21 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
                     "failure_patterns": [],
                     "lessons": ["Проверять пустые ответы"],
                     "next_actions": ["Добавить граничный тест"],
-                }) if "самоанализ" in kwargs["input"].lower() else json.dumps({
+                    "evidence_assessment": {
+                        "confidence": "medium",
+                        "supported_claims": ["Проверка пустого ответа исправлена"],
+                        "evidence_gaps": ["Нет длительного мониторинга"],
+                        "contradictions": [],
+                        "basis": "Одна запись опыта",
+                    },
+                    "self_model_proposals": [{
+                        "area": "Проверка границ",
+                        "current_limit": "Не все пустые ответы покрыты",
+                        "proposed_change": "Добавить тест",
+                        "verification": "Повторить набор тестов",
+                    }],
+                    "verification_plan": ["Запустить граничные тесты"],
+                }) if "метакогнитивный аудит" in kwargs["input"].lower() else json.dumps({
                     "summary": "Сценарная оценка",
                     "outcomes": [{"title": "Задержка", "likelihood": "medium",
                                   "impact": "Сдвиг срока", "signals": ["Рост очереди"],
@@ -108,6 +122,11 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
             forecast = forecast_scenario(ForecastIn(scenario="Что произойдёт, если объём задач вырастет вдвое?"), principal)
         self.assertTrue(analysis["stored"])
         self.assertEqual(analysis["report"]["evidence_count"], 1)
+        self.assertEqual(analysis["report"]["audit_version"], "2.0")
+        self.assertEqual(analysis["report"]["evidence_assessment"]["confidence"], "medium")
+        self.assertEqual(analysis["report"]["self_model_proposals"][0]["approval_required"], True)
+        self.assertFalse(analysis["report"]["self_model_proposals"][0]["applied"])
+        self.assertEqual(analysis["report"]["verification_plan"], ["Запустить граничные тесты"])
         self.assertTrue(forecast["forecast"]["not_a_guarantee"])
         self.assertEqual(forecast["forecast"]["outcomes"][0]["likelihood"], "medium")
         self.assertEqual(len(list_analyses(principal)["items"]), 1)
