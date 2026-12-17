@@ -171,5 +171,24 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
 
 
 
+    def test_goal_and_timeline_routes_are_registered(self):
+        from backend.app.consciousness_core import router, create_goal, consciousness_timeline
+        goal_routes = [
+            route for route in router.routes
+            if getattr(route, "path", None) == "/v1/consciousness/goals"
+            and "POST" in (getattr(route, "methods", set()) or set())
+        ]
+        timeline_routes = [
+            route for route in router.routes
+            if getattr(route, "path", None) == "/v1/consciousness/timeline"
+            and "GET" in (getattr(route, "methods", set()) or set())
+        ]
+        self.assertEqual(len(goal_routes), 1)
+        self.assertIs(goal_routes[0].endpoint, create_goal)
+        self.assertEqual(len(timeline_routes), 1)
+        self.assertIs(timeline_routes[0].endpoint, consciousness_timeline)
+
+
+
 if __name__ == "__main__":
     unittest.main()
