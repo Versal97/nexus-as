@@ -981,6 +981,64 @@ def forecast_scenario(body: ForecastIn, principal: dict = Depends(auth)):
     return {"id": forecast_id, "forecast": normalized, "stored": True}
 
 
+def _summarize_forecast_evaluations(rows):
+    statuses = ("matched", "partially_matched", "not_matched", "inconclusive")
+    counts = {status: 0 for status in statuses}
+    for row in rows:
+        status = row["outcome_status"]
+        if status in counts:
+            counts[status] += 1
+    resolved = counts["matched"] + counts["partially_matched"] + counts["not_matched"]
+    evaluated = sum(counts.values())
+    # Suppress the aggregate score until the minimum evidence threshold is met.
+    alignment = (
+        (counts["matched"] + 0.5 * counts["partially_matched"]) / resolved
+        if resolved >= 5 else None
+    )
+    return {
+        "evaluation_count": evaluated,
+        "resolved_count": resolved,
+        "inconclusive_count": counts["inconclusive"],
+        "outcome_counts": counts,
+        "owner_assessed_alignment": round(alignment, 4) if alignment is not None else None,
+        "sample_quality": "insufficient" if resolved < 5 else "descriptive",
+        "minimum_resolved_for_descriptive_summary": 5,
+        "interpretation": (
+            "Owner-assessed descriptive alignment only; not independently verified accuracy, "
+            "probability calibration, or proof of learning."
+        ),
+    }
+
+
+@router.get("/forecasts/calibration/report")
+def forecast_calibration_report(principal: dict = Depends(auth)):
+    owner_id = _owner_id(principal)
+    with connect() as db:
+        rows = db.execute(
+            "SELECT evaluation.outcome_status, forecast.horizon "
+            "FROM versal_consciousness_forecast_evaluations AS evaluation "
+            "JOIN versal_consciousness_forecasts AS forecast "
+            "ON forecast.id = evaluation.forecast_id AND forecast.owner_id = evaluation.owner_id "
+            "WHERE evaluation.owner_id = ? ORDER BY evaluation.created_at",
+            (owner_id,),
+        ).fetchall()
+    all_rows = [dict(row) for row in rows]
+    overall = _summarize_forecast_evaluations(all_rows)
+    by_horizon = {}
+    for horizon in sorted({str(row.get("horizon") or "unspecified") for row in all_rows}):
+        by_horizon[horizon] = _summarize_forecast_evaluations(
+            [row for row in all_rows if str(row.get("horizon") or "unspecified") == horizon]
+        )
+    return {
+        "owner_scoped": True,
+        "overall": overall,
+        "by_horizon": by_horizon,
+        "data_source": "owner_assessed_forecast_evaluations",
+        "independently_verified": False,
+        "model_weights_changed": False,
+    }
+
+
 @router.get("/forecasts")
 def list_forecasts(principal: dict = Depends(auth)):
     owner_id = _owner_id(principal)

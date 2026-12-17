@@ -27,9 +27,9 @@ SUBSYSTEMS = [
     {
         "id": "forecasting",
         "name": "Сценарии и предвидение",
-        "routes": ["/v1/scientific-lab/simulate", "/v1/consciousness/forecasts/{forecast_id}/causal-hypotheses", "/v1/consciousness/forecasts/{forecast_id}/causal-hypotheses/{relation_id}"],
-        "purpose": "Сравнение сценариев, чувствительности и неопределённости; привязка прогнозов к причинным гипотезам для последующей оценки.",
-        "limitation": "Связь прогноза с гипотезой помогает сопоставлять результаты, но не доказывает причинность; оценки исходов остаются owner-assessed.",
+        "routes": ["/v1/scientific-lab/simulate", "/v1/consciousness/forecasts/calibration/report", "/v1/consciousness/forecasts/{forecast_id}/causal-hypotheses", "/v1/consciousness/forecasts/{forecast_id}/causal-hypotheses/{relation_id}"],
+        "purpose": "Сравнение сценариев, чувствительности и неопределённости; привязка прогнозов к причинным гипотезам и описательная оценка owner-assessed результатов.",
+        "limitation": "Сводка использует оценки владельца и не подтверждает независимую точность, калибровку вероятностей, причинность или изменение весов модели.",
     },
     {
         "id": "scientific_research",
