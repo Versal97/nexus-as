@@ -1,3 +1,4 @@
+import json
 import os
 import sqlite3
 import tempfile
@@ -139,6 +140,30 @@ class CompanionContextTests(unittest.TestCase):
         self.assertIn("ask the user which value is current", result)
         self.assertIn("Stockholm", result)
         self.assertIn("Gothenburg", result)
+
+    def test_context_includes_bounded_epistemic_audit_for_verified_session(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO world_entities(id,session_id,name,entity_type) VALUES(?,?,?,?)",
+                ("entity-a", "session-a", "VERSAL core", "system"),
+            )
+            db.execute(
+                "INSERT INTO world_observations(session_id,entity_id,content,source,evidence) VALUES(?,?,?,?,?)",
+                ("session-a", "entity-a", "VERSAL core observed", "user", "observed"),
+            )
+            db.execute(
+                "INSERT INTO world_relations(session_id,source_id,target_id,relation_type,evidence,confidence) VALUES(?,?,?,?,?,?)",
+                ("session-a", "entity-a", "missing-entity", "causes", "hypothesis", 0.6),
+            )
+        result = companion_context.build_companion_context("session-a", "VERSAL core")
+        payload = json.loads(result.rsplit("\n", 1)[-1])
+        audit = payload["world_model_audit"]
+        self.assertEqual(audit["scope"], "current_session_only")
+        self.assertEqual(audit["record_counts"]["observations"], 1)
+        self.assertEqual(audit["evidence_distribution"]["observations"], {"observed": 1})
+        self.assertEqual(audit["structural_diagnostics"]["orphan_relations"], 1)
+        self.assertFalse(audit["epistemic_policy"]["claims_independently_verified"])
+        self.assertIn("do not infer causation", result)
 
     def test_unrelated_records_are_not_injected(self):
         with sqlite3.connect(self.path) as db:

@@ -1,0 +1,64 @@
+import unittest
+
+from backend.app.epistemic_audit import build_epistemic_summary
+
+
+class EpistemicAuditTests(unittest.TestCase):
+    def test_summarizes_evidence_and_relation_confidence_without_claiming_truth(self):
+        result = build_epistemic_summary(
+            observations=[{"evidence": "observed"}, {"evidence": "hypothesis"}],
+            relations=[
+                {"source_id": "a", "target_id": "b", "relation_type": "supports", "evidence": "source_supported", "confidence": 0.8},
+                {"source_id": "a", "target_id": "c", "relation_type": "supports", "evidence": "assumption", "confidence": 0.2},
+            ],
+            facts=[{"evidence": "observed"}],
+            entity_ids={"a", "b", "c"},
+        )
+        self.assertEqual(result["evidence_distribution"]["observations"], {"hypothesis": 1, "observed": 1})
+        self.assertEqual(result["relation_confidence_distribution"]["high_declared_confidence"], 1)
+        self.assertEqual(result["relation_confidence_distribution"]["low_declared_confidence"], 1)
+        self.assertFalse(result["epistemic_policy"]["claims_independently_verified"])
+        self.assertFalse(result["epistemic_policy"]["confidence_is_calibrated_probability"])
+
+    def test_detects_declared_cycles_and_orphan_edges(self):
+        result = build_epistemic_summary(
+            relations=[
+                {"source_id": "a", "target_id": "b", "relation_type": "causes", "evidence": "hypothesis", "confidence": 0.5},
+                {"source_id": "b", "target_id": "a", "relation_type": "triggers", "evidence": "hypothesis", "confidence": 0.5},
+                {"source_id": "a", "target_id": "missing", "relation_type": "precedes", "evidence": "assumption", "confidence": 0.3},
+                {"source_id": "a", "target_id": "a", "relation_type": "supports", "evidence": "observed", "confidence": 0.9},
+            ],
+            entity_ids={"a", "b"},
+        )
+        structural = result["structural_diagnostics"]
+        self.assertGreaterEqual(structural["declared_cycle_count"], 1)
+        self.assertEqual(structural["orphan_relations"], 1)
+        self.assertEqual(structural["self_relations"], 1)
+        self.assertTrue(result["epistemic_policy"]["cycles_are_structural_warnings_not_proof_of_falsehood"])
+
+    def test_invalid_confidence_is_reported_without_becoming_high_confidence(self):
+        result = build_epistemic_summary(relations=[
+            {"source_id": "a", "target_id": "b", "relation_type": "supports", "evidence": "hypothesis", "confidence": float("nan")},
+        ])
+        distribution = result["relation_confidence_distribution"]
+        self.assertEqual(distribution, {"invalid_declared_confidence": 1})
+
+    def test_finds_overlapping_conflicting_temporal_facts(self):
+        result = build_epistemic_summary(facts=[
+            {"fact_key": "city", "fact_value": "Stockholm", "valid_from": "2026-01-01T00:00:00+00:00", "valid_to": None, "status": "active", "evidence": "observed"},
+            {"fact_key": "city", "fact_value": "Gothenburg", "valid_from": "2026-02-01T00:00:00+00:00", "valid_to": None, "status": "active", "evidence": "hypothesis"},
+        ])
+        self.assertEqual(result["temporal_conflicts"], [{
+            "fact_key": "city", "competing_values": ["Stockholm", "Gothenburg"]
+        }])
+
+    def test_does_not_flag_non_overlapping_historical_values(self):
+        result = build_epistemic_summary(facts=[
+            {"fact_key": "city", "fact_value": "Stockholm", "valid_from": "2025-01-01T00:00:00+00:00", "valid_to": "2025-12-01T00:00:00+00:00", "status": "active", "evidence": "observed"},
+            {"fact_key": "city", "fact_value": "Gothenburg", "valid_from": "2026-01-01T00:00:00+00:00", "valid_to": None, "status": "active", "evidence": "observed"},
+        ])
+        self.assertEqual(result["temporal_conflicts"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
