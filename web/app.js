@@ -708,9 +708,16 @@ async function runNextSteps(){
    cache:'no-store'
   });
   const data=await responseJson(response);
-  waiting.textContent=data.suggestions?.length
-   ? 'VERSAL · ПОЛЕЗНЫЕ СЛЕДУЮЩИЕ ШАГИ\n'+data.suggestions.map((item,index)=>(index+1)+'. '+item).join('\n')+(data.reason?'\n\nПочему: '+data.reason:'')+'\n\nНичего не выполнено автоматически.'
-   : 'Сейчас нет очевидного полезного следующего шага. VERSAL не будет придумывать задачу.';
+  const sections=[];
+  if(data.user_intent)sections.push('Я ПОНЯЛА ТВОЮ ЦЕЛЬ\n'+data.user_intent);
+  if(data.goal_alignment)sections.push('СВЯЗЬ С ТВОИМИ ЦЕЛЯМИ\n'+data.goal_alignment);
+  if(data.suggestions?.length)sections.push('СЛЕДУЮЩИЕ ШАГИ\n'+data.suggestions.map((item,index)=>(index+1)+'. '+item).join('\n'));
+  if(data.uncertainties?.length)sections.push('ЧТО ЕЩЁ НЕЯСНО\n'+data.uncertainties.map(item=>'• '+item).join('\n'));
+  if(data.clarifying_question)sections.push('УТОЧНЕНИЕ\n'+data.clarifying_question);
+  if(data.reason)sections.push('ПОЧЕМУ ЭТО ПРЕДЛОЖЕНО\n'+data.reason);
+  sections.push('Стиль ответа: '+({calm:'спокойный',warm:'тёплый',direct:'прямой',encouraging:'поддерживающий',gentle:'бережный'}[data.tone]||'спокойный')+' · уверенность интерпретации: '+({low:'низкая',medium:'средняя',high:'высокая'}[data.confidence]||'низкая'));
+  sections.push('Ничего не выполнено автоматически и память не изменена.');
+  waiting.textContent=sections.length>2?sections.join('\n\n'):'Сейчас нет очевидного полезного следующего шага. VERSAL не будет придумывать задачу.';
   waiting.style.whiteSpace='pre-wrap';
  }catch(error){waiting.textContent='Не удалось сформировать предложения: '+(error.message||'ошибка сервера');}
  finally{nextStepsBtn.disabled=false;chat.scrollTop=chat.scrollHeight;}
