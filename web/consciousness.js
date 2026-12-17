@@ -5,6 +5,7 @@ const launcher=$('openConsciousness');
 const status=$('versalConsciousnessStatus');
 const goalsBox=$('versalConsciousnessGoals');
 const experiencesBox=$('versalConsciousnessExperiences');
+const timelineBox=$('versalConsciousnessTimeline');
 const DEFAULT_SERVER='https://nexus-ai-api-5zcj.onrender.com';
 const config=()=>({
  server:(localStorage.getItem('nexus_server')||DEFAULT_SERVER).replace(/\/+$/,''),
@@ -67,18 +68,38 @@ function renderExperiences(items){
   experiencesBox.append(card);
  }
 }
+function renderTimeline(events){
+ if(!timelineBox)return;
+ timelineBox.replaceChildren();
+ if(!events.length){timelineBox.append(make('p','consciousness-note','История развития пока пуста. Изменения целей и записи опыта появятся здесь.'));return;}
+ const labels={goal_created:'Создана цель',goal_updated:'Изменена цель',experience_observation:'Наблюдение',experience_decision:'Решение',experience_outcome:'Результат',experience_correction:'Исправление',experience_reflection:'Размышление'};
+ for(const event of events){
+  const card=make('article','consciousness-entry');
+  card.append(make('strong','',labels[event.kind]||event.kind||'Событие'));
+  if(event.title)card.append(make('p','',event.title));
+  if(event.summary)card.append(make('p','',event.summary));
+  if(event.outcome)card.append(make('p','','Итог: '+event.outcome));
+  if(event.status)card.append(make('small','', 'Статус: '+event.status+' · Прогресс: '+Number(event.progress||0)+'%'));
+  if(event.next_step)card.append(make('small','', 'Следующий шаг: '+event.next_step));
+  if(event.created_at)card.append(make('small','',event.created_at));
+  card.append(make('small','',event.source==='owner_confirmed_goal_change'?'Источник: подтверждённое изменение цели':'Источник: запись владельца'));
+  timelineBox.append(card);
+ }
+}
 async function refresh(){
  setStatus('Проверяю состояние функциональной модели…');
  try{
-  const [state,goalData]=await Promise.all([
+  const [state,goalData,timelineData]=await Promise.all([
    api('/v1/consciousness/state'),
-   api('/v1/consciousness/goals')
+   api('/v1/consciousness/goals'),
+   api('/v1/consciousness/timeline?limit=100')
   ]);
   $('consciousnessGoalCount').textContent=String(state.counts?.active_goals??0);
   $('consciousnessExperienceCount').textContent=String(state.counts?.recent_experiences??0);
   $('consciousnessModelVersion').textContent=state.version||'—';
   renderGoals(goalData.goals||state.active_goals||[]);
   renderExperiences(state.recent_experiences||[]);
+  renderTimeline(timelineData.events||[]);
   setStatus('Состояние обновлено. Цели и журнал сохраняются на сервере.');
  }catch(error){setStatus('Не удалось загрузить модель состояния: '+error.message);}
 }

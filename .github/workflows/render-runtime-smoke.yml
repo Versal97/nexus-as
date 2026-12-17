@@ -331,7 +331,7 @@ jobs:
 
           payload = json.load(sys.stdin)
           assert payload.get("name") == "VERSAL FUNCTIONAL SELF-MODEL", payload
-          assert payload.get("version") == "1.0.0", payload
+          assert payload.get("version") == "1.1.0", payload
           assert payload.get("subjective_consciousness") == "not_established", payload
           capabilities = payload.get("capabilities") or {}
           assert capabilities.get("persistent_goals") is True, payload
@@ -344,6 +344,23 @@ jobs:
           assert capabilities.get("autonomous_weight_training") is False, payload
           assert payload.get("safety", {}).get("production_changes_require_review") is True, payload
           print("PASS: live VERSAL functional self-model, persistent state schema and explicit consciousness boundaries.")
+          '
+
+          continuity_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/consciousness/timeline?limit=5")"
+
+          printf '%s' "$continuity_json" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          assert isinstance(payload.get("events"), list), payload
+          assert payload.get("owner_scope") == "isolated", payload
+          policy = payload.get("inference_policy") or {}
+          assert policy.get("interest_changes_auto_inferred") is False, payload
+          assert policy.get("causal_links_auto_inferred") is False, payload
+          assert policy.get("history_is_rewritten") is False, payload
+          print("PASS: live owner-isolated continuity timeline and non-inference policy.")
           '
 
           omega_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
@@ -504,6 +521,7 @@ jobs:
                   "/v1/consciousness/analyses",
                   "/v1/consciousness/forecast",
                   "/v1/consciousness/forecasts",
+                  "/v1/consciousness/timeline",
               }
               model = items.get("functional_self_model") or {}
               raise SystemExit(0 if payload.get("count") == 13 and model.get("status") == "available" and set(model.get("registered_routes", [])) == expected else 1)
@@ -535,6 +553,7 @@ jobs:
               "/v1/consciousness/analyses",
               "/v1/consciousness/forecast",
               "/v1/consciousness/forecasts",
+              "/v1/consciousness/timeline",
           }, self_model
           print("PASS: live intelligence overview registers all VERSAL cognitive growth routes.")
           '

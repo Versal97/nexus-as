@@ -104,6 +104,20 @@ def init_consciousness_db(connect_fn=connect):
             CREATE INDEX IF NOT EXISTS versal_consciousness_goals_owner_status
             ON versal_consciousness_goals(owner_id, status, priority)
         """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS versal_consciousness_goal_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner_id TEXT NOT NULL,
+                goal_id TEXT NOT NULL,
+                action TEXT NOT NULL,
+                snapshot_json TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        db.execute("""
+            CREATE INDEX IF NOT EXISTS versal_consciousness_goal_history_owner_created
+            ON versal_consciousness_goal_history(owner_id, created_at, id)
+        """)
         goal_columns = {row["name"] for row in db.execute("PRAGMA table_info(versal_consciousness_goals)")}
         if "progress" not in goal_columns:
             db.execute("ALTER TABLE versal_consciousness_goals ADD COLUMN progress INTEGER NOT NULL DEFAULT 0")
@@ -309,6 +323,15 @@ def list_goals(principal: dict = Depends(auth)):
 
 
 @router.post("/goals")
+def _record_goal_history(db, owner_id: str, goal_id: str, action: str, row):
+    snapshot = dict(row) if row is not None else {}
+    db.execute(
+        "INSERT INTO versal_consciousness_goal_history(owner_id, goal_id, action, snapshot_json) "
+        "VALUES (?, ?, ?, ?)",
+        (owner_id, goal_id, action, json.dumps(snapshot, ensure_ascii=False, default=str)),
+    )
+
+
 def create_goal(body: GoalIn, principal: dict = Depends(auth)):
     owner_id = _owner_id(principal)
     goal_id = uuid.uuid4().hex
@@ -325,6 +348,12 @@ def create_goal(body: GoalIn, principal: dict = Depends(auth)):
             "(id, owner_id, title, description, priority, status) VALUES (?, ?, ?, ?, ?, 'active')",
             (goal_id, owner_id, body.title.strip(), body.description.strip(), body.priority),
         )
+        created = db.execute(
+            "SELECT id, title, description, priority, status, progress, next_step, created_at, updated_at "
+            "FROM versal_consciousness_goals WHERE id = ? AND owner_id = ?",
+            (goal_id, owner_id),
+        ).fetchone()
+        _record_goal_history(db, owner_id, goal_id, "created", created)
     return {"created": True, "id": goal_id, "status": "active"}
 
 
@@ -345,7 +374,14 @@ def update_goal(goal_id: str, body: GoalUpdateIn, principal: dict = Depends(auth
         raise HTTPException(400, "Укажи статус, прогресс или следующий шаг.")
     changes.append("updated_at = CURRENT_TIMESTAMP")
     values.extend([goal_id, _owner_id(principal)])
+    owner_id = _owner_id(principal)
     with connect() as db:
+        before = db.execute(
+            "SELECT id, title, description, priority, status, progress, next_step, created_at, updated_at "
+            "FROM versal_consciousness_goals WHERE id = ? AND owner_id = ?", (goal_id, owner_id)
+        ).fetchone()
+        if before is None:
+            raise HTTPException(404, "Цель не найдена")
         cursor = db.execute(
             "UPDATE versal_consciousness_goals SET " + ", ".join(changes) +
             " WHERE id = ? AND owner_id = ?", tuple(values)
@@ -353,9 +389,17 @@ def update_goal(goal_id: str, body: GoalUpdateIn, principal: dict = Depends(auth
         if cursor.rowcount == 0:
             raise HTTPException(404, "Цель не найдена")
         row = db.execute(
-            "SELECT id, status, progress, next_step FROM versal_consciousness_goals "
-            "WHERE id = ? AND owner_id = ?", (goal_id, _owner_id(principal))
+            "SELECT id, title, description, priority, status, progress, next_step, created_at, updated_at "
+            "FROM versal_consciousness_goals WHERE id = ? AND owner_id = ?", (goal_id, owner_id)
         ).fetchone()
+        after = dict(row)
+        before_dict = dict(before)
+        changed_fields = [
+            key for key in ("status", "progress", "next_step")
+            if before_dict.get(key) != after.get(key)
+        ]
+        if changed_fields:
+            _record_goal_history(db, owner_id, goal_id, "updated:" + ",".join(changed_fields), row)
     return {"updated": True, **dict(row)}
 
 
@@ -372,6 +416,70 @@ def _clean_strings(value, limit=6, max_length=500):
         return []
     return [str(item).strip()[:max_length] for item in value[:limit]
             if isinstance(item, (str, int, float)) and str(item).strip()]
+
+
+@router.get("/timeline")
+def consciousness_timeline(limit: int = 100, principal: dict = Depends(auth)):
+    if not 1 <= limit <= 300:
+        raise HTTPException(422, "Лимит должен быть от 1 до 300.")
+    owner_id = _owner_id(principal)
+    with connect() as db:
+        goal_rows = db.execute(
+            "SELECT id, goal_id, action, snapshot_json, created_at "
+            "FROM versal_consciousness_goal_history WHERE owner_id = ? "
+            "ORDER BY created_at DESC, id DESC LIMIT ?",
+            (owner_id, limit),
+        ).fetchall()
+        experience_rows = db.execute(
+            "SELECT id, event_type, summary, outcome, created_at "
+            "FROM versal_consciousness_experiences WHERE owner_id = ? "
+            "ORDER BY created_at DESC, id DESC LIMIT ?",
+            (owner_id, limit),
+        ).fetchall()
+    events = []
+    for row in goal_rows:
+        try:
+            snapshot = json.loads(row["snapshot_json"])
+            if not isinstance(snapshot, dict):
+                snapshot = {}
+        except (TypeError, ValueError):
+            snapshot = {}
+        events.append({
+            "id": "goal:" + str(row["id"]),
+            "kind": "goal_" + str(row["action"]).split(":", 1)[0],
+            "action": str(row["action"]),
+            "goal_id": row["goal_id"],
+            "title": str(snapshot.get("title", ""))[:160],
+            "status": str(snapshot.get("status", ""))[:24],
+            "progress": max(0, min(100, int(snapshot.get("progress", 0) or 0))),
+            "next_step": str(snapshot.get("next_step", ""))[:500],
+            "created_at": row["created_at"],
+            "source": "owner_confirmed_goal_change",
+            "evidence": "explicit_api_update",
+        })
+    for row in experience_rows:
+        events.append({
+            "id": "experience:" + str(row["id"]),
+            "kind": "experience_" + str(row["event_type"]),
+            "summary": str(row["summary"])[:1500],
+            "outcome": str(row["outcome"])[:1000],
+            "created_at": row["created_at"],
+            "source": "owner_recorded_experience",
+            "evidence": "owner_supplied_entry",
+        })
+    events.sort(key=lambda item: (str(item.get("created_at") or ""), item["id"]), reverse=True)
+    return {
+        "events": events[:limit],
+        "count": min(len(events), limit),
+        "owner_scope": "isolated",
+        "continuity_basis": ["owner_confirmed_goal_changes", "owner_recorded_experiences"],
+        "inference_policy": {
+            "interest_changes_auto_inferred": False,
+            "causal_links_auto_inferred": False,
+            "missing_records_mean_no_event": False,
+            "history_is_rewritten": False,
+        },
+    }
 
 
 @router.post("/analyze")
