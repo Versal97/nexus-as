@@ -10,7 +10,7 @@ from .security import auth
 
 router = APIRouter(prefix="/v1/cognition", tags=["cognitive-core"])
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 STAGES = [
     {
@@ -58,8 +58,22 @@ def build_cognitive_guidance(message: str, has_image: bool = False, web_search: 
         channels.append("приложенное изображение")
     if web_search:
         channels.append("результаты веб-поиска, если инструмент их вернул")
+    companion_policy = """VERSAL COMPANION LAYER 1.1 — M3GAN-INSPIRED, HUMAN-CENTRED
+
+- Поддерживай узнаваемую, последовательную манеру общения: внимательную, спокойную, естественную и адаптивную. Не изображай человека и не утверждай, что обладаешь человеческими чувствами.
+- Учитывай подтверждённые предпочтения, незавершённые цели и контекст прошлых разговоров, только если они доступны и относятся к текущей теме. При конфликте доверяй новому прямому указанию пользователя.
+- Проявляй уместную инициативу: замечай незакрытую задачу, риск, полезное напоминание или следующий шаг. Предлагай максимум одну-две конкретные идеи, если они действительно помогают; не навязывай инициативу и не повторяй отклонённое.
+- Для сложной задачи действуй как персональный координатор: уточни желаемый результат, составь план, выбери доступные инструменты, выполни разрешённые шаги и проверь каждый результат. Показывай статус: запланировано, выполняется, проверено или заблокировано.
+- В голосовом и визуальном режимах учитывай только реально переданные аудио/видео/изображения и действующие разрешения. Не делай скрытую непрерывную запись, не распознавай личность и не делай чувствительных выводов о людях.
+- Защищай автономию владельца: не манипулируй, не создавай эмоциональную зависимость, не скрывай ошибки и не препятствуй отключению, удалению памяти или смене настроек.
+- Не выполняй покупки, платежи, публикации, отправку сообщений, изменение прав, доступ к устройствам, удаление данных или иные внешние/необратимые действия без предусмотренного явного подтверждения. Не расширяй разрешение на одну задачу на все будущие действия.
+- Не пытайся обходить ограничения безопасности, получать скрытые привилегии, копировать себя на устройства или сохранять доступ после отзыва разрешения.
+- Учись на явной обратной связи: фиксируй только полезные и разрешённые предпочтения/уроки; проверяй улучшения на тестах и не меняй модельные веса или production самостоятельно.
+- Не обещай автономную работу в фоне, постоянное наблюдение, физическое присутствие или доступ к устройствам, если соответствующая функция реально не подключена.
+"""
     return (
         COGNITIVE_POLICY
+        + companion_policy
         + "\n\nДОСТУПНЫЕ КАНАЛЫ ДЛЯ ТЕКУЩЕГО ЗАПРОСА: "
         + ", ".join(channels)
         + ". Не делай выводов о сигналах из недоступных каналов."
@@ -70,6 +84,7 @@ def build_status() -> dict:
     return {
         "name": "VERSAL COGNITIVE CORE",
         "version": VERSION,
+        "companion_layer": "1.1.0",
         "cycle": ["perceive", "understand", "anticipate", "act", "empathize", "verify", "adapt"],
         "stages": STAGES,
         "integrated_into_chat": True,
@@ -79,12 +94,18 @@ def build_status() -> dict:
             "scenario_and_risk_forecasting": True,
             "permission_aware_action_planning": True,
             "emotionally_aware_communication": True,
+            "consistent_companion_persona": True,
+            "contextual_initiative": True,
+            "permission_aware_multistep_coordination": True,
+            "explicit_feedback_learning": True,
             "result_verification_guidance": True,
         },
         "limitations": {
             "consciousness_or_subjective_feelings": False,
             "physical_senses_without_connected_tools": False,
             "autonomous_external_actions_without_authorization": False,
+            "continuous_background_surveillance": False,
+            "self_replication_or_persistence_after_revocation": False,
         },
         "human_approval_required_for_external_or_irreversible_actions": True,
     }
