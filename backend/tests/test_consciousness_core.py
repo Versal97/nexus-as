@@ -76,15 +76,16 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
     def test_forecast_calibration_report_uses_resolved_outcomes_and_owner_scope(self):
         from backend.app.consciousness_core import forecast_calibration_report, _summarize_forecast_evaluations
         principal = {"type": "user", "user_id": "calibration-owner"}
-        self.db.execute(
-            "INSERT INTO versal_consciousness_forecasts(id, owner_id, scenario, horizon, forecast_json) VALUES (?, ?, ?, ?, ?)",
-            ("f-cal", "user:calibration-owner", "Scenario", "short", "{}"),
-        )
         outcomes = ["matched", "partially_matched", "not_matched", "inconclusive", "matched", "matched"]
         for index, outcome in enumerate(outcomes):
+            forecast_id = f"f-cal-{index}"
+            self.db.execute(
+                "INSERT INTO versal_consciousness_forecasts(id, owner_id, scenario, horizon, forecast_json) VALUES (?, ?, ?, ?, ?)",
+                (forecast_id, "user:calibration-owner", "Scenario", "short", "{}"),
+            )
             self.db.execute(
                 "INSERT INTO versal_consciousness_forecast_evaluations(id, owner_id, forecast_id, outcome_status, observed_outcome) VALUES (?, ?, ?, ?, ?)",
-                (f"e-{index}", "user:calibration-owner", "f-cal", outcome, "Observed"),
+                (f"e-{index}", "user:calibration-owner", forecast_id, outcome, "Observed"),
             )
         # Another owner's records must not affect this report.
         self.db.execute(
@@ -98,6 +99,8 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
         report = forecast_calibration_report(principal)
         overall = report["overall"]
         self.assertEqual(overall["evaluation_count"], 6)
+        self.assertEqual(overall["unique_forecast_count"], 6)
+        self.assertEqual(overall["repeated_evaluation_count"], 0)
         self.assertEqual(overall["resolved_count"], 5)
         self.assertEqual(overall["inconclusive_count"], 1)
         self.assertEqual(overall["owner_assessed_alignment"], 0.7)
@@ -105,6 +108,16 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
         self.assertEqual(report["by_horizon"]["short"]["evaluation_count"], 6)
         self.assertFalse(report["independently_verified"])
         self.assertFalse(report["model_weights_changed"])
+
+    def test_repeated_evaluations_cannot_fake_minimum_forecast_sample(self):
+        from backend.app.consciousness_core import _summarize_forecast_evaluations
+        rows = [{"forecast_id": "same-forecast", "outcome_status": "matched"} for _ in range(8)]
+        report = _summarize_forecast_evaluations(rows)
+        self.assertEqual(report["evaluation_count"], 8)
+        self.assertEqual(report["unique_forecast_count"], 1)
+        self.assertEqual(report["repeated_evaluation_count"], 7)
+        self.assertEqual(report["sample_quality"], "insufficient")
+        self.assertIsNone(report["owner_assessed_alignment"])
 
     def test_forecast_calibration_report_marks_small_samples_insufficient(self):
         from backend.app.consciousness_core import _summarize_forecast_evaluations
