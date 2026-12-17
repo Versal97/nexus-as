@@ -89,6 +89,26 @@ class MetaLearningTests(unittest.TestCase):
   self.assertEqual(paired["mean_score_delta"],10.0)
   self.assertFalse(result["automatic_change"])
 
+ def test_paired_comparison_is_not_applicable_when_candidate_is_baseline(self):
+  for i in range(3):
+   self.add("only",{"accuracy":90,"relevance":90},fingerprint="heldout-v1",batch_id=f"same-{i}")
+  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1",baseline_strategy_id="only"))
+  paired=result["paired_counterfactual_comparison"]
+  self.assertEqual(paired["status"],"not_applicable_same_strategy")
+  self.assertEqual(paired["paired_trials"],0)
+  self.assertIsNone(paired["mean_score_delta"])
+  self.assertIsNone(paired["median_score_delta"])
+
+ def test_paired_median_uses_conventional_even_sample_median(self):
+  rows=[]
+  for batch,candidate,baseline in (("a",90,80),("b",80,80),("c",70,80),("d",90,80)):
+   for strategy,score in (("candidate",candidate),("baseline",baseline)):
+    rows.append({"evaluation_batch_id":batch,"dataset_fingerprint":"same-set","evaluation_source":"benchmark",
+                 "strategy_id":strategy,"scores_json":'{"accuracy":%s}' % score})
+  paired=meta_learning._paired_comparison(rows,"candidate","baseline")
+  self.assertEqual(paired["paired_trials"],4)
+  self.assertEqual(paired["median_score_delta"],5.0)
+
  def test_paired_comparison_ignores_unpaired_and_synthetic_trials(self):
   self.add("candidate",{"accuracy":99},fingerprint="set-a",batch_id="one")
   self.add("baseline",{"accuracy":70},fingerprint="set-b",batch_id="one")
