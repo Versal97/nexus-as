@@ -27,9 +27,9 @@ SUBSYSTEMS = [
     {
         "id": "forecasting",
         "name": "Сценарии и предвидение",
-        "routes": ["/v1/scientific-lab/simulate"],
-        "purpose": "Сравнение сценариев, чувствительности и неопределённости.",
-        "limitation": "Сценарная модель не является гарантированным предсказанием будущего.",
+        "routes": ["/v1/scientific-lab/simulate", "/v1/consciousness/forecasts/{forecast_id}/causal-hypotheses", "/v1/consciousness/forecasts/{forecast_id}/causal-hypotheses/{relation_id}"],
+        "purpose": "Сравнение сценариев, чувствительности и неопределённости; привязка прогнозов к причинным гипотезам для последующей оценки.",
+        "limitation": "Связь прогноза с гипотезой помогает сопоставлять результаты, но не доказывает причинность; оценки исходов остаются owner-assessed.",
     },
     {
         "id": "scientific_research",
