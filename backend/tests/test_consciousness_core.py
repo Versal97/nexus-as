@@ -122,7 +122,7 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
             forecast = forecast_scenario(ForecastIn(scenario="Что произойдёт, если объём задач вырастет вдвое?"), principal)
         self.assertTrue(analysis["stored"])
         self.assertEqual(analysis["report"]["evidence_count"], 1)
-        self.assertEqual(analysis["report"]["audit_version"], "2.0")
+        self.assertEqual(analysis["report"]["audit_version"], "3.0")
         self.assertEqual(analysis["report"]["evidence_assessment"]["confidence"], "medium")
         self.assertEqual(analysis["report"]["self_model_proposals"][0]["approval_required"], True)
         self.assertFalse(analysis["report"]["self_model_proposals"][0]["applied"])
