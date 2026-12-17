@@ -32,6 +32,7 @@ class LearningObservationIn(BaseModel):
     sample_count: int = Field(default=1, ge=1, le=1000)
     evaluation_source: Literal["benchmark", "human_review", "synthetic_test"] = "benchmark"
     dataset_fingerprint: str | None = Field(default=None, max_length=128)
+    evaluation_batch_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class RecommendationIn(BaseModel):
@@ -45,7 +46,10 @@ def init_meta_learning_db():
         db.execute("""CREATE TABLE IF NOT EXISTS meta_learning_observations(
             id TEXT PRIMARY KEY,session_id TEXT NOT NULL,strategy_id TEXT NOT NULL,
             scores_json TEXT NOT NULL,sample_count INTEGER NOT NULL,evaluation_source TEXT NOT NULL,
-            dataset_fingerprint TEXT,created_at TEXT NOT NULL)""")
+            dataset_fingerprint TEXT,evaluation_batch_id TEXT,created_at TEXT NOT NULL)""")
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(meta_learning_observations)").fetchall()}
+        if "evaluation_batch_id" not in columns:
+            db.execute("ALTER TABLE meta_learning_observations ADD COLUMN evaluation_batch_id TEXT")
         db.execute("CREATE INDEX IF NOT EXISTS meta_learning_session_strategy ON meta_learning_observations(session_id,strategy_id,created_at)")
 
 
@@ -63,9 +67,9 @@ def record_observation(body: LearningObservationIn):
     created = datetime.now(timezone.utc).isoformat()
     with connect() as db:
         db.execute(
-            "INSERT INTO meta_learning_observations(id,session_id,strategy_id,scores_json,sample_count,evaluation_source,dataset_fingerprint,created_at) VALUES(?,?,?,?,?,?,?,?)",
+            "INSERT INTO meta_learning_observations(id,session_id,strategy_id,scores_json,sample_count,evaluation_source,dataset_fingerprint,evaluation_batch_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
             (record_id, body.session_id, strategy, json.dumps(scores, sort_keys=True),
-             body.sample_count, body.evaluation_source, body.dataset_fingerprint, created),
+             body.sample_count, body.evaluation_source, body.dataset_fingerprint, body.evaluation_batch_id, created),
         )
     return {
         "id": record_id, "recorded": True, "strategy_id": strategy,
@@ -100,10 +104,52 @@ def _spread(values: list[float]) -> dict:
     }
 
 
+
+def _paired_comparison(rows, candidate_id: str, baseline_id: str) -> dict:
+    """Compare strategies only on shared, explicitly labelled evaluation batches."""
+    batches = defaultdict(lambda: defaultdict(list))
+    for row in rows:
+        batch_id = row["evaluation_batch_id"]
+        fingerprint = row["dataset_fingerprint"]
+        if not batch_id or not fingerprint or row["evaluation_source"] == "synthetic_test":
+            continue
+        if row["strategy_id"] not in (candidate_id, baseline_id):
+            continue
+        try:
+            scores = json.loads(row["scores_json"])
+        except (TypeError, ValueError):
+            continue
+        score = _row_quality_score(scores) if isinstance(scores, dict) else None
+        if score is not None:
+            batches[(str(batch_id), str(fingerprint))][row["strategy_id"]].append(score)
+    deltas = []
+    skipped = 0
+    for paired in batches.values():
+        candidate, baseline = paired.get(candidate_id, []), paired.get(baseline_id, [])
+        if len(candidate) == 1 and len(baseline) == 1:
+            deltas.append(candidate[0] - baseline[0])
+        elif candidate or baseline:
+            skipped += 1
+    if not deltas:
+        return {"status": "insufficient_paired_data", "paired_trials": 0,
+                "candidate_wins": 0, "ties": 0, "baseline_wins": 0,
+                "mean_score_delta": None, "skipped_ambiguous_batches": skipped}
+    return {
+        "status": "paired_data_available", "paired_trials": len(deltas),
+        "candidate_wins": sum(x > 0 for x in deltas),
+        "ties": sum(x == 0 for x in deltas),
+        "baseline_wins": sum(x < 0 for x in deltas),
+        "mean_score_delta": round(sum(deltas) / len(deltas), 3),
+        "median_score_delta": round(sorted(deltas)[len(deltas) // 2], 3),
+        "skipped_ambiguous_batches": skipped,
+        "interpretation": "Описательное сравнение парных запусков на одинаковых явно указанных наборах; не доказывает причинность или статистическую значимость.",
+    }
+
+
 def recommend_strategy(body: RecommendationIn):
     with connect() as db:
         rows = db.execute(
-            "SELECT strategy_id,scores_json,sample_count,evaluation_source,dataset_fingerprint,created_at "
+            "SELECT strategy_id,scores_json,sample_count,evaluation_source,dataset_fingerprint,evaluation_batch_id,created_at "
             "FROM meta_learning_observations WHERE session_id=? ORDER BY created_at DESC LIMIT 1000",
             (body.session_id,),
         ).fetchall()
@@ -201,6 +247,7 @@ def recommend_strategy(body: RecommendationIn):
         "automatic_change": False,
         "human_review_required": True,
         "method": "sample_weighted_metrics_with_run_variance_penalty",
+        "paired_counterfactual_comparison": _paired_comparison(rows, best["strategy_id"], baseline["strategy_id"]) if baseline else None,
         "interpretation": (
             "Рейтинг учитывает разброс между оценочными запусками; стандартная ошибка — описательная, "
             "не калиброванный доверительный интервал и не доказательство статистической значимости."
