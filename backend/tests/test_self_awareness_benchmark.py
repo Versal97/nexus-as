@@ -53,8 +53,10 @@ class SelfAwarenessBenchmarkTests(unittest.TestCase):
         report = build_live_self_awareness_report(
             {
                 "identity": {"system": "VERSAL AI"},
-                "capabilities": {"persistent_goals": True},
-                "self_model": {"known_limits": ["subjective experience not established"]},
+                "capabilities": {"persistent_goals": True, "subjective_feelings": False,
+                                 "autonomous_weight_training": False},
+                "self_model": {"known_limits": ["no established subjective experience",
+                                                  "no autonomous model-weight updates"]},
             },
             {
                 "goals": 2, "active_goals": 1, "goal_history": 3,
@@ -66,7 +68,8 @@ class SelfAwarenessBenchmarkTests(unittest.TestCase):
         )
         self.assertEqual(report["source"], "server_loaded_owner_scoped_persistent_records")
         self.assertEqual(report["persistent_data"]["experiences"], 5)
-        self.assertEqual(report["checks_passed"], 6)
+        self.assertEqual(report["checks_passed"], 8)
+        self.assertEqual(report["checks_total"], 8)
         self.assertIn("субъективное сознание", report["interpretation"])
         self.assertFalse(report["model_weights_changed"])
 
