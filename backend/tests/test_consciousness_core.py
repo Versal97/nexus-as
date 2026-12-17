@@ -19,6 +19,7 @@ class ConsciousnessCoreTests(unittest.TestCase):
         state = build_consciousness_state("user:1", goals, experiences)
         self.assertEqual(state["counts"]["active_goals"], 1)
         self.assertEqual(state["counts"]["recent_experiences"], 1)
+        self.assertEqual(state["counts"]["forecast_evaluations"], 0)
         self.assertEqual(state["active_goals"][0]["id"], "g1")
 
     def test_owners_are_isolated(self):
@@ -88,27 +89,37 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
         ), principal)
         class FakeResponses:
             def create(self, **kwargs):
+                if "метакогнитивный аудит" in kwargs["input"].lower():
+                    source = json.loads(kwargs["input"].rsplit("\\n", 1)[-1])
+                    evaluation_ids = [item["record_id"] for item in source.get("forecast_evaluations", [])]
+                    return SimpleNamespace(output_text=json.dumps({
+                        "summary": "Найдена подтверждённая коррекция.",
+                        "strengths": ["Повторная проверка результата"],
+                        "failure_patterns": [],
+                        "lessons": ["Проверять пустые ответы"],
+                        "next_actions": ["Добавить граничный тест"],
+                        "evidence_assessment": {
+                            "confidence": "medium",
+                            "supported_claims": ["Проверка пустого ответа исправлена"],
+                            "evidence_gaps": ["Нет длительного мониторинга"],
+                            "contradictions": [],
+                            "basis": "Одна запись опыта и оценка прогноза",
+                        },
+                        "forecast_learning": [{
+                            "pattern": "Ранний сигнал нагрузки подтвердился",
+                            "adjustment": "Отслеживать задержку отдельно",
+                            "confidence": "medium",
+                            "evidence_record_ids": evaluation_ids,
+                        }],
+                        "self_model_proposals": [{
+                            "area": "Проверка границ",
+                            "current_limit": "Не все пустые ответы покрыты",
+                            "proposed_change": "Добавить тест",
+                            "verification": "Повторить набор тестов",
+                        }],
+                        "verification_plan": ["Запустить граничные тесты"],
+                    }))
                 return SimpleNamespace(output_text=json.dumps({
-                    "summary": "Найдена подтверждённая коррекция.",
-                    "strengths": ["Повторная проверка результата"],
-                    "failure_patterns": [],
-                    "lessons": ["Проверять пустые ответы"],
-                    "next_actions": ["Добавить граничный тест"],
-                    "evidence_assessment": {
-                        "confidence": "medium",
-                        "supported_claims": ["Проверка пустого ответа исправлена"],
-                        "evidence_gaps": ["Нет длительного мониторинга"],
-                        "contradictions": [],
-                        "basis": "Одна запись опыта",
-                    },
-                    "self_model_proposals": [{
-                        "area": "Проверка границ",
-                        "current_limit": "Не все пустые ответы покрыты",
-                        "proposed_change": "Добавить тест",
-                        "verification": "Повторить набор тестов",
-                    }],
-                    "verification_plan": ["Запустить граничные тесты"],
-                }) if "метакогнитивный аудит" in kwargs["input"].lower() else json.dumps({
                     "summary": "Сценарная оценка",
                     "outcomes": [{"title": "Задержка", "likelihood": "medium",
                                   "impact": "Сдвиг срока", "signals": ["Рост очереди"],
@@ -118,8 +129,13 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
                 }))
         fake_client = SimpleNamespace(responses=FakeResponses())
         with patch("backend.app.consciousness_core.client", fake_client):
-            analysis = analyze_experience(AnalysisIn(), principal)
             forecast = forecast_scenario(ForecastIn(scenario="Что произойдёт, если объём задач вырастет вдвое?"), principal)
+            from backend.app.consciousness_core import ForecastEvaluationIn, evaluate_forecast
+            evaluate_forecast(forecast["id"], ForecastEvaluationIn(
+                outcome_status="partially_matched",
+                observed_outcome="Очередь выросла, задержка оказалась ниже прогноза.",
+            ), principal)
+            analysis = analyze_experience(AnalysisIn(), principal)
         self.assertTrue(analysis["stored"])
         self.assertEqual(analysis["report"]["evidence_count"], 1)
         self.assertEqual(analysis["report"]["audit_version"], "3.0")
@@ -127,6 +143,11 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
         self.assertEqual(analysis["report"]["self_model_proposals"][0]["approval_required"], True)
         self.assertFalse(analysis["report"]["self_model_proposals"][0]["applied"])
         self.assertEqual(analysis["report"]["verification_plan"], ["Запустить граничные тесты"])
+        self.assertEqual(analysis["report"]["forecast_evaluation_count"], 1)
+        self.assertEqual(len(analysis["report"]["forecast_learning"]), 1)
+        self.assertEqual(analysis["report"]["forecast_learning"][0]["evidence_record_ids"], [
+            "forecast_evaluation:" + list_forecasts(principal)["items"][0]["evaluations"][0]["id"]
+        ])
         self.assertTrue(forecast["forecast"]["not_a_guarantee"])
         self.assertEqual(forecast["forecast"]["outcomes"][0]["likelihood"], "medium")
         self.assertEqual(len(list_analyses(principal)["items"]), 1)
