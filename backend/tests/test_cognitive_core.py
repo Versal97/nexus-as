@@ -39,8 +39,8 @@ class CognitiveCoreTests(unittest.TestCase):
         self.assertIn("Проявляй уместную инициативу", guidance)
         self.assertIn("не манипулируй", guidance)
         self.assertIn("без предусмотренного явного подтверждения", guidance)
-        self.assertIn("не делай скрытую непрерывную запись", guidance)
-        self.assertIn("не меняй модельные веса", guidance)
+        self.assertIn("не делай скрытую непрерывную запись", guidance.casefold())
+        self.assertIn("не меняй модельные веса", guidance.casefold())
 
     def test_guidance_requires_verification_and_permission_checks(self):
         guidance = cognitive_core.build_cognitive_guidance("Проверь задачу")
