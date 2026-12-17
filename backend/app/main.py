@@ -82,6 +82,7 @@ from .profile_intelligence import init_profile_intelligence_db, record_profile_f
 from .answer_verification import review_answer, verification_note
 from .document_extractors import extract_tabular_or_presentation_text, extract_zip_members, extract_docx_text
 from .file_library import router as file_library_router, init_file_library_db, save_file_record
+from .unified_core import router as unified_core_router, build_unified_core_guidance
 
 logger = logging.getLogger(__name__)
 
@@ -179,6 +180,7 @@ def startup():
 
 app.include_router(identity_router)
 app.include_router(file_library_router)
+app.include_router(unified_core_router)
 app.include_router(render_control_router)
 app.include_router(self_learning_router)
 app.include_router(learning_evaluation_router)
@@ -761,6 +763,10 @@ async def chat(request: Request, principal: dict = Depends(auth)):
     preference_keys.extend(profile_preferences)
     preference_keys.extend(body.feedback_preferences)
     instructions = build_instructions(memory_items, preference_keys)
+    instructions += "\n\n" + build_unified_core_guidance(
+        body.message, has_files=bool(attachment_content), has_image=bool(body.image_data),
+        web_search=body.web_search
+    )
     instructions += "\n\n" + build_dialogue_guidance(body.message, history)
     instructions += "\n\n" + build_meta_architecture_guidance(
         body.message, has_image=bool(body.image_data), web_search=body.web_search
