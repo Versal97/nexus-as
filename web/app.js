@@ -694,32 +694,36 @@ async function runNextSteps(){
  const recent=[...chat.querySelectorAll('.bubble')].slice(-10).map(node=>node.textContent.trim()).filter(Boolean).join('\n').slice(-9500);
  const current=input.value.trim();
  const dialogue=[recent,current].filter(Boolean).join('\nТекущий запрос: ');
- if(dialogue.length<3){bubble('Сначала начни диалог — тогда VERSAL сможет предложить следующие шаги.','assistant');return;}
+ if(dialogue.length<3){bubble('Сначала начни диалог — тогда VERSAL сможет связать контекст, память и план.','assistant');return;}
  if(nextStepsBtn.disabled)return;
  const {server,token}=config();
  if(!server||!token){openSettings();setSettingsStatus('Сначала укажи адрес backend и токен.');return;}
  nextStepsBtn.disabled=true;
- const waiting=bubble('VERSAL ищет полезные следующие шаги…','assistant');
+ const waiting=bubble('VERSAL объединяет контекст, память, цели и проверку следующего шага…','assistant');
  try{
-  const response=await fetch(server+'/v1/cognitive/next-steps',{
+  const response=await fetch(server+'/v1/companion/cycle',{
    method:'POST',
    headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'},
-   body:JSON.stringify({recent_dialogue:dialogue,current_goal:current,session_id:sessionId}),
+   body:JSON.stringify({message:dialogue,current_goal:current,focus:current||dialogue.slice(-1800),session_id:sessionId}),
    cache:'no-store'
   });
   const data=await responseJson(response);
   const sections=[];
-  if(data.user_intent)sections.push('Я ПОНЯЛА ТВОЮ ЦЕЛЬ\n'+data.user_intent);
-  if(data.goal_alignment)sections.push('СВЯЗЬ С ТВОИМИ ЦЕЛЯМИ\n'+data.goal_alignment);
-  if(data.suggestions?.length)sections.push('СЛЕДУЮЩИЕ ШАГИ\n'+data.suggestions.map((item,index)=>(index+1)+'. '+item).join('\n'));
-  if(data.uncertainties?.length)sections.push('ЧТО ЕЩЁ НЕЯСНО\n'+data.uncertainties.map(item=>'• '+item).join('\n'));
-  if(data.clarifying_question)sections.push('УТОЧНЕНИЕ\n'+data.clarifying_question);
-  if(data.reason)sections.push('ПОЧЕМУ ЭТО ПРЕДЛОЖЕНО\n'+data.reason);
-  sections.push('Стиль ответа: '+({calm:'спокойный',warm:'тёплый',direct:'прямой',encouraging:'поддерживающий',gentle:'бережный'}[data.tone]||'спокойный')+' · уверенность интерпретации: '+({low:'низкая',medium:'средняя',high:'высокая'}[data.confidence]||'низкая'));
-  sections.push('Ничего не выполнено автоматически и память не изменена.');
-  waiting.textContent=sections.length>2?sections.join('\n\n'):'Сейчас нет очевидного полезного следующего шага. VERSAL не будет придумывать задачу.';
+  if(data.understanding?.intent)sections.push('ПОНИМАНИЕ НАМЕРЕНИЯ\n'+data.understanding.intent+(data.understanding.desired_outcome?'\nЖелаемый результат: '+data.understanding.desired_outcome:''));
+  if(data.memory?.relevant_context)sections.push('РЕЛЕВАНТНАЯ ПАМЯТЬ\n'+data.memory.relevant_context);
+  if(data.memory?.facts_used?.length)sections.push('УЧТЁННЫЙ КОНТЕКСТ\n'+data.memory.facts_used.map(x=>'• '+x).join('\n'));
+  if(data.goal_alignment)sections.push('СВЯЗЬ С ДОЛГОСРОЧНЫМИ ЦЕЛЯМИ\n'+data.goal_alignment);
+  if(data.plan?.length)sections.push('ПЛАН\n'+data.plan.map(x=>x.number+'. '+x.description+(x.deliverable?'\n   Результат: '+x.deliverable:'')+(x.requires_confirmation?'\n   Требуется отдельное подтверждение':'')).join('\n'));
+  if(data.verification?.success_criteria?.length)sections.push('КРИТЕРИИ УСПЕХА\n'+data.verification.success_criteria.map(x=>'• '+x).join('\n'));
+  if(data.verification?.checks?.length)sections.push('КАК ПРОВЕРИТЬ\n'+data.verification.checks.map(x=>'• '+x).join('\n'));
+  if(data.uncertainties?.length)sections.push('НЕОПРЕДЕЛЁННОСТИ\n'+data.uncertainties.map(x=>'• '+x).join('\n'));
+  if(data.clarifying_question)sections.push('ОДНО УТОЧНЕНИЕ\n'+data.clarifying_question);
+  if(data.reason)sections.push('ОСНОВАНИЕ\n'+data.reason);
+  sections.push('Стиль: '+({calm:'спокойный',warm:'тёплый',direct:'прямой',encouraging:'поддерживающий',gentle:'бережный'}[data.tone]||'спокойный')+' · уверенность интерпретации: '+({low:'низкая',medium:'средняя',high:'высокая'}[data.confidence]||'низкая'));
+  sections.push('Цикл завершён. Внешние действия не запускались, память и задачи не изменялись.');
+  waiting.textContent=sections.length>1?sections.join('\n\n'):'Сейчас нет полезного следующего шага. VERSAL не будет придумывать задачу.';
   waiting.style.whiteSpace='pre-wrap';
- }catch(error){waiting.textContent='Не удалось сформировать предложения: '+(error.message||'ошибка сервера');}
+ }catch(error){waiting.textContent='Не удалось завершить цикл VERSAL: '+(error.message||'ошибка сервера');}
  finally{nextStepsBtn.disabled=false;chat.scrollTop=chat.scrollHeight;}
 }
 nextStepsBtn?.addEventListener('click',runNextSteps);
