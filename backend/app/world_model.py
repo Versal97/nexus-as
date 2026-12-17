@@ -578,6 +578,23 @@ def resolve_temporal_fact(fact_id: int, body: TemporalFactResolutionIn):
             raise HTTPException(404, "Запись факта не найдена в этой сессии.")
         if row["status"] in {"rejected", "superseded"}:
             raise HTTPException(409, "Эта запись уже закрыта; история не перезаписывается.")
+        if body.status == "confirmed":
+            confirmed_conflicts = db.execute(
+                "SELECT id FROM world_facts WHERE session_id = ? AND fact_key = ? "
+                "AND id != ? AND status = 'confirmed' AND lower(fact_value) != lower(?) "
+                "AND (valid_to IS NULL OR valid_to > ?) "
+                "AND (? IS NULL OR valid_from < ?)",
+                (body.session_id, row["fact_key"], fact_id, row["fact_value"],
+                 row["valid_from"], row["valid_to"], row["valid_to"]),
+            ).fetchall()
+            if confirmed_conflicts:
+                conflict_ids = [int(item["id"]) for item in confirmed_conflicts]
+                raise HTTPException(
+                    409,
+                    "Нельзя подтвердить противоречащий факт, пока не разрешены уже подтверждённые записи: "
+                    + ", ".join(str(item) for item in conflict_ids)
+                    + ". Сначала явно пометьте прежнюю запись как superseded или rejected.",
+                )
         db.execute(
             "UPDATE world_facts SET status = ?, resolution_note = ?, updated_at = CURRENT_TIMESTAMP "
             "WHERE session_id = ? AND id = ?",
