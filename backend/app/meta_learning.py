@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import statistics
 import uuid
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -106,7 +107,13 @@ def _spread(values: list[float]) -> dict:
 
 
 def _paired_comparison(rows, candidate_id: str, baseline_id: str) -> dict:
-    """Compare strategies only on shared, explicitly labelled evaluation batches."""
+    """Compare distinct strategies only on shared, explicitly labelled batches."""
+    if candidate_id == baseline_id:
+        return {"status": "not_applicable_same_strategy", "paired_trials": 0,
+                "candidate_wins": 0, "ties": 0, "baseline_wins": 0,
+                "mean_score_delta": None, "median_score_delta": None,
+                "skipped_ambiguous_batches": 0,
+                "interpretation": "Кандидат совпадает с базовой стратегией; сравнение с самой собой не проводится."}
     batches = defaultdict(lambda: defaultdict(list))
     for row in rows:
         batch_id = row["evaluation_batch_id"]
@@ -140,7 +147,7 @@ def _paired_comparison(rows, candidate_id: str, baseline_id: str) -> dict:
         "ties": sum(x == 0 for x in deltas),
         "baseline_wins": sum(x < 0 for x in deltas),
         "mean_score_delta": round(sum(deltas) / len(deltas), 3),
-        "median_score_delta": round(sorted(deltas)[len(deltas) // 2], 3),
+        "median_score_delta": round(statistics.median(deltas), 3),
         "skipped_ambiguous_batches": skipped,
         "interpretation": "Описательное сравнение парных запусков на одинаковых явно указанных наборах; не доказывает причинность или статистическую значимость.",
     }
