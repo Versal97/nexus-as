@@ -69,6 +69,27 @@ class TemporalFactMemoryTests(unittest.TestCase):
         self.assertEqual(data["items"][0]["status"], "superseded")
         self.assertTrue(any(x["action"] == "human_superseded" for x in data["history"]))
 
+    def test_confirming_one_conflict_supersedes_overlapping_competitor_with_audit(self):
+        older = world_model.add_temporal_fact(world_model.TemporalFactIn(
+            session_id="s1", fact_key="home_city", fact_value="Stockholm",
+            valid_from="2026-01-01T00:00:00Z",
+        ))
+        newer = world_model.add_temporal_fact(world_model.TemporalFactIn(
+            session_id="s1", fact_key="home_city", fact_value="Gothenburg",
+            valid_from="2026-06-01T00:00:00Z",
+        ))
+        world_model.resolve_temporal_fact(
+            newer["fact_id"],
+            world_model.TemporalFactResolutionIn(
+                session_id="s1", status="confirmed", note="Подтверждено пользователем",
+            ),
+        )
+        data = world_model.list_temporal_facts(session_id="s1", include_history=True)
+        statuses = {item["id"]: item["status"] for item in data["items"]}
+        self.assertEqual(statuses[newer["fact_id"]], "confirmed")
+        self.assertEqual(statuses[older["fact_id"]], "superseded")
+        self.assertTrue(any(x["action"] == "human_superseded_by_confirmation" for x in data["history"]))
+
     def test_fact_isolation_and_invalid_interval(self):
         world_model.add_temporal_fact(world_model.TemporalFactIn(
             session_id="s1", fact_key="secret", fact_value="one",
