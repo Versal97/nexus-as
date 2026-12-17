@@ -44,6 +44,7 @@ on:
       - "backend/app/cognitive_core.py"
       - "backend/app/consciousness_core.py"
       - "backend/app/intelligence_hub.py"
+      - "backend/app/intelligence_hub.py"
       - "backend/app/cognitive_engine.py"
       - "backend/app/self_learning.py"
       - "backend/tests/test_self_learning.py"
@@ -331,12 +332,14 @@ jobs:
 
           payload = json.load(sys.stdin)
           assert payload.get("name") == "VERSAL FUNCTIONAL SELF-MODEL", payload
-          assert payload.get("version") == "1.1.0", payload
+          assert payload.get("version") == "1.2.0", payload
           assert payload.get("subjective_consciousness") == "not_established", payload
           capabilities = payload.get("capabilities") or {}
           assert capabilities.get("persistent_goals") is True, payload
           assert capabilities.get("experience_journal") is True, payload
           assert capabilities.get("goal_progress_tracking") is True, payload
+          assert capabilities.get("owner_reviewed_forecast_feedback") is True, payload
+          assert capabilities.get("prediction_error_reflection") is True, payload
           assert capabilities.get("self_analysis") is True, payload
           assert capabilities.get("scenario_forecasting") is True, payload
           assert capabilities.get("human_reviewed_self_improvement") is True, payload
@@ -522,6 +525,7 @@ jobs:
                   "/v1/consciousness/forecast",
                   "/v1/consciousness/forecasts",
                   "/v1/consciousness/timeline",
+                  "/v1/consciousness/forecasts/{forecast_id}/evaluate",
               }
               model = items.get("functional_self_model") or {}
               raise SystemExit(0 if payload.get("count") == 13 and model.get("status") == "available" and set(model.get("registered_routes", [])) == expected else 1)
@@ -554,6 +558,7 @@ jobs:
               "/v1/consciousness/forecast",
               "/v1/consciousness/forecasts",
               "/v1/consciousness/timeline",
+                  "/v1/consciousness/forecasts/{forecast_id}/evaluate",
           }, self_model
           print("PASS: live intelligence overview registers all VERSAL cognitive growth routes.")
           '
