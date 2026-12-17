@@ -44,7 +44,6 @@ on:
       - "backend/app/cognitive_core.py"
       - "backend/app/consciousness_core.py"
       - "backend/app/intelligence_hub.py"
-      - "backend/app/intelligence_hub.py"
       - "backend/app/cognitive_engine.py"
       - "backend/app/self_learning.py"
       - "backend/tests/test_self_learning.py"
@@ -558,7 +557,7 @@ jobs:
               "/v1/consciousness/forecast",
               "/v1/consciousness/forecasts",
               "/v1/consciousness/timeline",
-                  "/v1/consciousness/forecasts/{forecast_id}/evaluate",
+              "/v1/consciousness/forecasts/{forecast_id}/evaluate",
           }, self_model
           print("PASS: live intelligence overview registers all VERSAL cognitive growth routes.")
           '
