@@ -1030,7 +1030,7 @@ def forecast_calibration_report(principal: dict = Depends(auth)):
             "FROM versal_consciousness_forecast_evaluations AS evaluation "
             "JOIN versal_consciousness_forecasts AS forecast "
             "ON forecast.id = evaluation.forecast_id AND forecast.owner_id = evaluation.owner_id "
-            "WHERE evaluation.owner_id = ? ORDER BY evaluation.created_at",
+            "WHERE evaluation.owner_id = ? ORDER BY evaluation.created_at, evaluation.rowid",
             (owner_id,),
         ).fetchall()
     all_rows = [dict(row) for row in rows]
