@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -60,13 +61,48 @@ def validate_example(item: Any, line_number: int = 1) -> dict[str, Any]:
     return {"messages": normalized}
 
 
+def _prompt_group_key(row: dict[str, Any]) -> tuple[str, ...]:
+    # Keep examples with the same user-turn sequence in one partition. This
+    # prevents exact-prompt variants from leaking between train and validation.
+    return tuple(
+        re.sub(r"\\s+", " ", str(message.get("content", "")).casefold()).strip()
+        for message in row.get("messages", [])
+        if message.get("role") == "user"
+    )
+
+
 def split_dataset(rows: list[dict[str, Any]], validation_fraction: float = 0.1):
     if len(rows) < 10 or not 0.05 <= validation_fraction <= 0.2:
         raise ValueError("Need at least 10 examples and validation_fraction between 0.05 and 0.2.")
-    ordered = sorted(rows, key=lambda row: json.dumps(row, ensure_ascii=False, sort_keys=True))
-    validation_count = max(1, round(len(ordered) * validation_fraction))
-    validation = ordered[:validation_count]
-    training = ordered[validation_count:]
+
+    groups: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+    for row in rows:
+        key = _prompt_group_key(row)
+        if not key:
+            raise ValueError("Every training example must contain at least one user prompt.")
+        groups.setdefault(key, []).append(row)
+    if len(groups) < 2:
+        raise ValueError("At least two distinct user-prompt groups are required for leakage-safe validation.")
+
+    ordered_groups = sorted(groups.items(), key=lambda item: (len(item[1]), item[0]))
+    target = max(1, round(len(rows) * validation_fraction))
+    validation_groups = []
+    validation_size = 0
+    # Keep at least one complete prompt group in training.
+    for index, (key, group) in enumerate(ordered_groups):
+        if len(ordered_groups) - index <= 1:
+            break
+        if validation_size >= target:
+            break
+        validation_groups.append((key, group))
+        validation_size += len(group)
+
+    validation_keys = {key for key, _ in validation_groups}
+    validation = [row for key, group in groups.items() if key in validation_keys for row in group]
+    training = [row for key, group in groups.items() if key not in validation_keys for row in group]
+    sort_key = lambda row: json.dumps(row, ensure_ascii=False, sort_keys=True)
+    training.sort(key=sort_key)
+    validation.sort(key=sort_key)
     if not training or not validation:
         raise ValueError("Dataset split produced an empty partition.")
     return training, validation
