@@ -6,7 +6,8 @@ infer causation, or assign truth probabilities.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
+import math
 from typing import Any
 
 
@@ -19,7 +20,7 @@ def _parse_time(value: Any):
         return None
     try:
         parsed = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
-        return parsed
+        return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed
     except (TypeError, ValueError):
         return None
 
@@ -144,6 +145,9 @@ def build_epistemic_summary(
         try:
             confidence = float(relation.get("confidence", 0.5))
         except (TypeError, ValueError):
+            confidence = 0.5
+        if not math.isfinite(confidence) or confidence < 0.0 or confidence > 1.0:
+            relation_confidence["invalid_declared_confidence"] += 1
             confidence = 0.5
         if confidence < 0.4:
             relation_confidence["low_declared_confidence"] += 1
