@@ -79,6 +79,7 @@ class SelfAwarenessBenchmarkTests(unittest.TestCase):
         self.assertEqual(report["status"], "insufficient_data")
         self.assertEqual(report["checks_passed"], 0)
         self.assertEqual(report["checks_total"], 8)
+        self.assertFalse(report["invariants"]["persistent_counts_consistent"])
 
     def test_live_audit_detects_contradictory_capability_claims(self):
         from backend.app.self_awareness_benchmark import build_live_self_awareness_report
