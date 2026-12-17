@@ -209,10 +209,12 @@ jobs:
           import json, sys
           payload = json.load(sys.stdin)
           assert payload.get("engine") == "VERSAL META-LEARNING", payload
-          assert payload.get("version") == "1.0.0", payload
+          assert payload.get("version") == "1.1.0", payload
           assert payload.get("state") == "ready", payload
           assert isinstance(payload.get("observations"), int), payload
+          assert isinstance(payload.get("strategies"), int), payload
           assert payload.get("uses_aggregate_metrics_only") is True, payload
+          assert payload.get("uncertainty_aware_ranking") is True, payload
           assert payload.get("updates_model_weights") is False, payload
           assert payload.get("automatic_promotion") is False, payload
           print("PASS: live Meta-Learning route, metric-only inputs and human promotion boundary.")
