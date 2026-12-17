@@ -982,41 +982,44 @@ def forecast_scenario(body: ForecastIn, principal: dict = Depends(auth)):
 
 
 def _summarize_forecast_evaluations(rows):
+    """Summarize one latest owner assessment per forecast to prevent repeat weighting."""
     statuses = ("matched", "partially_matched", "not_matched", "inconclusive")
-    counts = {status: 0 for status in statuses}
-    unique_forecasts = set()
+    latest_by_forecast = {}
+    evaluation_count = len(rows)
     for index, row in enumerate(rows):
-        status = row["outcome_status"]
-        if status in counts:
-            counts[status] += 1
-        # Real report rows always carry forecast_id. The fallback keeps the
-        # helper useful for isolated unit inputs without inventing duplicates.
-        unique_forecasts.add(str(row.get("forecast_id") or row.get("id") or f"row:{index}"))
+        forecast_id = str(row.get("forecast_id") or row.get("id") or f"row:{index}")
+        status = row.get("outcome_status")
+        if status not in statuses:
+            continue
+        # The query is ordered by created_at; later assessments replace earlier ones.
+        latest_by_forecast[forecast_id] = status
+
+    counts = {status: 0 for status in statuses}
+    for status in latest_by_forecast.values():
+        counts[status] += 1
+    unique_count = len(latest_by_forecast)
     resolved = counts["matched"] + counts["partially_matched"] + counts["not_matched"]
-    evaluated = sum(counts.values())
-    unique_count = len(unique_forecasts)
-    # Repeated assessments of one forecast cannot satisfy the evidence threshold.
     alignment = (
         (counts["matched"] + 0.5 * counts["partially_matched"]) / resolved
         if resolved >= 5 and unique_count >= 5 else None
     )
     return {
-        "evaluation_count": evaluated,
+        "evaluation_count": evaluation_count,
         "unique_forecast_count": unique_count,
-        "repeated_evaluation_count": max(0, evaluated - unique_count),
+        "repeated_evaluation_count": max(0, evaluation_count - unique_count),
         "resolved_count": resolved,
         "inconclusive_count": counts["inconclusive"],
         "outcome_counts": counts,
         "owner_assessed_alignment": round(alignment, 4) if alignment is not None else None,
         "sample_quality": "insufficient" if alignment is None else "descriptive",
         "minimum_unique_forecasts_for_descriptive_summary": 5,
+        "latest_evaluation_per_forecast": True,
         "interpretation": (
-            "Owner-assessed descriptive alignment only; repeated evaluations do not increase "
-            "the unique-forecast sample count. Not independently verified accuracy, probability "
-            "calibration, or proof of learning."
+            "Owner-assessed descriptive alignment uses only the latest assessment for each "
+            "unique forecast; repeated assessments do not overweight a forecast. Not independently "
+            "verified accuracy, probability calibration, or proof of learning."
         ),
     }
-
 
 @router.get("/forecasts/calibration/report")
 def forecast_calibration_report(principal: dict = Depends(auth)):
@@ -1027,7 +1030,7 @@ def forecast_calibration_report(principal: dict = Depends(auth)):
             "FROM versal_consciousness_forecast_evaluations AS evaluation "
             "JOIN versal_consciousness_forecasts AS forecast "
             "ON forecast.id = evaluation.forecast_id AND forecast.owner_id = evaluation.owner_id "
-            "WHERE evaluation.owner_id = ? ORDER BY evaluation.created_at",
+            "WHERE evaluation.owner_id = ? ORDER BY evaluation.created_at, evaluation.rowid",
             (owner_id,),
         ).fetchall()
     all_rows = [dict(row) for row in rows]
