@@ -710,17 +710,17 @@ async function runNextSteps(){
   const data=await responseJson(response);
   const sections=[];
   if(data.self_model){
-   sections.push('МОДЕЛЬ СЕБЯ VERSAL\\n'+(data.self_model.identity||'Персональный ИИ-компаньон')+
-    (data.self_model.current_capabilities?.length?'\\nПодтверждённые возможности: '+data.self_model.current_capabilities.join('; '):'')+
-    (data.self_model.limitations?.length?'\\nОграничения: '+data.self_model.limitations.join('; '):'')+
-    (data.self_model.continuity_note?'\\nНепрерывность контекста: '+data.self_model.continuity_note:''));
+   sections.push('МОДЕЛЬ СЕБЯ VERSAL\n'+(data.self_model.identity||'Персональный ИИ-компаньон')+
+    (data.self_model.current_capabilities?.length?'\nПодтверждённые возможности: '+data.self_model.current_capabilities.join('; '):'')+
+    (data.self_model.limitations?.length?'\nОграничения: '+data.self_model.limitations.join('; '):'')+
+    (data.self_model.continuity_note?'\nНепрерывность контекста: '+data.self_model.continuity_note:''));
   }
   if(data.inner_state){
-   sections.push('ВНУТРЕННЕЕ ВЫЧИСЛЯЕМОЕ СОСТОЯНИЕ\\nФокус: '+(data.inner_state.attention||'—')+
-    '\\nПриоритет: '+(data.inner_state.priority||'—')+
-    '\\nНеопределённость: '+(data.inner_state.uncertainty||'—')+
-    '\\nРежим: '+(data.inner_state.interaction_mode||'reasoning')+
-    '\\nОбласть: только текущий запрос; это не субъективное переживание.');
+   sections.push('ВНУТРЕННЕЕ ВЫЧИСЛЯЕМОЕ СОСТОЯНИЕ\nФокус: '+(data.inner_state.attention||'—')+
+    '\nПриоритет: '+(data.inner_state.priority||'—')+
+    '\nНеопределённость: '+(data.inner_state.uncertainty||'—')+
+    '\nРежим: '+(data.inner_state.interaction_mode||'reasoning')+
+    '\nОбласть: только текущий запрос; это не субъективное переживание.');
   }
   if(data.metacognition){
    const lines=[];
@@ -728,14 +728,14 @@ async function runNextSteps(){
    if(data.metacognition.inferred?.length)lines.push('Выведено: '+data.metacognition.inferred.join('; '));
    if(data.metacognition.unknown?.length)lines.push('Неизвестно: '+data.metacognition.unknown.join('; '));
    if(data.metacognition.confidence_basis)lines.push('Основание уверенности: '+data.metacognition.confidence_basis);
-   sections.push('МЕТАПОЗНАНИЕ\\n'+lines.join('\\n'));
+   sections.push('МЕТАПОЗНАНИЕ\n'+lines.join('\n'));
   }
   if(data.reflection){
    const lines=[];
    if(data.reflection.previous_approach_review)lines.push('Оценка подхода: '+data.reflection.previous_approach_review);
    if(data.reflection.improvement_candidate)lines.push('Кандидат улучшения: '+data.reflection.improvement_candidate);
    if(data.reflection.verification_needed?.length)lines.push('Нужны проверки: '+data.reflection.verification_needed.join('; '));
-   sections.push('САМОРЕФЛЕКСИЯ\\n'+lines.join('\\n')+'\\nСамоизменение модели не выполнялось.');
+   sections.push('САМОРЕФЛЕКСИЯ\n'+lines.join('\n')+'\nСамоизменение модели не выполнялось.');
   }
   if(data.understanding?.intent)sections.push('ПОНИМАНИЕ НАМЕРЕНИЯ\n'+data.understanding.intent+(data.understanding.desired_outcome?'\nЖелаемый результат: '+data.understanding.desired_outcome:''));
   if(data.memory?.relevant_context)sections.push('РЕЛЕВАНТНАЯ ПАМЯТЬ\n'+data.memory.relevant_context);
