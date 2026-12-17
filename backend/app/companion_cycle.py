@@ -94,7 +94,12 @@ def _memory_provenance(context):
     if not isinstance(context, str) or not context:
         return {"scope": "no_persistent_context", **empty}
     try:
-        _, encoded = context.split("\n", 1)
+        header = "PERSISTENT COMPANION CONTEXT — VERIFIED SESSION DATA"
+        if not context.startswith(header + "\n"):
+            raise ValueError("invalid_context_header")
+        # The context builder inserts a human-readable trust warning between
+        # the header and the final JSON payload. Parse only the final line.
+        encoded = context.rsplit("\n", 1)[-1]
         payload = json.loads(encoded)
         if not isinstance(payload, dict):
             raise ValueError("invalid_context")
