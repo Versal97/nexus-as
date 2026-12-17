@@ -38,6 +38,16 @@ def _contains_sensitive_data(value: str) -> bool:
     return any(pattern.search(value) for pattern in SENSITIVE_PATTERNS)
 
 
+def _build_redacted_transcript(rows) -> str:
+    """Redact complete messages before applying per-message and total size limits."""
+    chunks = []
+    for row in reversed(rows):
+        role = str(row["role"] or "")[:20]
+        content = _redact_sensitive_data(str(row["content"] or ""))[:2500]
+        chunks.append(role + ": " + content)
+    return "\n".join(chunks)[:24000]
+
+
 def _normalize_proposal_text(value: str) -> str:
     normalized = unicodedata.normalize("NFKC", value or "").casefold()
     normalized = re.sub(r"[^\w\s]", " ", normalized, flags=re.UNICODE)
@@ -217,10 +227,7 @@ def reflect(body: ReflectIn):
     if not messages:
         return {"created": 0, "items": [], "note": "Пока нет диалогов для анализа."}
 
-    transcript = "\n".join(
-        f"{row['role']}: {_redact_sensitive_data(row['content'][:2500])}"
-        for row in reversed(messages)
-    )[:24000]
+    transcript = _build_redacted_transcript(messages)
     feedback = [
         {"rating": row["rating"], "preference": row["preference"]}
         for row in ratings
