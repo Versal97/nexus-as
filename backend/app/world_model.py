@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import datetime, timezone
 import uuid
 from typing import Any
 
@@ -85,6 +86,26 @@ def init_world_model_db():
         db.execute("CREATE INDEX IF NOT EXISTS world_entities_session ON world_entities(session_id, updated_at)")
         db.execute("CREATE INDEX IF NOT EXISTS world_relations_session ON world_relations(session_id, id)")
         db.execute("CREATE INDEX IF NOT EXISTS world_observations_session ON world_observations(session_id, id)")
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS world_facts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
+                fact_key TEXT NOT NULL, fact_value TEXT NOT NULL,
+                valid_from TEXT NOT NULL, valid_to TEXT, source TEXT NOT NULL,
+                evidence TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active',
+                resolution_note TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS world_fact_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
+                fact_id INTEGER NOT NULL, action TEXT NOT NULL,
+                snapshot_json TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS world_facts_session_key ON world_facts(session_id, fact_key, valid_from)")
+        db.execute("CREATE INDEX IF NOT EXISTS world_fact_history_session ON world_fact_history(session_id, fact_id, id)")
 
 
 def _json_properties(value: dict[str, Any]) -> str:
@@ -317,3 +338,137 @@ def world_model_timeline(
             "links_are_verified_truth": False,
         },
     }
+
+
+
+class TemporalFactIn(BaseModel):
+    session_id: str = Field(min_length=1, max_length=128)
+    fact_key: str = Field(min_length=1, max_length=160)
+    fact_value: str = Field(min_length=1, max_length=2000)
+    valid_from: str | None = Field(default=None, max_length=40)
+    valid_to: str | None = Field(default=None, max_length=40)
+    source: str = Field(default="user", min_length=1, max_length=120)
+    evidence: str = Field(default="observed", pattern="^(observed|source_supported|hypothesis|assumption)$")
+
+
+class TemporalFactResolutionIn(BaseModel):
+    session_id: str = Field(min_length=1, max_length=128)
+    status: str = Field(pattern="^(confirmed|rejected|superseded)$")
+    note: str = Field(min_length=3, max_length=1000)
+
+
+def _normalize_fact_time(value: str | None, default_now: bool = False) -> str | None:
+    if value is None:
+        return datetime.now(timezone.utc).isoformat(timespec="seconds") if default_now else None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc).isoformat(timespec="seconds")
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(422, "Дата должна быть ISO 8601, например 2026-12-17T10:30:00Z.")
+
+
+def _fact_history(db, session_id: str, fact_id: int, action: str, row) -> None:
+    snapshot = {key: row[key] for key in row.keys()}
+    db.execute(
+        "INSERT INTO world_fact_history(session_id, fact_id, action, snapshot_json) VALUES (?, ?, ?, ?)",
+        (session_id, fact_id, action, json.dumps(snapshot, ensure_ascii=False, default=str)),
+    )
+
+
+@router.post("/facts", dependencies=[Depends(auth)])
+def add_temporal_fact(body: TemporalFactIn):
+    fact_key, fact_value = body.fact_key.strip().casefold(), body.fact_value.strip()
+    if not fact_key or not fact_value:
+        raise HTTPException(422, "Ключ и значение факта не должны быть пустыми.")
+    valid_from = _normalize_fact_time(body.valid_from, default_now=True)
+    valid_to = _normalize_fact_time(body.valid_to)
+    if valid_to and valid_to <= valid_from:
+        raise HTTPException(422, "Дата окончания должна быть позже даты начала.")
+    with connect() as db:
+        overlaps = db.execute(
+            "SELECT * FROM world_facts WHERE session_id = ? AND fact_key = ? "
+            "AND status IN ('active', 'conflict') AND (valid_to IS NULL OR valid_to > ?) "
+            "AND (? IS NULL OR valid_from < ?)",
+            (body.session_id, fact_key, valid_from, valid_to, valid_to),
+        ).fetchall()
+        conflicts = [row for row in overlaps if row["fact_value"].casefold() != fact_value.casefold()]
+        cursor = db.execute(
+            "INSERT INTO world_facts(session_id, fact_key, fact_value, valid_from, valid_to, source, evidence, status) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (body.session_id, fact_key, fact_value, valid_from, valid_to,
+             body.source.strip(), body.evidence, "conflict" if conflicts else "active"),
+        )
+        fact_id = cursor.lastrowid
+        for row in conflicts:
+            if row["status"] == "active":
+                db.execute(
+                    "UPDATE world_facts SET status = 'conflict', updated_at = CURRENT_TIMESTAMP "
+                    "WHERE session_id = ? AND id = ?", (body.session_id, row["id"]),
+                )
+                refreshed = db.execute(
+                    "SELECT * FROM world_facts WHERE session_id = ? AND id = ?",
+                    (body.session_id, row["id"]),
+                ).fetchone()
+                _fact_history(db, body.session_id, row["id"], "marked_conflict", refreshed)
+        created = db.execute(
+            "SELECT * FROM world_facts WHERE session_id = ? AND id = ?",
+            (body.session_id, fact_id),
+        ).fetchone()
+        _fact_history(db, body.session_id, fact_id, "created", created)
+    return {
+        "created": True, "fact_id": fact_id,
+        "status": "conflict" if conflicts else "active",
+        "conflicts_with": [int(row["id"]) for row in conflicts],
+        "requires_human_review": bool(conflicts), "session_id": body.session_id,
+    }
+
+
+@router.get("/facts", dependencies=[Depends(auth)])
+def list_temporal_facts(
+    session_id: str = Query(min_length=1, max_length=128),
+    limit: int = Query(default=100, ge=1, le=500),
+    include_history: bool = Query(default=False),
+):
+    with connect() as db:
+        rows = db.execute(
+            "SELECT * FROM world_facts WHERE session_id = ? ORDER BY valid_from DESC, id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+        history = db.execute(
+            "SELECT id, fact_id, action, snapshot_json, created_at FROM world_fact_history "
+            "WHERE session_id = ? ORDER BY id DESC LIMIT ?",
+            (session_id, min(limit * 3, 1000)),
+        ).fetchall() if include_history else []
+    return {
+        "items": [dict(row) for row in rows], "history": [dict(row) for row in history],
+        "count": len(rows), "conflict_count": sum(row["status"] == "conflict" for row in rows),
+        "session_id": session_id,
+        "policy": {"conflicts_are_auto_resolved": False, "original_records_are_preserved": True,
+                   "time_intervals_are_utc": True},
+    }
+
+
+@router.post("/facts/{fact_id}/resolve", dependencies=[Depends(auth)])
+def resolve_temporal_fact(fact_id: int, body: TemporalFactResolutionIn):
+    with connect() as db:
+        row = db.execute(
+            "SELECT * FROM world_facts WHERE session_id = ? AND id = ?",
+            (body.session_id, fact_id),
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "Запись факта не найдена в этой сессии.")
+        if row["status"] in {"rejected", "superseded"}:
+            raise HTTPException(409, "Эта запись уже закрыта; история не перезаписывается.")
+        db.execute(
+            "UPDATE world_facts SET status = ?, resolution_note = ?, updated_at = CURRENT_TIMESTAMP "
+            "WHERE session_id = ? AND id = ?",
+            (body.status, body.note.strip(), body.session_id, fact_id),
+        )
+        updated = db.execute(
+            "SELECT * FROM world_facts WHERE session_id = ? AND id = ?",
+            (body.session_id, fact_id),
+        ).fetchone()
+        _fact_history(db, body.session_id, fact_id, "human_" + body.status, updated)
+    return {"resolved": True, "fact_id": fact_id, "status": body.status, "history_preserved": True}
