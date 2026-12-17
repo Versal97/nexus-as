@@ -36,7 +36,7 @@ class TemporalFactMemoryTests(unittest.TestCase):
         self.assertEqual(first["status"], "active")
         self.assertEqual(second["status"], "conflict")
         self.assertEqual(second["conflicts_with"], [first["fact_id"]])
-        data = world_model.list_temporal_facts(session_id="s1", include_history=True)
+        data = world_model.list_temporal_facts(session_id="s1", limit=100, include_history=True)
         self.assertEqual(data["count"], 2)
         self.assertEqual(data["conflict_count"], 2)
         self.assertGreaterEqual(len(data["history"]), 3)
@@ -94,7 +94,7 @@ class TemporalFactMemoryTests(unittest.TestCase):
         world_model.add_temporal_fact(world_model.TemporalFactIn(
             session_id="s1", fact_key="secret", fact_value="one",
         ))
-        self.assertEqual(world_model.list_temporal_facts(session_id="s2")["count"], 0)
+        self.assertEqual(world_model.list_temporal_facts(session_id="s2", limit=100)["count"], 0)
         with self.assertRaises(HTTPException) as error:
             world_model.add_temporal_fact(world_model.TemporalFactIn(
                 session_id="s1", fact_key="x", fact_value="y",
