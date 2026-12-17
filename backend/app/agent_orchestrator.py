@@ -156,6 +156,7 @@ def create_plan(body: PlanIn):
             ),
             input=json.dumps(prompt, ensure_ascii=False),
             max_output_tokens=2200,
+            text={"format": {"type": "json_object"}},
             store=False,
         )
         raw = (response.output_text or "").strip()
@@ -261,6 +262,7 @@ def execute_step(body: ExecuteStepIn):
                     "file_path": body.file_path,
                 }, ensure_ascii=False),
                 max_output_tokens=6000,
+                text={"format": {"type": "json_object"}},
                 store=False,
             )
             generated = json.loads((response.output_text or "").strip())
