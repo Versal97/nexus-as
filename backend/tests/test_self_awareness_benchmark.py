@@ -124,7 +124,24 @@ class SelfAwarenessBenchmarkTests(unittest.TestCase):
              "forecasts": 1, "forecast_evaluations": 1,
              "forecast_evaluation_statuses": {"matched": 1}},
         )
-        self.assertFalse(report["invariants"]["persistent_counts_non_negative"])
+        self.assertFalse(report["invariants"]["persistent_counts_consistent"])
+
+
+    def test_live_audit_rejects_malformed_raw_count_types_without_crashing(self):
+        from backend.app.self_awareness_benchmark import build_live_self_awareness_report
+        report = build_live_self_awareness_report(
+            {"identity": {"system": "VERSAL AI"}, "capabilities": {"chat": True},
+             "self_model": {"known_limits": ["no established subjective experience",
+                                               "no autonomous model-weight updates"]}},
+            {"goals": 1, "active_goals": 1, "goal_history": 1, "experiences": "1",
+             "correction_entries": 1, "correction_entries_with_outcome": 0,
+             "forecasts": 1, "forecast_evaluations": 1,
+             "forecast_evaluation_statuses": {"matched": 1}},
+        )
+        self.assertFalse(report["invariants"]["persistent_counts_consistent"])
+        self.assertEqual(report["persistent_data"]["experiences"], 0)
+        self.assertFalse(next(item for item in report["checks"]
+                              if item["id"] == "correction_outcome_integrity")["passed"])
 
     def test_unhashable_evidence_labels_are_counted_as_unknown(self):
         report = build_self_awareness_report(BenchmarkIn(
