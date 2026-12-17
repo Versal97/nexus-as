@@ -50,6 +50,11 @@ class ForecastIn(BaseModel):
     horizon: Literal["short", "medium", "long"] = "medium"
     assumptions: list[str] = Field(default_factory=list, max_length=8)
 
+class ForecastEvaluationIn(BaseModel):
+    outcome_status: Literal["matched", "partially_matched", "not_matched", "inconclusive"]
+    observed_outcome: str = Field(min_length=1, max_length=1500)
+    evidence_note: str = Field(default="", max_length=1000)
+
 
 def _redact_sensitive_text(value: str) -> str:
     """Mask common credentials and direct contact details before model calls."""
@@ -145,6 +150,25 @@ def init_consciousness_db(connect_fn=connect):
             CREATE INDEX IF NOT EXISTS versal_consciousness_forecasts_owner_created
             ON versal_consciousness_forecasts(owner_id, created_at)
         """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS versal_consciousness_forecast_evaluations (
+                id TEXT PRIMARY KEY,
+                owner_id TEXT NOT NULL,
+                forecast_id TEXT NOT NULL,
+                outcome_status TEXT NOT NULL,
+                observed_outcome TEXT NOT NULL,
+                evidence_note TEXT NOT NULL DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        db.execute("""
+            CREATE INDEX IF NOT EXISTS versal_consciousness_forecast_evaluations_owner_created
+            ON versal_consciousness_forecast_evaluations(owner_id, created_at)
+        """)
+        db.execute("""
+            CREATE INDEX IF NOT EXISTS versal_consciousness_forecast_evaluations_forecast
+            ON versal_consciousness_forecast_evaluations(owner_id, forecast_id, created_at)
+        """)
 
 
 def build_inner_state(message: str, active_goal_count: int = 0, experience_count: int = 0):
@@ -183,7 +207,17 @@ def build_inner_state(message: str, active_goal_count: int = 0, experience_count
     }
 
 
-def build_consciousness_state(owner_id: str, goals, experiences):
+def build_consciousness_state(owner_id: str, goals, experiences, forecast_evaluations=None):
+    forecast_evaluations = [
+        {
+            "id": str(row["id"]),
+            "forecast_id": str(row["forecast_id"]),
+            "outcome_status": str(row["outcome_status"]),
+            "observed_outcome": _redact_sensitive_text(row["observed_outcome"])[:500],
+            "created_at": str(row["created_at"] or ""),
+        }
+        for row in (forecast_evaluations or [])
+    ]
     active_goals = [dict(row) for row in goals if row["status"] == "active"]
     recent_experiences = [dict(row) for row in experiences]
     for goal in active_goals:
@@ -191,7 +225,7 @@ def build_consciousness_state(owner_id: str, goals, experiences):
         goal.setdefault("next_step", "")
     return {
         "name": "VERSAL FUNCTIONAL SELF-MODEL",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "mode": "bounded_operational_self_model",
         "subjective_consciousness": "not_established",
         "owner_scope": "isolated",
@@ -211,6 +245,8 @@ def build_consciousness_state(owner_id: str, goals, experiences):
         "capabilities": {
             "persistent_goals": True,
             "goal_progress_tracking": True,
+            "owner_reviewed_forecast_feedback": True,
+            "prediction_error_reflection": True,
             "experience_journal": True,
             "self_analysis": True,
             "scenario_forecasting": True,
@@ -224,9 +260,11 @@ def build_consciousness_state(owner_id: str, goals, experiences):
         "counts": {
             "active_goals": len(active_goals),
             "recent_experiences": len(recent_experiences),
+            "forecast_evaluations": len(forecast_evaluations),
         },
         "active_goals": active_goals,
         "recent_experiences": recent_experiences,
+        "recent_forecast_evaluations": forecast_evaluations[:5],
         "inner_state": build_inner_state("", len(active_goals), len(recent_experiences)),
         "safety": {
             "goal_changes_require_explicit_api_action": True,
@@ -249,7 +287,13 @@ def _fetch_state(db, owner_id: str):
         "ORDER BY created_at DESC LIMIT 12",
         (owner_id,),
     ).fetchall()
-    return build_consciousness_state(owner_id, goals, experiences)
+    forecast_evaluations = db.execute(
+        "SELECT id, forecast_id, outcome_status, observed_outcome, created_at "
+        "FROM versal_consciousness_forecast_evaluations WHERE owner_id = ? "
+        "ORDER BY created_at DESC LIMIT 5",
+        (owner_id,),
+    ).fetchall()
+    return build_consciousness_state(owner_id, goals, experiences, forecast_evaluations)
 
 
 def build_consciousness_guidance(principal: dict, session_id: str, message: str) -> str:
@@ -273,9 +317,10 @@ def build_consciousness_guidance(principal: dict, session_id: str, message: str)
         "inner_state": inner_state,
         "active_goals": goals,
         "recent_experiences": experiences,
+        "recent_forecast_evaluations": state["recent_forecast_evaluations"],
     }
     return (
-        "ФУНКЦИОНАЛЬНАЯ МОДЕЛЬ СОСТОЯНИЯ VERSAL 1.1\n"
+        "ФУНКЦИОНАЛЬНАЯ МОДЕЛЬ СОСТОЯНИЯ VERSAL 1.2\n"
         "Поддерживай непрерывную функциональную идентичность VERSAL: помни свою роль, "
         "доступные возможности, ограничения и текущие подтверждённые цели. Перед ответом "
         "выполни метакогнитивную проверку: что известно из запроса и источников; какие "
@@ -607,6 +652,28 @@ def _normalize_longitudinal_analysis(report, evidence_index, evidence_dates,
     }
 
 
+def _normalize_forecast_learning(report, valid_record_ids):
+    """Keep reflection claims linked only to owner-scoped, real forecast evaluations."""
+    allowed = set(valid_record_ids)
+    output = []
+    raw = report.get("forecast_learning")
+    if not isinstance(raw, list):
+        return output
+    for item in raw[:6]:
+        if not isinstance(item, dict):
+            continue
+        linked = _record_ids(item.get("evidence_record_ids"), allowed, limit=8)
+        if not linked:
+            continue
+        output.append({
+            "pattern": str(item.get("pattern", ""))[:300],
+            "adjustment": str(item.get("adjustment", ""))[:350],
+            "evidence_record_ids": linked,
+            "confidence": item.get("confidence") if item.get("confidence") in {"low", "medium", "high"} else "low",
+        })
+    return output
+
+
 @router.post("/analyze")
 def analyze_experience(body: AnalysisIn, principal: dict = Depends(auth)):
     if not client:
@@ -630,8 +697,14 @@ def analyze_experience(body: AnalysisIn, principal: dict = Depends(auth)):
             "ORDER BY created_at DESC, id DESC LIMIT ?",
             (owner_id, history_limit),
         ).fetchall()
-    if not experiences and not goals and not goal_history:
-        return {"analyzed": False, "note": "Сначала добавь несколько записей опыта или долгосрочную цель."}
+        forecast_evaluations = db.execute(
+            "SELECT id, forecast_id, outcome_status, observed_outcome, evidence_note, created_at "
+            "FROM versal_consciousness_forecast_evaluations WHERE owner_id = ? "
+            "ORDER BY created_at DESC, id DESC LIMIT ?",
+            (owner_id, body.max_records),
+        ).fetchall()
+    if not experiences and not goals and not goal_history and not forecast_evaluations:
+        return {"analyzed": False, "note": "Сначала добавь записи опыта, долгосрочную цель или оцени точность прогноза."}
     evidence_index = {}
     evidence_dates = {}
     correction_ids = set()
@@ -689,10 +762,30 @@ def analyze_experience(body: AnalysisIn, principal: dict = Depends(auth)):
          "next_step": _redact_sensitive_text(row["next_step"])}
         for row in goals
     ]
+    clean_forecast_evaluations = []
+    forecast_evaluation_ids = set()
+    for row in forecast_evaluations:
+        record_id = "forecast_evaluation:" + str(row["id"])
+        forecast_evaluation_ids.add(record_id)
+        evidence_dates[record_id] = str(row["created_at"] or "")
+        evidence_index[record_id] = {
+            "kind": "forecast_evaluation_" + str(row["outcome_status"]),
+            "date": str(row["created_at"] or ""),
+            "summary": _redact_sensitive_text(row["observed_outcome"])[:220],
+        }
+        clean_forecast_evaluations.append({
+            "record_id": record_id,
+            "forecast_id": str(row["forecast_id"]),
+            "outcome_status": str(row["outcome_status"]),
+            "observed_outcome": _redact_sensitive_text(row["observed_outcome"])[:1500],
+            "evidence_note": _redact_sensitive_text(row["evidence_note"])[:1000],
+            "created_at": row["created_at"],
+        })
     source = {
         "active_goals": clean_goals,
         "goal_change_history": clean_history,
         "experience_journal": clean_experiences,
+        "forecast_evaluations": clean_forecast_evaluations,
     }
     prompt = (
         "Проведи продольный метакогнитивный аудит VERSAL только по предоставленным записям владельца. "
@@ -709,6 +802,9 @@ def analyze_experience(body: AnalysisIn, principal: dict = Depends(auth)):
         "goal_evolution[{goal_id,goal_title,change_summary,trajectory:advancing|stalled|regressing|mixed|unclear,confidence:low|medium|high,evidence_record_ids[]}], "
         "interest_signals[{signal,confidence:low|medium|high,evidence_record_ids[]}], "
         "correction_patterns[{pattern,prevention,confidence:low|medium|high,evidence_record_ids[]}], "
+        "forecast_learning[{pattern,adjustment,confidence:low|medium|high,evidence_record_ids[]}]. "
+        "Для forecast_learning используй только записи forecast_evaluations; не меняй прогноз задним числом, "
+        "не считай субъективную оценку исхода объективной проверкой и не выводи точность модели из малого числа случаев. "
         "self_model_proposals[{area,current_limit,proposed_change,verification}], verification_plan[]. "
         "Все массивы максимум 8 элементов, строки краткие и конкретные. Confidence оценивает качество выборки, "
         "а не вероятность истинности модели.\n"
@@ -765,9 +861,11 @@ def analyze_experience(body: AnalysisIn, principal: dict = Depends(auth)):
             "basis": str(evidence.get("basis", ""))[:500],
         },
         **longitudinal,
+        "forecast_learning": _normalize_forecast_learning(report, forecast_evaluation_ids),
         "self_model_proposals": proposals,
         "verification_plan": _clean_strings(report.get("verification_plan"), limit=5, max_length=350),
         "evidence_count": len(experiences),
+        "forecast_evaluation_count": len(forecast_evaluations),
         "goal_count": len(goals),
         "goal_history_count": len(goal_history),
         "limitations": "Продольный аудит использует только сохранённые записи владельца. Классификация долгосрочного сигнала требует минимум трёх разных записей с охватом 30 дней; это не доказывает субъективное сознание или неизменность предпочтений.",
@@ -869,11 +967,27 @@ def forecast_scenario(body: ForecastIn, principal: dict = Depends(auth)):
 
 @router.get("/forecasts")
 def list_forecasts(principal: dict = Depends(auth)):
+    owner_id = _owner_id(principal)
     with connect() as db:
         rows = db.execute(
             "SELECT id, scenario, horizon, forecast_json, created_at FROM versal_consciousness_forecasts "
-            "WHERE owner_id = ? ORDER BY created_at DESC LIMIT 10", (_owner_id(principal),)
+            "WHERE owner_id = ? ORDER BY created_at DESC LIMIT 10", (owner_id,)
         ).fetchall()
+        evaluations = db.execute(
+            "SELECT id, forecast_id, outcome_status, observed_outcome, evidence_note, created_at "
+            "FROM versal_consciousness_forecast_evaluations WHERE owner_id = ? "
+            "ORDER BY created_at DESC LIMIT 200", (owner_id,)
+        ).fetchall()
+        evaluation_counts = {
+            row["forecast_id"]: int(row["count"])
+            for row in db.execute(
+                "SELECT forecast_id, COUNT(*) AS count FROM versal_consciousness_forecast_evaluations "
+                "WHERE owner_id = ? GROUP BY forecast_id", (owner_id,)
+            ).fetchall()
+        }
+    by_forecast = {}
+    for evaluation in evaluations:
+        by_forecast.setdefault(evaluation["forecast_id"], []).append(dict(evaluation))
     items = []
     for row in rows:
         item = dict(row)
@@ -881,5 +995,37 @@ def list_forecasts(principal: dict = Depends(auth)):
             item["forecast"] = json.loads(item.pop("forecast_json"))
         except (TypeError, ValueError):
             item["forecast"] = {}
+        item["evaluations"] = by_forecast.get(item["id"], [])[:20]
+        item["evaluation_count"] = evaluation_counts.get(item["id"], 0)
         items.append(item)
     return {"items": items}
+
+
+@router.post("/forecasts/{forecast_id}/evaluate")
+def evaluate_forecast(forecast_id: str, body: ForecastEvaluationIn, principal: dict = Depends(auth)):
+    owner_id = _owner_id(principal)
+    evaluation_id = uuid.uuid4().hex
+    with connect() as db:
+        forecast = db.execute(
+            "SELECT id FROM versal_consciousness_forecasts WHERE id = ? AND owner_id = ?",
+            (forecast_id, owner_id),
+        ).fetchone()
+        if forecast is None:
+            raise HTTPException(404, "Прогноз не найден.")
+        db.execute(
+            "INSERT INTO versal_consciousness_forecast_evaluations "
+            "(id, owner_id, forecast_id, outcome_status, observed_outcome, evidence_note) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (evaluation_id, owner_id, forecast_id, body.outcome_status,
+             _redact_sensitive_text(body.observed_outcome.strip()),
+             _redact_sensitive_text(body.evidence_note.strip())),
+        )
+    return {
+        "recorded": True,
+        "id": evaluation_id,
+        "forecast_id": forecast_id,
+        "outcome_status": body.outcome_status,
+        "owner_assessed": True,
+        "independently_verified": False,
+        "append_only": True,
+    }

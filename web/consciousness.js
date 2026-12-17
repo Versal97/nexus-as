@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id);
 const panel=$('versalConsciousnessPanel');
 const launcher=$('openConsciousness');
 const status=$('versalConsciousnessStatus');
+let activeForecastId = null;
 const goalsBox=$('versalConsciousnessGoals');
 const experiencesBox=$('versalConsciousnessExperiences');
 const timelineBox=$('versalConsciousnessTimeline');
@@ -68,6 +69,23 @@ function renderExperiences(items){
   experiencesBox.append(card);
  }
 }
+function renderForecastChoices(items){
+ const select=$('consciousnessForecastToEvaluate');
+ if(!select)return;
+ const previous=activeForecastId||select.value;
+ select.replaceChildren();
+ const placeholder=make('option','','Выбери сохранённый прогноз');
+ placeholder.value='';
+ select.append(placeholder);
+ for(const item of items){
+  const option=make('option','',String(item.scenario||'Сценарий').slice(0,100)+' · '+(item.horizon||'medium')+' · проверок: '+Number(item.evaluation_count||0));
+  option.value=item.id;
+  select.append(option);
+ }
+ if(previous&&items.some(item=>item.id===previous))select.value=previous;
+ else if(items.length)select.value=items[0].id;
+ activeForecastId=select.value||null;
+}
 function renderTimeline(events){
  if(!timelineBox)return;
  timelineBox.replaceChildren();
@@ -89,11 +107,13 @@ function renderTimeline(events){
 async function refresh(){
  setStatus('Проверяю состояние функциональной модели…');
  try{
-  const [state,goalData,timelineData]=await Promise.all([
+  const [state,goalData,timelineData,forecastData]=await Promise.all([
    api('/v1/consciousness/state'),
    api('/v1/consciousness/goals'),
-   api('/v1/consciousness/timeline?limit=100')
+   api('/v1/consciousness/timeline?limit=100'),
+   api('/v1/consciousness/forecasts')
   ]);
+  renderForecastChoices(forecastData.items||[]);
   $('consciousnessGoalCount').textContent=String(state.counts?.active_goals??0);
   $('consciousnessExperienceCount').textContent=String(state.counts?.recent_experiences??0);
   $('consciousnessModelVersion').textContent=state.version||'—';
@@ -177,6 +197,18 @@ function renderReport(container,report,kind){
    container.append(list);
   }
 
+  if(Array.isArray(report.forecast_learning)&&report.forecast_learning.length){
+   container.append(make('strong','consciousness-report-heading','Уроки из проверки прогнозов'));
+   for(const item of report.forecast_learning){
+    const card=make('article','consciousness-entry');
+    card.append(make('strong','',item.pattern||'Наблюдение по прогнозам'));
+    if(item.adjustment)card.append(make('p','','Как скорректировать подход: '+item.adjustment));
+    card.append(make('small','', 'Подтверждающих оценок: '+(item.evidence_record_ids?.length||0)+' · уверенность: '+(item.confidence||'низкая')));
+    const sources=(item.evidence_record_ids||[]).map(id=>report.evidence_index?.[id]).filter(Boolean);
+    if(sources.length)card.append(make('small','', 'Источники: '+sources.map(source=>(source.date||'дата неизвестна')+' — '+(source.summary||source.kind)).join(' · ')));
+    container.append(card);
+   }
+  }
   const longitudinalGroups=[
    ['Изменение долгосрочных целей',report.goal_evolution,'goal'],
    ['Повторяющиеся и устойчивые интересы',report.interest_signals,'interest'],
@@ -260,8 +292,36 @@ $('runConsciousnessForecast')?.addEventListener('click',async()=>{
   const scenario=$('consciousnessForecastScenario').value.trim();
   const result=await api('/v1/consciousness/forecast','POST',{scenario,horizon:$('consciousnessForecastHorizon').value});
   renderReport(target,result.forecast,'forecast');
-  setStatus('Прогноз сохранён. Проверь допущения и неизвестные факторы.');
+  await refresh();
+  const choice=$('consciousnessForecastToEvaluate');
+  if(choice&&result.id){choice.value=result.id;activeForecastId=result.id;}
+  setStatus('Прогноз сохранён. После появления фактического результата его можно проверить и использовать для обучения.');
  }catch(error){target.replaceChildren(make('p','consciousness-note',error.message));setStatus(error.message);}
+ finally{button.disabled=false;}
+});
+$('saveConsciousnessForecastEvaluation')?.addEventListener('click',async()=>{
+ const button=$('saveConsciousnessForecastEvaluation');
+ const forecastId=$('consciousnessForecastToEvaluate')?.value||'';
+ const observedOutcome=$('consciousnessForecastObservedOutcome')?.value.trim()||'';
+ const target=$('consciousnessForecastEvaluationStatus');
+ if(!forecastId){if(target)target.textContent='Сначала выбери сохранённый прогноз.';return;}
+ if(!observedOutcome){if(target)target.textContent='Опиши фактический результат.';return;}
+ button.disabled=true;
+ try{
+  const result=await api('/v1/consciousness/forecasts/'+encodeURIComponent(forecastId)+'/evaluate','POST',{
+   outcome_status:$('consciousnessForecastOutcomeStatus').value,
+   observed_outcome:observedOutcome,
+   evidence_note:$('consciousnessForecastEvidenceNote').value.trim()
+  });
+  $('consciousnessForecastObservedOutcome').value='';
+  $('consciousnessForecastEvidenceNote').value='';
+  if(target)target.textContent='Результат сохранён в истории. Исходный прогноз не изменён; независимая проверка не заявляется.';
+  await refresh();
+  const choice=$('consciousnessForecastToEvaluate');
+  if(choice)choice.value=forecastId;
+  activeForecastId=forecastId;
+  setStatus('Обратная связь по прогнозу сохранена. Запусти самоанализ, чтобы выявить повторяющиеся ошибки прогнозирования.');
+ }catch(error){if(target)target.textContent=error.message;setStatus(error.message);}
  finally{button.disabled=false;}
 });
 $('runConsciousnessLearningCycle')?.addEventListener('click',async()=>{
