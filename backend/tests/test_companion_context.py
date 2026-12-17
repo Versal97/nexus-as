@@ -156,7 +156,7 @@ class CompanionContextTests(unittest.TestCase):
                 ("session-a", "entity-a", "missing-entity", "causes", "hypothesis", 0.6),
             )
         result = companion_context.build_companion_context("session-a", "VERSAL core")
-        payload = json.loads(result.rsplit("\\n", 1)[-1])
+        payload = json.loads(result.rsplit("\n", 1)[-1])
         audit = payload["world_model_audit"]
         self.assertEqual(audit["scope"], "current_session_only")
         self.assertEqual(audit["record_counts"]["observations"], 1)
