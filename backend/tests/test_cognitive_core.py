@@ -7,7 +7,10 @@ class CognitiveCoreTests(unittest.TestCase):
     def test_status_exposes_five_stages_and_explicit_limitations(self):
         status = cognitive_core.build_status()
         self.assertEqual(status["name"], "VERSAL COGNITIVE CORE")
-        self.assertEqual(status["version"], "1.1.0")\n        self.assertEqual(status["companion_layer"], "1.1.0")\n        self.assertTrue(status["capabilities"]["consistent_companion_persona"])\n        self.assertTrue(status["capabilities"]["contextual_initiative"])
+        self.assertEqual(status["version"], "1.1.0")
+        self.assertEqual(status["companion_layer"], "1.1.0")
+        self.assertTrue(status["capabilities"]["consistent_companion_persona"])
+        self.assertTrue(status["capabilities"]["contextual_initiative"])
         self.assertEqual(
             [stage["id"] for stage in status["stages"]],
             ["perceive", "understand", "anticipate", "act", "empathize"],
