@@ -8,6 +8,7 @@ class IntelligenceHubTests(unittest.TestCase):
         result = build_intelligence_overview({
             "/v1/chat",
             "/v1/cognition/status",
+            "/v1/world-model/causal-hypotheses/{relation_id}/evaluations",
             "/v1/vision/observe",
             "/v1/consciousness/state",
             "/v1/consciousness/experiences",
@@ -25,6 +26,7 @@ class IntelligenceHubTests(unittest.TestCase):
         self.assertEqual(result["name"], "VERSAL INTELLIGENCE 3.0")
         self.assertEqual(result["count"], 13)
         items = {item["id"]: item for item in result["items"]}
+        self.assertEqual(items["causal_reasoning"]["status"], "available")
         self.assertEqual(items["unified_cognition"]["status"], "available")
         self.assertEqual(items["perception"]["status"], "available")
         self.assertEqual(items["functional_self_model"]["status"], "available")
