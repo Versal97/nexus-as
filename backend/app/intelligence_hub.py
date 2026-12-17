@@ -97,7 +97,7 @@ SUBSYSTEMS = [
     {
         "id": "functional_self_model",
         "name": "Функциональная модель самосознания",
-        "routes": ["/v1/consciousness/state", "/v1/consciousness/experiences", "/v1/consciousness/goals", "/v1/consciousness/analyze", "/v1/consciousness/analyses", "/v1/consciousness/forecast", "/v1/consciousness/forecasts", "/v1/consciousness/goals/{goal_id}"],
+        "routes": ["/v1/consciousness/state", "/v1/consciousness/experiences", "/v1/consciousness/goals", "/v1/consciousness/analyze", "/v1/consciousness/analyses", "/v1/consciousness/forecast", "/v1/consciousness/forecasts", "/v1/consciousness/timeline", "/v1/consciousness/forecasts/{forecast_id}/evaluate", "/v1/consciousness/goals/{goal_id}"],
         "purpose": "Устойчивая модель состояния, целей, записей опыта и непрерывности между диалогами.",
         "limitation": "Это проверяемые когнитивные функции; субъективное сознание и чувства не установлены.",
     },
