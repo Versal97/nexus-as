@@ -50,6 +50,14 @@ class CompanionContextTests(unittest.TestCase):
                     entity_id TEXT, content TEXT NOT NULL, source TEXT NOT NULL,
                     evidence TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP
                 );
+                CREATE TABLE world_facts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
+                    fact_key TEXT NOT NULL, fact_value TEXT NOT NULL,
+                    valid_from TEXT NOT NULL, valid_to TEXT, source TEXT NOT NULL,
+                    evidence TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active',
+                    resolution_note TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
             """)
 
     def tearDown(self):
@@ -112,6 +120,25 @@ class CompanionContextTests(unittest.TestCase):
         result = companion_context.build_companion_context("session-a", "VERSAL memory", max_chars=1800)
         self.assertLessEqual(len(result), 2200)
         self.assertEqual(companion_context.build_companion_context("", "anything"), "")
+
+    def test_relevant_temporal_conflicts_are_included_and_flagged(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO world_facts(session_id,fact_key,fact_value,valid_from,source,evidence,status) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("session-a", "home_city", "Stockholm", "2026-01-01T00:00:00+00:00", "user", "observed", "conflict"),
+            )
+            db.execute(
+                "INSERT INTO world_facts(session_id,fact_key,fact_value,valid_from,source,evidence,status) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("session-a", "home_city", "Gothenburg", "2026-06-01T00:00:00+00:00", "user", "hypothesis", "conflict"),
+            )
+        result = companion_context.build_companion_context("session-a", "What is my home city?")
+        self.assertIn('"status":"conflict"', result)
+        self.assertIn('"fact_conflicts"', result)
+        self.assertIn("ask the user which value is current", result)
+        self.assertIn("Stockholm", result)
+        self.assertIn("Gothenburg", result)
 
     def test_unrelated_records_are_not_injected(self):
         with sqlite3.connect(self.path) as db:
