@@ -108,7 +108,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
         ))
         created = workspaces.write_project_file(
             project["id"], workspaces.ProjectFileCreate(
-                session_id="session-a", path="src/main.py", content="def answer():\\n    return 42\\n",
+                session_id="session-a", path="src/main.py", content="def answer():\n    return 42\n",
             ),
         )
         self.assertTrue(created["saved"])
@@ -133,7 +133,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
 
         invalid = workspaces.write_project_file(
             project["id"], workspaces.ProjectFileCreate(
-                session_id="session-a", path="broken.py", content="def broken(:\\n",
+                session_id="session-a", path="broken.py", content="def broken(:\n",
             ),
         )
         syntax = workspaces.validate_project_python(project["id"], invalid["id"], "session-a")
