@@ -172,7 +172,7 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
         from fastapi import HTTPException
         from backend.app.consciousness_core import (
             ForecastIn, ForecastEvaluationIn, forecast_scenario,
-            evaluate_forecast, list_forecasts,
+            evaluate_forecast, list_forecasts, consciousness_state,
         )
         class FakeResponses:
             def create(self, **kwargs):
@@ -198,7 +198,7 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
         stored = list_forecasts(owner)["items"][0]
         self.assertEqual(stored["evaluation_count"], 2)
         self.assertNotIn("owner@example.com", str(stored["evaluations"]))
-        state = __import__("backend.app.consciousness_core", fromlist=["consciousness_state"]).consciousness_state(owner)
+        state = consciousness_state(owner)
         self.assertEqual(state["counts"]["forecast_evaluations"], 2)
         self.assertNotIn("owner@example.com", str(state["recent_forecast_evaluations"]))
         self.assertEqual(
