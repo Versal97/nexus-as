@@ -354,7 +354,7 @@ def list_project_files(project_id: str, session_id: str = Query(min_length=1, ma
     return {"items": [_project_file_row(row) for row in rows], "count": len(rows),
             "limits": {"max_file_bytes": MAX_PROJECT_FILE_BYTES,
                        "max_session_bytes": MAX_SESSION_WORKSPACE_BYTES,
-                       "max_project_files": MAX_PROJECT_FILES}}
+                       "max_session_files": MAX_PROJECT_FILES}}
 
 
 @router.post("/{project_id}/files", dependencies=[Depends(auth)])
