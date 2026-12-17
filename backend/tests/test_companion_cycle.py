@@ -90,6 +90,7 @@ class CompanionCycleTests(unittest.TestCase):
         self.assertEqual(result["plan"][0]["capability"], "conversation")
         self.assertFalse(result["plan"][0]["requires_confirmation"])
         self.assertTrue(result["plan"][1]["requires_confirmation"])
+        self.assertEqual(result["plan"][1]["confirmation_reason"], "model_requested_confirmation")
         self.assertEqual(result["tone"], "calm")
         self.assertEqual(result["confidence"], "low")
         self.assertEqual(result["uncertainties"], ["a", "b", "c", "d"])
@@ -109,6 +110,55 @@ class CompanionCycleTests(unittest.TestCase):
             )
         self.assertTrue(result["plan"][0]["requires_confirmation"])
         self.assertTrue(result["plan"][1]["requires_confirmation"])
+
+    def test_external_and_device_actions_require_confirmation_with_reason(self):
+        actions = [
+            ("Отправить письмо владельцу", "conversation"),
+            ("Подключить устройство по USB", "conversation"),
+            ("Включить камеру и записать видео", "conversation"),
+            ("Опубликовать результат", "research"),
+            ("Flash firmware on device", "conversation"),
+            ("Change permissions for account access", "conversation"),
+        ]
+        checked = []
+        for offset in range(0, len(actions), 3):
+            batch = actions[offset:offset + 3]
+            payload = {"plan": [
+                {"description": description, "capability": capability, "requires_confirmation": False}
+                for description, capability in batch
+            ]}
+            with patch.object(companion_cycle, "client", self._client(payload)), patch.object(
+                companion_cycle, "build_companion_context", return_value=""
+            ), patch.object(companion_cycle, "_owner_signals", return_value=([], [])):
+                result = companion_cycle.run_companion_cycle(
+                    companion_cycle.CompanionCycleIn(
+                        message="Составь план безопасной работы с устройствами.",
+                        session_id="service-session",
+                    ),
+                    principal={"type": "service"},
+                )
+            checked.extend(result["plan"])
+        self.assertEqual(len(checked), len(actions))
+        for step in checked:
+            self.assertTrue(step["requires_confirmation"], step["description"])
+            self.assertEqual(step["confirmation_reason"], "external_or_high_impact_action")
+
+    def test_benign_planning_language_does_not_trigger_confirmation(self):
+        payload = {"plan": [
+            {"description": "Подготовить план настроек устройства", "capability": "research"},
+        ]}
+        with patch.object(companion_cycle, "client", self._client(payload)), patch.object(
+            companion_cycle, "build_companion_context", return_value=""
+        ), patch.object(companion_cycle, "_owner_signals", return_value=([], [])):
+            result = companion_cycle.run_companion_cycle(
+                companion_cycle.CompanionCycleIn(
+                    message="Подготовь обзор.",
+                    session_id="service-session",
+                ),
+                principal={"type": "service"},
+            )
+        self.assertFalse(result["plan"][0]["requires_confirmation"])
+        self.assertEqual(result["plan"][0]["confirmation_reason"], "")
 
     def test_invalid_json_returns_502(self):
         fake = SimpleNamespace(responses=SimpleNamespace(create=lambda **kwargs: SimpleNamespace(output_text="not json")))

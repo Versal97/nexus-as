@@ -25,11 +25,26 @@ _ALLOWED_CAPABILITIES = {
     "video", "audio", "memory", "learning",
 }
 _HIGH_IMPACT_TERMS = (
-    "удал", "публикац", "оплат", "покуп", "перевод", "отправ",
-    "прошив", "установ", "изменить доступ", "открыть доступ",
-    "управлять устрой", "разблокир", "сбросить", "стереть",
-    "delete", "publish", "purchase", "pay", "transfer", "send",
-    "flash firmware", "install firmware", "change permissions",
+    # Russian phrases are deliberately explicit to avoid flagging harmless
+    # mentions such as "plan settings" or "device documentation".
+    "удалить", "удаление", "стереть", "сбросить настройки",
+    "опубликовать", "публикация", "отправить сообщение", "отправить письмо",
+    "отправить файл", "написать письмо", "купить", "покупка", "оплатить",
+    "оплата", "перевести деньги", "денежный перевод", "транзакция",
+    "прошить", "прошивка", "установить на устройство", "установить приложение",
+    "изменить права", "изменить разрешения", "доступ к аккаунту",
+    "изменить пароль", "подключить устройство", "управлять устройством",
+    "включить камеру", "включить микрофон", "записать аудио",
+    "записать видео", "передать персональные данные", "экспортировать данные",
+    "поделиться файлом", "удалённый доступ",
+    # English equivalents.
+    "delete", "erase", "factory reset", "publish", "send message", "send email",
+    "send file", "purchase", "pay", "transfer funds", "transaction",
+    "flash firmware", "install on device", "install application",
+    "change permissions", "account access", "change password",
+    "connect device", "control device", "enable camera", "enable microphone",
+    "record audio", "record video", "share personal data", "export data",
+    "share file", "remote access",
 )
 
 
@@ -83,16 +98,20 @@ def _steps(value):
             capability = "conversation"
         confirmation = item.get("requires_confirmation") is True
         action_text = (description + " " + _text(item.get("deliverable"), 300)).casefold()
+        confirmation_reason = "model_requested_confirmation" if confirmation else ""
         if any(term in action_text for term in _HIGH_IMPACT_TERMS):
             confirmation = True
+            confirmation_reason = "external_or_high_impact_action"
         if capability in {"images", "video", "audio"}:
             confirmation = True
+            confirmation_reason = confirmation_reason or "media_generation_or_capture"
         result.append({
             "number": len(result) + 1,
             "description": description,
             "deliverable": _text(item.get("deliverable"), 300),
             "capability": capability,
             "requires_confirmation": confirmation is True,
+            "confirmation_reason": confirmation_reason,
         })
     return result
 
