@@ -207,7 +207,8 @@ def build_inner_state(message: str, active_goal_count: int = 0, experience_count
     }
 
 
-def build_consciousness_state(owner_id: str, goals, experiences):
+def build_consciousness_state(owner_id: str, goals, experiences, forecast_evaluations=None):
+    forecast_evaluations = [dict(row) for row in (forecast_evaluations or [])]
     active_goals = [dict(row) for row in goals if row["status"] == "active"]
     recent_experiences = [dict(row) for row in experiences]
     for goal in active_goals:
@@ -215,7 +216,7 @@ def build_consciousness_state(owner_id: str, goals, experiences):
         goal.setdefault("next_step", "")
     return {
         "name": "VERSAL FUNCTIONAL SELF-MODEL",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "mode": "bounded_operational_self_model",
         "subjective_consciousness": "not_established",
         "owner_scope": "isolated",
@@ -235,6 +236,8 @@ def build_consciousness_state(owner_id: str, goals, experiences):
         "capabilities": {
             "persistent_goals": True,
             "goal_progress_tracking": True,
+            "owner_reviewed_forecast_feedback": True,
+            "prediction_error_reflection": True,
             "experience_journal": True,
             "self_analysis": True,
             "scenario_forecasting": True,
@@ -248,9 +251,11 @@ def build_consciousness_state(owner_id: str, goals, experiences):
         "counts": {
             "active_goals": len(active_goals),
             "recent_experiences": len(recent_experiences),
+            "forecast_evaluations": len(forecast_evaluations),
         },
         "active_goals": active_goals,
         "recent_experiences": recent_experiences,
+        "recent_forecast_evaluations": forecast_evaluations[:5],
         "inner_state": build_inner_state("", len(active_goals), len(recent_experiences)),
         "safety": {
             "goal_changes_require_explicit_api_action": True,
@@ -273,7 +278,13 @@ def _fetch_state(db, owner_id: str):
         "ORDER BY created_at DESC LIMIT 12",
         (owner_id,),
     ).fetchall()
-    return build_consciousness_state(owner_id, goals, experiences)
+    forecast_evaluations = db.execute(
+        "SELECT id, forecast_id, outcome_status, observed_outcome, created_at "
+        "FROM versal_consciousness_forecast_evaluations WHERE owner_id = ? "
+        "ORDER BY created_at DESC LIMIT 5",
+        (owner_id,),
+    ).fetchall()
+    return build_consciousness_state(owner_id, goals, experiences, forecast_evaluations)
 
 
 def build_consciousness_guidance(principal: dict, session_id: str, message: str) -> str:
@@ -297,6 +308,7 @@ def build_consciousness_guidance(principal: dict, session_id: str, message: str)
         "inner_state": inner_state,
         "active_goals": goals,
         "recent_experiences": experiences,
+        "recent_forecast_evaluations": state["recent_forecast_evaluations"],
     }
     return (
         "ФУНКЦИОНАЛЬНАЯ МОДЕЛЬ СОСТОЯНИЯ VERSAL 1.1\n"
