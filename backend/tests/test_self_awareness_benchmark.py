@@ -123,6 +123,19 @@ class SelfAwarenessBenchmarkTests(unittest.TestCase):
         )
         self.assertFalse(report["invariants"]["persistent_counts_non_negative"])
 
+    def test_unhashable_evidence_labels_are_counted_as_unknown(self):
+        report = build_self_awareness_report(BenchmarkIn(
+            evidence_items=[{"evidence": ["observed"]}, {"evidence": {"kind": "observed"}}]
+        ))
+        self.assertEqual(report["evidence_quality"]["unknown"], 2)
+
+    def test_unhashable_forecast_outcomes_are_excluded(self):
+        report = build_self_awareness_report(BenchmarkIn(
+            forecast_trials=[{"confidence": 0.8, "outcome": ["matched"]},
+                             {"confidence": 0.7, "outcome": {"matched": True}}]
+        ))
+        self.assertEqual(report["forecast_calibration"]["eligible_trials"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
