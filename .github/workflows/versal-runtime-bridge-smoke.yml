@@ -1,0 +1,62 @@
+name: VERSAL runtime bridge smoke test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/app/agent_orchestrator.py"
+      - "backend/tests/test_agent_orchestrator.py"
+      - ".github/workflows/versal-runtime-bridge-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime-bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Verify authenticated runtime introspection
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          base_url="${VERSAL_API_URL%/}"
+
+          unauth_code="$(curl --silent --show-error --connect-timeout 10 --max-time 20 -o /tmp/runtime-unauth.json -w "%{http_code}" "$base_url/v1/agent/runtime" || true)"
+          test "$unauth_code" = "401" || { echo "Expected HTTP 401 without authentication; got $unauth_code"; cat /tmp/runtime-unauth.json; exit 1; }
+
+          ready=0
+          for attempt in $(seq 1 18); do
+            code="$(curl --silent --show-error --connect-timeout 10 --max-time 20 -o /tmp/runtime.json -w "%{http_code}" -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Accept: application/json" "$base_url/v1/agent/runtime" || true)"
+            if [ "$code" = "200" ] && python -c 'import json; p=json.load(open("/tmp/runtime.json")); assert p.get("runtime")=="versal-api" and p.get("status")=="available"' >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            echo "Waiting for runtime bridge deployment (attempt $attempt/18; HTTP $code)."
+            sleep 10
+          done
+          test "$ready" -eq 1 || { echo "Runtime bridge did not become available within three minutes."; cat /tmp/runtime.json 2>/dev/null || true; exit 1; }
+
+          python - <<'PY'
+          import json
+          p = json.load(open("/tmp/runtime.json"))
+          assert isinstance(p.get("uptime_seconds"), (int, float)), p
+          assert p.get("python", {}).get("version"), p
+          assert p.get("application", {}).get("dependencies", {}).get("fastapi"), p
+          policy = p.get("access_policy") or {}
+          assert policy.get("mode") == "read_only_introspection", policy
+          for key in ("shell_execution", "arbitrary_python_execution", "arbitrary_filesystem_read",
+                      "filesystem_write", "environment_values_exposed",
+                      "production_database_records_exposed", "network_proxy"):
+              assert policy.get(key) is False, policy
+          serialized = json.dumps(p)
+          assert "OPENAI_API_KEY" not in serialized
+          assert "VERSAL_API_TOKEN" not in serialized
+          print("PASS: live runtime introspection, auth gate, bounded diagnostics and no-secret/no-shell policy.")
+          PY
