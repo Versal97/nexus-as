@@ -848,50 +848,71 @@ async function loadMemory(){
 }
 function extractMemoryCandidate(message){
   const text=String(message||'').replace(/\s+/g,' ').trim();
-  if(!text||text.length>1200||/^(?:запомни|сохрани в память)\b/i.test(text))return '';
-  // Only suggest clearly durable preferences or project context stated by the user.
+  if(!text||text.length>1200||/^(?:запомни|сохрани в память)\b/i.test(text))return null;
+  // Only direct first-person statements about durable, non-sensitive facts/preferences.
   const patterns=[
-    /(?:я предпочитаю|мне нравится|мне удобнее|мне комфортнее)\s+[^.!?]{3,220}/i,
-    /(?:мой проект называется|название моего проекта\s*[:—-]?)\s*[^.!?]{2,180}/i,
-    /(?:я работаю над проектом|для моего проекта важно|в моём проекте важно)\s+[^.!?]{3,220}/i
+    {key:'profile.name',label:'Имя',regex:/\bменя зовут\s+([^.!?,;\n]{2,80})/i},
+    {key:'profile.city',label:'Город',regex:/\bя живу в\s+([^.!?,;\n]{2,100})/i},
+    {key:'profile.profession',label:'Занятие',regex:/\bя работаю (?!над\s+проектом)(?:как\s+)?([^.!?;\n]{3,120})/i},
+    {key:'preference.general',label:'Предпочтение',regex:/\b(?:я предпочитаю|мне нравится|мне удобнее|мне комфортнее|я люблю)\s+([^.!?;\n]{3,180})/i},
+    {key:'project.name',label:'Название проекта',regex:/\b(?:мой проект называется|название моего проекта\s*[:—-]?)\s*([^.!?;\n]{2,120})/i},
+    {key:'project.context',label:'Контекст проекта',regex:/\b(?:я работаю над проектом|для моего проекта важно|в моём проекте важно)\s+([^.!?;\n]{3,180})/i},
+    {key:'goal.long_term',label:'Долгосрочная цель',regex:/\b(?:моя долгосрочная цель|моя цель|я планирую в долгосрочной перспективе)\s+([^.!?;\n]{3,180})/i},
+    {key:'device.preference',label:'Устройство',regex:/\b(?:я использую|я пользуюсь)\s+((?:iphone|айфон|ipad|айпад|macbook|макбук)[^.!?;\n]{0,80})/i}
   ];
-  const match=patterns.map(pattern=>text.match(pattern)).find(Boolean);
-  if(!match)return '';
-  const candidate=match[0].trim().replace(/[.,;:]+$/,'');
-  // Never offer sensitive personal data or credentials for persistent storage.
-  if(/\b(?:здоров|болезн|диагноз|лекарств|религи|политическ|сексуал|парол|токен|api.?key|секрет|банковск|номер карты|паспорт|домашний адрес|телефон|ssn)\b/i.test(candidate))return '';
-  return candidate.slice(0,500);
+  for(const item of patterns){
+    const match=text.match(item.regex);
+    if(!match)continue;
+    const value=String(match[1]||'').trim().replace(/[.,;:]+$/,'').slice(0,240);
+    const candidate=(item.label+': '+value).trim();
+    // Never suggest storing sensitive traits, credentials, contact details or exact addresses.
+    if(!value||/\b(?:здоров|болезн|диагноз|лекарств|медицин|религи|политическ|сексуал|ориентац|парол|токен|api.?key|секрет|банковск|номер карты|паспорт|домашний адрес|улиц|квартира|телефон|email|почт|ssn|гражданств|национальност|этническ)\b/i.test(candidate))return null;
+    return {key:item.key,label:item.label,value,quote:text.slice(0,500),evidence:'observed'};
+  }
+  return null;
 }
 function showMemoryCandidate(candidate,anchor){
   if(!candidate||!anchor)return;
-  const normalized=candidate.trim().toLocaleLowerCase('ru-RU');
+  const normalized=(candidate.label+': '+candidate.value).trim().toLocaleLowerCase('ru-RU');
   if(readMemoryItems().some(item=>item.content.trim().toLocaleLowerCase('ru-RU')===normalized))return;
   const card=document.createElement('div');
   card.className='memory-suggestion';
   card.style.cssText='margin:10px 0 14px;padding:12px;border:1px solid rgba(148,163,184,.28);border-radius:14px;background:rgba(30,41,59,.55);font-size:13px;line-height:1.45';
   const heading=document.createElement('strong');
-  heading.textContent='Возможно, это стоит запомнить?';
+  heading.textContent='VERSAL заметил возможный факт для памяти';
   const quote=document.createElement('p');
-  quote.textContent=candidate;
-  quote.style.cssText='margin:7px 0 10px;overflow-wrap:anywhere';
+  quote.textContent=candidate.label+': '+candidate.value;
+  quote.style.cssText='margin:7px 0 6px;overflow-wrap:anywhere';
+  const explanation=document.createElement('small');
+  explanation.textContent='Источник: твоё сообщение. Ничего не сохранится без твоего подтверждения.';
+  explanation.style.cssText='display:block;opacity:.78;margin-bottom:10px';
   const actions=document.createElement('div');
   actions.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
   const save=document.createElement('button');
-  save.type='button';save.textContent='Сохранить в память';
+  save.type='button';save.textContent='Подтвердить и сохранить';
   const dismiss=document.createElement('button');
   dismiss.type='button';dismiss.textContent='Не сохранять';
   dismiss.className='ghost';
   const status=document.createElement('small');
   status.style.display='block';status.style.marginTop='8px';
   save.addEventListener('click',async()=>{
-    save.disabled=true;dismiss.disabled=true;status.textContent='Сохраняю…';
+    save.disabled=true;dismiss.disabled=true;status.textContent='Сохраняю после твоего подтверждения…';
     try{
       const {server,token}=config();
-      if(!server||!token)throw new Error('Сначала подключи сервер в настройках — тогда запись сохранится в облако.');
-      const cloudSaved=await saveMemoryToCloud(candidate);
-      if(!cloudSaved)throw new Error('Сервер не подключён — запись не отправлена в облако.');
-      status.textContent='Сохранено в облачной памяти.';
-      save.textContent='Сохранено';
+      if(!server||!token)throw new Error('Сначала подключи сервер и войди в аккаунт VERSAL.');
+      const activeSessionId=sessionId;
+      if(!activeSessionId)throw new Error('Не найдена активная сессия. Перезайди в аккаунт и повтори.');
+      const response=await fetch(server+'/v1/world-model/facts',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+        body:JSON.stringify({session_id:activeSessionId,fact_key:candidate.key,fact_value:candidate.value,source:'user_chat_confirmed_suggestion',evidence:'observed'})
+      });
+      const result=await responseJson(response);
+      status.textContent=result.duplicate?'Этот факт уже есть в памяти.':result.requires_human_review
+        ?'Сохранено как конфликт. VERSAL не будет выбирать значение без твоего решения.'
+        :'Подтверждено и сохранено в эпизодической памяти.';
+      save.textContent=result.duplicate?'Уже сохранено':'Сохранено';
+      if(result.requires_human_review)status.textContent+=' Открой «Эпизодическую память», чтобы проверить записи.';
     }catch(error){
       status.textContent=error.message||'Не удалось сохранить запись.';
       save.disabled=false;dismiss.disabled=false;
@@ -899,7 +920,7 @@ function showMemoryCandidate(candidate,anchor){
   });
   dismiss.addEventListener('click',()=>card.remove());
   actions.append(save,dismiss);
-  card.append(heading,quote,actions,status);
+  card.append(heading,quote,explanation,actions,status);
   anchor.after(card);
 }
 async function saveMemoryToCloud(content){
@@ -1774,7 +1795,7 @@ const warmServer=config().server;
 if(warmServer){
   fetch(warmServer+'/health',{cache:'no-store'}).catch(()=>{});
 }
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=50',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=51',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
 
 // VERSAL FILE LIBRARY: authenticated files retained with the active conversation.
 (()=>{

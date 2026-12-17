@@ -42,6 +42,21 @@ class TemporalFactMemoryTests(unittest.TestCase):
         self.assertGreaterEqual(len(data["history"]), 3)
         self.assertFalse(data["policy"]["conflicts_are_auto_resolved"])
 
+    def test_duplicate_overlapping_fact_is_not_written_twice(self):
+        first = world_model.add_temporal_fact(world_model.TemporalFactIn(
+            session_id="s1", fact_key="profile.name", fact_value="Alex",
+            valid_from="2026-01-01T00:00:00Z",
+        ))
+        duplicate = world_model.add_temporal_fact(world_model.TemporalFactIn(
+            session_id="s1", fact_key="profile.name", fact_value="Alex",
+            valid_from="2026-02-01T00:00:00Z",
+        ))
+        self.assertTrue(duplicate["duplicate"])
+        self.assertFalse(duplicate["created"])
+        self.assertEqual(duplicate["fact_id"], first["fact_id"])
+        data = world_model.list_temporal_facts(session_id="s1", limit=100)
+        self.assertEqual(data["count"], 1)
+
     def test_non_overlapping_facts_do_not_conflict(self):
         world_model.add_temporal_fact(world_model.TemporalFactIn(
             session_id="s1", fact_key="role", fact_value="Student",

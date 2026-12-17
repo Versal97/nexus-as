@@ -390,6 +390,20 @@ def add_temporal_fact(body: TemporalFactIn):
     if valid_to and valid_to <= valid_from:
         raise HTTPException(422, "Дата окончания должна быть позже даты начала.")
     with connect() as db:
+        duplicate = db.execute(
+            "SELECT id, status FROM world_facts WHERE session_id = ? AND fact_key = ? "
+            "AND lower(fact_value) = lower(?) AND status IN ('active', 'conflict', 'confirmed') "
+            "AND (valid_to IS NULL OR valid_to > ?) AND (? IS NULL OR valid_from < ?) "
+            "ORDER BY id DESC LIMIT 1",
+            (body.session_id, fact_key, fact_value, valid_from, valid_to, valid_to),
+        ).fetchone()
+        if duplicate:
+            return {
+                "created": False, "duplicate": True, "fact_id": int(duplicate["id"]),
+                "status": duplicate["status"], "conflicts_with": [],
+                "requires_human_review": duplicate["status"] == "conflict",
+                "session_id": body.session_id,
+            }
         overlaps = db.execute(
             "SELECT * FROM world_facts WHERE session_id = ? AND fact_key = ? "
             "AND status IN ('active', 'conflict') AND (valid_to IS NULL OR valid_to > ?) "
