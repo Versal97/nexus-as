@@ -847,18 +847,18 @@ async function loadMemory(){
   }
 }
 function extractMemoryCandidate(message){
-  const text=String(message||'').replace(/\\s+/g,' ').trim();
-  if(!text||text.length>1200||/^(?:запомни|сохрани в память)\\b/i.test(text))return null;
+  const text=String(message||'').replace(/\s+/g,' ').trim();
+  if(!text||text.length>1200||/^(?:запомни|сохрани в память)\b/i.test(text))return null;
   // Only direct first-person statements about durable, non-sensitive facts/preferences.
   const patterns=[
-    {key:'profile.name',label:'Имя',regex:/\\bменя зовут\\s+([^.!?,;\\n]{2,80})/i},
-    {key:'profile.city',label:'Город',regex:/\\bя живу в\\s+([^.!?,;\\n]{2,100})/i},
-    {key:'profile.profession',label:'Занятие',regex:/\\bя работаю (?!над\\s+проектом)(?:как\\s+)?([^.!?;\\n]{3,120})/i},
-    {key:'preference.general',label:'Предпочтение',regex:/\\b(?:я предпочитаю|мне нравится|мне удобнее|мне комфортнее|я люблю)\\s+([^.!?;\\n]{3,180})/i},
-    {key:'project.name',label:'Название проекта',regex:/\\b(?:мой проект называется|название моего проекта\\s*[:—-]?)\\s*([^.!?;\\n]{2,120})/i},
-    {key:'project.context',label:'Контекст проекта',regex:/\\b(?:я работаю над проектом|для моего проекта важно|в моём проекте важно)\\s+([^.!?;\\n]{3,180})/i},
-    {key:'goal.long_term',label:'Долгосрочная цель',regex:/\\b(?:моя долгосрочная цель|моя цель|я планирую в долгосрочной перспективе)\\s+([^.!?;\\n]{3,180})/i},
-    {key:'device.preference',label:'Устройство',regex:/\\b(?:я использую|я пользуюсь)\\s+((?:iphone|айфон|ipad|айпад|macbook|макбук)[^.!?;\\n]{0,80})/i}
+    {key:'profile.name',label:'Имя',regex:/\bменя зовут\s+([^.!?,;\n]{2,80})/i},
+    {key:'profile.city',label:'Город',regex:/\bя живу в\s+([^.!?,;\n]{2,100})/i},
+    {key:'profile.profession',label:'Занятие',regex:/\bя работаю (?!над\s+проектом)(?:как\s+)?([^.!?;\n]{3,120})/i},
+    {key:'preference.general',label:'Предпочтение',regex:/\b(?:я предпочитаю|мне нравится|мне удобнее|мне комфортнее|я люблю)\s+([^.!?;\n]{3,180})/i},
+    {key:'project.name',label:'Название проекта',regex:/\b(?:мой проект называется|название моего проекта\s*[:—-]?)\s*([^.!?;\n]{2,120})/i},
+    {key:'project.context',label:'Контекст проекта',regex:/\b(?:я работаю над проектом|для моего проекта важно|в моём проекте важно)\s+([^.!?;\n]{3,180})/i},
+    {key:'goal.long_term',label:'Долгосрочная цель',regex:/\b(?:моя долгосрочная цель|моя цель|я планирую в долгосрочной перспективе)\s+([^.!?;\n]{3,180})/i},
+    {key:'device.preference',label:'Устройство',regex:/\b(?:я использую|я пользуюсь)\s+((?:iphone|айфон|ipad|айпад|macbook|макбук)[^.!?;\n]{0,80})/i}
   ];
   for(const item of patterns){
     const match=text.match(item.regex);
@@ -866,7 +866,7 @@ function extractMemoryCandidate(message){
     const value=String(match[1]||'').trim().replace(/[.,;:]+$/,'').slice(0,240);
     const candidate=(item.label+': '+value).trim();
     // Never suggest storing sensitive traits, credentials, contact details or exact addresses.
-    if(!value||/\\b(?:здоров|болезн|диагноз|лекарств|медицин|религи|политическ|сексуал|ориентац|парол|токен|api.?key|секрет|банковск|номер карты|паспорт|домашний адрес|улиц|квартира|телефон|email|почт|ssn|гражданств|национальност|этническ)\\b/i.test(candidate))return null;
+    if(!value||/\b(?:здоров|болезн|диагноз|лекарств|медицин|религи|политическ|сексуал|ориентац|парол|токен|api.?key|секрет|банковск|номер карты|паспорт|домашний адрес|улиц|квартира|телефон|email|почт|ssn|гражданств|национальност|этническ)\b/i.test(candidate))return null;
     return {key:item.key,label:item.label,value,quote:text.slice(0,500),evidence:'observed'};
   }
   return null;
