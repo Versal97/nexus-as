@@ -47,6 +47,8 @@ on:
       - "backend/app/evolution_lab.py"
       - "backend/app/cognitive_core.py"
       - "backend/app/consciousness_core.py"
+      - "backend/app/self_awareness_benchmark.py"
+      - "backend/tests/test_self_awareness_benchmark.py"
       - "backend/app/intelligence_hub.py"
       - "backend/app/cognitive_engine.py"
       - "backend/app/self_learning.py"
@@ -638,4 +640,33 @@ jobs:
 
           print("PASS: Render is reachable; authenticated registry and all required routes are present.")
           print("Provider keys are reported separately from live connectivity and credit availability.")
+          '
+
+          self_awareness_status="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/self-awareness/status")"
+          printf '%s' "$self_awareness_status" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          assert payload.get("version") == "1.2.0", payload
+          assert payload.get("proves_subjective_consciousness") is False, payload
+          assert payload.get("automatic_self_modification") is False, payload
+          print("PASS: live self-awareness status exposes the functional audit with honest capability limits.")
+          '
+
+          self_awareness_live="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/self-awareness/benchmark/live")"
+          printf '%s' "$self_awareness_live" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          assert payload.get("version") == "1.2.0", payload
+          assert payload.get("audit_type") == "functional_invariant_audit_not_consciousness_measurement", payload
+          assert payload.get("checks_total") == 8, payload
+          assert payload.get("owner_scope") == "authenticated_owner", payload
+          assert payload.get("model_weights_changed") is False, payload
+          assert payload.get("automatic_self_modification") is False, payload
+          print("PASS: live owner-scoped self-model audit returns all eight functional invariants.")
           '
