@@ -532,6 +532,8 @@ jobs:
                   "/v1/consciousness/forecasts",
                   "/v1/consciousness/timeline",
                   "/v1/consciousness/forecasts/{forecast_id}/evaluate",
+                  "/v1/self-awareness/status",
+                  "/v1/self-awareness/benchmark/live",
               }
               model = items.get("functional_self_model") or {}
               raise SystemExit(0 if payload.get("count") == 13 and model.get("status") == "available" and set(model.get("registered_routes", [])) == expected else 1)
@@ -541,10 +543,10 @@ jobs:
               ready=1
               break
             fi
-            echo "Render still serves the previous route registry; waiting for deployment ($attempt/24)."
+            echo "Waiting for the complete VERSAL intelligence route registry ($attempt/24)."
             sleep 10
           done
-          test "$ready" -eq 1 || { echo "Render did not expose the new VERSAL cognitive routes within four minutes."; exit 1; }
+          test "$ready" -eq 1 || { echo "Render did not expose the complete VERSAL intelligence route registry within four minutes."; exit 1; }
 
           printf '%s' "$intelligence_json" | python -c '
           import json, sys
@@ -565,6 +567,8 @@ jobs:
               "/v1/consciousness/forecasts",
               "/v1/consciousness/timeline",
               "/v1/consciousness/forecasts/{forecast_id}/evaluate",
+              "/v1/self-awareness/status",
+              "/v1/self-awareness/benchmark/live",
           }, self_model
           print("PASS: live intelligence overview registers all VERSAL cognitive growth routes.")
           '
