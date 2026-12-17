@@ -145,6 +145,75 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
 
 
 
+    def test_forecast_evaluation_is_owner_scoped_append_only_and_visible(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from fastapi import HTTPException
+        from backend.app.consciousness_core import (
+            ForecastIn, ForecastEvaluationIn, forecast_scenario,
+            evaluate_forecast, list_forecasts,
+        )
+        class FakeResponses:
+            def create(self, **kwargs):
+                return SimpleNamespace(output_text='{"summary":"Оценка","outcomes":[],"assumptions":[],"unknowns":[]}')
+        owner = {"type": "user", "user_id": "forecast-owner"}
+        other = {"type": "user", "user_id": "forecast-other"}
+        with patch("backend.app.consciousness_core.client", SimpleNamespace(responses=FakeResponses())):
+            forecast = forecast_scenario(
+                ForecastIn(scenario="Что произойдёт при увеличении нагрузки?"), owner
+            )
+        first = evaluate_forecast(forecast["id"], ForecastEvaluationIn(
+            outcome_status="partially_matched",
+            observed_outcome="Очередь выросла, но задержка оказалась меньше ожидаемой.",
+            evidence_note="Сравнение с фактическими метриками.",
+        ), owner)
+        second = evaluate_forecast(forecast["id"], ForecastEvaluationIn(
+            outcome_status="matched",
+            observed_outcome="Ранний сигнал роста очереди подтвердился.",
+        ), owner)
+        self.assertTrue(first["append_only"])
+        self.assertFalse(first["independently_verified"])
+        self.assertNotEqual(first["id"], second["id"])
+        stored = list_forecasts(owner)["items"][0]
+        self.assertEqual(stored["evaluation_count"], 2)
+        self.assertEqual(
+            {item["outcome_status"] for item in stored["evaluations"]},
+            {"partially_matched", "matched"},
+        )
+        self.assertEqual(list_forecasts(other)["items"], [])
+        with self.assertRaises(HTTPException) as error:
+            evaluate_forecast(forecast["id"], ForecastEvaluationIn(
+                outcome_status="inconclusive", observed_outcome="Нет данных."
+            ), other)
+        self.assertEqual(error.exception.status_code, 404)
+
+    def test_forecast_learning_only_links_real_owner_evaluations(self):
+        from backend.app.consciousness_core import _normalize_forecast_learning
+        result = _normalize_forecast_learning({
+            "forecast_learning": [{
+                "pattern": "Сигнал очереди был полезен",
+                "adjustment": "Проверять задержку отдельно",
+                "confidence": "high",
+                "evidence_record_ids": ["forecast_evaluation:1", "forged"],
+            }]
+        }, {"forecast_evaluation:1"})
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["evidence_record_ids"], ["forecast_evaluation:1"])
+        self.assertEqual(result[0]["confidence"], "high")
+        self.assertEqual(_normalize_forecast_learning({
+            "forecast_learning": [{"pattern": "Без источника", "evidence_record_ids": ["forged"]}]
+        }, {"forecast_evaluation:1"}), [])
+
+    def test_forecast_evaluation_route_is_registered(self):
+        from backend.app.consciousness_core import router, evaluate_forecast
+        routes = [
+            route for route in router.routes
+            if getattr(route, "path", None) == "/v1/consciousness/forecasts/{forecast_id}/evaluate"
+            and "POST" in (getattr(route, "methods", set()) or set())
+        ]
+        self.assertEqual(len(routes), 1)
+        self.assertIs(routes[0].endpoint, evaluate_forecast)
+
     def test_goal_timeline_preserves_changes_and_is_owner_scoped(self):
         from backend.app.consciousness_core import (
             GoalIn, GoalUpdateIn, create_goal, update_goal, consciousness_timeline,
