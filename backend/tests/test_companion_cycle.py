@@ -90,6 +90,7 @@ class CompanionCycleTests(unittest.TestCase):
         self.assertEqual(result["plan"][0]["capability"], "conversation")
         self.assertFalse(result["plan"][0]["requires_confirmation"])
         self.assertTrue(result["plan"][1]["requires_confirmation"])
+        self.assertEqual(result["plan"][1]["confirmation_reason"], "model_requested_confirmation")
         self.assertEqual(result["tone"], "calm")
         self.assertEqual(result["confidence"], "low")
         self.assertEqual(result["uncertainties"], ["a", "b", "c", "d"])
