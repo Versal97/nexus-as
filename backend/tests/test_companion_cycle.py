@@ -55,7 +55,11 @@ class CompanionCycleTests(unittest.TestCase):
                 ),
                 principal={"type": "user", "user_id": "owner"},
             )
-        self.assertEqual(result["engine"], "VERSAL INTEGRATED COMPANION CYCLE 4")
+        self.assertEqual(result["engine"], "VERSAL INTEGRATED COMPANION CYCLE 5 — SELF-MODEL")
+        self.assertIn("Персональный ИИ-компаньон", result["self_model"]["identity"])
+        self.assertFalse(result["self_model"]["subjective_consciousness_verified"])
+        self.assertEqual(result["inner_state"]["scope"], "current_request_only")
+        self.assertFalse(result["reflection"]["self_modification_performed"])
         self.assertEqual(result["understanding"]["intent"], "Развивать VERSAL.")
         self.assertEqual(result["plan"][0]["capability"], "research")
         self.assertEqual(result["verification"]["success_criteria"], ["Все тесты проходят."])
@@ -65,6 +69,48 @@ class CompanionCycleTests(unittest.TestCase):
         self.assertFalse(result["memory_written"])
         self.assertFalse(result["tasks_created"])
         context_builder.assert_called_once_with("u1.owner.nonce.signature", "Проверить интеграцию")
+
+    def test_self_model_output_is_sanitized_and_bounded(self):
+        payload = {
+            "self_model": {
+                "identity": "VERSAL",
+                "current_capabilities": ["chat", "chat", 12, "tool access not connected"],
+                "limitations": ["No subjective consciousness"],
+                "current_focus": "Owner project",
+                "continuity_note": "Session context only",
+            },
+            "inner_state": {
+                "attention": "Review code",
+                "priority": "Correctness",
+                "uncertainty": "Production not checked",
+                "interaction_mode": "unrestricted",
+            },
+            "metacognition": {
+                "known": ["Main branch snapshot"],
+                "inferred": ["Likely integration issue"],
+                "unknown": ["Live service state"],
+                "confidence_basis": "Only repository data",
+            },
+            "reflection": {
+                "previous_approach_review": "Tests are needed",
+                "improvement_candidate": "Add regression tests",
+                "verification_needed": ["Run CI"],
+            },
+        }
+        with patch.object(companion_cycle, "client", self._client(payload)), patch.object(
+            companion_cycle, "build_companion_context", return_value=""
+        ), patch.object(companion_cycle, "_owner_signals", return_value=([], [])):
+            result = companion_cycle.run_companion_cycle(
+                companion_cycle.CompanionCycleIn(message="Проверь модель себя.", session_id="service-session"),
+                principal={"type": "service"},
+            )
+        self.assertEqual(result["self_model"]["current_capabilities"], ["chat", "tool access not connected"])
+        self.assertEqual(result["inner_state"]["interaction_mode"], "reasoning")
+        self.assertEqual(result["metacognition"]["known"], ["Main branch snapshot"])
+        self.assertEqual(result["reflection"]["improvement_candidate"], "Add regression tests")
+        self.assertFalse(result["reflection"]["self_modification_performed"])
+        self.assertFalse(result["auto_executed"])
+        self.assertFalse(result["memory_written"])
 
     def test_output_is_bounded_and_untrusted_fields_are_sanitized(self):
         payload = {
