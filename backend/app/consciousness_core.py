@@ -322,7 +322,6 @@ def list_goals(principal: dict = Depends(auth)):
     return {"goals": [dict(row) for row in rows]}
 
 
-@router.post("/goals")
 def _record_goal_history(db, owner_id: str, goal_id: str, action: str, row):
     snapshot = dict(row) if row is not None else {}
     db.execute(
@@ -332,6 +331,7 @@ def _record_goal_history(db, owner_id: str, goal_id: str, action: str, row):
     )
 
 
+@router.post("/goals")
 def create_goal(body: GoalIn, principal: dict = Depends(auth)):
     owner_id = _owner_id(principal)
     goal_id = uuid.uuid4().hex
