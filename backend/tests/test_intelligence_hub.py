@@ -19,6 +19,7 @@ class IntelligenceHubTests(unittest.TestCase):
             "/v1/consciousness/analyses",
             "/v1/consciousness/forecast",
             "/v1/consciousness/forecasts",
+            "/v1/consciousness/forecasts/calibration/report",
             "/v1/consciousness/timeline",
             "/v1/consciousness/forecasts/{forecast_id}/evaluate",
             "/v1/consciousness/forecasts/{forecast_id}/causal-hypotheses",
