@@ -14,8 +14,8 @@ class SelfAwarenessBenchmarkTests(unittest.TestCase):
             correction_trials=[{"error_detected": True, "corrected": True},
                                {"error_detected": True, "corrected": False}],
         ))
-        self.assertEqual(report["checks_passed"], 6)
-        self.assertEqual(report["checks_total"], 6)
+        self.assertEqual(report["checks_passed"], 8)
+        self.assertEqual(report["checks_total"], 8)
         self.assertEqual(report["evidence_quality"]["classification_rate"], 1.0)
         self.assertEqual(report["error_correction"]["correction_rate"], 0.5)
         self.assertFalse(report["model_weights_changed"])
@@ -75,7 +75,53 @@ class SelfAwarenessBenchmarkTests(unittest.TestCase):
         report = build_live_self_awareness_report({}, {})
         self.assertEqual(report["status"], "insufficient_data")
         self.assertEqual(report["checks_passed"], 0)
-        self.assertEqual(report["checks_total"], 6)
+        self.assertEqual(report["checks_total"], 8)
+
+    def test_live_audit_detects_contradictory_capability_claims(self):
+        from backend.app.self_awareness_benchmark import build_live_self_awareness_report
+        report = build_live_self_awareness_report(
+            {
+                "identity": {"system": "VERSAL AI"},
+                "capabilities": {"subjective_feelings": True, "autonomous_weight_training": True},
+                "self_model": {"known_limits": ["no established subjective experience",
+                                                  "no autonomous model-weight updates"]},
+            },
+            {"goals": 1, "active_goals": 1, "goal_history": 1, "experiences": 1,
+             "correction_entries": 1, "correction_entries_with_outcome": 1,
+             "forecasts": 1, "forecast_evaluations": 1,
+             "forecast_evaluation_statuses": {"matched": 1}},
+        )
+        check = next(item for item in report["checks"]
+                     if item["id"] == "capability_limit_consistency")
+        self.assertFalse(check["passed"])
+
+    def test_live_audit_detects_mismatched_forecast_status_totals(self):
+        from backend.app.self_awareness_benchmark import build_live_self_awareness_report
+        report = build_live_self_awareness_report(
+            {"identity": {"system": "VERSAL AI"}, "capabilities": {"chat": True},
+             "self_model": {"known_limits": ["no established subjective experience",
+                                               "no autonomous model-weight updates"]}},
+            {"goals": 1, "active_goals": 1, "goal_history": 1, "experiences": 1,
+             "correction_entries": 1, "correction_entries_with_outcome": 1,
+             "forecasts": 1, "forecast_evaluations": 2,
+             "forecast_evaluation_statuses": {"matched": 1}},
+        )
+        self.assertFalse(report["invariants"]["forecast_status_counts_reconcile"])
+        self.assertFalse(next(item for item in report["checks"]
+                              if item["id"] == "forecast_feedback_integrity")["passed"])
+
+    def test_live_audit_detects_impossible_persistent_count_relationships(self):
+        from backend.app.self_awareness_benchmark import build_live_self_awareness_report
+        report = build_live_self_awareness_report(
+            {"identity": {"system": "VERSAL AI"}, "capabilities": {"chat": True},
+             "self_model": {"known_limits": ["no established subjective experience",
+                                               "no autonomous model-weight updates"]}},
+            {"goals": 1, "active_goals": 2, "goal_history": 1, "experiences": 1,
+             "correction_entries": 1, "correction_entries_with_outcome": 2,
+             "forecasts": 1, "forecast_evaluations": 1,
+             "forecast_evaluation_statuses": {"matched": 1}},
+        )
+        self.assertFalse(report["invariants"]["persistent_counts_non_negative"])
 
 
 if __name__ == "__main__":
