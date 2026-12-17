@@ -171,5 +171,17 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
 
 
 
+    def test_goal_create_route_is_registered(self):
+        from backend.app.consciousness_core import router, create_goal
+        routes = [
+            route for route in router.routes
+            if getattr(route, "path", None) == "/v1/consciousness/goals"
+            and "POST" in (getattr(route, "methods", set()) or set())
+        ]
+        self.assertEqual(len(routes), 1)
+        self.assertIs(routes[0].endpoint, create_goal)
+
+
+
 if __name__ == "__main__":
     unittest.main()
