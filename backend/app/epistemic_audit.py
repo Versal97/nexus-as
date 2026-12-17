@@ -148,8 +148,7 @@ def build_epistemic_summary(
             confidence = 0.5
         if not math.isfinite(confidence) or confidence < 0.0 or confidence > 1.0:
             relation_confidence["invalid_declared_confidence"] += 1
-            confidence = 0.5
-        if confidence < 0.4:
+        elif confidence < 0.4:
             relation_confidence["low_declared_confidence"] += 1
         elif confidence < 0.7:
             relation_confidence["medium_declared_confidence"] += 1
