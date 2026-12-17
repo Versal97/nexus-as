@@ -60,7 +60,7 @@ class CompanionContextTests(unittest.TestCase):
         with sqlite3.connect(self.path) as db:
             db.execute(
                 "INSERT INTO agent_tasks(id,session_id,task,status,plan_json) VALUES(?,?,?,?,?)",
-                ("task-a", "session-a", "Build VERSAL memory system", "planned", "{}"),
+                ("task-a", "session-a", "Build VERSAL memory system", "planned", '{"title":"Memory integration","steps":[{"number":1,"description":"Connect world model"}]}'),
             )
             db.execute(
                 "INSERT INTO agent_step_runs(id,task_id,session_id,step_number,capability,status,result) VALUES(?,?,?,?,?,?,?)",
@@ -81,6 +81,8 @@ class CompanionContextTests(unittest.TestCase):
 
         result = companion_context.build_companion_context("session-a", "Continue VERSAL memory integration")
         self.assertIn("PERSISTENT COMPANION CONTEXT", result)
+        self.assertIn("Memory integration", result)
+        self.assertIn("Connect world model", result)
         self.assertIn("Memory schema reviewed", result)
         self.assertIn("Memory integration is being tested", result)
         self.assertIn('"relation":"supports"', result)
