@@ -176,6 +176,41 @@ function renderReport(container,report,kind){
    for(const item of items)list.append(make('li','',item));
    container.append(list);
   }
+
+  const longitudinalGroups=[
+   ['Изменение долгосрочных целей',report.goal_evolution,'goal'],
+   ['Повторяющиеся и устойчивые интересы',report.interest_signals,'interest'],
+   ['Повторяющиеся исправления',report.correction_patterns,'correction']
+  ];
+  for(const [heading,items,kind] of longitudinalGroups){
+   if(!Array.isArray(items)||!items.length)continue;
+   container.append(make('strong','consciousness-report-heading',heading));
+   for(const item of items){
+    const card=make('article','consciousness-entry');
+    if(kind==='goal'){
+     card.append(make('strong','',item.goal_title||'Цель'));
+     card.append(make('p','',item.change_summary||'Изменения зафиксированы в истории.'));
+     const trajectories={advancing:'Развивается',stalled:'Застой',regressing:'Откат',mixed:'Смешанная динамика',unclear:'Недостаточно данных'};
+     card.append(make('small','', 'Динамика: '+(trajectories[item.trajectory]||'Не определена')+' · Уверенность: '+(item.confidence||'низкая')));
+    }else if(kind==='interest'){
+     const classes={single_occurrence:'Единичный сигнал',repeated:'Повторяется',long_term_confirmed:'Длительно подтверждён',unclear:'Неясно'};
+     card.append(make('strong','',item.signal||'Сигнал'));
+     card.append(make('p','',classes[item.classification]||'Не классифицировано'));
+     card.append(make('small','', 'Записи охватывают '+Number(item.evidence_span_days||0)+' дней · уверенность: '+(item.confidence||'низкая')));
+     if(item.caveat)card.append(make('p','consciousness-note',item.caveat));
+    }else{
+     card.append(make('strong','',item.pattern||'Повторяющаяся ошибка'));
+     if(item.prevention)card.append(make('p','','Предотвращение: '+item.prevention));
+     card.append(make('small','', 'Подтверждений: '+(item.evidence_record_ids?.length||0)+' · уверенность: '+(item.confidence||'низкая')));
+    }
+    const ids=Array.isArray(item.evidence_record_ids)?item.evidence_record_ids:[];
+    const sources=ids.map(id=>report.evidence_index?.[id]).filter(Boolean);
+    if(sources.length){
+     card.append(make('small','', 'Источники: '+sources.map(source=>(source.date||'дата неизвестна')+' — '+(source.summary||source.kind)).join(' · ')));
+    }
+    container.append(card);
+   }
+  }
   if(Array.isArray(report.self_model_proposals)&&report.self_model_proposals.length){
    container.append(make('strong','consciousness-report-heading','Предложения по развитию модели'));
    for(const proposal of report.self_model_proposals){
