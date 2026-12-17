@@ -90,7 +90,7 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
         class FakeResponses:
             def create(self, **kwargs):
                 if "метакогнитивный аудит" in kwargs["input"].lower():
-                    source = json.loads(kwargs["input"].rsplit("\\n", 1)[-1])
+                    source = json.loads(kwargs["input"].rsplit("\n", 1)[-1])
                     evaluation_ids = [item["record_id"] for item in source.get("forecast_evaluations", [])]
                     return SimpleNamespace(output_text=json.dumps({
                         "summary": "Найдена подтверждённая коррекция.",
