@@ -65,7 +65,7 @@ def _prompt_group_key(row: dict[str, Any]) -> tuple[str, ...]:
     # Keep examples with the same user-turn sequence in one partition. This
     # prevents exact-prompt variants from leaking between train and validation.
     return tuple(
-        re.sub(r"\\s+", " ", str(message.get("content", "")).casefold()).strip()
+        re.sub(r"\s+", " ", str(message.get("content", "")).casefold()).strip()
         for message in row.get("messages", [])
         if message.get("role") == "user"
     )
