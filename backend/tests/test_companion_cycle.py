@@ -41,6 +41,7 @@ class CompanionCycleTests(unittest.TestCase):
             "tone": "encouraging",
             "confidence": "high",
             "reason": "Есть подтверждённая задача.",
+            "metacognition": {"known_inputs": ["Запрос владельца"], "assumptions": ["Контекст актуален"], "unknowns": ["Production"], "confidence_basis": "Проверяемые данные", "self_check": ["Повторить тесты"], "correction_if_failed": "Исправить и повторить"},
         }
         with patch.object(companion_cycle, "client", self._client(payload)), patch.object(
             companion_cycle, "build_companion_context", return_value="verified session context"
@@ -55,8 +56,11 @@ class CompanionCycleTests(unittest.TestCase):
                 ),
                 principal={"type": "user", "user_id": "owner"},
             )
-        self.assertEqual(result["engine"], "VERSAL INTEGRATED COMPANION CYCLE 4")
+        self.assertEqual(result["engine"], "VERSAL INTEGRATED COMPANION CYCLE 5")
         self.assertEqual(result["understanding"]["intent"], "Развивать VERSAL.")
+        self.assertEqual(result["metacognition"]["known_inputs"], ["Запрос владельца"])
+        self.assertEqual(result["metacognition"]["self_check"], ["Повторить тесты"])
+        self.assertEqual(result["inner_state"]["focus"], "creation")
         self.assertEqual(result["plan"][0]["capability"], "research")
         self.assertEqual(result["verification"]["success_criteria"], ["Все тесты проходят."])
         self.assertEqual(result["owner_goals_considered"], 1)
