@@ -28,6 +28,40 @@ def _overlap_score(query_tokens: set[str], *values: str) -> int:
     return len(query_tokens & record_tokens)
 
 
+def _compact_plan(raw: str) -> dict[str, Any]:
+    try:
+        plan = json.loads(raw or "{}")
+    except (TypeError, ValueError):
+        return {}
+    if not isinstance(plan, dict):
+        return {}
+    raw_steps = plan.get("steps", [])
+    steps = []
+    if isinstance(raw_steps, list):
+        for step in raw_steps[:8]:
+            if not isinstance(step, dict):
+                continue
+            description = str(step.get("description", "")).strip()[:260]
+            if description:
+                steps.append({
+                    "number": step.get("number"),
+                    "description": description,
+                    "deliverable": str(step.get("deliverable", "")).strip()[:160],
+                    "capability": str(step.get("capability", "conversation"))[:40],
+                    "requires_confirmation": bool(step.get("requires_confirmation", False)),
+                })
+    return {
+        "title": str(plan.get("title", "")).strip()[:120],
+        "summary": str(plan.get("summary", "")).strip()[:360],
+        "steps": steps,
+        "completion_criteria": [
+            str(item).strip()[:160]
+            for item in (plan.get("completion_criteria", []) if isinstance(plan.get("completion_criteria", []), list) else [])[:5]
+            if str(item).strip()
+        ],
+    }
+
+
 def build_companion_context(
     session_id: str,
     message: str,
@@ -71,6 +105,7 @@ def build_companion_context(
                         "task": task,
                         "status": str(row["status"]),
                         "updated_at": str(row["updated_at"] or ""),
+                        "plan": _compact_plan(str(row["plan_json"] or "{}")),
                         "relevance": score,
                     })
             tasks.sort(key=lambda item: (item["relevance"], item["updated_at"]), reverse=True)
