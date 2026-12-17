@@ -83,6 +83,7 @@ from .answer_verification import review_answer, verification_note
 from .document_extractors import extract_tabular_or_presentation_text, extract_zip_members, extract_docx_text
 from .file_library import router as file_library_router, init_file_library_db, save_file_record
 from .unified_core import router as unified_core_router, build_unified_core_guidance
+from .companion_presence import router as companion_presence_router
 
 logger = logging.getLogger(__name__)
 
@@ -181,6 +182,7 @@ def startup():
 app.include_router(identity_router)
 app.include_router(file_library_router)
 app.include_router(unified_core_router)
+app.include_router(companion_presence_router)
 app.include_router(render_control_router)
 app.include_router(self_learning_router)
 app.include_router(learning_evaluation_router)
