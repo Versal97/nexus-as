@@ -1,4 +1,4 @@
-import os,sqlite3,tempfile,unittest
+import os,sqlite3,tempfile,unittest,math
 from unittest.mock import patch
 from fastapi import HTTPException
 from backend.app import meta_learning
@@ -10,8 +10,9 @@ class MetaLearningTests(unittest.TestCase):
    db=sqlite3.connect(self.path);db.row_factory=sqlite3.Row;return db
   self.p=patch.object(meta_learning,"connect",side_effect=connect);self.p.start();meta_learning.init_meta_learning_db()
  def tearDown(self):self.p.stop();os.unlink(self.path)
- def add(self,strategy,scores,source="benchmark"):
-  return meta_learning.record_observation(meta_learning.LearningObservationIn(session_id="s1",strategy_id=strategy,scores=scores,evaluation_source=source))
+ def add(self,strategy,scores,source="benchmark",fingerprint=None):
+  body=meta_learning.LearningObservationIn(session_id="s1",strategy_id=strategy,scores=scores,evaluation_source=source,dataset_fingerprint=fingerprint)
+  return meta_learning.record_observation(body)
  def test_insufficient_data_never_promotes(self):
   self.add("fast",{"accuracy":90,"safety":95})
   result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1",minimum_observations=2))
@@ -37,5 +38,39 @@ class MetaLearningTests(unittest.TestCase):
  def test_records_only_aggregate_scores(self):
   result=self.add("baseline",{"accuracy":80,"clarity":85},"human_review")
   self.assertFalse(result["raw_conversation_stored"]);self.assertFalse(result["model_weights_changed"])
+ def test_uncertainty_penalty_prefers_stable_strategy_when_means_are_close(self):
+  for score in (80,80,80,80):self.add("stable",{"accuracy":score,"relevance":score})
+  for score in (65,95,65,95):self.add("volatile",{"accuracy":score,"relevance":score})
+  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1"))
+  by_id={item["strategy_id"]:item for item in result["strategies"]}
+  self.assertEqual(result["recommended_strategy"]["strategy_id"],"stable")
+  self.assertEqual(by_id["stable"]["evaluation_stability"]["run_score_stddev"],0.0)
+  self.assertGreater(by_id["volatile"]["evaluation_stability"]["run_score_stddev"],0)
+  self.assertLess(by_id["volatile"]["conservative_score"],by_id["volatile"]["score"])
+ def test_reports_dataset_comparability_against_baseline(self):
+  for _ in range(3):
+   self.add("candidate",{"accuracy":90,"relevance":90},fingerprint="dataset-a")
+   self.add("baseline",{"accuracy":80,"relevance":80},fingerprint="dataset-b")
+  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1",baseline_strategy_id="baseline"))
+  self.assertEqual(result["dataset_comparability"],"different_declared_datasets")
+  self.assertFalse(result["baseline_comparable"])
+  self.assertFalse(result["promotion_allowed"])
+ def test_matching_dataset_fingerprints_are_reported(self):
+  for _ in range(3):
+   self.add("candidate",{"accuracy":90,"relevance":90},fingerprint="same-set")
+   self.add("baseline",{"accuracy":80,"relevance":80},fingerprint="same-set")
+  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1",baseline_strategy_id="baseline"))
+  self.assertEqual(result["dataset_comparability"],"same_declared_datasets")
+  self.assertTrue(result["baseline_comparable"])
+ def test_rejects_non_finite_scores(self):
+  with self.assertRaises(HTTPException):self.add("bad",{"accuracy":float("nan")})
+  with self.assertRaises(HTTPException):self.add("bad",{"accuracy":float("inf")})
+ def test_reports_missing_dataset_fingerprint(self):
+  for _ in range(3):
+   self.add("candidate",{"accuracy":90,"relevance":90})
+   self.add("baseline",{"accuracy":80,"relevance":80})
+  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1",baseline_strategy_id="baseline"))
+  self.assertEqual(result["dataset_comparability"],"dataset_fingerprints_missing")
+  self.assertIsNone(result["baseline_comparable"])
 
 if __name__=="__main__":unittest.main()
