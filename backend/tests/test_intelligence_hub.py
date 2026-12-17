@@ -19,6 +19,8 @@ class IntelligenceHubTests(unittest.TestCase):
             "/v1/consciousness/forecasts",
             "/v1/consciousness/timeline",
             "/v1/consciousness/forecasts/{forecast_id}/evaluate",
+            "/v1/self-awareness/status",
+            "/v1/self-awareness/benchmark/live",
         })
         self.assertEqual(result["name"], "VERSAL INTELLIGENCE 3.0")
         self.assertEqual(result["count"], 13)
@@ -26,6 +28,8 @@ class IntelligenceHubTests(unittest.TestCase):
         self.assertEqual(items["unified_cognition"]["status"], "available")
         self.assertEqual(items["perception"]["status"], "available")
         self.assertEqual(items["functional_self_model"]["status"], "available")
+        self.assertIn("/v1/self-awareness/status", items["functional_self_model"]["registered_routes"])
+        self.assertIn("/v1/self-awareness/benchmark/live", items["functional_self_model"]["registered_routes"])
         self.assertEqual(items["scientific_research"]["status"], "not_registered")
         self.assertTrue(items["scientific_research"]["missing_routes"])
 
