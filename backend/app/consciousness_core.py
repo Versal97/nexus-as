@@ -534,9 +534,14 @@ def _normalize_longitudinal_analysis(report, evidence_index, evidence_dates,
                 confidence = "low"
             if len(linked) < 2:
                 confidence = "low"
+            source_title = next(
+                (str(evidence_index[record_id].get("summary", ""))[:160]
+                 for record_id in linked if evidence_index[record_id].get("summary")),
+                "",
+            )
             goal_evolution.append({
                 "goal_id": goal_id,
-                "goal_title": str(item.get("goal_title", ""))[:160],
+                "goal_title": source_title or str(item.get("goal_title", ""))[:160],
                 "change_summary": str(item.get("change_summary", ""))[:500],
                 "trajectory": trajectory,
                 "confidence": confidence,
@@ -553,7 +558,7 @@ def _normalize_longitudinal_analysis(report, evidence_index, evidence_dates,
                 continue
             span = _evidence_span_days(linked, evidence_dates)
             if len(linked) >= 3 and span >= 30:
-                classification = "long_term_confirmed"
+                classification = "long_term_pattern"
             elif len(linked) >= 2:
                 classification = "repeated"
             else:
@@ -571,7 +576,7 @@ def _normalize_longitudinal_analysis(report, evidence_index, evidence_dates,
                 "confidence": confidence,
                 "caveat": (
                     "Подтверждённая длительная повторяемость по записям владельца."
-                    if classification == "long_term_confirmed" else
+                    if classification == "long_term_pattern" else
                     "Повторялось в нескольких записях, но длительность сама по себе не доказывает постоянное предпочтение."
                     if classification == "repeated" else
                     "Единичный сигнал; не считать устойчивым интересом или долгосрочной целью."
@@ -741,7 +746,7 @@ def analyze_experience(body: AnalysisIn, principal: dict = Depends(auth)):
             })
     longitudinal = _normalize_longitudinal_analysis(
         report, evidence_index, evidence_dates,
-        {str(row["id"]) for row in goals},
+        {str(row["id"]) for row in goals} | set(goal_history_goal_ids.values()),
         goal_history_goal_ids,
         correction_ids,
     )
