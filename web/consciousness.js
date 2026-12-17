@@ -144,6 +144,36 @@ function renderReport(container,report,kind){
   for(const item of items)list.append(make('li','',item));
   container.append(list);
  }
+ if(kind==='analysis'&&report.evidence_assessment){
+  const evidence=report.evidence_assessment;
+  container.append(make('strong','consciousness-report-heading','Качество доказательств'));
+  container.append(make('p','consciousness-note','Уровень опоры на записи: '+({low:'низкий',medium:'средний',high:'высокий'}[evidence.confidence]||'низкий')+'. '+(evidence.basis||'Оценка только по сохранённой выборке.')));
+  for(const [heading,items] of [['Подтверждается записями',evidence.supported_claims],['Чего не хватает',evidence.evidence_gaps],['Противоречия',evidence.contradictions]]){
+   if(!Array.isArray(items)||!items.length)continue;
+   container.append(make('strong','consciousness-report-heading',heading));
+   const list=make('ul','consciousness-report-list');
+   for(const item of items)list.append(make('li','',item));
+   container.append(list);
+  }
+  if(Array.isArray(report.self_model_proposals)&&report.self_model_proposals.length){
+   container.append(make('strong','consciousness-report-heading','Предложения по развитию модели'));
+   for(const proposal of report.self_model_proposals){
+    const card=make('article','consciousness-entry');
+    card.append(make('strong','',proposal.area||'Предложение'));
+    if(proposal.current_limit)card.append(make('p','','Текущее ограничение: '+proposal.current_limit));
+    if(proposal.proposed_change)card.append(make('p','','Предлагаемое улучшение: '+proposal.proposed_change));
+    if(proposal.verification)card.append(make('p','','Проверка: '+proposal.verification));
+    card.append(make('small','','Не применено автоматически · требуется одобрение владельца'));
+    container.append(card);
+   }
+  }
+  if(Array.isArray(report.verification_plan)&&report.verification_plan.length){
+   container.append(make('strong','consciousness-report-heading','План проверки'));
+   const list=make('ul','consciousness-report-list');
+   for(const item of report.verification_plan)list.append(make('li','',item));
+   container.append(list);
+  }
+ }
  if(kind==='forecast'&&Array.isArray(report.outcomes)){
   container.append(make('strong','consciousness-report-heading','Возможные исходы'));
   for(const outcome of report.outcomes){
