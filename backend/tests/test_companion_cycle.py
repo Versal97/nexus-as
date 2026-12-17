@@ -94,6 +94,22 @@ class CompanionCycleTests(unittest.TestCase):
         self.assertEqual(result["confidence"], "low")
         self.assertEqual(result["uncertainties"], ["a", "b", "c", "d"])
 
+    def test_high_impact_steps_require_confirmation_even_if_model_omits_it(self):
+        with patch.object(companion_cycle, "client", self._client({
+            "plan": [
+                {"description": "Удалить старые данные", "capability": "conversation", "requires_confirmation": False},
+                {"description": "Сгенерировать видео", "capability": "video", "requires_confirmation": False},
+            ]
+        })), patch.object(companion_cycle, "build_companion_context", return_value=""), patch.object(
+            companion_cycle, "_owner_signals", return_value=([], [])
+        ):
+            result = companion_cycle.run_companion_cycle(
+                companion_cycle.CompanionCycleIn(message="Составь план.", session_id="service-session"),
+                principal={"type": "service"},
+            )
+        self.assertTrue(result["plan"][0]["requires_confirmation"])
+        self.assertTrue(result["plan"][1]["requires_confirmation"])
+
     def test_invalid_json_returns_502(self):
         fake = SimpleNamespace(responses=SimpleNamespace(create=lambda **kwargs: SimpleNamespace(output_text="not json")))
         with patch.object(companion_cycle, "client", fake), patch.object(
