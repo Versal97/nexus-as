@@ -17,6 +17,8 @@ class IntelligenceHubTests(unittest.TestCase):
             "/v1/consciousness/analyses",
             "/v1/consciousness/forecast",
             "/v1/consciousness/forecasts",
+            "/v1/consciousness/timeline",
+            "/v1/consciousness/forecasts/{forecast_id}/evaluate",
         })
         self.assertEqual(result["name"], "VERSAL INTELLIGENCE 3.0")
         self.assertEqual(result["count"], 13)
