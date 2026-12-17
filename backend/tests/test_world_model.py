@@ -140,6 +140,48 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertEqual(by_id[second["fact_id"]]["status"], "conflict")
         self.assertTrue(second["requires_human_review"])
 
+    def test_conflicting_fact_cannot_be_confirmed_while_another_value_is_confirmed(self):
+        original = world_model.add_temporal_fact(world_model.TemporalFactIn(
+            session_id="a", fact_key="preferred_language", fact_value="Russian",
+            valid_from="2026-01-01T00:00:00Z", source="owner", evidence="observed",
+        ))
+        world_model.resolve_temporal_fact(original["fact_id"], world_model.TemporalFactResolutionIn(
+            session_id="a", status="confirmed", note="Подтверждено владельцем.",
+        ))
+        conflicting = world_model.add_temporal_fact(world_model.TemporalFactIn(
+            session_id="a", fact_key="preferred_language", fact_value="English",
+            valid_from="2026-02-01T00:00:00Z", source="owner", evidence="observed",
+        ))
+        with self.assertRaises(HTTPException) as error:
+            world_model.resolve_temporal_fact(
+                conflicting["fact_id"],
+                world_model.TemporalFactResolutionIn(
+                    session_id="a", status="confirmed",
+                    note="Попытка подтвердить противоречие.",
+                ),
+            )
+        self.assertEqual(error.exception.status_code, 409)
+        facts = world_model.list_temporal_facts(session_id="a", limit=10)
+        by_id = {item["id"]: item for item in facts["items"]}
+        self.assertEqual(by_id[original["fact_id"]]["status"], "confirmed")
+        self.assertEqual(by_id[conflicting["fact_id"]]["status"], "conflict")
+
+        world_model.resolve_temporal_fact(
+            original["fact_id"],
+            world_model.TemporalFactResolutionIn(
+                session_id="a", status="superseded",
+                note="Владелец явно заменил прежнее значение.",
+            ),
+        )
+        resolved = world_model.resolve_temporal_fact(
+            conflicting["fact_id"],
+            world_model.TemporalFactResolutionIn(
+                session_id="a", status="confirmed",
+                note="Новое значение подтверждено после разрешения старого.",
+            ),
+        )
+        self.assertEqual(resolved["status"], "confirmed")
+
     def test_invalid_non_json_properties_are_rejected(self):
         with self.assertRaises(HTTPException) as error:
             world_model._json_properties({"not_json": object()})
