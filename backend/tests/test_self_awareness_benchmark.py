@@ -17,7 +17,7 @@ class SelfAwarenessBenchmarkTests(unittest.TestCase):
         self.assertEqual(report["checks_passed"], 6)
         self.assertEqual(report["checks_total"], 6)
         self.assertEqual(report["evidence_quality"]["classification_rate"], 1.0)
-        self.assertEqual(report["correction_rate"]["correction_rate"], 0.5)
+        self.assertEqual(report["error_correction"]["correction_rate"], 0.5)
         self.assertFalse(report["model_weights_changed"])
         self.assertIn("субъективное переживание", report["not_proven"])
 
