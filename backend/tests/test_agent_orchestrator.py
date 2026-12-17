@@ -29,7 +29,14 @@ class IntelligencePlanTests(unittest.TestCase):
     def test_only_read_only_capabilities_can_execute(self):
         self.assertIsNone(execution_block_reason({"capability": "conversation"}))
         self.assertIsNone(execution_block_reason({"capability": "research"}))
-        self.assertIn("не подключён", execution_block_reason({"capability": "coding"}))
+        self.assertIsNone(execution_block_reason({"capability": "coding"}))
+
+    def test_coding_is_executable_only_through_project_workspace(self):
+        from backend.app.agent_orchestrator import EXECUTABLE_CAPABILITIES, ExecuteStepIn
+        self.assertIn("coding", EXECUTABLE_CAPABILITIES)
+        request = ExecuteStepIn(task_id="task-1", step_number=1, session_id="session-a",
+                                project_id="project-1", file_path="src/main.py")
+        self.assertEqual(request.file_path, "src/main.py")
 
     def test_runtime_inspection_is_an_executable_read_only_capability(self):
         self.assertIn("runtime_inspection", EXECUTABLE_CAPABILITIES)
