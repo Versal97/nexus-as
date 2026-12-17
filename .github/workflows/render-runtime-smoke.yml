@@ -331,7 +331,7 @@ jobs:
 
           payload = json.load(sys.stdin)
           assert payload.get("name") == "VERSAL FUNCTIONAL SELF-MODEL", payload
-          assert payload.get("version") == "1.0.0", payload
+          assert payload.get("version") == "1.1.0", payload
           assert payload.get("subjective_consciousness") == "not_established", payload
           capabilities = payload.get("capabilities") or {}
           assert capabilities.get("persistent_goals") is True, payload
@@ -504,6 +504,7 @@ jobs:
                   "/v1/consciousness/analyses",
                   "/v1/consciousness/forecast",
                   "/v1/consciousness/forecasts",
+                  "/v1/consciousness/timeline",
               }
               model = items.get("functional_self_model") or {}
               raise SystemExit(0 if payload.get("count") == 13 and model.get("status") == "available" and set(model.get("registered_routes", [])) == expected else 1)
@@ -535,6 +536,7 @@ jobs:
               "/v1/consciousness/analyses",
               "/v1/consciousness/forecast",
               "/v1/consciousness/forecasts",
+              "/v1/consciousness/timeline",
           }, self_model
           print("PASS: live intelligence overview registers all VERSAL cognitive growth routes.")
           '
