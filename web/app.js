@@ -900,12 +900,12 @@ function showMemoryCandidate(candidate,anchor){
     try{
       const {server,token}=config();
       if(!server||!token)throw new Error('Сначала подключи сервер и войди в аккаунт VERSAL.');
-      const sessionId=window.sessionId||localStorage.getItem('versal_session_id')||localStorage.getItem('nexus_session_id');
-      if(!sessionId)throw new Error('Не найдена активная сессия. Перезайди в аккаунт и повтори.');
+      const activeSessionId=sessionId;
+      if(!activeSessionId)throw new Error('Не найдена активная сессия. Перезайди в аккаунт и повтори.');
       const response=await fetch(server+'/v1/world-model/facts',{
         method:'POST',
         headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
-        body:JSON.stringify({session_id:sessionId,fact_key:candidate.key,fact_value:candidate.value,source:'user_chat_confirmed_suggestion',evidence:'observed'})
+        body:JSON.stringify({session_id:activeSessionId,fact_key:candidate.key,fact_value:candidate.value,source:'user_chat_confirmed_suggestion',evidence:'observed'})
       });
       const result=await responseJson(response);
       status.textContent=result.duplicate?'Этот факт уже есть в памяти.':result.requires_human_review
@@ -1795,7 +1795,7 @@ const warmServer=config().server;
 if(warmServer){
   fetch(warmServer+'/health',{cache:'no-store'}).catch(()=>{});
 }
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=50',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=51',{updateViaCache:'none'}).then(registration=>registration.update()).catch(error=>console.error('Не удалось обновить приложение:',error)));
 
 // VERSAL FILE LIBRARY: authenticated files retained with the active conversation.
 (()=>{
