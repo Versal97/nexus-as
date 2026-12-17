@@ -50,6 +50,10 @@ class ForecastIn(BaseModel):
     horizon: Literal["short", "medium", "long"] = "medium"
     assumptions: list[str] = Field(default_factory=list, max_length=8)
 
+class ForecastHypothesisLinkIn(BaseModel):
+    session_id: str = Field(min_length=1, max_length=128)
+
+
 class ForecastEvaluationIn(BaseModel):
     outcome_status: Literal["matched", "partially_matched", "not_matched", "inconclusive"]
     observed_outcome: str = Field(min_length=1, max_length=1500)
@@ -168,6 +172,18 @@ def init_consciousness_db(connect_fn=connect):
         db.execute("""
             CREATE INDEX IF NOT EXISTS versal_consciousness_forecast_evaluations_forecast
             ON versal_consciousness_forecast_evaluations(owner_id, forecast_id, created_at)
+        """)
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS versal_consciousness_forecast_hypotheses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id TEXT NOT NULL, forecast_id TEXT NOT NULL,
+                session_id TEXT NOT NULL, relation_id INTEGER NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(owner_id, forecast_id, session_id, relation_id)
+            )
+        """)
+        db.execute("""
+            CREATE INDEX IF NOT EXISTS versal_consciousness_forecast_hypotheses_owner
+            ON versal_consciousness_forecast_hypotheses(owner_id, forecast_id)
         """)
 
 
@@ -999,6 +1015,39 @@ def list_forecasts(principal: dict = Depends(auth)):
         item["evaluation_count"] = evaluation_counts.get(item["id"], 0)
         items.append(item)
     return {"items": items}
+
+
+@router.post("/forecasts/{forecast_id}/causal-hypotheses/{relation_id}")
+def link_forecast_to_causal_hypothesis(forecast_id: str, relation_id: int, body: ForecastHypothesisLinkIn, principal: dict = Depends(auth)):
+    owner_id = _owner_id(principal)
+    with connect() as db:
+        forecast = db.execute("SELECT id FROM versal_consciousness_forecasts WHERE id = ? AND owner_id = ?", (forecast_id, owner_id)).fetchone()
+        if forecast is None:
+            raise HTTPException(404, "Прогноз не найден.")
+        relation = db.execute("SELECT id, relation_type FROM world_relations WHERE session_id = ? AND id = ?", (body.session_id, relation_id)).fetchone()
+        if relation is None:
+            raise HTTPException(404, "Причинная гипотеза не найдена в указанной сессии.")
+        if str(relation["relation_type"] or "").casefold() not in {"causes", "caused_by", "leads_to", "results_in", "influences"}:
+            raise HTTPException(422, "Связать с прогнозом можно только причинную гипотезу.")
+        cursor = db.execute("INSERT OR IGNORE INTO versal_consciousness_forecast_hypotheses(owner_id, forecast_id, session_id, relation_id) VALUES (?, ?, ?, ?)", (owner_id, forecast_id, body.session_id, relation_id))
+    return {"linked": True, "created": cursor.rowcount == 1, "forecast_id": forecast_id, "relation_id": relation_id, "session_id": body.session_id, "owner_scoped": True, "causation_verified": False}
+
+
+@router.get("/forecasts/{forecast_id}/causal-hypotheses")
+def list_forecast_causal_hypotheses(forecast_id: str, principal: dict = Depends(auth)):
+    owner_id = _owner_id(principal)
+    with connect() as db:
+        forecast = db.execute("SELECT id FROM versal_consciousness_forecasts WHERE id = ? AND owner_id = ?", (forecast_id, owner_id)).fetchone()
+        if forecast is None:
+            raise HTTPException(404, "Прогноз не найден.")
+        rows = db.execute(
+            "SELECT link.session_id, link.relation_id, link.created_at, relation.relation_type, relation.evidence, relation.confidence "
+            "FROM versal_consciousness_forecast_hypotheses AS link JOIN world_relations AS relation "
+            "ON relation.id = link.relation_id AND relation.session_id = link.session_id "
+            "WHERE link.owner_id = ? AND link.forecast_id = ? ORDER BY link.id",
+            (owner_id, forecast_id),
+        ).fetchall()
+    return {"items": [dict(row) | {"causation_verified": False} for row in rows], "count": len(rows), "forecast_id": forecast_id, "interpretation": "A link associates a forecast with a hypothesis; it does not establish causation."}
 
 
 @router.post("/forecasts/{forecast_id}/evaluate")
