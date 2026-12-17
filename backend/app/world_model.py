@@ -88,6 +88,21 @@ def init_world_model_db():
         db.execute("CREATE INDEX IF NOT EXISTS world_observations_session ON world_observations(session_id, id)")
 
         db.execute("""
+            CREATE TABLE IF NOT EXISTS world_causal_evaluations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                relation_id INTEGER NOT NULL,
+                outcome TEXT NOT NULL,
+                study_design TEXT NOT NULL,
+                evidence_summary TEXT NOT NULL,
+                confounders_json TEXT NOT NULL DEFAULT '[]',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS world_causal_evaluations_session ON world_causal_evaluations(session_id, relation_id, id)")
+
+
+        db.execute("""
             CREATE TABLE IF NOT EXISTS world_facts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
                 fact_key TEXT NOT NULL, fact_value TEXT NOT NULL,
@@ -340,6 +355,89 @@ def world_model_timeline(
             "conflicts_resolved_automatically": False,
             "links_are_verified_truth": False,
         },
+    }
+
+
+
+class CausalEvaluationIn(BaseModel):
+    session_id: str = Field(min_length=1, max_length=128)
+    outcome: str = Field(pattern="^(supported|contradicted|inconclusive)$")
+    study_design: str = Field(default="observational", pattern="^(observational|interventional|natural_experiment|simulation)$")
+    evidence_summary: str = Field(min_length=3, max_length=4000)
+    confounders_considered: list[str] = Field(default_factory=list, max_length=20)
+
+
+@router.post("/causal-hypotheses/{relation_id}/evaluations", dependencies=[Depends(auth)])
+def evaluate_causal_hypothesis(relation_id: int, body: CausalEvaluationIn):
+    """Append a human/model-entered assessment; never convert it into verified causation."""
+    evidence_summary = body.evidence_summary.strip()
+    if len(evidence_summary) < 3:
+        raise HTTPException(422, "Описание доказательств не должно быть пустым.")
+    confounders = [item.strip()[:240] for item in body.confounders_considered if item.strip()]
+    if len(confounders) != len(body.confounders_considered):
+        raise HTTPException(422, "Список возможных смешивающих факторов содержит пустые значения.")
+    with connect() as db:
+        relation = db.execute(
+            "SELECT relation_type FROM world_relations WHERE session_id = ? AND id = ?",
+            (body.session_id, relation_id),
+        ).fetchone()
+        if not relation:
+            raise HTTPException(404, "Причинная гипотеза не найдена в этой сессии.")
+        if str(relation["relation_type"] or "").casefold() not in _CAUSAL_RELATION_TYPES:
+            raise HTTPException(422, "Оценивать можно только связь, обозначенную как причинная гипотеза.")
+        cursor = db.execute(
+            "INSERT INTO world_causal_evaluations(session_id, relation_id, outcome, study_design, evidence_summary, confounders_json) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (body.session_id, relation_id, body.outcome, body.study_design,
+             evidence_summary, json.dumps(confounders, ensure_ascii=False)),
+        )
+        evaluation_id = cursor.lastrowid
+    return {
+        "saved": True,
+        "evaluation_id": evaluation_id,
+        "relation_id": relation_id,
+        "outcome": body.outcome,
+        "append_only": True,
+        "causation_verified": False,
+        "session_id": body.session_id,
+    }
+
+
+@router.get("/causal-hypotheses/{relation_id}/evaluations", dependencies=[Depends(auth)])
+def list_causal_hypothesis_evaluations(
+    relation_id: int,
+    session_id: str = Query(min_length=1, max_length=128),
+    limit: int = Query(default=100, ge=1, le=500),
+):
+    with connect() as db:
+        relation = db.execute(
+            "SELECT id FROM world_relations WHERE session_id = ? AND id = ?",
+            (session_id, relation_id),
+        ).fetchone()
+        if not relation:
+            raise HTTPException(404, "Причинная гипотеза не найдена в этой сессии.")
+        rows = db.execute(
+            "SELECT id, outcome, study_design, evidence_summary, confounders_json, created_at "
+            "FROM world_causal_evaluations WHERE session_id = ? AND relation_id = ? "
+            "ORDER BY id DESC LIMIT ?",
+            (session_id, relation_id, limit),
+        ).fetchall()
+    items = []
+    for row in rows:
+        item = dict(row)
+        try:
+            item["confounders_considered"] = json.loads(item.pop("confounders_json"))
+        except (TypeError, ValueError):
+            item["confounders_considered"] = []
+            item.pop("confounders_json", None)
+        item["causation_verified"] = False
+        items.append(item)
+    return {
+        "items": items,
+        "count": len(items),
+        "session_id": session_id,
+        "relation_id": relation_id,
+        "interpretation": "Assessments are recorded evidence reviews, not proof of causation.",
     }
 
 
