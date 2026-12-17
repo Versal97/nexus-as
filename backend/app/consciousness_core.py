@@ -208,7 +208,16 @@ def build_inner_state(message: str, active_goal_count: int = 0, experience_count
 
 
 def build_consciousness_state(owner_id: str, goals, experiences, forecast_evaluations=None):
-    forecast_evaluations = [dict(row) for row in (forecast_evaluations or [])]
+    forecast_evaluations = [
+        {
+            "id": str(row["id"]),
+            "forecast_id": str(row["forecast_id"]),
+            "outcome_status": str(row["outcome_status"]),
+            "observed_outcome": _redact_sensitive_text(row["observed_outcome"])[:500],
+            "created_at": str(row["created_at"] or ""),
+        }
+        for row in (forecast_evaluations or [])
+    ]
     active_goals = [dict(row) for row in goals if row["status"] == "active"]
     recent_experiences = [dict(row) for row in experiences]
     for goal in active_goals:
@@ -969,6 +978,13 @@ def list_forecasts(principal: dict = Depends(auth)):
             "FROM versal_consciousness_forecast_evaluations WHERE owner_id = ? "
             "ORDER BY created_at DESC LIMIT 200", (owner_id,)
         ).fetchall()
+        evaluation_counts = {
+            row["forecast_id"]: int(row["count"])
+            for row in db.execute(
+                "SELECT forecast_id, COUNT(*) AS count FROM versal_consciousness_forecast_evaluations "
+                "WHERE owner_id = ? GROUP BY forecast_id", (owner_id,)
+            ).fetchall()
+        }
     by_forecast = {}
     for evaluation in evaluations:
         by_forecast.setdefault(evaluation["forecast_id"], []).append(dict(evaluation))
@@ -980,7 +996,7 @@ def list_forecasts(principal: dict = Depends(auth)):
         except (TypeError, ValueError):
             item["forecast"] = {}
         item["evaluations"] = by_forecast.get(item["id"], [])[:20]
-        item["evaluation_count"] = len(by_forecast.get(item["id"], []))
+        item["evaluation_count"] = evaluation_counts.get(item["id"], 0)
         items.append(item)
     return {"items": items}
 
