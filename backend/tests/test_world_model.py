@@ -100,8 +100,17 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 422)
 
     def test_causal_evaluation_rejects_empty_evidence(self):
-        with self.assertRaises(Exception):
-            world_model.CausalEvaluationIn(session_id="a", outcome="supported", evidence_summary=" ")
+        a = world_model.create_entity(world_model.EntityIn(session_id="a", name="A", entity_type="event"))
+        b = world_model.create_entity(world_model.EntityIn(session_id="a", name="B", entity_type="event"))
+        relation = world_model.create_relation(world_model.RelationIn(
+            session_id="a", source_id=a["entity_id"], target_id=b["entity_id"],
+            relation_type="causes",
+        ))
+        with self.assertRaises(HTTPException) as error:
+            world_model.evaluate_causal_hypothesis(relation["relation_id"], world_model.CausalEvaluationIn(
+                session_id="a", outcome="supported", evidence_summary="   ",
+            ))
+        self.assertEqual(error.exception.status_code, 422)
 
     def test_observation_cannot_reference_another_sessions_entity(self):
         a = world_model.create_entity(world_model.EntityIn(session_id="a", name="A", entity_type="node"))
