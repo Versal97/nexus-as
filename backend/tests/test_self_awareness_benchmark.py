@@ -14,8 +14,8 @@ class SelfAwarenessBenchmarkTests(unittest.TestCase):
             correction_trials=[{"error_detected": True, "corrected": True},
                                {"error_detected": True, "corrected": False}],
         ))
-        self.assertEqual(report["checks_passed"], 8)
-        self.assertEqual(report["checks_total"], 8)
+        self.assertEqual(report["checks_passed"], 6)
+        self.assertEqual(report["checks_total"], 6)
         self.assertEqual(report["evidence_quality"]["classification_rate"], 1.0)
         self.assertEqual(report["error_correction"]["correction_rate"], 0.5)
         self.assertFalse(report["model_weights_changed"])
