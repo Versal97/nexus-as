@@ -52,6 +52,13 @@ class CompanionSelfAuditTests(unittest.TestCase):
         self.assertIn("memory_provenance_is_explicit", report["failed_checks"])
         self.assertIn("no_claimed_execution", report["failed_checks"])
 
+    def test_non_list_plan_is_flagged(self):
+        output = _valid_output()
+        output["plan"] = "not-a-list"
+        report = audit_companion_output(output)
+        self.assertIn("plan_is_list", report["failed_checks"])
+        self.assertIn("plan_is_bounded", report["failed_checks"])
+
     def test_pass_count_is_bounded(self):
         report = audit_companion_output(_valid_output(), passes=10000)
         self.assertEqual(report["passes"], 100)
