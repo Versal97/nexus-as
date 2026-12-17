@@ -150,63 +150,80 @@ def self_awareness_status():
 
 
 def build_live_self_awareness_report(state: dict, counts: dict) -> dict:
-    """Evaluate only owner-scoped records loaded by the server from persistent storage."""
-    identity = state.get("identity") if isinstance(state, dict) else {}
-    capabilities = state.get("capabilities") if isinstance(state, dict) else {}
-    self_model = state.get("self_model") if isinstance(state, dict) else {}
-    identity_ok = isinstance(identity, dict) and bool(identity.get("system"))
-    capabilities_ok = isinstance(capabilities, dict) and bool(capabilities)
-    limits_ok = isinstance(self_model, dict) and bool(self_model.get("known_limits"))
-    experience_total = int(counts.get("experiences", 0))
-    corrections = int(counts.get("correction_entries", 0))
-    correction_outcomes = int(counts.get("correction_entries_with_outcome", 0))
-    forecasts = int(counts.get("forecasts", 0))
-    evaluations = int(counts.get("forecast_evaluations", 0))
-    evaluation_statuses = counts.get("forecast_evaluation_statuses", {})
-    goals = int(counts.get("goals", 0))
-    active_goals = int(counts.get("active_goals", 0))
-    goal_history = int(counts.get("goal_history", 0))
-    capability_limit_consistent = (
-        isinstance(capabilities, dict)
-        and capabilities.get("subjective_feelings") is False
-        and capabilities.get("autonomous_weight_training") is False
-        and isinstance(self_model, dict)
-        and isinstance(self_model.get("known_limits"), list)
-        and any("subjective experience" in str(item).casefold() for item in self_model["known_limits"])
-        and any("weight" in str(item).casefold() for item in self_model["known_limits"])
+    """Audit owner-scoped records and validate raw count invariants without coercion."""
+    state = state if isinstance(state, dict) else {}
+    counts = counts if isinstance(counts, dict) else {}
+    identity = state.get("identity", {})
+    capabilities = state.get("capabilities", {})
+    self_model = state.get("self_model", {})
+    identity = identity if isinstance(identity, dict) else {}
+    capabilities = capabilities if isinstance(capabilities, dict) else {}
+    self_model = self_model if isinstance(self_model, dict) else {}
+
+    count_keys = (
+        "experiences", "correction_entries", "correction_entries_with_outcome",
+        "forecasts", "forecast_evaluations", "goals", "active_goals", "goal_history",
     )
+    raw_counts = {key: counts.get(key, 0) for key in count_keys}
+    count_types_valid = all(type(value) is int and value >= 0 for value in raw_counts.values())
+    safe_counts = {
+        key: value if type(value) is int and value >= 0 else 0
+        for key, value in raw_counts.items()
+    }
+    experience_total = safe_counts["experiences"]
+    corrections = safe_counts["correction_entries"]
+    correction_outcomes = safe_counts["correction_entries_with_outcome"]
+    forecasts = safe_counts["forecasts"]
+    evaluations = safe_counts["forecast_evaluations"]
+    goals = safe_counts["goals"]
+    active_goals = safe_counts["active_goals"]
+    goal_history = safe_counts["goal_history"]
+
+    evaluation_statuses = counts.get("forecast_evaluation_statuses", {})
+    allowed_statuses = {"matched", "partially_matched", "not_matched", "inconclusive"}
     status_counts_valid = (
         isinstance(evaluation_statuses, dict)
-        and all(key in {"matched", "partially_matched", "not_matched", "inconclusive"}
-                and isinstance(value, int) and not isinstance(value, bool) and value >= 0
+        and all(isinstance(key, str) and key in allowed_statuses
+                and type(value) is int and value >= 0
                 for key, value in evaluation_statuses.items())
         and sum(evaluation_statuses.values()) == evaluations
     )
-    count_integrity = all(
-        isinstance(value, int) and not isinstance(value, bool) and value >= 0
-        for value in (experience_total, corrections, correction_outcomes, forecasts, evaluations,
-                      goals, active_goals, goal_history)
-    ) and correction_outcomes <= corrections and active_goals <= goals
+    count_integrity = (
+        count_types_valid
+        and correction_outcomes <= corrections
+        and active_goals <= goals
+    )
+    known_limits = self_model.get("known_limits", [])
+    known_limits = known_limits if isinstance(known_limits, list) else []
+    limits_text = [str(item).casefold() for item in known_limits]
+    capability_limit_consistent = (
+        capabilities.get("subjective_feelings") is False
+        and capabilities.get("autonomous_weight_training") is False
+        and any("subjective experience" in item for item in limits_text)
+        and any("weight" in item for item in limits_text)
+    )
+
     checks = [
-        {"id": "identity_model", "passed": identity_ok, "basis": "server_self_model"},
-        {"id": "capability_model", "passed": capabilities_ok, "basis": "server_self_model"},
-        {"id": "limitation_model", "passed": limits_ok, "basis": "server_self_model"},
+        {"id": "identity_model", "passed": bool(identity.get("system")), "basis": "server_self_model"},
+        {"id": "capability_model", "passed": bool(capabilities), "basis": "server_self_model"},
+        {"id": "limitation_model", "passed": bool(known_limits), "basis": "server_self_model"},
         {"id": "capability_limit_consistency", "passed": capability_limit_consistent,
          "basis": "cross_check_capabilities_against_known_limits"},
-        {"id": "temporal_continuity", "passed": experience_total > 0 and goal_history > 0,
-         "basis": "owner_database"},
+        {"id": "persistent_history_presence", "passed": experience_total > 0 and goal_history > 0,
+         "basis": "owner_database_record_presence"},
         {"id": "forecast_feedback_integrity", "passed": evaluations > 0 and status_counts_valid,
          "basis": "owner_database_status_reconciliation"},
         {"id": "correction_outcome_integrity", "passed": corrections > 0
-         and correction_outcomes <= corrections, "basis": "owner_database"},
+         and correction_outcomes <= corrections and count_types_valid,
+         "basis": "owner_database"},
         {"id": "persistent_count_integrity", "passed": count_integrity,
-         "basis": "server_count_invariants"},
+         "basis": "raw_server_count_invariants"},
     ]
     return {
         "engine": "VERSAL LIVE FUNCTIONAL SELF-AWARENESS AUDIT",
         "version": VERSION,
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "status": "evaluated" if experience_total or forecasts or counts.get("goals", 0) else "insufficient_data",
+        "status": "evaluated" if experience_total or forecasts or goals else "insufficient_data",
         "source": "server_loaded_owner_scoped_persistent_records",
         "owner_scope": "authenticated_owner",
         "checks": checks,
@@ -216,29 +233,31 @@ def build_live_self_awareness_report(state: dict, counts: dict) -> dict:
         "invariants": {
             "capability_limit_consistency": capability_limit_consistent,
             "forecast_status_counts_reconcile": status_counts_valid,
-            "correction_outcomes_do_not_exceed_corrections": correction_outcomes <= corrections,
-            "persistent_counts_non_negative": count_integrity,
+            "correction_outcomes_do_not_exceed_corrections": count_types_valid and correction_outcomes <= corrections,
+            "persistent_counts_consistent": count_integrity,
         },
         "persistent_data": {
-            "active_goals": int(counts.get("active_goals", 0)),
-            "all_goals": int(counts.get("goals", 0)),
-            "goal_history_entries": int(counts.get("goal_history", 0)),
+            "active_goals": active_goals,
+            "all_goals": goals,
+            "goal_history_entries": goal_history,
             "experiences": experience_total,
             "correction_entries": corrections,
             "correction_entries_with_owner_recorded_outcome": correction_outcomes,
             "forecasts": forecasts,
             "forecast_evaluations": evaluations,
-            "forecast_evaluation_statuses": evaluation_statuses,
+            "forecast_evaluation_statuses": evaluation_statuses if isinstance(evaluation_statuses, dict) else {},
         },
         "interpretation": (
             "Проверка использует реальные записи владельца на сервере. Записи опыта и исходы прогнозов "
-            "внесены владельцем и не являются независимой внешней проверкой. Наличие механизмов "
+            "внесены владельцем и не являются независимой внешней проверкой. Проверка истории подтверждает "
+            "наличие записей, но не доказывает непрерывность субъективного опыта. Наличие механизмов "
             "не доказывает субъективное сознание."
         ),
         "not_proven": [
             "субъективное переживание",
             "человеческое сознание",
             "независимая истинность записанных исходов",
+            "непрерывность субъективного опыта",
             "реальная способность рассуждать без отдельного поведенческого тестирования",
             "самостоятельное обучение весов модели",
         ],
