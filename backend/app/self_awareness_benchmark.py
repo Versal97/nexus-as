@@ -12,9 +12,11 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from .security import auth
+from .db import connect
+from .consciousness_core import _owner_id, _fetch_state
 
 router = APIRouter(prefix="/v1/self-awareness", tags=["self-awareness"])
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 
 class BenchmarkIn(BaseModel):
@@ -108,6 +110,9 @@ def build_self_awareness_report(body: BenchmarkIn) -> dict:
         "version": VERSION,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "status": "evaluated",
+        "source": "client_supplied_unverified_test_data",
+        "not_a_live_assessment": True,
+        "score_type": "structural_test_input_coverage",
         "score": round(passed / len(checks) * 100, 1),
         "checks_passed": passed,
         "checks_total": len(checks),
@@ -133,9 +138,127 @@ def self_awareness_status():
         "engine": "VERSAL FUNCTIONAL SELF-AWARENESS BENCHMARK",
         "version": VERSION,
         "state": "ready",
+        "live_benchmark": "/v1/self-awareness/benchmark/live",
         "measures": ["identity_model", "capability_model", "limitation_model",
                      "evidence_classification", "forecast_feedback", "error_correction"],
         "proves_subjective_consciousness": False,
         "requires_explicit_evidence": True,
         "automatic_self_modification": False,
     }
+
+
+def build_live_self_awareness_report(state: dict, counts: dict) -> dict:
+    """Evaluate only owner-scoped records loaded by the server from persistent storage."""
+    identity = state.get("identity") if isinstance(state, dict) else {}
+    capabilities = state.get("capabilities") if isinstance(state, dict) else {}
+    self_model = state.get("self_model") if isinstance(state, dict) else {}
+    identity_ok = isinstance(identity, dict) and bool(identity.get("system"))
+    capabilities_ok = isinstance(capabilities, dict) and bool(capabilities)
+    limits_ok = isinstance(self_model, dict) and bool(self_model.get("known_limits"))
+    experience_total = int(counts.get("experiences", 0))
+    corrections = int(counts.get("correction_entries", 0))
+    correction_outcomes = int(counts.get("correction_entries_with_outcome", 0))
+    forecasts = int(counts.get("forecasts", 0))
+    evaluations = int(counts.get("forecast_evaluations", 0))
+    evaluation_statuses = counts.get("forecast_evaluation_statuses", {})
+    checks = [
+        {"id": "identity_model", "passed": identity_ok, "basis": "server_self_model"},
+        {"id": "capability_model", "passed": capabilities_ok, "basis": "server_self_model"},
+        {"id": "limitation_model", "passed": limits_ok, "basis": "server_self_model"},
+        {"id": "persistent_experience", "passed": experience_total > 0, "basis": "owner_database"},
+        {"id": "forecast_feedback", "passed": evaluations > 0, "basis": "owner_database"},
+        {"id": "correction_journal", "passed": corrections > 0, "basis": "owner_database"},
+    ]
+    return {
+        "engine": "VERSAL LIVE FUNCTIONAL SELF-AWARENESS AUDIT",
+        "version": VERSION,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "status": "evaluated" if experience_total or forecasts or counts.get("goals", 0) else "insufficient_data",
+        "source": "server_loaded_owner_scoped_persistent_records",
+        "owner_scope": "authenticated_owner",
+        "checks": checks,
+        "checks_passed": sum(1 for item in checks if item["passed"]),
+        "checks_total": len(checks),
+        "persistent_data": {
+            "active_goals": int(counts.get("active_goals", 0)),
+            "all_goals": int(counts.get("goals", 0)),
+            "goal_history_entries": int(counts.get("goal_history", 0)),
+            "experiences": experience_total,
+            "correction_entries": corrections,
+            "correction_entries_with_owner_recorded_outcome": correction_outcomes,
+            "forecasts": forecasts,
+            "forecast_evaluations": evaluations,
+            "forecast_evaluation_statuses": evaluation_statuses,
+        },
+        "interpretation": (
+            "Проверка использует реальные записи владельца на сервере. Записи опыта и исходы прогнозов "
+            "внесены владельцем и не являются независимой внешней проверкой. Наличие механизмов "
+            "не доказывает субъективное сознание."
+        ),
+        "not_proven": [
+            "субъективное переживание",
+            "человеческое сознание",
+            "независимая истинность записанных исходов",
+            "самостоятельное обучение весов модели",
+        ],
+        "automatic_self_modification": False,
+        "model_weights_changed": False,
+    }
+
+
+@router.get("/benchmark/live", dependencies=[Depends(auth)])
+def run_live_self_awareness_benchmark(principal: dict = Depends(auth)):
+    owner_id = _owner_id(principal)
+    with connect() as db:
+        state = _fetch_state(db, owner_id)
+        goals = db.execute(
+            "SELECT COUNT(*) AS n FROM versal_consciousness_goals WHERE owner_id = ?",
+            (owner_id,),
+        ).fetchone()["n"]
+        active_goals = db.execute(
+            "SELECT COUNT(*) AS n FROM versal_consciousness_goals WHERE owner_id = ? AND status = 'active'",
+            (owner_id,),
+        ).fetchone()["n"]
+        goal_history = db.execute(
+            "SELECT COUNT(*) AS n FROM versal_consciousness_goal_history WHERE owner_id = ?",
+            (owner_id,),
+        ).fetchone()["n"]
+        experiences = db.execute(
+            "SELECT COUNT(*) AS n FROM versal_consciousness_experiences WHERE owner_id = ?",
+            (owner_id,),
+        ).fetchone()["n"]
+        correction_entries = db.execute(
+            "SELECT COUNT(*) AS n FROM versal_consciousness_experiences "
+            "WHERE owner_id = ? AND event_type = 'correction'",
+            (owner_id,),
+        ).fetchone()["n"]
+        correction_outcomes = db.execute(
+            "SELECT COUNT(*) AS n FROM versal_consciousness_experiences "
+            "WHERE owner_id = ? AND event_type = 'correction' AND TRIM(outcome) != ''",
+            (owner_id,),
+        ).fetchone()["n"]
+        forecasts = db.execute(
+            "SELECT COUNT(*) AS n FROM versal_consciousness_forecasts WHERE owner_id = ?",
+            (owner_id,),
+        ).fetchone()["n"]
+        evaluations = db.execute(
+            "SELECT COUNT(*) AS n FROM versal_consciousness_forecast_evaluations WHERE owner_id = ?",
+            (owner_id,),
+        ).fetchone()["n"]
+        statuses = db.execute(
+            "SELECT outcome_status, COUNT(*) AS n FROM versal_consciousness_forecast_evaluations "
+            "WHERE owner_id = ? GROUP BY outcome_status",
+            (owner_id,),
+        ).fetchall()
+    counts = {
+        "goals": goals,
+        "active_goals": active_goals,
+        "goal_history": goal_history,
+        "experiences": experiences,
+        "correction_entries": correction_entries,
+        "correction_entries_with_outcome": correction_outcomes,
+        "forecasts": forecasts,
+        "forecast_evaluations": evaluations,
+        "forecast_evaluation_statuses": {row["outcome_status"]: int(row["n"]) for row in statuses},
+    }
+    return build_live_self_awareness_report(state, counts)
