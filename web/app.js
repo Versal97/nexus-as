@@ -704,7 +704,7 @@ async function runNextSteps(){
   const response=await fetch(server+'/v1/cognitive/next-steps',{
    method:'POST',
    headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'},
-   body:JSON.stringify({recent_dialogue:dialogue,current_goal:current}),
+   body:JSON.stringify({recent_dialogue:dialogue,current_goal:current,session_id:sessionId}),
    cache:'no-store'
   });
   const data=await responseJson(response);
