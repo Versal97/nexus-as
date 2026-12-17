@@ -12,7 +12,7 @@ from typing import Any
 from .db import connect
 
 
-_TOKEN_RE = re.compile(r"[^\\W_]{3,}", re.UNICODE)
+_TOKEN_RE = re.compile(r"[^\W_]{3,}", re.UNICODE)
 
 
 def _tokens(value: str) -> set[str]:
