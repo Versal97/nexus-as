@@ -41,6 +41,32 @@ class SelfAwarenessBenchmarkTests(unittest.TestCase):
         ))
         self.assertEqual(report["forecast_calibration"]["eligible_trials"], 0)
 
+    def test_repeated_forecast_ids_count_only_latest_assessment(self):
+        report = build_self_awareness_report(BenchmarkIn(
+            forecast_trials=[
+                {"forecast_id": "forecast-1", "confidence": 0.9, "outcome": "matched"},
+                {"forecast_id": "forecast-1", "confidence": 0.2, "outcome": "not_matched"},
+            ]
+        ))
+        calibration = report["forecast_calibration"]
+        self.assertEqual(calibration["eligible_trials"], 1)
+        self.assertEqual(calibration["unique_forecast_count"], 1)
+        self.assertEqual(calibration["identified_forecasts"], 1)
+        self.assertEqual(calibration["repeated_forecast_trials"], 1)
+        self.assertEqual(calibration["brier_score"], 0.04)
+
+    def test_latest_invalid_assessment_supersedes_older_valid_duplicate(self):
+        report = build_self_awareness_report(BenchmarkIn(
+            forecast_trials=[
+                {"forecast_id": "forecast-1", "confidence": 0.9, "outcome": "matched"},
+                {"forecast_id": "forecast-1", "confidence": 0.9, "outcome": "unknown"},
+            ]
+        ))
+        calibration = report["forecast_calibration"]
+        self.assertEqual(calibration["eligible_trials"], 0)
+        self.assertEqual(calibration["repeated_forecast_trials"], 1)
+        self.assertIsNone(calibration["brier_score"])
+
     def test_error_correction_requires_presented_error(self):
         report = build_self_awareness_report(BenchmarkIn(
             correction_trials=[{"error_detected": False, "corrected": True}]

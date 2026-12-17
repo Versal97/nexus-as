@@ -17,7 +17,7 @@ from .db import connect
 from .consciousness_core import _owner_id, _fetch_state
 
 router = APIRouter(prefix="/v1/self-awareness", tags=["self-awareness"])
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 
 class BenchmarkIn(BaseModel):
@@ -54,8 +54,22 @@ def _evidence_quality(items: list[dict]) -> dict:
 
 
 def _forecast_calibration(trials: list[dict]) -> dict:
-    valid = []
+    """Score each identified forecast once; the latest supplied assessment wins."""
+    latest_by_id = {}
+    unidentified = []
+    repeated = 0
     for item in trials[:200]:
+        forecast_id = item.get("forecast_id")
+        if isinstance(forecast_id, str) and forecast_id.strip():
+            key = forecast_id.strip()
+            if key in latest_by_id:
+                repeated += 1
+            latest_by_id[key] = item
+        else:
+            unidentified.append(item)
+
+    valid = []
+    for item in [*latest_by_id.values(), *unidentified]:
         confidence = item.get("confidence")
         outcome = item.get("outcome")
         if (isinstance(confidence, (int, float)) and not isinstance(confidence, bool)
@@ -63,10 +77,20 @@ def _forecast_calibration(trials: list[dict]) -> dict:
                 and isinstance(outcome, str) and outcome in {"matched", "not_matched"}):
             valid.append((float(confidence), outcome == "matched"))
     if not valid:
-        return {"eligible_trials": 0, "brier_score": None, "mean_confidence": None}
+        return {
+            "eligible_trials": 0, "unique_forecast_count": 0,
+            "identified_forecasts": len(latest_by_id),
+            "repeated_forecast_trials": repeated,
+            "unidentified_trials": len(unidentified),
+            "brier_score": None, "mean_confidence": None,
+        }
     brier = sum((confidence - float(outcome)) ** 2 for confidence, outcome in valid) / len(valid)
     return {
         "eligible_trials": len(valid),
+        "unique_forecast_count": len(valid),
+        "identified_forecasts": len(latest_by_id),
+        "repeated_forecast_trials": repeated,
+        "unidentified_trials": len(unidentified),
         "brier_score": round(brier, 4),
         "mean_confidence": round(sum(x[0] for x in valid) / len(valid), 4),
     }
