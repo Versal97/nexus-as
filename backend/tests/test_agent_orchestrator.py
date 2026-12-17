@@ -1,6 +1,8 @@
 import unittest
 
-from backend.app.agent_orchestrator import validate_plan, execution_block_reason
+from backend.app.agent_orchestrator import (
+    validate_plan, execution_block_reason, runtime_snapshot, EXECUTABLE_CAPABILITIES,
+)
 
 
 class IntelligencePlanTests(unittest.TestCase):
@@ -29,6 +31,27 @@ class IntelligencePlanTests(unittest.TestCase):
         self.assertIsNone(execution_block_reason({"capability": "research"}))
         self.assertIn("не подключён", execution_block_reason({"capability": "coding"}))
 
+    def test_runtime_inspection_is_an_executable_read_only_capability(self):
+        self.assertIn("runtime_inspection", EXECUTABLE_CAPABILITIES)
+        self.assertIsNone(execution_block_reason({"capability": "runtime_inspection"}))
+
+    def test_runtime_snapshot_exposes_diagnostics_without_execution_or_secrets(self):
+        snapshot = runtime_snapshot()
+        self.assertEqual(snapshot["runtime"], "versal-api")
+        self.assertEqual(snapshot["access_policy"]["mode"], "read_only_introspection")
+        self.assertFalse(snapshot["access_policy"]["shell_execution"])
+        self.assertFalse(snapshot["access_policy"]["arbitrary_python_execution"])
+        self.assertFalse(snapshot["access_policy"]["environment_values_exposed"])
+        self.assertFalse(snapshot["access_policy"]["production_database_records_exposed"])
+        self.assertGreaterEqual(snapshot["uptime_seconds"], 0)
+        self.assertIn("python", snapshot)
+        self.assertIn("dependencies", snapshot["application"])
+        self.assertNotIn("OPENAI_API_KEY", str(snapshot))
+        self.assertNotIn("NEXUS_API_TOKEN", str(snapshot))
+
+    def test_planner_can_select_runtime_inspection(self):
+        plan = validate_plan({"steps": [{"description": "Inspect the VERSAL runtime", "capability": "runtime_inspection"}]})
+        self.assertEqual(plan["steps"][0]["capability"], "runtime_inspection")
     def test_confirmation_gate_blocks_execution(self):
         reason = execution_block_reason({
             "capability": "research",
