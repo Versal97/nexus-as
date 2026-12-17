@@ -98,7 +98,7 @@ def _build_redacted_transcript(rows) -> str:
     chunks = []
     for row in reversed(rows):
         role = str(row["role"] or "")[:20]
-        content = _redact_sensitive_data(str(row["content"] or "")[:MAX_MESSAGE_CHARS])
+        content = _redact_sensitive_data(str(row["content"] or ""))[:MAX_MESSAGE_CHARS]
         chunks.append(role + ": " + content)
     return "\n".join(chunks)[:MAX_TRANSCRIPT_CHARS]
 
