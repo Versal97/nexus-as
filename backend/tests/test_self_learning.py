@@ -232,6 +232,15 @@ class SelfLearningTests(unittest.TestCase):
         self.assertTrue(learning._contains_sensitive_data("api_key=secret-value"))
         self.assertFalse(learning._contains_sensitive_data("Предпочитает короткие ответы."))
 
+    def test_reflection_redacts_before_per_message_truncation(self):
+        secret = "Bearer " + ("x" * 40)
+        content = ("safe " * 496) + secret
+        transcript = learning._build_redacted_transcript([
+            {"role": "user", "content": content},
+        ])
+        self.assertNotIn("x" * 40, transcript)
+        self.assertIn("[REDACTED]", transcript)
+
     def test_reflection_redacts_credentials_email_and_phone(self):
         source = "Bearer abcdefghijklmnop mail user@example.com phone +1 202 555 0199"
         redacted = learning._redact_sensitive_data(source)

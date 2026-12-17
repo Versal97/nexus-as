@@ -114,6 +114,15 @@ class LearningEvaluationTests(unittest.TestCase):
             ).fetchone()
             self.assertEqual(saved["overall_score"], 80)
 
+    def test_transcript_redacts_before_per_message_truncation(self):
+        secret = "Bearer " + ("x" * 40)
+        content = ("safe " * 275) + secret
+        transcript = audit._build_redacted_transcript([
+            {"role": "user", "content": content},
+        ])
+        self.assertNotIn("x" * 40, transcript)
+        self.assertIn("[REDACTED]", transcript)
+
     def test_evaluation_requires_enough_dialogue(self):
         with patch.object(audit, "client", object()):
             result = audit.evaluate_recent_dialogue(audit.EvaluationIn(session_id="empty"))
