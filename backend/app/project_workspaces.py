@@ -220,6 +220,7 @@ def delete_project(project_id: str, session_id: str = Query(min_length=1, max_le
     with connect() as db:
         _owned_project(db, project_id, session_id)
         db.execute("DELETE FROM project_workspace_records WHERE project_id = ? AND session_id = ?", (project_id, session_id))
+        db.execute("DELETE FROM project_workspace_files WHERE project_id = ? AND session_id = ?", (project_id, session_id))
         db.execute("DELETE FROM project_workspaces WHERE id = ? AND session_id = ?", (project_id, session_id))
     return {"deleted": True, "project_id": project_id}
 
@@ -317,7 +318,9 @@ def build_project_context(project_id: str, session_id: str, max_chars: int = 100
 
 def _validate_project_file_path(value: str) -> str:
     """Accept only normalized relative POSIX paths inside a project workspace."""
-    path = value.strip().replace("\\\\", "/")
+    if "\\\\" in value:
+        raise HTTPException(422, "Обратная косая черта в пути запрещена.")
+    path = value.strip()
     if not path or path.startswith("/") or "\x00" in path:
         raise HTTPException(422, "Путь должен быть относительным и непустым.")
     parts = path.split("/")
