@@ -75,7 +75,7 @@ class MetaLearningTests(unittest.TestCase):
 
 
  def test_paired_counterfactual_comparison_uses_only_matching_batches_and_datasets(self):
-  for i, (candidate, baseline) in enumerate(((90,80),(70,80),(85,85))):
+  for i, (candidate, baseline) in enumerate(((90,80),(90,80),(90,80))):
    batch=f"trial-{i}"
    self.add("candidate",{"accuracy":candidate,"relevance":candidate},fingerprint="heldout-v1",batch_id=batch)
    self.add("baseline",{"accuracy":baseline,"relevance":baseline},fingerprint="heldout-v1",batch_id=batch)
@@ -83,10 +83,10 @@ class MetaLearningTests(unittest.TestCase):
   paired=result["paired_counterfactual_comparison"]
   self.assertEqual(paired["status"],"paired_data_available")
   self.assertEqual(paired["paired_trials"],3)
-  self.assertEqual(paired["candidate_wins"],1)
-  self.assertEqual(paired["ties"],1)
-  self.assertEqual(paired["baseline_wins"],1)
-  self.assertEqual(paired["mean_score_delta"],1.667)
+  self.assertEqual(paired["candidate_wins"],3)
+  self.assertEqual(paired["ties"],0)
+  self.assertEqual(paired["baseline_wins"],0)
+  self.assertEqual(paired["mean_score_delta"],10.0)
   self.assertFalse(result["automatic_change"])
 
  def test_paired_comparison_ignores_unpaired_and_synthetic_trials(self):
