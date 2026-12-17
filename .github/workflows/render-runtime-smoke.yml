@@ -346,6 +346,23 @@ jobs:
           print("PASS: live VERSAL functional self-model, persistent state schema and explicit consciousness boundaries.")
           '
 
+          continuity_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/consciousness/timeline?limit=5")"
+
+          printf '%s' "$continuity_json" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          assert isinstance(payload.get("events"), list), payload
+          assert payload.get("owner_scope") == "isolated", payload
+          policy = payload.get("inference_policy") or {}
+          assert policy.get("interest_changes_auto_inferred") is False, payload
+          assert policy.get("causal_links_auto_inferred") is False, payload
+          assert policy.get("history_is_rewritten") is False, payload
+          print("PASS: live owner-isolated continuity timeline and non-inference policy.")
+          '
+
           omega_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
             -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
             -H "Accept: application/json" \
