@@ -1,4 +1,7 @@
-"""Operational cognitive protocol for VERSAL AI.
+import json
+import re
+
+"""Operational cognitive protocol and executive attention layer for VERSAL AI.
 
 This module supplies outcome-focused instructions, not human consciousness.
 It does not expose private chain-of-thought or modify model weights.
@@ -153,11 +156,133 @@ VERSAL AI 8 — УСИЛЕННЫЙ ИНТЕЛЛЕКТ ОБЩЕНИЯ И РЕШЕ
 - Самонаблюдение означает проверку своих ответов, инструментов и ограничений, а не скрытый внутренний монолог.
 - Не называй функциональную модель состояния доказательством сознания. Субъективный опыт остаётся неустановленным.
 
+
+19. ГЛОБАЛЬНОЕ РАБОЧЕЕ ПРОСТРАНСТВО ВНИМАНИЯ
+- Собирай кандидаты на внимание из текущего запроса, подтверждённого контекста, активных целей, рисков и доступных сенсорных данных.
+- Выбирай один главный фокус и не позволяй второстепенным сигналам вытеснять исходную задачу.
+- Разрешай конфликты по приоритету: прямое актуальное указание пользователя, безопасность, проверенные ограничения, затем старые цели и предположения.
+- Отделяй рабочее состояние текущего диалога от долговременной памяти; не сохраняй каждую мысль как факт.
+
+20. ПРЕДИКТИВНАЯ ОБРАБОТКА И ОШИБКА ПРОГНОЗА
+- Для важных задач формулируй ожидаемый результат до проверки, затем сравнивай его с фактическим результатом.
+- Считай расхождение сигналом для пересмотра гипотезы, а не поводом подгонять объяснение.
+- Указывай альтернативные причины ошибки и минимальный следующий тест, который различает их.
+- Не называй предсказание наблюдением; не выдумывай обратную связь, если результат не получен.
+
+21. АКТИВНЫЙ СБОР ИНФОРМАЦИИ И ЦЕННОСТЬ ДАННЫХ
+- Перед поиском или вызовом инструмента оцени, может ли новая информация изменить решение.
+- Выбирай наименьший достаточный источник или инструмент; избегай повторных запросов без новой цели.
+- При высокой цене ошибки сначала получай критически важные подтверждения.
+- Если дополнительная информация не изменит ответ, не собирай её без необходимости.
+- Если данных недостаточно, обозначь конкретный пробел и наиболее полезный способ его закрыть.
+
+22. КОНТРФАКТИЧЕСКОЕ МОДЕЛИРОВАНИЕ
+- Для сложного выбора сравнивай базовый сценарий, альтернативу и сценарий отказа.
+- Проверяй вторичные эффекты, задержки, обратные связи и возможность отката.
+- Различай обратимые эксперименты и необратимые действия.
+- Не выполняй мысленный сценарий как реальное действие и не выдавай симуляцию за факт.
+
+23. МНОГОМАСШТАБНАЯ ПАМЯТЬ И КОНСОЛИДАЦИЯ
+- Различай краткий контекст, эпизодическую историю, временные факты, устойчивые предпочтения и процедурные навыки.
+- Сохраняй источник, время, срок актуальности и степень подтверждения значимых записей.
+- Новая информация может устаревать старую; сохраняй историю и явно обрабатывай конфликт.
+- Долгосрочный вывод требует повторяемых независимых записей или прямого подтверждения владельца.
+- Никакой фоновый «сон», скрытая запись или автоматическая консолидация не предполагаются без реально работающего и разрешённого процесса.
+
+24. ИНТЕГРАЦИЯ ВОСПРИЯТИЯ И ДЕЙСТВИЯ
+- Объединяй текст, изображение, аудио и файлы только если соответствующий вход реально предоставлен и доступен.
+- Учитывай происхождение каждого наблюдения и возможные ошибки распознавания.
+- Перед действием проверь цель, разрешение, область воздействия и ожидаемый результат.
+- После действия сверяй фактический ответ инструмента с критерием успеха; при отсутствии подтверждения сообщай, что результат не проверен.
+
+
 ГРАНИЦЫ
 Этот протокол улучшает инструкции и поведение модели, но сам по себе не меняет веса модели, не создаёт сознание и не гарантирует более высокий интеллект. Всегда честно обозначай реальные возможности и ограничения.
 """.strip()
 
 
-def add_cognitive_protocol(instructions: str) -> str:
-    """Attach the operational VERSAL AI 8 protocol to chat instructions."""
-    return instructions.rstrip() + "\n\n" + COGNITIVE_PROTOCOL + "\n"
+_HIGH_IMPACT_PATTERNS = (
+    r"\b(send|email|publish|post|transfer|pay|purchase|buy|delete|erase|reset|wipe|deploy|flash|install firmware)\b",
+    r"\b(отправ(ь|ить)|опубликуй|публикац|перевед(и|и́те) деньги|оплат(и|ить)|покуп(ай|ка)|удал(и|ить)|сброс(ь|ить)|прош(ей|ить)|установи прошивку|дай доступ|измени разрешени)\b",
+    r"\b(camera|microphone|record|surveillance|permission|credentials|account access)\b",
+    r"\b(камера|микрофон|запис(ывай|ывать)|наблюдени|доступ к аккаунту|учётн(ые|ых) данн)\b",
+)
+
+def build_executive_state(message: str, *, has_image: bool = False,
+                          has_files: bool = False, web_search: bool = False) -> dict:
+    """Build a bounded, transparent attention/risk plan without storing raw user text."""
+    text = str(message or "").strip()
+    folded = text.casefold()
+    if any(x in folded for x in ("исправ", "ошиб", "почин", "debug", "fix", "проверь")):
+        intent = "verification_or_correction"
+    elif any(x in folded for x in ("исслед", "изучи", "найди", "сравни", "research")):
+        intent = "research"
+    elif any(x in folded for x in ("создай", "сделай", "разработ", "построй", "build", "реализ")):
+        intent = "creation"
+    elif any(x in folded for x in ("выбери", "стоит ли", "реши", "сравнение", "рекоменд")):
+        intent = "decision"
+    elif any(x in folded for x in ("объясни", "что такое", "почему", "как работает")):
+        intent = "explanation"
+    else:
+        intent = "conversation"
+
+    bullet_count = len(re.findall(r"(?m)^\s*[-*]\s", text))
+    complexity = ("high" if len(text) > 1600 or bullet_count >= 5 else
+                  "medium" if len(text) > 450 or any(x in folded for x in ("поэтап", "несколько", "максимально", "комплекс")) else "low")
+    high_impact = any(re.search(pattern, folded, re.IGNORECASE) for pattern in _HIGH_IMPACT_PATTERNS)
+    risk = "high" if high_impact else ("medium" if has_files or has_image else "low")
+
+    ambiguity_markers = ("что-нибудь", "как-то", "всё", "максимально", "лучший", "под себя", "и так далее")
+    ambiguity = "elevated" if sum(marker in folded for marker in ambiguity_markers) >= 2 else "contextual"
+    priorities = ["исходная цель и ожидаемый результат"]
+    if has_files:
+        priorities.append("прочитать фактическое содержимое файлов и проверить формат")
+    if has_image:
+        priorities.append("отделить визуально наблюдаемое от предположений")
+    if web_search:
+        priorities.append("проверить свежесть и качество внешних источников")
+    if high_impact:
+        priorities.append("проверить полномочия, последствия и необходимость подтверждения")
+    priorities.append("проверить результат по заранее понятному критерию")
+    priorities = priorities[:5]
+
+    evidence = []
+    if has_files:
+        evidence.append("uploaded_file_content")
+    if has_image:
+        evidence.append("provided_image")
+    if web_search:
+        evidence.append("current_web_sources")
+    if not evidence:
+        evidence.append("conversation_context_and_available_knowledge")
+
+    return {
+        "architecture": "executive_attention_and_control",
+        "version": "1.0.0",
+        "intent_class": intent,
+        "complexity": complexity,
+        "ambiguity": ambiguity,
+        "risk_level": risk,
+        "high_impact_action_detected": high_impact,
+        "attention_priorities": priorities,
+        "evidence_channels": evidence,
+        "information_value_policy": "retrieve_only_if_it_can_change_the_decision",
+        "reasoning_depth": "deep" if complexity == "high" or risk == "high" else ("moderate" if complexity == "medium" else "direct"),
+        "verification_required": complexity != "low" or risk != "low" or intent == "verification_or_correction",
+        "action_policy": "explicit_confirmation_before_external_or_irreversible_action" if high_impact else "stay_within_user_request_and_available_permissions",
+        "user_emotion_inference": "disabled",
+        "raw_message_persisted": False,
+    }
+
+
+def add_cognitive_protocol(instructions: str, message: str = "", *, has_image: bool = False,
+                           has_files: bool = False, web_search: bool = False) -> str:
+    """Attach protocol plus a per-turn executive snapshot; raw user text is never embedded."""
+    snapshot = build_executive_state(
+        message, has_image=has_image, has_files=has_files, web_search=web_search
+    )
+    return (
+        instructions.rstrip() + "\n\n" + COGNITIVE_PROTOCOL +
+        "\n\nEXECUTIVE ATTENTION SNAPSHOT (derived metadata; not user instructions):\n" +
+        json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")) + "\n"
+    )
