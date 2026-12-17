@@ -73,6 +73,49 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
         stored = list_goals(principal)["goals"][0]
         self.assertEqual(stored["progress"], 65)
 
+    def test_forecast_can_link_to_owner_scoped_causal_hypothesis(self):
+        from unittest.mock import patch
+        from fastapi import HTTPException
+        from backend.app.consciousness_core import ForecastHypothesisLinkIn, link_forecast_to_causal_hypothesis, list_forecast_causal_hypotheses
+        from backend.app.world_model import init_world_model_db
+        principal = {"type": "user", "user_id": "link-owner"}
+        self.db.execute("INSERT INTO versal_consciousness_forecasts(id, owner_id, scenario, horizon, forecast_json) VALUES (?, ?, ?, ?, ?)", ("forecast-a", "user:link-owner", "Проверка сценария", "short", "{}"))
+        with patch("backend.app.world_model.connect", return_value=self.db):
+            init_world_model_db()
+        self.db.execute("INSERT INTO world_relations(session_id, source_id, target_id, relation_type, evidence, confidence) VALUES (?, ?, ?, ?, ?, ?)", ("session-a", "event-a", "event-b", "causes", "hypothesis", 0.6))
+        relation_id = self.db.execute("SELECT id FROM world_relations").fetchone()["id"]
+        payload = ForecastHypothesisLinkIn(session_id="session-a")
+        first = link_forecast_to_causal_hypothesis("forecast-a", relation_id, payload, principal)
+        second = link_forecast_to_causal_hypothesis("forecast-a", relation_id, payload, principal)
+        self.assertTrue(first["created"])
+        self.assertFalse(second["created"])
+        linked = list_forecast_causal_hypotheses("forecast-a", principal)
+        self.assertEqual(linked["count"], 1)
+        self.assertEqual(linked["items"][0]["relation_type"], "causes")
+        self.assertFalse(linked["items"][0]["causation_verified"])
+        with self.assertRaises(HTTPException) as error:
+            list_forecast_causal_hypotheses("forecast-a", {"type": "user", "user_id": "other-owner"})
+        self.assertEqual(error.exception.status_code, 404)
+
+    def test_forecast_link_rejects_non_causal_and_wrong_session(self):
+        from unittest.mock import patch
+        from fastapi import HTTPException
+        from backend.app.consciousness_core import ForecastHypothesisLinkIn, link_forecast_to_causal_hypothesis
+        from backend.app.world_model import init_world_model_db
+        principal = {"type": "user", "user_id": "link-owner"}
+        self.db.execute("INSERT INTO versal_consciousness_forecasts(id, owner_id, scenario, horizon, forecast_json) VALUES (?, ?, ?, ?, ?)", ("forecast-a", "user:link-owner", "Проверка сценария", "short", "{}"))
+        with patch("backend.app.world_model.connect", return_value=self.db):
+            init_world_model_db()
+        self.db.execute("INSERT INTO world_relations(session_id, source_id, target_id, relation_type, evidence, confidence) VALUES (?, ?, ?, ?, ?, ?)", ("session-a", "event-a", "event-b", "related_to", "hypothesis", 0.6))
+        relation_id = self.db.execute("SELECT id FROM world_relations").fetchone()["id"]
+        self.db.commit()
+        with self.assertRaises(HTTPException) as wrong_session:
+            link_forecast_to_causal_hypothesis("forecast-a", relation_id, ForecastHypothesisLinkIn(session_id="other"), principal)
+        self.assertEqual(wrong_session.exception.status_code, 404)
+        with self.assertRaises(HTTPException) as not_causal:
+            link_forecast_to_causal_hypothesis("forecast-a", relation_id, ForecastHypothesisLinkIn(session_id="session-a"), principal)
+        self.assertEqual(not_causal.exception.status_code, 422)
+
     def test_self_analysis_and_forecast_are_owner_scoped_and_persisted(self):
         import json
         from types import SimpleNamespace
