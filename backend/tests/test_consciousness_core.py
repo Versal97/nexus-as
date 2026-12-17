@@ -108,6 +108,7 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
             init_world_model_db()
         self.db.execute("INSERT INTO world_relations(session_id, source_id, target_id, relation_type, evidence, confidence) VALUES (?, ?, ?, ?, ?, ?)", ("session-a", "event-a", "event-b", "related_to", "hypothesis", 0.6))
         relation_id = self.db.execute("SELECT id FROM world_relations").fetchone()["id"]
+        self.db.commit()
         with self.assertRaises(HTTPException) as wrong_session:
             link_forecast_to_causal_hypothesis("forecast-a", relation_id, ForecastHypothesisLinkIn(session_id="other"), principal)
         self.assertEqual(wrong_session.exception.status_code, 404)
