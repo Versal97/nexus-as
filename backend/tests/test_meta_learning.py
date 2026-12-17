@@ -10,8 +10,8 @@ class MetaLearningTests(unittest.TestCase):
    db=sqlite3.connect(self.path);db.row_factory=sqlite3.Row;return db
   self.p=patch.object(meta_learning,"connect",side_effect=connect);self.p.start();meta_learning.init_meta_learning_db()
  def tearDown(self):self.p.stop();os.unlink(self.path)
- def add(self,strategy,scores,source="benchmark",fingerprint=None):
-  body=meta_learning.LearningObservationIn(session_id="s1",strategy_id=strategy,scores=scores,evaluation_source=source,dataset_fingerprint=fingerprint)
+ def add(self,strategy,scores,source="benchmark",fingerprint=None,batch_id=None):
+  body=meta_learning.LearningObservationIn(session_id="s1",strategy_id=strategy,scores=scores,evaluation_source=source,dataset_fingerprint=fingerprint,evaluation_batch_id=batch_id)
   return meta_learning.record_observation(body)
  def test_insufficient_data_never_promotes(self):
   self.add("fast",{"accuracy":90,"safety":95})
@@ -72,5 +72,42 @@ class MetaLearningTests(unittest.TestCase):
   result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1",baseline_strategy_id="baseline"))
   self.assertEqual(result["dataset_comparability"],"dataset_fingerprints_missing")
   self.assertIsNone(result["baseline_comparable"])
+
+
+ def test_paired_counterfactual_comparison_uses_only_matching_batches_and_datasets(self):
+  for i, (candidate, baseline) in enumerate(((90,80),(70,80),(85,85))):
+   batch=f"trial-{i}"
+   self.add("candidate",{"accuracy":candidate,"relevance":candidate},fingerprint="heldout-v1",batch_id=batch)
+   self.add("baseline",{"accuracy":baseline,"relevance":baseline},fingerprint="heldout-v1",batch_id=batch)
+  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1",baseline_strategy_id="baseline"))
+  paired=result["paired_counterfactual_comparison"]
+  self.assertEqual(paired["status"],"paired_data_available")
+  self.assertEqual(paired["paired_trials"],3)
+  self.assertEqual(paired["candidate_wins"],1)
+  self.assertEqual(paired["ties"],1)
+  self.assertEqual(paired["baseline_wins"],1)
+  self.assertEqual(paired["mean_score_delta"],1.667)
+  self.assertFalse(result["automatic_change"])
+
+ def test_paired_comparison_ignores_unpaired_and_synthetic_trials(self):
+  self.add("candidate",{"accuracy":99},fingerprint="set-a",batch_id="one")
+  self.add("baseline",{"accuracy":70},fingerprint="set-b",batch_id="one")
+  self.add("candidate",{"accuracy":99},source="synthetic_test",fingerprint="set-a",batch_id="two")
+  self.add("baseline",{"accuracy":70},source="synthetic_test",fingerprint="set-a",batch_id="two")
+  for _ in range(3):
+   self.add("candidate",{"accuracy":80})
+   self.add("baseline",{"accuracy":75})
+  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1",baseline_strategy_id="baseline"))
+  self.assertEqual(result["paired_counterfactual_comparison"]["status"],"insufficient_paired_data")
+  self.assertEqual(result["paired_counterfactual_comparison"]["paired_trials"],0)
+
+ def test_existing_meta_learning_database_migrates_batch_column(self):
+  with sqlite3.connect(self.path) as db:
+   db.execute("ALTER TABLE meta_learning_observations DROP COLUMN evaluation_batch_id")
+  meta_learning.init_meta_learning_db()
+  with sqlite3.connect(self.path) as db:
+   names={row[1] for row in db.execute("PRAGMA table_info(meta_learning_observations)")}
+  self.assertIn("evaluation_batch_id",names)
+
 
 if __name__=="__main__":unittest.main()
