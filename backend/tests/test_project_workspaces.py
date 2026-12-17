@@ -142,7 +142,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
         self.assertTrue(workspaces.delete_project_file(project["id"], created["id"], "session-a")["deleted"])
 
     def test_workspace_path_rejects_absolute_hidden_and_traversal_paths(self):
-        for path in ("/etc/passwd", "../secret.txt", ".env", "src/../secret.py", "src//main.py"):
+        for path in ("/etc/passwd", "../secret.txt", ".env", "src/../secret.py", "src//main.py", "src" + chr(92) + "secret.py"):
             with self.subTest(path=path):
                 with self.assertRaises(HTTPException):
                     workspaces._validate_project_file_path(path)
