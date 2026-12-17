@@ -102,6 +102,51 @@ class ProjectWorkspaceTests(unittest.TestCase):
         self.assertEqual(workspaces.list_projects("session-a")["count"], 0)
         self.assertEqual(workspaces.list_projects("session-a", include_archived=True)["count"], 1)
 
+    def test_project_code_workspace_crud_and_session_isolation(self):
+        project = workspaces.create_project(workspaces.ProjectCreate(
+            session_id="session-a", title="Code workspace",
+        ))
+        created = workspaces.write_project_file(
+            project["id"], workspaces.ProjectFileCreate(
+                session_id="session-a", path="src/main.py", content="def answer():\n    return 42\n",
+            ),
+        )
+        self.assertTrue(created["saved"])
+        self.assertEqual(created["path"], "src/main.py")
+        self.assertEqual(workspaces.list_project_files(project["id"], "session-a")["count"], 1)
+        loaded = workspaces.read_project_file(project["id"], created["id"], "session-a")
+        self.assertIn("return 42", loaded["content"])
+        validation = workspaces.validate_project_python(project["id"], created["id"], "session-a")
+        self.assertTrue(validation["valid"])
+        self.assertFalse(validation["execution_performed"])
+
+        with self.assertRaises(HTTPException) as context:
+            workspaces.read_project_file(project["id"], created["id"], "session-b")
+        self.assertEqual(context.exception.status_code, 404)
+        with self.assertRaises(HTTPException) as context:
+            workspaces.write_project_file(
+                project["id"], workspaces.ProjectFileCreate(
+                    session_id="session-a", path="../escape.py", content="pass",
+                ),
+            )
+        self.assertEqual(context.exception.status_code, 422)
+
+        invalid = workspaces.write_project_file(
+            project["id"], workspaces.ProjectFileCreate(
+                session_id="session-a", path="broken.py", content="def broken(:\n",
+            ),
+        )
+        syntax = workspaces.validate_project_python(project["id"], invalid["id"], "session-a")
+        self.assertFalse(syntax["valid"])
+        self.assertEqual(syntax["check"], "python_ast_parse")
+        self.assertTrue(workspaces.delete_project_file(project["id"], created["id"], "session-a")["deleted"])
+
+    def test_workspace_path_rejects_absolute_hidden_and_traversal_paths(self):
+        for path in ("/etc/passwd", "../secret.txt", ".env", "src/../secret.py", "src//main.py", "src" + chr(92) + "secret.py"):
+            with self.subTest(path=path):
+                with self.assertRaises(HTTPException):
+                    workspaces._validate_project_file_path(path)
+
     def test_empty_project_update_is_rejected(self):
         with self.assertRaises(ValidationError):
             workspaces.ProjectUpdate(session_id="session-a")

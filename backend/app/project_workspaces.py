@@ -1,7 +1,9 @@
 """Session-scoped VERSAL project workspaces and durable context."""
 from __future__ import annotations
 
+import ast
 import json
+import posixpath
 import uuid
 from typing import Literal, Optional
 
@@ -16,6 +18,17 @@ router = APIRouter(prefix="/v1/workspaces", tags=["project-workspaces"])
 ProjectStatus = Literal["active", "paused", "completed", "archived"]
 RecordType = Literal["goal", "milestone", "task", "decision", "note"]
 RecordStatus = Literal["open", "in_progress", "done", "blocked", "cancelled"]
+MAX_PROJECT_FILE_BYTES = 128 * 1024
+MAX_SESSION_WORKSPACE_BYTES = 2 * 1024 * 1024
+MAX_PROJECT_FILES = 100
+
+
+class ProjectFileCreate(BaseModel):
+    session_id: str = Field(min_length=1, max_length=128)
+    path: str = Field(min_length=1, max_length=240)
+    content: str = Field(max_length=MAX_PROJECT_FILE_BYTES)
+
+
 
 
 class ProjectCreate(BaseModel):
@@ -95,6 +108,20 @@ def init_workspace_db():
         """)
         db.execute("CREATE INDEX IF NOT EXISTS project_workspaces_session_updated ON project_workspaces(session_id, updated_at)")
         db.execute("CREATE INDEX IF NOT EXISTS project_workspace_records_project ON project_workspace_records(project_id, session_id, created_at)")
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS project_workspace_files (
+                id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL,
+                session_id TEXT NOT NULL,
+                path TEXT NOT NULL,
+                content TEXT NOT NULL,
+                byte_size INTEGER NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(project_id, session_id, path)
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS project_workspace_files_project ON project_workspace_files(project_id, session_id, path)")
 
 
 def _project_row(row):
@@ -193,6 +220,7 @@ def delete_project(project_id: str, session_id: str = Query(min_length=1, max_le
     with connect() as db:
         _owned_project(db, project_id, session_id)
         db.execute("DELETE FROM project_workspace_records WHERE project_id = ? AND session_id = ?", (project_id, session_id))
+        db.execute("DELETE FROM project_workspace_files WHERE project_id = ? AND session_id = ?", (project_id, session_id))
         db.execute("DELETE FROM project_workspaces WHERE id = ? AND session_id = ?", (project_id, session_id))
     return {"deleted": True, "project_id": project_id}
 
@@ -285,3 +313,138 @@ def build_project_context(project_id: str, session_id: str, max_chars: int = 100
             line += " (срок: " + row["due_date"] + ")"
         lines.append(line)
     return "\n".join(lines)[:max_chars]
+
+
+
+def _validate_project_file_path(value: str) -> str:
+    """Accept only normalized relative POSIX paths inside a project workspace."""
+    if chr(92) in value:
+        raise HTTPException(422, "Обратная косая черта в пути запрещена.")
+    path = value.strip()
+    if not path or path.startswith("/") or "\x00" in path:
+        raise HTTPException(422, "Путь должен быть относительным и непустым.")
+    parts = path.split("/")
+    if any(part in {"", ".", ".."} for part in parts):
+        raise HTTPException(422, "Путь содержит недопустимый сегмент.")
+    if any(part.startswith(".") for part in parts):
+        raise HTTPException(422, "Скрытые файлы в workspace запрещены.")
+    normalized = posixpath.normpath(path)
+    if normalized != path or len(path.encode("utf-8")) > 240:
+        raise HTTPException(422, "Путь не прошёл нормализацию.")
+    return path
+
+
+def _project_file_row(row):
+    return {
+        "id": row["id"], "project_id": row["project_id"], "path": row["path"],
+        "byte_size": row["byte_size"], "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+@router.get("/{project_id}/files", dependencies=[Depends(auth)])
+def list_project_files(project_id: str, session_id: str = Query(min_length=1, max_length=128)):
+    with connect() as db:
+        _owned_project(db, project_id, session_id)
+        rows = db.execute(
+            "SELECT id, project_id, path, byte_size, created_at, updated_at "
+            "FROM project_workspace_files WHERE project_id = ? AND session_id = ? ORDER BY path",
+            (project_id, session_id),
+        ).fetchall()
+    return {"items": [_project_file_row(row) for row in rows], "count": len(rows),
+            "limits": {"max_file_bytes": MAX_PROJECT_FILE_BYTES,
+                       "max_session_bytes": MAX_SESSION_WORKSPACE_BYTES,
+                       "max_session_files": MAX_PROJECT_FILES}}
+
+
+@router.post("/{project_id}/files", dependencies=[Depends(auth)])
+def write_project_file(project_id: str, body: ProjectFileCreate):
+    path = _validate_project_file_path(body.path)
+    encoded = body.content.encode("utf-8")
+    if len(encoded) > MAX_PROJECT_FILE_BYTES:
+        raise HTTPException(413, "Файл превышает лимит 128 КиБ.")
+    with connect() as db:
+        _owned_project(db, project_id, body.session_id)
+        existing = db.execute(
+            "SELECT id, byte_size FROM project_workspace_files WHERE project_id = ? AND session_id = ? AND path = ?",
+            (project_id, body.session_id, path),
+        ).fetchone()
+        totals = db.execute(
+            "SELECT COALESCE(SUM(byte_size), 0) AS total, COUNT(*) AS count "
+            "FROM project_workspace_files WHERE session_id = ?", (body.session_id,),
+        ).fetchone()
+        new_total = totals["total"] - (existing["byte_size"] if existing else 0) + len(encoded)
+        if new_total > MAX_SESSION_WORKSPACE_BYTES:
+            raise HTTPException(413, "Превышен общий лимит workspace этой сессии (2 МиБ).")
+        if not existing and totals["count"] >= MAX_PROJECT_FILES:
+            raise HTTPException(413, "Достигнут лимит файлов workspace (100).")
+        file_id = existing["id"] if existing else str(uuid.uuid4())
+        db.execute(
+            "INSERT INTO project_workspace_files(id, project_id, session_id, path, content, byte_size) "
+            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(project_id, session_id, path) DO UPDATE SET "
+            "content = excluded.content, byte_size = excluded.byte_size, updated_at = CURRENT_TIMESTAMP",
+            (file_id, project_id, body.session_id, path, body.content, len(encoded)),
+        )
+        db.execute("UPDATE project_workspaces SET updated_at = CURRENT_TIMESTAMP WHERE id = ? AND session_id = ?",
+                   (project_id, body.session_id))
+        row = db.execute(
+            "SELECT id, project_id, path, byte_size, created_at, updated_at FROM project_workspace_files "
+            "WHERE id = ? AND session_id = ?", (file_id, body.session_id),
+        ).fetchone()
+    result = _project_file_row(row)
+    result["saved"] = True
+    return result
+
+
+@router.get("/{project_id}/files/{file_id}", dependencies=[Depends(auth)])
+def read_project_file(project_id: str, file_id: str,
+                      session_id: str = Query(min_length=1, max_length=128)):
+    with connect() as db:
+        _owned_project(db, project_id, session_id)
+        row = db.execute(
+            "SELECT id, project_id, path, content, byte_size, created_at, updated_at "
+            "FROM project_workspace_files WHERE id = ? AND project_id = ? AND session_id = ?",
+            (file_id, project_id, session_id),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(404, "Файл workspace не найден.")
+    return {**_project_file_row(row), "content": row["content"]}
+
+
+@router.post("/{project_id}/files/{file_id}/validate-python", dependencies=[Depends(auth)])
+def validate_project_python(project_id: str, file_id: str,
+                            session_id: str = Query(min_length=1, max_length=128)):
+    with connect() as db:
+        _owned_project(db, project_id, session_id)
+        row = db.execute(
+            "SELECT path, content FROM project_workspace_files WHERE id = ? AND project_id = ? AND session_id = ?",
+            (file_id, project_id, session_id),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(404, "Файл workspace не найден.")
+    if not row["path"].endswith(".py"):
+        raise HTTPException(415, "Статическая проверка поддерживает только файлы .py.")
+    try:
+        tree = ast.parse(row["content"], filename=row["path"], mode="exec")
+    except SyntaxError as exc:
+        return {"valid": False, "check": "python_ast_parse", "error": {
+            "message": exc.msg, "line": exc.lineno, "column": exc.offset}}
+    return {"valid": True, "check": "python_ast_parse", "top_level_statements": len(tree.body),
+            "execution_performed": False,
+            "note": "Проверен только синтаксис Python; код не запускался."}
+
+
+@router.delete("/{project_id}/files/{file_id}", dependencies=[Depends(auth)])
+def delete_project_file(project_id: str, file_id: str,
+                        session_id: str = Query(min_length=1, max_length=128)):
+    with connect() as db:
+        _owned_project(db, project_id, session_id)
+        cursor = db.execute(
+            "DELETE FROM project_workspace_files WHERE id = ? AND project_id = ? AND session_id = ?",
+            (file_id, project_id, session_id),
+        )
+        if cursor.rowcount != 1:
+            raise HTTPException(404, "Файл workspace не найден.")
+        db.execute("UPDATE project_workspaces SET updated_at = CURRENT_TIMESTAMP WHERE id = ? AND session_id = ?",
+                   (project_id, session_id))
+    return {"deleted": True, "file_id": file_id}
