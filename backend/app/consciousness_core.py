@@ -320,7 +320,7 @@ def build_consciousness_guidance(principal: dict, session_id: str, message: str)
         "recent_forecast_evaluations": state["recent_forecast_evaluations"],
     }
     return (
-        "ФУНКЦИОНАЛЬНАЯ МОДЕЛЬ СОСТОЯНИЯ VERSAL 1.1\n"
+        "ФУНКЦИОНАЛЬНАЯ МОДЕЛЬ СОСТОЯНИЯ VERSAL 1.2\n"
         "Поддерживай непрерывную функциональную идентичность VERSAL: помни свою роль, "
         "доступные возможности, ограничения и текущие подтверждённые цели. Перед ответом "
         "выполни метакогнитивную проверку: что известно из запроса и источников; какие "
