@@ -712,8 +712,21 @@ async function runNextSteps(){
   if(data.understanding?.intent)sections.push('ПОНИМАНИЕ НАМЕРЕНИЯ\n'+data.understanding.intent+(data.understanding.desired_outcome?'\nЖелаемый результат: '+data.understanding.desired_outcome:''));
   if(data.memory?.relevant_context)sections.push('РЕЛЕВАНТНАЯ ПАМЯТЬ\n'+data.memory.relevant_context);
   if(data.memory?.facts_used?.length)sections.push('УЧТЁННЫЙ КОНТЕКСТ\n'+data.memory.facts_used.map(x=>'• '+x).join('\n'));
+  if(data.memory?.provenance){
+   const p=data.memory.provenance, counts=p.record_counts||{};
+   const evidenceLabels={observed:'наблюдение',source_supported:'есть источник',hypothesis:'гипотеза',assumption:'допущение'};
+   const evidenceText=items=>Object.entries(items||{}).map(([key,value])=>(evidenceLabels[key]||key)+': '+value).join(', ');
+   const memoryLines=[
+    'Объём контекста: задачи '+(counts.tasks||0)+', результаты шагов '+(counts.step_results||0)+', сущности '+(counts.world_entities||0)+', наблюдения '+(counts.observations||0)+', связи '+(counts.relations||0)+'.',
+    'Типы свидетельств наблюдений: '+(evidenceText(p.observation_evidence_counts)||'нет маркировки')+'.',
+    'Типы свидетельств связей: '+(evidenceText(p.relation_evidence_counts)||'нет маркировки')+'.',
+    'Независимая проверка истинности: '+(p.facts_independently_verified?'выполнена':'не выполнялась')+'.'
+   ];
+   if(data.memory.grounding_status==='not_independently_verified')memoryLines.push('Важно: выбранные моделью факты не считаются независимо подтверждёнными.');
+   sections.push('ПРОИСХОЖДЕНИЕ ПАМЯТИ\n'+memoryLines.join('\n'));
+  }
   if(data.goal_alignment)sections.push('СВЯЗЬ С ДОЛГОСРОЧНЫМИ ЦЕЛЯМИ\n'+data.goal_alignment);
-  if(data.plan?.length)sections.push('ПЛАН\n'+data.plan.map(x=>x.number+'. '+x.description+(x.deliverable?'\n   Результат: '+x.deliverable:'')+(x.requires_confirmation?'\n   Требуется отдельное подтверждение':'')).join('\n'));
+  if(data.plan?.length)sections.push('ПЛАН\n'+data.plan.map(x=>x.number+'. '+x.description+(x.deliverable?'\n   Результат: '+x.deliverable:'')+(x.requires_confirmation?'\n   Требуется отдельное подтверждение'+(x.confirmation_reason?' ('+({external_or_high_impact_action:'внешнее или значимое действие',media_generation_or_capture:'работа с медиа',model_requested_confirmation:'запрос модели'}[x.confirmation_reason]||x.confirmation_reason)+')':''):'')).join('\n'));
   if(data.verification?.success_criteria?.length)sections.push('КРИТЕРИИ УСПЕХА\n'+data.verification.success_criteria.map(x=>'• '+x).join('\n'));
   if(data.verification?.checks?.length)sections.push('КАК ПРОВЕРИТЬ\n'+data.verification.checks.map(x=>'• '+x).join('\n'));
   if(data.uncertainties?.length)sections.push('НЕОПРЕДЕЛЁННОСТИ\n'+data.uncertainties.map(x=>'• '+x).join('\n'));
