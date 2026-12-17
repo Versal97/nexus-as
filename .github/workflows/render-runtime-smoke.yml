@@ -22,6 +22,7 @@ on:
       - "web/sw.js"
       - "web/evolution-engine.js"
       - "backend/app/main.py"
+      - "backend/app/cognitive_core.py"
       - "backend/app/horizon_engine.py"
       - "backend/tests/test_cognitive_horizons.py"
       - "backend/app/horizon_workflows.py"
@@ -308,7 +309,7 @@ jobs:
 
           payload = json.load(sys.stdin)
           assert payload.get("name") == "VERSAL COGNITIVE CORE", payload
-          assert payload.get("version") == "1.0.0", payload
+          assert payload.get("version") == "1.1.0", payload
           assert [stage.get("id") for stage in payload.get("stages", [])] == [
               "perceive", "understand", "anticipate", "act", "empathize"
           ], payload
@@ -317,7 +318,7 @@ jobs:
           assert limitations.get("consciousness_or_subjective_feelings") is False, payload
           assert limitations.get("physical_senses_without_connected_tools") is False, payload
           assert payload.get("human_approval_required_for_external_or_irreversible_actions") is True, payload
-          print("PASS: live VERSAL Cognitive Core 1.0; five stages, explicit limits and approval boundary.")
+          print("PASS: live VERSAL Cognitive Core 1.1; five stages, explicit limits and approval boundary.")
           '
 
           consciousness_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
