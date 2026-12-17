@@ -213,10 +213,10 @@ def build_executive_state(message: str, *, has_image: bool = False,
     """Build a bounded, transparent attention/risk plan without storing raw user text."""
     text = str(message or "").strip()
     folded = text.casefold()
-    if any(x in folded for x in ("исправ", "ошиб", "почин", "debug", "fix", "проверь")):
-        intent = "verification_or_correction"
-    elif any(x in folded for x in ("исслед", "изучи", "найди", "сравни", "research")):
+    if any(x in folded for x in ("исслед", "изучи", "найди", "сравни", "research")):
         intent = "research"
+    elif any(x in folded for x in ("исправ", "ошиб", "почин", "debug", "fix", "проверь")):
+        intent = "verification_or_correction"
     elif any(x in folded for x in ("создай", "сделай", "разработ", "построй", "build", "реализ")):
         intent = "creation"
     elif any(x in folded for x in ("выбери", "стоит ли", "реши", "сравнение", "рекоменд")):
