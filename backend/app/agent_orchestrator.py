@@ -1,9 +1,12 @@
 """VERSAL INTELLIGENCE 6: safe planning and explicitly selected read-only execution.
 
-Only conversational reasoning and read-only web research are executable here.
-Other capabilities remain planning-only until a real adapter is connected.
+Conversational reasoning, read-only web research, and bounded runtime introspection
+are executable. Other capabilities remain planning-only until a real adapter is connected.
 """
 import json
+import platform
+import time
+from importlib.metadata import PackageNotFoundError, version
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -11,15 +14,18 @@ from openai import OpenAI
 from pydantic import BaseModel, Field
 
 from .config import OPENAI_API_KEY, MODEL
+from .db import using_turso
 from .security import auth
 from .living_brain import save_planned_task, save_step_run, update_step_run
 from .db import connect
 
 router = APIRouter(prefix="/v1/agent", tags=["intelligence"])
+_PROCESS_STARTED_MONOTONIC = time.monotonic()
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 
 CAPABILITIES = [
     {"id": "conversation", "name": "Диалог и объяснения", "status": "available", "execution": "chat"},
+    {"id": "runtime_inspection", "name": "Диагностика собственной среды исполнения", "status": "available", "execution": "read_only_runtime_snapshot"},
     {"id": "research", "name": "Исследование и проверка источников", "status": "available", "execution": "read_only_web_search"},
     {"id": "coding", "name": "Разработка и анализ кода", "status": "planning", "execution": "requires_connected_workspace"},
     {"id": "documents", "name": "Анализ документов", "status": "available", "execution": "document_analysis"},
@@ -72,6 +78,46 @@ def validate_plan(data: object) -> dict:
         "execution_policy": "Планирование не запускает внешние действия. Затраты, публикации, удаление и необратимые изменения требуют отдельного подтверждения.",
     }
 
+def runtime_snapshot() -> dict:
+    """Return bounded, read-only facts about this VERSAL API process.
+
+    Never returns environment values, credentials, arbitrary paths, or executes
+    commands. This is process introspection, not a general-purpose code sandbox.
+    """
+    def package_version(name: str) -> str | None:
+        try:
+            return version(name)
+        except PackageNotFoundError:
+            return None
+
+    try:
+        database_backend = "turso" if using_turso() else "sqlite"
+    except Exception:
+        database_backend = "unknown"
+
+    return {
+        "runtime": "versal-api",
+        "status": "available",
+        "verified_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+        "uptime_seconds": max(0, round(time.monotonic() - _PROCESS_STARTED_MONOTONIC, 2)),
+        "python": {"version": platform.python_version(), "implementation": platform.python_implementation()},
+        "host": {"system": platform.system(), "architecture": platform.machine(), "logical_cpu_count": __import__("os").cpu_count()},
+        "application": {"model_id": MODEL, "model_provider_configured": bool(OPENAI_API_KEY), "database_backend": database_backend,
+            "dependencies": {"fastapi": package_version("fastapi"), "pydantic": package_version("pydantic"), "openai": package_version("openai")}},
+        "access_policy": {"mode": "read_only_introspection", "shell_execution": False, "arbitrary_python_execution": False,
+            "arbitrary_filesystem_read": False, "filesystem_write": False, "environment_values_exposed": False,
+            "production_database_records_exposed": False, "network_proxy": False},
+        "limitations": ["Снимок описывает только текущий процесс API, а не весь хост Render.",
+            "Это не терминал и не универсальная среда запуска пользовательского кода.",
+            "Для произвольного выполнения кода требуется отдельный изолированный runner с лимитами и запретом доступа к секретам."],
+    }
+
+
+@router.get("/runtime", dependencies=[Depends(auth)])
+def get_runtime_snapshot():
+    """Expose the current VERSAL process through a safe, read-only runtime bridge."""
+    return runtime_snapshot()
+
 @router.get("/capabilities", dependencies=[Depends(auth)])
 def capabilities():
     return {"name": "VERSAL INTELLIGENCE 6", "capabilities": CAPABILITIES}
@@ -121,7 +167,7 @@ def create_plan(body: PlanIn):
     return {"engine": "VERSAL INTELLIGENCE 6", "session_id": body.session_id, "task_id": task_id, "status": "planned", "plan": plan}
 
 
-EXECUTABLE_CAPABILITIES = {"conversation", "research"}
+EXECUTABLE_CAPABILITIES = {"conversation", "research", "runtime_inspection"}
 
 
 def execution_block_reason(step: dict) -> str | None:
@@ -140,9 +186,7 @@ class ExecuteStepIn(BaseModel):
 
 @router.post("/execute-step", dependencies=[Depends(auth)])
 def execute_step(body: ExecuteStepIn):
-    """Run one explicitly selected, read-only AI step from a saved plan."""
-    if not client:
-        raise HTTPException(503, "На сервере не настроена облачная модель.")
+    """Run one explicitly selected, read-only AI or runtime-inspection step."""
     with connect() as db:
         task_row = db.execute(
             "SELECT task, plan_json, status FROM agent_tasks "
@@ -177,6 +221,23 @@ def execute_step(body: ExecuteStepIn):
     run_id = save_step_run(
         body.task_id, body.session_id, body.step_number, capability, "running"
     )
+    if capability == "runtime_inspection":
+        try:
+            result = runtime_snapshot()
+            update_step_run(run_id, "completed", json.dumps(result, ensure_ascii=False))
+            return {
+                "task_id": body.task_id, "run_id": run_id,
+                "step_number": body.step_number, "capability": capability,
+                "status": "completed", "result": result,
+            }
+        except Exception as exc:
+            update_step_run(run_id, "failed", "Ошибка диагностики: " + type(exc).__name__)
+            raise HTTPException(500, "Не удалось получить снимок среды исполнения.") from exc
+
+    if not client:
+        update_step_run(run_id, "failed", "Облачная модель не настроена.")
+        raise HTTPException(503, "На сервере не настроена облачная модель.")
+
     request_payload = {
         "original_task": task_row["task"],
         "step": step.get("description", ""),
