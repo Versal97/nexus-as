@@ -22,6 +22,8 @@ on:
       - "web/sw.js"
       - "web/evolution-engine.js"
       - "backend/app/main.py"
+      - "backend/app/agent_orchestrator.py"
+      - "backend/tests/test_agent_orchestrator.py"
       - "backend/app/cognitive_core.py"
       - "backend/app/companion_cycle.py"
       - "backend/app/companion_context.py"
@@ -666,4 +668,45 @@ jobs:
           assert payload.get("model_weights_changed") is False, payload
           assert payload.get("automatic_self_modification") is False, payload
           print("PASS: live owner-scoped self-model audit returns all eight functional invariants.")
+          '
+      - name: Check authenticated VERSAL runtime introspection
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          base_url="${VERSAL_API_URL%/}"
+          unauth_code="$(curl --silent --show-error --retry 3 --retry-all-errors --retry-delay 5 --retry-max-time 30 -o /tmp/versal-runtime-unauth.json -w "%{http_code}" "$base_url/v1/agent/runtime" || true)"
+          test "$unauth_code" = "401" || { echo "Expected unauthenticated runtime inspection to return HTTP 401; got $unauth_code."; cat /tmp/versal-runtime-unauth.json; exit 1; }
+          runtime_json=""
+          runtime_ready=0
+          for attempt in $(seq 1 24); do
+            runtime_code="$(curl --silent --show-error --retry 2 --retry-all-errors --retry-delay 5 --retry-max-time 30 -o /tmp/versal-runtime.json -w "%{http_code}" -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Accept: application/json" "$base_url/v1/agent/runtime" || true)"
+            if [ "$runtime_code" = "200" ]; then
+              runtime_json="$(cat /tmp/versal-runtime.json)"
+              if printf '%s' "$runtime_json" | python -c 'import json,sys; p=json.load(sys.stdin); raise SystemExit(0 if p.get("runtime")=="versal-api" and p.get("status")=="available" else 1)' >/dev/null 2>&1; then runtime_ready=1; break; fi
+            fi
+            echo "Waiting for authenticated VERSAL runtime introspection deployment (attempt $attempt/24; HTTP $runtime_code)."
+            sleep 10
+          done
+          test "$runtime_ready" -eq 1 || { echo "Runtime introspection route was not available after deployment wait."; cat /tmp/versal-runtime.json 2>/dev/null || true; exit 1; }
+          printf '%s' "$runtime_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          assert p.get("runtime") == "versal-api", p
+          assert p.get("status") == "available", p
+          assert isinstance(p.get("uptime_seconds"), (int, float)), p
+          assert p.get("python", {}).get("version"), p
+          assert p.get("application", {}).get("dependencies", {}).get("fastapi"), p
+          policy = p.get("access_policy") or {}
+          assert policy.get("mode") == "read_only_introspection", policy
+          for key in ("shell_execution", "arbitrary_python_execution", "arbitrary_filesystem_read", "filesystem_write", "environment_values_exposed", "production_database_records_exposed", "network_proxy"):
+              assert policy.get(key) is False, policy
+          serialized = json.dumps(p)
+          assert "OPENAI_API_KEY" not in serialized, serialized
+          assert "VERSAL_API_TOKEN" not in serialized, serialized
+          print("PASS: live authenticated VERSAL runtime introspection, diagnostics and no-shell/no-secret policy.")
           '
