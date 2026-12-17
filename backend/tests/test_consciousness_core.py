@@ -185,7 +185,7 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
             )
         first = evaluate_forecast(forecast["id"], ForecastEvaluationIn(
             outcome_status="partially_matched",
-            observed_outcome="Очередь выросла, но задержка оказалась меньше ожидаемой.",
+            observed_outcome="Очередь выросла, но задержка оказалась меньше ожидаемой; email owner@example.com.",
             evidence_note="Сравнение с фактическими метриками.",
         ), owner)
         second = evaluate_forecast(forecast["id"], ForecastEvaluationIn(
@@ -197,6 +197,10 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
         self.assertNotEqual(first["id"], second["id"])
         stored = list_forecasts(owner)["items"][0]
         self.assertEqual(stored["evaluation_count"], 2)
+        self.assertNotIn("owner@example.com", str(stored["evaluations"]))
+        state = __import__("backend.app.consciousness_core", fromlist=["consciousness_state"]).consciousness_state(owner)
+        self.assertEqual(state["counts"]["forecast_evaluations"], 2)
+        self.assertNotIn("owner@example.com", str(state["recent_forecast_evaluations"]))
         self.assertEqual(
             {item["outcome_status"] for item in stored["evaluations"]},
             {"partially_matched", "matched"},
