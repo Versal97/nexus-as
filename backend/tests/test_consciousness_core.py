@@ -73,6 +73,49 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
         stored = list_goals(principal)["goals"][0]
         self.assertEqual(stored["progress"], 65)
 
+    def test_forecast_calibration_report_uses_resolved_outcomes_and_owner_scope(self):
+        from backend.app.consciousness_core import forecast_calibration_report, _summarize_forecast_evaluations
+        principal = {"type": "user", "user_id": "calibration-owner"}
+        self.db.execute(
+            "INSERT INTO versal_consciousness_forecasts(id, owner_id, scenario, horizon, forecast_json) VALUES (?, ?, ?, ?, ?)",
+            ("f-cal", "user:calibration-owner", "Scenario", "short", "{}"),
+        )
+        outcomes = ["matched", "partially_matched", "not_matched", "inconclusive", "matched", "matched"]
+        for index, outcome in enumerate(outcomes):
+            self.db.execute(
+                "INSERT INTO versal_consciousness_forecast_evaluations(id, owner_id, forecast_id, outcome_status, observed_outcome) VALUES (?, ?, ?, ?, ?)",
+                (f"e-{index}", "user:calibration-owner", "f-cal", outcome, "Observed"),
+            )
+        # Another owner's records must not affect this report.
+        self.db.execute(
+            "INSERT INTO versal_consciousness_forecasts(id, owner_id, scenario, horizon, forecast_json) VALUES (?, ?, ?, ?, ?)",
+            ("f-other", "user:other", "Other", "long", "{}"),
+        )
+        self.db.execute(
+            "INSERT INTO versal_consciousness_forecast_evaluations(id, owner_id, forecast_id, outcome_status, observed_outcome) VALUES (?, ?, ?, ?, ?)",
+            ("e-other", "user:other", "f-other", "matched", "Observed"),
+        )
+        report = forecast_calibration_report(principal)
+        overall = report["overall"]
+        self.assertEqual(overall["evaluation_count"], 6)
+        self.assertEqual(overall["resolved_count"], 5)
+        self.assertEqual(overall["inconclusive_count"], 1)
+        self.assertEqual(overall["owner_assessed_alignment"], 0.7)
+        self.assertEqual(overall["sample_quality"], "descriptive")
+        self.assertEqual(report["by_horizon"]["short"]["evaluation_count"], 6)
+        self.assertFalse(report["independently_verified"])
+        self.assertFalse(report["model_weights_changed"])
+
+    def test_forecast_calibration_report_marks_small_samples_insufficient(self):
+        from backend.app.consciousness_core import _summarize_forecast_evaluations
+        report = _summarize_forecast_evaluations([
+            {"outcome_status": "matched"},
+            {"outcome_status": "inconclusive"},
+        ])
+        self.assertEqual(report["resolved_count"], 1)
+        self.assertEqual(report["sample_quality"], "insufficient")
+        self.assertIsNone(report["owner_assessed_alignment"])
+
     def test_forecast_can_link_to_owner_scoped_causal_hypothesis(self):
         from unittest.mock import patch
         from fastapi import HTTPException
