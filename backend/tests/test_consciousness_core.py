@@ -123,5 +123,8 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
         self.assertEqual(consciousness_state({"type": "user", "user_id": "owner-b"})["counts"]["active_goals"], 0)
 
 
+
+
+
 if __name__ == "__main__":
     unittest.main()
