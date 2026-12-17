@@ -1843,3 +1843,86 @@ if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.ser
  const chatNode=document.querySelector('#chat');if(chatNode)observer.observe(chatNode,{childList:true});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!panel.hidden)refresh()});
 })();
+
+
+/* VERSAL TEMPORAL MEMORY: explicit facts, time ranges, conflict review and append-only history. */
+(()=>{
+ const panel=document.querySelector('#temporalMemoryPanel');
+ const open=document.querySelector('#openTemporalMemory');
+ const close=document.querySelector('#closeTemporalMemory');
+ const form=document.querySelector('#temporalFactForm');
+ const list=document.querySelector('#temporalFactList');
+ const history=document.querySelector('#temporalFactHistory');
+ const status=document.querySelector('#temporalMemoryStatus');
+ const refresh=document.querySelector('#refreshTemporalMemory');
+ if(!panel||!open||!form||!list||!status)return;
+ const headers=()=>{const token=typeof getToken==='function'?getToken():'';return token?{Authorization:'Bearer '+token,'Content-Type':'application/json'}:null};
+ const api=()=>typeof config==='function'?config().server:'';
+ const formatDate=value=>{if(!value)return 'без даты окончания';const d=new Date(value);return Number.isNaN(d.getTime())?String(value):d.toLocaleString()};
+ const make=(tag,cls,txt)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(txt!==undefined)el.textContent=txt;return el};
+ async function request(path,options={}){
+  const h=headers();if(!h)throw new Error('Войди в аккаунт VERSAL.');
+  const response=await fetch(api()+path,{...options,headers:{...h,...options.headers},cache:'no-store'});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.detail||'Ошибка запроса: '+response.status);
+  return data;
+ }
+ async function load(){
+  status.textContent='Загружаю эпизодическую память…';
+  try{
+   const q=new URLSearchParams({session_id:sessionId,limit:'100',include_history:'true'});
+   const data=await request('/v1/world-model/facts?'+q.toString());
+   list.replaceChildren();history.replaceChildren();
+   if(!data.items?.length)list.append(make('p','', 'Пока нет сохранённых временных фактов.'));
+   for(const item of data.items||[]){
+    const card=make('article','temporal-fact-card');
+    card.append(make('strong','',item.fact_key+' — '+item.fact_value));
+    card.append(make('small','', 'Статус: '+item.status+' · '+item.evidence+' · '+item.source));
+    card.append(make('small','', 'Действует: '+formatDate(item.valid_from)+' — '+formatDate(item.valid_to)));
+    if(item.status==='conflict'){
+     card.append(make('p','fact-conflict','Обнаружено противоречие. Нужна твоя проверка; Версал не выбирает правду самостоятельно.'));
+     const controls=make('div','temporal-fact-resolution');
+     const select=make('select');[['confirmed','Подтвердить факт'],['rejected','Отклонить факт'],['superseded','Отметить как устаревший']].forEach(([v,t])=>{const o=make('option','',t);o.value=v;select.append(o)});
+     const note=make('input');note.placeholder='Причина решения (обязательно)';note.maxLength=1000;note.setAttribute('aria-label','Причина решения');
+     const button=make('button','', 'Зафиксировать решение');
+     button.addEventListener('click',async()=>{
+      if(note.value.trim().length<3){status.textContent='Добавь причину решения (минимум 3 символа).';return}
+      button.disabled=true;
+      try{await request('/v1/world-model/facts/'+encodeURIComponent(item.id)+'/resolve',{method:'POST',body:JSON.stringify({session_id:sessionId,status:select.value,note:note.value.trim()})});status.textContent='Решение сохранено. Исходная запись и история сохранены.';await load()}
+      catch(error){status.textContent=error.message;button.disabled=false}
+     });
+     controls.append(select,note,button);card.append(controls);
+    }else if(item.resolution_note){card.append(make('small','', 'Решение: '+item.resolution_note))}
+    list.append(card);
+   }
+   for(const entry of data.history||[]){
+    let snapshot={};try{snapshot=JSON.parse(entry.snapshot_json||'{}')}catch{}
+    history.append(make('p','', '#'+entry.fact_id+' · '+entry.action+' · '+(snapshot.fact_key||'факт')+' · '+formatDate(entry.created_at)));
+   }
+   status.textContent='Записей: '+data.count+' · противоречий: '+data.conflict_count+'. Первичные записи не удаляются.';
+  }catch(error){status.textContent=error.message}
+ }
+ open.addEventListener('click',()=>{panel.hidden=!panel.hidden;open.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)load()});
+ close?.addEventListener('click',()=>{panel.hidden=true;open.setAttribute('aria-expanded','false')});
+ refresh?.addEventListener('click',load);
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const button=form.querySelector('button[type="submit"]');button.disabled=true;
+  const from=document.querySelector('#temporalFactFrom').value;
+  const to=document.querySelector('#temporalFactTo').value;
+  try{
+   const result=await request('/v1/world-model/facts',{method:'POST',body:JSON.stringify({
+    session_id:sessionId,
+    fact_key:document.querySelector('#temporalFactKey').value.trim(),
+    fact_value:document.querySelector('#temporalFactValue').value.trim(),
+    valid_from:from?new Date(from).toISOString():null,
+    valid_to:to?new Date(to).toISOString():null,
+    source:document.querySelector('#temporalFactSource').value.trim()||'user',
+    evidence:document.querySelector('#temporalFactEvidence').value
+   })});
+   status.textContent=result.requires_human_review?'Сохранено, но обнаружено противоречие. Проверь обе записи ниже.':'Факт сохранён в эпизодической памяти.';
+   form.reset();document.querySelector('#temporalFactSource').value='user';await load();
+  }catch(error){status.textContent=error.message}
+  finally{button.disabled=false}
+ });
+})();
