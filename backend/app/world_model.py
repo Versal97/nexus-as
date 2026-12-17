@@ -370,6 +370,9 @@ class CausalEvaluationIn(BaseModel):
 @router.post("/causal-hypotheses/{relation_id}/evaluations", dependencies=[Depends(auth)])
 def evaluate_causal_hypothesis(relation_id: int, body: CausalEvaluationIn):
     """Append a human/model-entered assessment; never convert it into verified causation."""
+    evidence_summary = body.evidence_summary.strip()
+    if len(evidence_summary) < 3:
+        raise HTTPException(422, "Описание доказательств не должно быть пустым.")
     confounders = [item.strip()[:240] for item in body.confounders_considered if item.strip()]
     if len(confounders) != len(body.confounders_considered):
         raise HTTPException(422, "Список возможных смешивающих факторов содержит пустые значения.")
@@ -386,7 +389,7 @@ def evaluate_causal_hypothesis(relation_id: int, body: CausalEvaluationIn):
             "INSERT INTO world_causal_evaluations(session_id, relation_id, outcome, study_design, evidence_summary, confounders_json) "
             "VALUES (?, ?, ?, ?, ?, ?)",
             (body.session_id, relation_id, body.outcome, body.study_design,
-             body.evidence_summary.strip(), json.dumps(confounders, ensure_ascii=False)),
+             evidence_summary, json.dumps(confounders, ensure_ascii=False)),
         )
         evaluation_id = cursor.lastrowid
     return {
