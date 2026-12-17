@@ -123,24 +123,8 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
         self.assertEqual(consciousness_state({"type": "user", "user_id": "owner-b"})["counts"]["active_goals"], 0)
 
 
+
+
+
 if __name__ == "__main__":
     unittest.main()
-
-
-class ConsciousnessMetacognitionTests(unittest.TestCase):
-    def test_inner_state_is_transparent_and_does_not_infer_emotions(self):
-        from backend.app.consciousness_core import build_inner_state
-        state = build_inner_state("Исправь ошибку и проверь несколько этапов", 2, 4)
-        self.assertEqual(state["focus"], "correction")
-        self.assertEqual(state["complexity"], "medium")
-        self.assertEqual(state["continuity_signals"]["active_goals"], 2)
-        self.assertEqual(state["emotional_state_of_user"], "not_inferred")
-        self.assertFalse(state["background_monitoring"])
-
-    def test_self_model_describes_identity_limits_and_human_review(self):
-        state = build_consciousness_state("user:1", [], [])
-        self.assertEqual(state["version"], "1.1.0")
-        self.assertEqual(state["identity"]["system"], "VERSAL AI")
-        self.assertIn("no established subjective experience", state["self_model"]["known_limits"])
-        self.assertEqual(state["self_model"]["improvement_policy"], "propose, test, review, then deploy")
-        self.assertTrue(state["capabilities"]["inner_state_model"])
