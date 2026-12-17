@@ -120,6 +120,26 @@ class PersistentWorldModelTests(unittest.TestCase):
             ))
         self.assertEqual(error.exception.status_code, 404)
 
+    def test_new_fact_conflicts_with_confirmed_fact_without_downgrading_it(self):
+        first = world_model.add_temporal_fact(world_model.TemporalFactIn(
+            session_id="a", fact_key="preferred_language", fact_value="Russian",
+            valid_from="2026-01-01T00:00:00Z", source="owner", evidence="observed",
+        ))
+        world_model.resolve_temporal_fact(first["fact_id"], world_model.TemporalFactResolutionIn(
+            session_id="a", status="confirmed", note="Подтверждено владельцем.",
+        ))
+        second = world_model.add_temporal_fact(world_model.TemporalFactIn(
+            session_id="a", fact_key="preferred_language", fact_value="English",
+            valid_from="2026-02-01T00:00:00Z", source="owner", evidence="observed",
+        ))
+        self.assertEqual(second["status"], "conflict")
+        self.assertEqual(second["conflicts_with"], [first["fact_id"]])
+        facts = world_model.list_temporal_facts(session_id="a", limit=10)
+        by_id = {item["id"]: item for item in facts["items"]}
+        self.assertEqual(by_id[first["fact_id"]]["status"], "confirmed")
+        self.assertEqual(by_id[second["fact_id"]]["status"], "conflict")
+        self.assertTrue(second["requires_human_review"])
+
     def test_invalid_non_json_properties_are_rejected(self):
         with self.assertRaises(HTTPException) as error:
             world_model._json_properties({"not_json": object()})
