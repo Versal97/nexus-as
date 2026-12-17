@@ -1,6 +1,6 @@
 import unittest
 
-from app.unified_core import CORE_POLICY, MODULE_GROUPS, VERSION, build_status, build_unified_core_guidance
+from backend.app.unified_core import CORE_POLICY, MODULE_GROUPS, VERSION, build_status, build_unified_core_guidance
 
 
 class UnifiedCoreTests(unittest.TestCase):
