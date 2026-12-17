@@ -162,7 +162,7 @@ class CompanionCycleTests(unittest.TestCase):
 
     def test_memory_provenance_reports_evidence_without_claiming_truth(self):
         context = (
-            "PERSISTENT COMPANION CONTEXT — VERIFIED SESSION DATA\\n"
+            "PERSISTENT COMPANION CONTEXT — VERIFIED SESSION DATA\n"
             + json.dumps({
                 "tasks": [{"id": "t1"}],
                 "recent_step_results": [{"status": "completed"}],
