@@ -94,7 +94,7 @@ def _memory_provenance(context):
     if not isinstance(context, str) or not context:
         return {"scope": "no_persistent_context", **empty}
     try:
-        _, encoded = context.split("\\n", 1)
+        _, encoded = context.split("\n", 1)
         payload = json.loads(encoded)
         if not isinstance(payload, dict):
             raise ValueError("invalid_context")
