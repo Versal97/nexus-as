@@ -190,5 +190,58 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
 
 
 
+    def test_longitudinal_interest_requires_three_records_and_thirty_days(self):
+        from backend.app.consciousness_core import _normalize_longitudinal_analysis
+        evidence_index = {f"r{i}": {"kind": "experience_observation", "date": date, "summary": "interest"}
+                          for i, date in enumerate(("2026-01-01", "2026-01-20", "2026-02-05"), 1)}
+        evidence_dates = {key: value["date"] for key, value in evidence_index.items()}
+        report = {"interest_signals": [{
+            "signal": "Повторяющийся интерес",
+            "confidence": "high",
+            "evidence_record_ids": ["r1", "r2", "r3", "forged"],
+        }]}
+        normalized = _normalize_longitudinal_analysis(report, evidence_index, evidence_dates, set(), {}, set())
+        signal = normalized["interest_signals"][0]
+        self.assertEqual(signal["classification"], "long_term_confirmed")
+        self.assertEqual(signal["evidence_record_ids"], ["r1", "r2", "r3"])
+        self.assertEqual(signal["evidence_span_days"], 35)
+
+    def test_single_or_short_span_interest_is_not_long_term(self):
+        from backend.app.consciousness_core import _normalize_longitudinal_analysis
+        index = {
+            "a": {"kind": "experience_observation", "date": "2026-01-01", "summary": "x"},
+            "b": {"kind": "experience_observation", "date": "2026-01-02", "summary": "x"},
+        }
+        dates = {key: value["date"] for key, value in index.items()}
+        result = _normalize_longitudinal_analysis(
+            {"interest_signals": [{"signal": "Единичная тема", "confidence": "high", "evidence_record_ids": ["a", "unknown"]}]},
+            index, dates, set(), {}, set(),
+        )
+        self.assertEqual(result["interest_signals"][0]["classification"], "single_occurrence")
+        self.assertEqual(result["interest_signals"][0]["confidence"], "low")
+        repeated = _normalize_longitudinal_analysis(
+            {"interest_signals": [{"signal": "Повтор", "evidence_record_ids": ["a", "b"]}]},
+            index, dates, set(), {}, set(),
+        )
+        self.assertEqual(repeated["interest_signals"][0]["classification"], "repeated")
+
+    def test_goal_evolution_and_correction_patterns_require_matching_evidence(self):
+        from backend.app.consciousness_core import _normalize_longitudinal_analysis
+        index = {"g1": {"kind": "goal_created"}, "g2": {"kind": "goal_updated"},
+                 "c1": {"kind": "experience_correction"}}
+        normalized = _normalize_longitudinal_analysis(
+            {
+                "goal_evolution": [{"goal_id": "goal-a", "goal_title": "Цель",
+                                   "change_summary": "Прогресс", "trajectory": "advancing",
+                                   "confidence": "high", "evidence_record_ids": ["g1", "g2", "c1"]}],
+                "correction_patterns": [{"pattern": "Повтор ошибки", "prevention": "Добавить тест",
+                                         "confidence": "high", "evidence_record_ids": ["c1", "g1"]}],
+            },
+            index, {}, {"goal-a"}, {"g1": "goal-a", "g2": "goal-a"}, {"c1"},
+        )
+        self.assertEqual(normalized["goal_evolution"][0]["evidence_record_ids"], ["g1", "g2"])
+        self.assertEqual(normalized["correction_patterns"][0]["evidence_record_ids"], ["c1"])
+
+
 if __name__ == "__main__":
     unittest.main()
