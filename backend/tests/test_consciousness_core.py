@@ -108,13 +108,21 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
 
     def test_forecast_calibration_report_marks_small_samples_insufficient(self):
         from backend.app.consciousness_core import _summarize_forecast_evaluations
-        report = _summarize_forecast_evaluations([
-            {"outcome_status": "matched"},
-            {"outcome_status": "inconclusive"},
-        ])
-        self.assertEqual(report["resolved_count"], 1)
-        self.assertEqual(report["sample_quality"], "insufficient")
-        self.assertIsNone(report["owner_assessed_alignment"])
+        for resolved_count in range(5):
+            rows = ([{"outcome_status": "matched"}] * resolved_count
+                    + [{"outcome_status": "inconclusive"}])
+            with self.subTest(resolved_count=resolved_count):
+                report = _summarize_forecast_evaluations(rows)
+                self.assertEqual(report["resolved_count"], resolved_count)
+                self.assertEqual(report["sample_quality"], "insufficient")
+                self.assertIsNone(report["owner_assessed_alignment"])
+
+        boundary = _summarize_forecast_evaluations(
+            [{"outcome_status": "matched"}] * 5
+        )
+        self.assertEqual(boundary["resolved_count"], 5)
+        self.assertEqual(boundary["sample_quality"], "descriptive")
+        self.assertEqual(boundary["owner_assessed_alignment"], 1.0)
 
     def test_forecast_can_link_to_owner_scoped_causal_hypothesis(self):
         from unittest.mock import patch
