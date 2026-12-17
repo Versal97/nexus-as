@@ -206,7 +206,7 @@ def build_live_self_awareness_report(state: dict, counts: dict) -> dict:
     }
 
 
-@router.get("/benchmark/live", dependencies=[Depends(auth)])
+@router.get("/benchmark/live")
 def run_live_self_awareness_benchmark(principal: dict = Depends(auth)):
     owner_id = _owner_id(principal)
     with connect() as db:
