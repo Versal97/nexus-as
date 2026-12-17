@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import atexit
 import json
+import math
 import re
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -138,8 +141,10 @@ def main():
     ))
     model.print_trainable_parameters()
 
+    trainer_tmp = tempfile.TemporaryDirectory(prefix="versal-lora-trainer-")
+    atexit.register(trainer_tmp.cleanup)
     training_args = TrainingArguments(
-        output_dir=str(output / "trainer_tmp"),
+        output_dir=trainer_tmp.name,
         num_train_epochs=args.epochs,
         learning_rate=args.learning_rate,
         per_device_train_batch_size=1,
@@ -162,8 +167,13 @@ def main():
         eval_dataset=validation_data, data_collator=collate,
     )
     baseline_loss = float(trainer.evaluate()["eval_loss"])
+    if not math.isfinite(baseline_loss):
+        raise SystemExit("Baseline validation loss is not finite; refusing to train or promote this candidate.")
     trainer.train()
     candidate_loss = float(trainer.evaluate()["eval_loss"])
+    trainer_tmp.cleanup()
+    if not math.isfinite(candidate_loss):
+        raise SystemExit("Candidate validation loss is not finite; refusing to promote this candidate.")
     improved = candidate_loss + args.min_improvement < baseline_loss
     report = {
         "format": "versal-lora-candidate-v1",
@@ -183,13 +193,13 @@ def main():
         "promotion_status": "pending_human_review" if improved else "rejected_no_improvement",
         "automatic_production_deployment": False,
     }
+    output.mkdir(parents=True, exist_ok=True)
     if improved:
-        output.mkdir(parents=True, exist_ok=True)
         model.save_pretrained(output / "adapter")
         tokenizer.save_pretrained(output / "adapter")
-        (output / "candidate-report.json").write_text(
-            json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+    (output / "candidate-report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8"
+    )
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if improved else 2
 
