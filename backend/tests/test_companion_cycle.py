@@ -56,7 +56,10 @@ class CompanionCycleTests(unittest.TestCase):
                 ),
                 principal={"type": "user", "user_id": "owner"},
             )
-        self.assertEqual(result["engine"], "VERSAL INTEGRATED COMPANION CYCLE 5")
+        self.assertEqual(result["engine"], "VERSAL INTEGRATED COMPANION CYCLE 6")
+        self.assertEqual(result["self_audit"]["status"], "passed")
+        self.assertEqual(result["self_audit"]["passes"], 100)
+        self.assertTrue(result["self_audit"]["stable_across_passes"])
         self.assertEqual(result["understanding"]["intent"], "Развивать VERSAL.")
         self.assertEqual(result["metacognition"]["known_inputs"], ["Запрос владельца"])
         self.assertEqual(result["metacognition"]["self_check"], ["Повторить тесты"])
