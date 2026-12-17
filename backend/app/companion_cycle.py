@@ -98,7 +98,7 @@ def _steps(value):
             capability = "conversation"
         confirmation = item.get("requires_confirmation") is True
         action_text = (description + " " + _text(item.get("deliverable"), 300)).casefold()
-        confirmation_reason = ""
+        confirmation_reason = "model_requested_confirmation" if confirmation else ""
         if any(term in action_text for term in _HIGH_IMPACT_TERMS):
             confirmation = True
             confirmation_reason = "external_or_high_impact_action"
