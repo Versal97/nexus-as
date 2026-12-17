@@ -82,7 +82,7 @@ class ProactiveDialogueTests(unittest.TestCase):
             proactive_dialogue, "build_companion_context", return_value=""
         ), patch.object(proactive_dialogue, "_owner_signals", return_value=([], [])):
             result = proactive_dialogue.suggest_next_steps(
-                proactive_dialogue.SuggestionsIn(recent_dialogue="Продолжить работу."),
+                proactive_dialogue.SuggestionsIn(recent_dialogue="Продолжить работу.", session_id="service-session"),
                 principal={"type": "service"},
             )
         self.assertEqual(result["tone"], "calm")
@@ -98,7 +98,7 @@ class ProactiveDialogueTests(unittest.TestCase):
         ), patch.object(proactive_dialogue, "_owner_signals", return_value=([], [])):
             with self.assertRaises(HTTPException) as raised:
                 proactive_dialogue.suggest_next_steps(
-                    proactive_dialogue.SuggestionsIn(recent_dialogue="Продолжаем проект."),
+                    proactive_dialogue.SuggestionsIn(recent_dialogue="Продолжаем проект.", session_id="service-session"),
                     principal={"type": "service"},
                 )
         self.assertEqual(raised.exception.status_code, 502)
