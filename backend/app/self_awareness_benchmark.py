@@ -6,6 +6,7 @@ establish subjective experience or consciousness.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import math
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -37,7 +38,7 @@ def _evidence_quality(items: list[dict]) -> dict:
     unknown = 0
     for item in items[:200]:
         label = item.get("evidence")
-        if label in counts:
+        if isinstance(label, str) and label in counts:
             counts[label] += 1
         else:
             unknown += 1
@@ -58,7 +59,8 @@ def _forecast_calibration(trials: list[dict]) -> dict:
         confidence = item.get("confidence")
         outcome = item.get("outcome")
         if (isinstance(confidence, (int, float)) and not isinstance(confidence, bool)
-                and 0 <= confidence <= 1 and outcome in {"matched", "not_matched"}):
+                and math.isfinite(confidence) and 0 <= confidence <= 1
+                and isinstance(outcome, str) and outcome in {"matched", "not_matched"}):
             valid.append((float(confidence), outcome == "matched"))
     if not valid:
         return {"eligible_trials": 0, "brier_score": None, "mean_confidence": None}
