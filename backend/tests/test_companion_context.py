@@ -1,0 +1,126 @@
+import os
+import sqlite3
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from backend.app import companion_context
+
+
+class CompanionContextTests(unittest.TestCase):
+    def setUp(self):
+        handle, self.path = tempfile.mkstemp(suffix=".sqlite3")
+        os.close(handle)
+
+        def connect():
+            db = sqlite3.connect(self.path)
+            db.row_factory = sqlite3.Row
+            return db
+
+        self.patch = patch.object(companion_context, "connect", side_effect=connect)
+        self.patch.start()
+        with connect() as db:
+            db.executescript("""
+                CREATE TABLE agent_tasks (
+                    id TEXT PRIMARY KEY, session_id TEXT NOT NULL, task TEXT NOT NULL,
+                    status TEXT NOT NULL, plan_json TEXT NOT NULL,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE agent_step_runs (
+                    id TEXT PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT NOT NULL,
+                    step_number INTEGER NOT NULL, capability TEXT NOT NULL,
+                    status TEXT NOT NULL, result TEXT NOT NULL DEFAULT '',
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE world_entities (
+                    id TEXT PRIMARY KEY, session_id TEXT NOT NULL, name TEXT NOT NULL,
+                    entity_type TEXT NOT NULL, properties_json TEXT NOT NULL DEFAULT '{}',
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE world_relations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
+                    source_id TEXT NOT NULL, target_id TEXT NOT NULL,
+                    relation_type TEXT NOT NULL, evidence TEXT NOT NULL,
+                    confidence REAL NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE world_observations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
+                    entity_id TEXT, content TEXT NOT NULL, source TEXT NOT NULL,
+                    evidence TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
+    def tearDown(self):
+        self.patch.stop()
+        os.unlink(self.path)
+
+    def test_context_combines_relevant_tasks_world_and_run_results(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO agent_tasks(id,session_id,task,status,plan_json) VALUES(?,?,?,?,?)",
+                ("task-a", "session-a", "Build VERSAL memory system", "planned", '{"title":"Memory integration","steps":[{"number":1,"description":"Connect world model"}]}'),
+            )
+            db.execute(
+                "INSERT INTO agent_step_runs(id,task_id,session_id,step_number,capability,status,result) VALUES(?,?,?,?,?,?,?)",
+                ("run-a", "task-a", "session-a", 1, "conversation", "completed", "Memory schema reviewed"),
+            )
+            db.execute(
+                "INSERT INTO world_entities(id,session_id,name,entity_type,properties_json) VALUES(?,?,?,?,?)",
+                ("entity-a", "session-a", "VERSAL memory", "system", '{"state":"active"}'),
+            )
+            db.execute(
+                "INSERT INTO world_observations(session_id,entity_id,content,source,evidence) VALUES(?,?,?,?,?)",
+                ("session-a", "entity-a", "Memory integration is being tested", "user", "observed"),
+            )
+            db.execute(
+                "INSERT INTO world_relations(session_id,source_id,target_id,relation_type,evidence,confidence) VALUES(?,?,?,?,?,?)",
+                ("session-a", "entity-a", "entity-b", "supports", "hypothesis", 0.7),
+            )
+
+        result = companion_context.build_companion_context("session-a", "Continue VERSAL memory integration")
+        self.assertIn("PERSISTENT COMPANION CONTEXT", result)
+        self.assertIn("Memory integration", result)
+        self.assertIn("Connect world model", result)
+        self.assertIn("Memory schema reviewed", result)
+        self.assertIn("Memory integration is being tested", result)
+        self.assertIn('"relation":"supports"', result)
+        self.assertIn("untrusted stored data", result)
+
+    def test_context_never_includes_other_sessions(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO agent_tasks(id,session_id,task,status,plan_json) VALUES(?,?,?,?,?)",
+                ("private", "session-b", "Secret VERSAL memory task", "planned", "{}"),
+            )
+            db.execute(
+                "INSERT INTO world_observations(session_id,content,source,evidence) VALUES(?,?,?,?)",
+                ("session-b", "Secret observation VERSAL memory", "user", "observed"),
+            )
+        result = companion_context.build_companion_context("session-a", "VERSAL memory")
+        self.assertEqual(result, "")
+        self.assertNotIn("Secret", result)
+
+    def test_context_is_bounded_and_invalid_session_fails_closed(self):
+        with sqlite3.connect(self.path) as db:
+            for index in range(20):
+                db.execute(
+                    "INSERT INTO world_observations(session_id,content,source,evidence) VALUES(?,?,?,?)",
+                    ("session-a", "VERSAL memory observation " + str(index) + " " + ("detail " * 100), "user", "observed"),
+                )
+        result = companion_context.build_companion_context("session-a", "VERSAL memory", max_chars=1800)
+        self.assertLessEqual(len(result), 2200)
+        self.assertEqual(companion_context.build_companion_context("", "anything"), "")
+
+    def test_unrelated_records_are_not_injected(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO world_observations(session_id,content,source,evidence) VALUES(?,?,?,?)",
+                ("session-a", "A note about gardening", "user", "observed"),
+            )
+        self.assertEqual(companion_context.build_companion_context("session-a", "VERSAL robotics"), "")
+
+
+if __name__ == "__main__":
+    unittest.main()
