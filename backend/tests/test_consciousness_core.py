@@ -202,7 +202,7 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
         }]}
         normalized = _normalize_longitudinal_analysis(report, evidence_index, evidence_dates, set(), {}, set())
         signal = normalized["interest_signals"][0]
-        self.assertEqual(signal["classification"], "long_term_confirmed")
+        self.assertEqual(signal["classification"], "long_term_pattern")
         self.assertEqual(signal["evidence_record_ids"], ["r1", "r2", "r3"])
         self.assertEqual(signal["evidence_span_days"], 35)
 
