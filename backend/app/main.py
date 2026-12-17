@@ -73,6 +73,7 @@ from .device_fabric import router as device_fabric_router
 from .device_registry import router as device_registry_router, init_device_registry_db
 from .ecosystem_hub import router as ecosystem_router
 from .proactive_dialogue import router as proactive_dialogue_router
+from .companion_cycle import router as companion_cycle_router
 from .mind_forge import router as mind_forge_router, init_mind_forge_db
 from .research_cycle import router as research_cycle_router
 from .reasoning_lab import router as reasoning_lab_router
@@ -221,6 +222,7 @@ app.include_router(device_fabric_router)
 app.include_router(device_registry_router)
 app.include_router(ecosystem_router)
 app.include_router(proactive_dialogue_router)
+app.include_router(companion_cycle_router)
 app.include_router(mind_forge_router)
 app.include_router(research_cycle_router)
 app.include_router(reasoning_lab_router)
