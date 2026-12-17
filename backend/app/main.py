@@ -86,6 +86,7 @@ from .file_library import router as file_library_router, init_file_library_db, s
 from .unified_core import router as unified_core_router, build_unified_core_guidance
 from .companion_context import build_companion_context
 from .companion_persona import build_companion_persona_guidance
+from .self_awareness_benchmark import router as self_awareness_router
 
 logger = logging.getLogger(__name__)
 
@@ -212,6 +213,7 @@ app.include_router(advanced_intelligence_router)
 app.include_router(cognitive_core_router)
 app.include_router(intelligence_hub_router)
 app.include_router(consciousness_router)
+app.include_router(self_awareness_router)
 app.include_router(cognitive_council_router)
 app.include_router(model_hub_router)
 app.include_router(omni_intelligence_router)
