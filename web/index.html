@@ -353,6 +353,21 @@ profit = price * units - cost</textarea><small>По одной формуле в
     <select id="consciousnessForecastHorizon" aria-label="Горизонт прогноза"><option value="short">Ближайшее время</option><option value="medium" selected>Среднесрочный</option><option value="long">Долгосрочный</option></select>
     <button id="runConsciousnessForecast" type="button">◎ Оценить возможные последствия</button>
     <div id="consciousnessForecastReport" class="consciousness-report" aria-live="polite"></div>
+    <div class="consciousness-entry" aria-label="Проверка точности прогноза">
+     <strong>Проверить прогноз по фактическому результату</strong>
+     <p class="consciousness-note">Выбери ранее сохранённый прогноз. Оценивай его только после появления результата; запись не меняет исходный прогноз.</p>
+     <select id="consciousnessForecastToEvaluate" aria-label="Сохранённый прогноз для проверки"><option value="">Загрузка прогнозов…</option></select>
+     <select id="consciousnessForecastOutcomeStatus" aria-label="Насколько прогноз совпал с результатом">
+      <option value="matched">Совпал</option>
+      <option value="partially_matched">Совпал частично</option>
+      <option value="not_matched">Не совпал</option>
+      <option value="inconclusive">Пока нельзя определить</option>
+     </select>
+     <textarea id="consciousnessForecastObservedOutcome" maxlength="1500" placeholder="Что произошло в действительности? Обязательное поле."></textarea>
+     <textarea id="consciousnessForecastEvidenceNote" maxlength="1000" placeholder="На чём основана оценка (необязательно)"></textarea>
+     <button id="saveConsciousnessForecastEvaluation" type="button">Сохранить результат проверки</button>
+     <p id="consciousnessForecastEvaluationStatus" class="consciousness-note" role="status" aria-live="polite"></p>
+    </div>
     <h4>Саморазвитие и проверка</h4>
     <p class="consciousness-note">Запуск проверяет фильтр безопасных улучшений и анализирует текущий диалог. Предложения не включаются автоматически.</p>
     <div class="consciousness-actions">
@@ -648,6 +663,6 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
 <script src="cognitive-horizons.js?v=1"></script><script src="omni-intelligence.js?v=1"></script><script src="account-auth.js?v=2"></script><script src="versal-modules.js?v=7"></script><script src="./evolution-engine.js?v=7"></script><script src="scientific-lab.js?v=2"></script><script src="autonomous-research.js?v=2"></script><script src="device-compatibility.js?v=4"></script>
 <script src="versal-universe-v70.js?v=15"></script>
 <script type="module" src="versal-avatar-3d-v90.js?v=43"></script>
-<script src="consciousness.js?v=6"></script>
+<script src="consciousness.js?v=7"></script>
 <script src="file-intelligence.js?v=6"></script>
 </body></html>
