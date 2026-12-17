@@ -1,0 +1,120 @@
+import json
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from fastapi import HTTPException
+
+from backend.app import companion_cycle
+
+
+class CompanionCycleTests(unittest.TestCase):
+    def _client(self, payload):
+        return SimpleNamespace(responses=SimpleNamespace(create=lambda **kwargs: SimpleNamespace(
+            output_text=json.dumps(payload, ensure_ascii=False)
+        )))
+
+    def test_integrates_context_goals_plan_and_verification_without_side_effects(self):
+        payload = {
+            "understanding": {
+                "intent": "Развивать VERSAL.",
+                "desired_outcome": "Проверенный интегрированный компаньон.",
+                "constraints": ["iPhone", "Без скрытых действий"],
+            },
+            "memory": {
+                "relevant_context": "Ранее создана система задач.",
+                "facts_used": ["В сессии есть активная задача."],
+            },
+            "goal_alignment": "Соответствует активной цели.",
+            "plan": [{
+                "description": "Проверить интеграцию.",
+                "deliverable": "Результаты тестов.",
+                "capability": "research",
+                "requires_confirmation": False,
+            }],
+            "verification": {
+                "success_criteria": ["Все тесты проходят."],
+                "checks": ["Проверить endpoint."],
+            },
+            "uncertainties": ["Нужна проверка production."],
+            "clarifying_question": "",
+            "tone": "encouraging",
+            "confidence": "high",
+            "reason": "Есть подтверждённая задача.",
+        }
+        with patch.object(companion_cycle, "client", self._client(payload)), patch.object(
+            companion_cycle, "build_companion_context", return_value="verified session context"
+        ) as context_builder, patch.object(
+            companion_cycle, "_owner_signals", return_value=(["steps"], [{"title": "VERSAL"}])
+        ):
+            result = companion_cycle.run_companion_cycle(
+                companion_cycle.CompanionCycleIn(
+                    message="Продолжай разработку VERSAL.",
+                    session_id="u1.owner.nonce.signature",
+                    focus="Проверить интеграцию",
+                ),
+                principal={"type": "user", "user_id": "owner"},
+            )
+        self.assertEqual(result["engine"], "VERSAL INTEGRATED COMPANION CYCLE 4")
+        self.assertEqual(result["understanding"]["intent"], "Развивать VERSAL.")
+        self.assertEqual(result["plan"][0]["capability"], "research")
+        self.assertEqual(result["verification"]["success_criteria"], ["Все тесты проходят."])
+        self.assertEqual(result["owner_goals_considered"], 1)
+        self.assertTrue(result["session_context_used"])
+        self.assertFalse(result["auto_executed"])
+        self.assertFalse(result["memory_written"])
+        self.assertFalse(result["tasks_created"])
+        context_builder.assert_called_once_with("u1.owner.nonce.signature", "Проверить интеграцию")
+
+    def test_output_is_bounded_and_untrusted_fields_are_sanitized(self):
+        payload = {
+            "understanding": {"constraints": ["x", "x", 12, "y", "z", "w", "overflow"]},
+            "plan": [
+                {"description": "A", "capability": "root_shell", "requires_confirmation": "false"},
+                {"description": "B", "capability": "research", "requires_confirmation": True},
+                {"description": "C", "capability": "images"},
+                {"description": "D", "capability": "research"},
+            ],
+            "tone": "possessive",
+            "confidence": "certain",
+            "uncertainties": ["a", "a", "b", "c", "d", "e"],
+        }
+        with patch.object(companion_cycle, "client", self._client(payload)), patch.object(
+            companion_cycle, "build_companion_context", return_value=""
+        ), patch.object(companion_cycle, "_owner_signals", return_value=([], [])):
+            result = companion_cycle.run_companion_cycle(
+                companion_cycle.CompanionCycleIn(message="Проверь проект VERSAL.", session_id="service-session"),
+                principal={"type": "service"},
+            )
+        self.assertEqual(len(result["plan"]), 3)
+        self.assertEqual(result["plan"][0]["capability"], "conversation")
+        self.assertFalse(result["plan"][0]["requires_confirmation"])
+        self.assertTrue(result["plan"][1]["requires_confirmation"])
+        self.assertEqual(result["tone"], "calm")
+        self.assertEqual(result["confidence"], "low")
+        self.assertEqual(result["uncertainties"], ["a", "b", "c", "d"])
+
+    def test_invalid_json_returns_502(self):
+        fake = SimpleNamespace(responses=SimpleNamespace(create=lambda **kwargs: SimpleNamespace(output_text="not json")))
+        with patch.object(companion_cycle, "client", fake), patch.object(
+            companion_cycle, "build_companion_context", return_value=""
+        ), patch.object(companion_cycle, "_owner_signals", return_value=([], [])):
+            with self.assertRaises(HTTPException) as raised:
+                companion_cycle.run_companion_cycle(
+                    companion_cycle.CompanionCycleIn(message="Продолжи проект.", session_id="service-session"),
+                    principal={"type": "service"},
+                )
+        self.assertEqual(raised.exception.status_code, 502)
+
+    def test_missing_provider_returns_503(self):
+        with patch.object(companion_cycle, "client", None):
+            with self.assertRaises(HTTPException) as raised:
+                companion_cycle.run_companion_cycle(
+                    companion_cycle.CompanionCycleIn(message="Продолжи проект.", session_id="service-session"),
+                    principal={"type": "service"},
+                )
+        self.assertEqual(raised.exception.status_code, 503)
+
+
+if __name__ == "__main__":
+    unittest.main()
