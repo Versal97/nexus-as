@@ -160,6 +160,42 @@ class CompanionCycleTests(unittest.TestCase):
         self.assertFalse(result["plan"][0]["requires_confirmation"])
         self.assertEqual(result["plan"][0]["confirmation_reason"], "")
 
+    def test_memory_provenance_reports_evidence_without_claiming_truth(self):
+        context = (
+            "PERSISTENT COMPANION CONTEXT — VERIFIED SESSION DATA\n"
+            + json.dumps({
+                "tasks": [{"id": "t1"}],
+                "recent_step_results": [{"status": "completed"}],
+                "world_entities": [{"id": "e1"}],
+                "world_observations": [
+                    {"evidence": "observed"}, {"evidence": "hypothesis"},
+                    {"evidence": "observed"}, {"evidence": "assumption"},
+                ],
+                "world_relations": [
+                    {"evidence": "source_supported"}, {"evidence": "hypothesis"},
+                ],
+            })
+        )
+        result = companion_cycle._memory_provenance(context)
+        self.assertEqual(result["scope"], "current_verified_session_only")
+        self.assertEqual(result["record_counts"]["tasks"], 1)
+        self.assertEqual(result["record_counts"]["observations"], 4)
+        self.assertEqual(result["observation_evidence_counts"], {
+            "observed": 2, "hypothesis": 1, "assumption": 1,
+        })
+        self.assertEqual(result["relation_evidence_counts"], {
+            "source_supported": 1, "hypothesis": 1,
+        })
+        self.assertFalse(result["facts_independently_verified"])
+
+    def test_memory_provenance_fails_closed_for_empty_or_malformed_context(self):
+        empty = companion_cycle._memory_provenance("")
+        malformed = companion_cycle._memory_provenance("not-json")
+        self.assertEqual(empty["scope"], "no_persistent_context")
+        self.assertEqual(malformed["scope"], "context_unavailable_or_unparseable")
+        self.assertFalse(empty["facts_independently_verified"])
+        self.assertFalse(malformed["facts_independently_verified"])
+
     def test_invalid_json_returns_502(self):
         fake = SimpleNamespace(responses=SimpleNamespace(create=lambda **kwargs: SimpleNamespace(output_text="not json")))
         with patch.object(companion_cycle, "client", fake), patch.object(

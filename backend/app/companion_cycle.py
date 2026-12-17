@@ -83,6 +83,53 @@ def _object(raw):
     return value
 
 
+def _memory_provenance(context):
+    """Summarize evidence labels for retrieved records without asserting truth."""
+    empty = {
+        "record_counts": {"tasks": 0, "step_results": 0, "world_entities": 0, "observations": 0, "relations": 0},
+        "observation_evidence_counts": {},
+        "relation_evidence_counts": {},
+        "facts_independently_verified": False,
+    }
+    if not isinstance(context, str) or not context:
+        return {"scope": "no_persistent_context", **empty}
+    try:
+        _, encoded = context.split("\n", 1)
+        payload = json.loads(encoded)
+        if not isinstance(payload, dict):
+            raise ValueError("invalid_context")
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return {"scope": "context_unavailable_or_unparseable", **empty}
+
+    def count_records(key):
+        value = payload.get(key, [])
+        return len(value) if isinstance(value, list) else 0
+
+    def count_evidence(key):
+        counts = {}
+        records = payload.get(key, [])
+        for record in records if isinstance(records, list) else []:
+            if isinstance(record, dict):
+                label = record.get("evidence")
+                if isinstance(label, str) and label:
+                    counts[label] = counts.get(label, 0) + 1
+        return counts
+
+    return {
+        "scope": "current_verified_session_only",
+        "record_counts": {
+            "tasks": count_records("tasks"),
+            "step_results": count_records("recent_step_results"),
+            "world_entities": count_records("world_entities"),
+            "observations": count_records("world_observations"),
+            "relations": count_records("world_relations"),
+        },
+        "observation_evidence_counts": count_evidence("world_observations"),
+        "relation_evidence_counts": count_evidence("world_relations"),
+        "facts_independently_verified": False,
+    }
+
+
 def _steps(value):
     if not isinstance(value, list):
         return []
@@ -225,6 +272,9 @@ def run_companion_cycle(body: CompanionCycleIn, principal: dict = Depends(auth))
         "memory": {
             "relevant_context": _text(memory.get("relevant_context"), 700),
             "facts_used": _items(memory.get("facts_used"), 5, 300),
+            "provenance": _memory_provenance(session_context),
+            "facts_used_are_model_selected": True,
+            "grounding_status": "not_independently_verified",
         },
         "goal_alignment": _text(result.get("goal_alignment"), 500),
         "plan": _steps(result.get("plan")),
