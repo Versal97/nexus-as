@@ -22,7 +22,7 @@ from PIL import Image, ImageOps
 from .config import OPENAI_API_KEY, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY, DB_PATH, FAL_KEY, ELEVENLABS_API_KEY
 from .config import TURSO_DATABASE_URL, TURSO_AUTH_TOKEN
 from .provider_errors import provider_error_detail
-from .security import auth, backup_auth, router as identity_router, init_identity_db, create_signed_session_id
+from .security import auth, backup_auth, router as identity_router, init_identity_db, create_signed_session_id, verify_signed_session_id
 from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories, select_relevant_history
 from .dialogue_intelligence import build_dialogue_guidance, augment_history_with_semantic_context
@@ -83,6 +83,7 @@ from .answer_verification import review_answer, verification_note
 from .document_extractors import extract_tabular_or_presentation_text, extract_zip_members, extract_docx_text
 from .file_library import router as file_library_router, init_file_library_db, save_file_record
 from .unified_core import router as unified_core_router, build_unified_core_guidance
+from .companion_context import build_companion_context
 
 logger = logging.getLogger(__name__)
 
@@ -645,6 +646,8 @@ async def chat(request: Request, principal: dict = Depends(auth)):
             body = ChatIn.model_validate_json(raw_payload)
         except Exception as exc:
             raise HTTPException(400, "Некорректные параметры сообщения.") from exc
+        if principal.get("type") == "user" and not verify_signed_session_id(body.session_id, principal["user_id"]):
+            raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.")
         incoming_files = form.getlist("files")
         if len(incoming_files) > 5:
             raise HTTPException(413, "В одном сообщении можно отправить не более 5 файлов.")
@@ -713,6 +716,8 @@ async def chat(request: Request, principal: dict = Depends(auth)):
             body = ChatIn.model_validate(await request.json())
         except Exception as exc:
             raise HTTPException(400, "Некорректные параметры сообщения.") from exc
+        if principal.get("type") == "user" and not verify_signed_session_id(body.session_id, principal["user_id"]):
+            raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.")
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     profile_session_id = (
@@ -784,6 +789,12 @@ async def chat(request: Request, principal: dict = Depends(auth)):
         instructions += "\n\nМОДЕЛЬ НЕПРЕРЫВНОСТИ VERSAL НЕ ДОСТУПНА: не выдумывай сохранённые цели или опыт."
     if body.project_id:
         instructions += "\n\n" + build_project_context(body.project_id, body.session_id)
+    try:
+        persistent_context = build_companion_context(body.session_id, body.message)
+        if persistent_context:
+            instructions += "\n\n" + persistent_context
+    except Exception as exc:
+        logger.warning("VERSAL persistent companion context unavailable: %s", type(exc).__name__)
     if body.include_runtime_diagnostics:
         try:
             brain_snapshot = brain_status(session_id=body.session_id)
