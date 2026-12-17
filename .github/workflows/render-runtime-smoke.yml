@@ -638,6 +638,10 @@ jobs:
               if provider_state == "missing" and item.get("status") != "partial":
                   raise SystemExit("Missing provider must be reported as partial: " + capability)
 
+          print("PASS: Render is reachable; authenticated registry and all required routes are present.")
+          print("Provider keys are reported separately from live connectivity and credit availability.")
+          '
+
           self_awareness_status="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
             -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
             -H "Accept: application/json" \
@@ -665,7 +669,4 @@ jobs:
           assert payload.get("model_weights_changed") is False, payload
           assert payload.get("automatic_self_modification") is False, payload
           print("PASS: live owner-scoped self-model audit returns all eight functional invariants.")
-          '
-          print("PASS: Render is reachable; authenticated registry and all required routes are present.")
-          print("Provider keys are reported separately from live connectivity and credit availability.")
           '
