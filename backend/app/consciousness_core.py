@@ -140,7 +140,7 @@ def build_consciousness_state(owner_id: str, goals, experiences):
         goal.setdefault("next_step", "")
     return {
         "name": "VERSAL FUNCTIONAL SELF-MODEL",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "mode": "bounded_operational_self_model",
         "subjective_consciousness": "not_established",
         "owner_scope": "isolated",
@@ -157,6 +157,11 @@ def build_consciousness_state(owner_id: str, goals, experiences):
             "scenario_forecasting": True,
             "human_reviewed_self_improvement": True,
             "metacognitive_chat_protocol": True,
+            "functional_self_model": True,
+            "per_request_inner_state_snapshot": True,
+            "evidence_inference_unknown_separation": True,
+            "structured_self_reflection": True,
+            "persistent_subjective_awareness": False,
             "world_model": "model_based_on_available_context_and_tools",
             "subjective_feelings": False,
             "autonomous_weight_training": False,
