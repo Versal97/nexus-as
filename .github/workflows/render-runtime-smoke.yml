@@ -202,24 +202,21 @@ jobs:
           print("PASS: live HyperMemory route, schema and session isolation status.")
           '
 
-          meta_learning_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+          meta_learning_code="$(curl --silent --show-error --retry 3 --retry-all-errors --retry-delay 5 --retry-max-time 30 \
+            -o /tmp/versal-meta-learning.json -w "%{http_code}" \
             -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
             -H "Accept: application/json" \
-            "$base_url/v1/meta-learning/status?session_id=versal-runtime-smoke")"
-
-          printf '%s' "$meta_learning_json" | python -c '
+            "$base_url/v1/meta-learning/status?session_id=versal-runtime-smoke" || true)"
+          test "$meta_learning_code" = "403" || {
+            echo "Expected service-token access to owner-scoped Meta-Learning to be rejected with HTTP 403; got $meta_learning_code."
+            cat /tmp/versal-meta-learning.json
+            exit 1
+          }
+          printf '%s' "$(cat /tmp/versal-meta-learning.json)" | python -c '
           import json, sys
           payload = json.load(sys.stdin)
-          assert payload.get("engine") == "VERSAL META-LEARNING", payload
-          assert payload.get("version") == "1.1.0", payload
-          assert payload.get("state") == "ready", payload
-          assert isinstance(payload.get("observations"), int), payload
-          assert isinstance(payload.get("strategies"), int), payload
-          assert payload.get("uses_aggregate_metrics_only") is True, payload
-          assert payload.get("uncertainty_aware_ranking") is True, payload
-          assert payload.get("updates_model_weights") is False, payload
-          assert payload.get("automatic_promotion") is False, payload
-          print("PASS: live Meta-Learning route, metric-only inputs and human promotion boundary.")
+          assert payload.get("detail") == "Для Meta-Learning требуется пользовательская учётная запись.", payload
+          print("PASS: Meta-Learning correctly rejects service tokens and preserves account-owner isolation.")
           '
 
           training_data_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
