@@ -112,6 +112,17 @@ class CompanionCycleTests(unittest.TestCase):
         self.assertFalse(result["auto_executed"])
         self.assertFalse(result["memory_written"])
 
+    def test_self_model_rejects_non_string_inner_state_mode(self):
+        payload = {"inner_state": {"interaction_mode": ["planning"]}}
+        with patch.object(companion_cycle, "client", self._client(payload)), patch.object(
+            companion_cycle, "build_companion_context", return_value=""
+        ), patch.object(companion_cycle, "_owner_signals", return_value=([], [])):
+            result = companion_cycle.run_companion_cycle(
+                companion_cycle.CompanionCycleIn(message="Проверь состояние.", session_id="service-session"),
+                principal={"type": "service"},
+            )
+        self.assertEqual(result["inner_state"]["interaction_mode"], "reasoning")
+
     def test_output_is_bounded_and_untrusted_fields_are_sanitized(self):
         payload = {
             "understanding": {"constraints": ["x", "x", 12, "y", "z", "w", "overflow"]},
