@@ -42,19 +42,31 @@ class RecommendationIn(BaseModel):
     baseline_strategy_id: str | None = Field(default=None, max_length=48)
 
 
+def _owner_id(principal: dict) -> str:
+    if principal.get("type") == "user" and principal.get("user_id"):
+        return "user:" + str(principal["user_id"])
+    raise HTTPException(403, "Для Meta-Learning требуется пользовательская учётная запись.")
+
+
 def init_meta_learning_db():
     with connect() as db:
         db.execute("""CREATE TABLE IF NOT EXISTS meta_learning_observations(
             id TEXT PRIMARY KEY,session_id TEXT NOT NULL,strategy_id TEXT NOT NULL,
             scores_json TEXT NOT NULL,sample_count INTEGER NOT NULL,evaluation_source TEXT NOT NULL,
-            dataset_fingerprint TEXT,evaluation_batch_id TEXT,created_at TEXT NOT NULL)""")
+            dataset_fingerprint TEXT,evaluation_batch_id TEXT,created_at TEXT NOT NULL,
+            owner_id TEXT NOT NULL DEFAULT 'legacy-unassigned')""")
         columns = {row["name"] for row in db.execute("PRAGMA table_info(meta_learning_observations)").fetchall()}
         if "evaluation_batch_id" not in columns:
             db.execute("ALTER TABLE meta_learning_observations ADD COLUMN evaluation_batch_id TEXT")
-        db.execute("CREATE INDEX IF NOT EXISTS meta_learning_session_strategy ON meta_learning_observations(session_id,strategy_id,created_at)")
+        if "owner_id" not in columns:
+            # Historical rows cannot safely be attributed to an account. Keep them
+            # quarantined under a non-user owner rather than exposing shared data.
+            db.execute("ALTER TABLE meta_learning_observations ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'legacy-unassigned'")
+        db.execute("CREATE INDEX IF NOT EXISTS meta_learning_owner_session_strategy ON meta_learning_observations(owner_id,session_id,strategy_id,created_at)")
 
 
-def record_observation(body: LearningObservationIn):
+def record_observation(body: LearningObservationIn, principal: dict):
+    owner_id = _owner_id(principal)
     strategy = body.strategy_id.strip().casefold()
     if not _STRATEGY.fullmatch(strategy):
         raise HTTPException(422, "Недопустимый идентификатор стратегии.")
@@ -68,9 +80,9 @@ def record_observation(body: LearningObservationIn):
     created = datetime.now(timezone.utc).isoformat()
     with connect() as db:
         db.execute(
-            "INSERT INTO meta_learning_observations(id,session_id,strategy_id,scores_json,sample_count,evaluation_source,dataset_fingerprint,evaluation_batch_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO meta_learning_observations(id,session_id,strategy_id,scores_json,sample_count,evaluation_source,dataset_fingerprint,evaluation_batch_id,created_at,owner_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
             (record_id, body.session_id, strategy, json.dumps(scores, sort_keys=True),
-             body.sample_count, body.evaluation_source, body.dataset_fingerprint, body.evaluation_batch_id, created),
+             body.sample_count, body.evaluation_source, body.dataset_fingerprint, body.evaluation_batch_id, created, owner_id),
         )
     return {
         "id": record_id, "recorded": True, "strategy_id": strategy,
@@ -153,12 +165,13 @@ def _paired_comparison(rows, candidate_id: str, baseline_id: str) -> dict:
     }
 
 
-def recommend_strategy(body: RecommendationIn):
+def recommend_strategy(body: RecommendationIn, principal: dict):
+    owner_id = _owner_id(principal)
     with connect() as db:
         rows = db.execute(
             "SELECT strategy_id,scores_json,sample_count,evaluation_source,dataset_fingerprint,evaluation_batch_id,created_at "
-            "FROM meta_learning_observations WHERE session_id=? ORDER BY created_at DESC LIMIT 1000",
-            (body.session_id,),
+            "FROM meta_learning_observations WHERE owner_id=? AND session_id=? ORDER BY created_at DESC LIMIT 1000",
+            (owner_id, body.session_id),
         ).fetchall()
 
     aggregates = defaultdict(lambda: {
@@ -268,22 +281,24 @@ def recommend_strategy(body: RecommendationIn):
     }
 
 
-@router.post("/observations", dependencies=[Depends(auth)])
-def add_observation(body: LearningObservationIn):
-    return record_observation(body)
+@router.post("/observations")
+def add_observation(body: LearningObservationIn, principal: dict = Depends(auth)):
+    return record_observation(body, principal)
 
 
-@router.post("/recommendation", dependencies=[Depends(auth)])
-def get_recommendation(body: RecommendationIn):
-    return recommend_strategy(body)
+@router.post("/recommendation")
+def get_recommendation(body: RecommendationIn, principal: dict = Depends(auth)):
+    return recommend_strategy(body, principal)
 
 
-@router.get("/status", dependencies=[Depends(auth)])
-def meta_learning_status(session_id: str = Query(default="default", min_length=1, max_length=128)):
+@router.get("/status")
+def meta_learning_status(session_id: str = Query(default="default", min_length=1, max_length=128),
+                         principal: dict = Depends(auth)):
+    owner_id = _owner_id(principal)
     with connect() as db:
         row = db.execute(
             "SELECT COUNT(*) AS observations,COUNT(DISTINCT strategy_id) AS strategies "
-            "FROM meta_learning_observations WHERE session_id=?", (session_id,)
+            "FROM meta_learning_observations WHERE owner_id=? AND session_id=?", (owner_id, session_id),
         ).fetchone()
     return {
         "engine": "VERSAL META-LEARNING", "version": "1.1.0", "state": "ready",
