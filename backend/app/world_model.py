@@ -504,7 +504,7 @@ def add_temporal_fact(body: TemporalFactIn):
             }
         overlaps = db.execute(
             "SELECT * FROM world_facts WHERE session_id = ? AND fact_key = ? "
-            "AND status IN ('active', 'conflict') AND (valid_to IS NULL OR valid_to > ?) "
+            "AND status IN ('active', 'conflict', 'confirmed') AND (valid_to IS NULL OR valid_to > ?) "
             "AND (? IS NULL OR valid_from < ?)",
             (body.session_id, fact_key, valid_from, valid_to, valid_to),
         ).fetchall()
