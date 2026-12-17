@@ -298,6 +298,9 @@ def run_companion_cycle(body: CompanionCycleIn, principal: dict = Depends(auth))
 
     tone = result.get("tone")
     confidence = result.get("confidence")
+    interaction_mode = inner_state.get("interaction_mode")
+    if not isinstance(interaction_mode, str) or interaction_mode not in {"listening", "reasoning", "planning", "verifying"}:
+        interaction_mode = "reasoning"
     return {
         "engine": "VERSAL INTEGRATED COMPANION CYCLE 5 — SELF-MODEL",
         "self_model": {
@@ -312,7 +315,7 @@ def run_companion_cycle(body: CompanionCycleIn, principal: dict = Depends(auth))
             "attention": _text(inner_state.get("attention"), 200),
             "priority": _text(inner_state.get("priority"), 200),
             "uncertainty": _text(inner_state.get("uncertainty"), 250),
-            "interaction_mode": inner_state.get("interaction_mode") if inner_state.get("interaction_mode") in {"listening", "reasoning", "planning", "verifying"} else "reasoning",
+            "interaction_mode": interaction_mode,
             "scope": "current_request_only",
         },
         "metacognition": {
