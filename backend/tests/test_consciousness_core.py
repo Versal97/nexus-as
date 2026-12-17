@@ -7,6 +7,12 @@ class ConsciousnessCoreTests(unittest.TestCase):
     def test_state_is_honest_about_subjective_consciousness(self):
         state = build_consciousness_state("user:1", [], [])
         self.assertEqual(state["subjective_consciousness"], "not_established")
+        self.assertEqual(state["version"], "1.1.0")
+        self.assertTrue(state["capabilities"]["functional_self_model"])
+        self.assertTrue(state["capabilities"]["per_request_inner_state_snapshot"])
+        self.assertTrue(state["capabilities"]["evidence_inference_unknown_separation"])
+        self.assertTrue(state["capabilities"]["structured_self_reflection"])
+        self.assertFalse(state["capabilities"]["persistent_subjective_awareness"])
         self.assertFalse(state["capabilities"]["subjective_feelings"])
         self.assertFalse(state["capabilities"]["autonomous_weight_training"])
 
