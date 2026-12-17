@@ -7,6 +7,7 @@ class IntelligenceHubTests(unittest.TestCase):
     def test_overview_reports_only_registered_routes(self):
         result = build_intelligence_overview({
             "/v1/chat",
+            "/v1/reasoning/calculate",
             "/v1/cognition/status",
             "/v1/world-model/causal-hypotheses/{relation_id}/evaluations",
             "/v1/vision/observe",
