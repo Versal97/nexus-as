@@ -136,6 +136,7 @@ class MetaLearningTests(unittest.TestCase):
  def test_existing_meta_learning_database_migrates_batch_column(self):
   with sqlite3.connect(self.path) as db:
    db.execute("ALTER TABLE meta_learning_observations DROP COLUMN evaluation_batch_id")
+   db.execute("DROP INDEX IF EXISTS meta_learning_owner_session_strategy")
    db.execute("ALTER TABLE meta_learning_observations DROP COLUMN owner_id")
   meta_learning.init_meta_learning_db()
   with sqlite3.connect(self.path) as db:
