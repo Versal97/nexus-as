@@ -145,5 +145,31 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
 
 
 
+    def test_goal_timeline_preserves_changes_and_is_owner_scoped(self):
+        from backend.app.consciousness_core import (
+            GoalIn, GoalUpdateIn, create_goal, update_goal, consciousness_timeline,
+        )
+        owner = {"type": "user", "user_id": "timeline-owner"}
+        other = {"type": "user", "user_id": "timeline-other"}
+        goal = create_goal(GoalIn(title="Развить устойчивую память"), owner)
+        update_goal(goal["id"], GoalUpdateIn(progress=40, next_step="Добавить историю"), owner)
+        update_goal(goal["id"], GoalUpdateIn(status="paused"), owner)
+        own_timeline = consciousness_timeline(principal=owner)
+        self.assertEqual(own_timeline["owner_scope"], "isolated")
+        self.assertEqual(len(own_timeline["events"]), 3)
+        self.assertEqual(own_timeline["events"][0]["kind"], "goal_updated")
+        self.assertEqual(own_timeline["events"][0]["status"], "paused")
+        self.assertIn("status", own_timeline["events"][0]["action"])
+        self.assertEqual(consciousness_timeline(principal=other)["events"], [])
+        self.assertFalse(own_timeline["inference_policy"]["interest_changes_auto_inferred"])
+
+    def test_timeline_limit_is_bounded(self):
+        from fastapi import HTTPException
+        from backend.app.consciousness_core import consciousness_timeline
+        with self.assertRaises(HTTPException):
+            consciousness_timeline(limit=0, principal={"type": "user", "user_id": "limit-owner"})
+
+
+
 if __name__ == "__main__":
     unittest.main()
