@@ -23,6 +23,8 @@ on:
       - "web/evolution-engine.js"
       - "backend/app/main.py"
       - "backend/app/cognitive_core.py"
+      - "backend/app/companion_cycle.py"
+      - "backend/app/companion_self_audit.py"
       - "backend/app/horizon_engine.py"
       - "backend/tests/test_cognitive_horizons.py"
       - "backend/app/horizon_workflows.py"
