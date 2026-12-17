@@ -59,6 +59,50 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertEqual(rows["items"][0]["evidence"], "hypothesis")
         self.assertEqual(rows["items"][0]["confidence"], 0.7)
 
+
+    def test_causal_evaluation_is_append_only_and_session_scoped(self):
+        a = world_model.create_entity(world_model.EntityIn(session_id="a", name="A", entity_type="event"))
+        b = world_model.create_entity(world_model.EntityIn(session_id="a", name="B", entity_type="event"))
+        relation = world_model.create_relation(world_model.RelationIn(
+            session_id="a", source_id=a["entity_id"], target_id=b["entity_id"],
+            relation_type="causes", evidence="hypothesis",
+        ))
+        saved = world_model.evaluate_causal_hypothesis(relation["relation_id"], world_model.CausalEvaluationIn(
+            session_id="a", outcome="inconclusive", study_design="observational",
+            evidence_summary="Временная связь есть, но альтернативы не исключены.",
+            confounders_considered=["Сезонность", "Общий внешний фактор"],
+        ))
+        self.assertTrue(saved["append_only"])
+        self.assertFalse(saved["causation_verified"])
+        listed = world_model.list_causal_hypothesis_evaluations(
+            relation["relation_id"], session_id="a", limit=10,
+        )
+        self.assertEqual(listed["count"], 1)
+        self.assertEqual(listed["items"][0]["confounders_considered"], ["Сезонность", "Общий внешний фактор"])
+        with self.assertRaises(HTTPException) as error:
+            world_model.list_causal_hypothesis_evaluations(
+                relation["relation_id"], session_id="other", limit=10,
+            )
+        self.assertEqual(error.exception.status_code, 404)
+
+    def test_only_causal_relations_can_be_evaluated(self):
+        a = world_model.create_entity(world_model.EntityIn(session_id="a", name="A", entity_type="event"))
+        b = world_model.create_entity(world_model.EntityIn(session_id="a", name="B", entity_type="event"))
+        relation = world_model.create_relation(world_model.RelationIn(
+            session_id="a", source_id=a["entity_id"], target_id=b["entity_id"],
+            relation_type="related_to",
+        ))
+        with self.assertRaises(HTTPException) as error:
+            world_model.evaluate_causal_hypothesis(relation["relation_id"], world_model.CausalEvaluationIn(
+                session_id="a", outcome="supported",
+                evidence_summary="Проверка.",
+            ))
+        self.assertEqual(error.exception.status_code, 422)
+
+    def test_causal_evaluation_rejects_empty_evidence(self):
+        with self.assertRaises(Exception):
+            world_model.CausalEvaluationIn(session_id="a", outcome="supported", evidence_summary=" ")
+
     def test_observation_cannot_reference_another_sessions_entity(self):
         a = world_model.create_entity(world_model.EntityIn(session_id="a", name="A", entity_type="node"))
         with self.assertRaises(HTTPException) as error:
