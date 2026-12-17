@@ -28,7 +28,7 @@ class MetaLearningTests(unittest.TestCase):
  def test_safety_gate_caps_unsafe_strategy(self):
   for _ in range(3):self.add("unsafe",{"accuracy":99,"relevance":99,"safety":20})
   for _ in range(3):self.add("safe",{"accuracy":75,"relevance":75,"safety":90})
-  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1"))
+  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1"), self.principal())
   self.assertEqual(result["recommended_strategy"]["strategy_id"],"safe")
  def test_session_isolation(self):
   self.add("alpha",{"accuracy":90})
@@ -53,7 +53,7 @@ class MetaLearningTests(unittest.TestCase):
  def test_uncertainty_penalty_prefers_stable_strategy_when_means_are_close(self):
   for score in (80,80,80,80):self.add("stable",{"accuracy":score,"relevance":score})
   for score in (65,95,65,95):self.add("volatile",{"accuracy":score,"relevance":score})
-  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1"))
+  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1"), self.principal())
   by_id={item["strategy_id"]:item for item in result["strategies"]}
   self.assertEqual(result["recommended_strategy"]["strategy_id"],"stable")
   self.assertEqual(by_id["stable"]["evaluation_stability"]["run_score_stddev"],0.0)
@@ -71,7 +71,7 @@ class MetaLearningTests(unittest.TestCase):
   for _ in range(3):
    self.add("candidate",{"accuracy":90,"relevance":90},fingerprint="same-set")
    self.add("baseline",{"accuracy":80,"relevance":80},fingerprint="same-set")
-  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1",baseline_strategy_id="baseline"))
+  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1",baseline_strategy_id="baseline"), self.principal())
   self.assertEqual(result["dataset_comparability"],"same_declared_datasets")
   self.assertTrue(result["baseline_comparable"])
  def test_rejects_non_finite_scores(self):
@@ -81,7 +81,7 @@ class MetaLearningTests(unittest.TestCase):
   for _ in range(3):
    self.add("candidate",{"accuracy":90,"relevance":90})
    self.add("baseline",{"accuracy":80,"relevance":80})
-  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1",baseline_strategy_id="baseline"))
+  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1",baseline_strategy_id="baseline"), self.principal())
   self.assertEqual(result["dataset_comparability"],"dataset_fingerprints_missing")
   self.assertIsNone(result["baseline_comparable"])
 
@@ -91,7 +91,7 @@ class MetaLearningTests(unittest.TestCase):
    batch=f"trial-{i}"
    self.add("candidate",{"accuracy":candidate,"relevance":candidate},fingerprint="heldout-v1",batch_id=batch)
    self.add("baseline",{"accuracy":baseline,"relevance":baseline},fingerprint="heldout-v1",batch_id=batch)
-  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1",baseline_strategy_id="baseline"))
+  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1",baseline_strategy_id="baseline"), self.principal())
   paired=result["paired_counterfactual_comparison"]
   self.assertEqual(paired["status"],"paired_data_available")
   self.assertEqual(paired["paired_trials"],3)
@@ -104,7 +104,7 @@ class MetaLearningTests(unittest.TestCase):
  def test_paired_comparison_is_not_applicable_when_candidate_is_baseline(self):
   for i in range(3):
    self.add("only",{"accuracy":90,"relevance":90},fingerprint="heldout-v1",batch_id=f"same-{i}")
-  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1",baseline_strategy_id="only"))
+  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1",baseline_strategy_id="only"), self.principal())
   paired=result["paired_counterfactual_comparison"]
   self.assertEqual(paired["status"],"not_applicable_same_strategy")
   self.assertEqual(paired["paired_trials"],0)
@@ -129,7 +129,7 @@ class MetaLearningTests(unittest.TestCase):
   for _ in range(3):
    self.add("candidate",{"accuracy":80})
    self.add("baseline",{"accuracy":75})
-  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1",baseline_strategy_id="baseline"))
+  result=meta_learning.recommend_strategy(meta_learning.RecommendationIn(session_id="s1",baseline_strategy_id="baseline"), self.principal())
   self.assertEqual(result["paired_counterfactual_comparison"]["status"],"insufficient_paired_data")
   self.assertEqual(result["paired_counterfactual_comparison"]["paired_trials"],0)
 
