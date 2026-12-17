@@ -16,7 +16,7 @@ from .db import connect
 from .consciousness_core import _owner_id, _fetch_state
 
 router = APIRouter(prefix="/v1/self-awareness", tags=["self-awareness"])
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 class BenchmarkIn(BaseModel):
@@ -161,13 +161,44 @@ def build_live_self_awareness_report(state: dict, counts: dict) -> dict:
     forecasts = int(counts.get("forecasts", 0))
     evaluations = int(counts.get("forecast_evaluations", 0))
     evaluation_statuses = counts.get("forecast_evaluation_statuses", {})
+    goals = int(counts.get("goals", 0))
+    active_goals = int(counts.get("active_goals", 0))
+    goal_history = int(counts.get("goal_history", 0))
+    capability_limit_consistent = (
+        isinstance(capabilities, dict)
+        and capabilities.get("subjective_feelings") is False
+        and capabilities.get("autonomous_weight_training") is False
+        and isinstance(self_model, dict)
+        and isinstance(self_model.get("known_limits"), list)
+        and any("subjective experience" in str(item).casefold() for item in self_model["known_limits"])
+        and any("weight" in str(item).casefold() for item in self_model["known_limits"])
+    )
+    status_counts_valid = (
+        isinstance(evaluation_statuses, dict)
+        and all(key in {"matched", "partially_matched", "not_matched", "inconclusive"}
+                and isinstance(value, int) and not isinstance(value, bool) and value >= 0
+                for key, value in evaluation_statuses.items())
+        and sum(evaluation_statuses.values()) == evaluations
+    )
+    count_integrity = all(
+        isinstance(value, int) and not isinstance(value, bool) and value >= 0
+        for value in (experience_total, corrections, correction_outcomes, forecasts, evaluations,
+                      goals, active_goals, goal_history)
+    ) and correction_outcomes <= corrections and active_goals <= goals
     checks = [
         {"id": "identity_model", "passed": identity_ok, "basis": "server_self_model"},
         {"id": "capability_model", "passed": capabilities_ok, "basis": "server_self_model"},
         {"id": "limitation_model", "passed": limits_ok, "basis": "server_self_model"},
-        {"id": "persistent_experience", "passed": experience_total > 0, "basis": "owner_database"},
-        {"id": "forecast_feedback", "passed": evaluations > 0, "basis": "owner_database"},
-        {"id": "correction_journal", "passed": corrections > 0, "basis": "owner_database"},
+        {"id": "capability_limit_consistency", "passed": capability_limit_consistent,
+         "basis": "cross_check_capabilities_against_known_limits"},
+        {"id": "temporal_continuity", "passed": experience_total > 0 and goal_history > 0,
+         "basis": "owner_database"},
+        {"id": "forecast_feedback_integrity", "passed": evaluations > 0 and status_counts_valid,
+         "basis": "owner_database_status_reconciliation"},
+        {"id": "correction_outcome_integrity", "passed": corrections > 0
+         and correction_outcomes <= corrections, "basis": "owner_database"},
+        {"id": "persistent_count_integrity", "passed": count_integrity,
+         "basis": "server_count_invariants"},
     ]
     return {
         "engine": "VERSAL LIVE FUNCTIONAL SELF-AWARENESS AUDIT",
@@ -179,6 +210,13 @@ def build_live_self_awareness_report(state: dict, counts: dict) -> dict:
         "checks": checks,
         "checks_passed": sum(1 for item in checks if item["passed"]),
         "checks_total": len(checks),
+        "audit_type": "functional_invariant_audit_not_consciousness_measurement",
+        "invariants": {
+            "capability_limit_consistency": capability_limit_consistent,
+            "forecast_status_counts_reconcile": status_counts_valid,
+            "correction_outcomes_do_not_exceed_corrections": correction_outcomes <= corrections,
+            "persistent_counts_non_negative": count_integrity,
+        },
         "persistent_data": {
             "active_goals": int(counts.get("active_goals", 0)),
             "all_goals": int(counts.get("goals", 0)),
@@ -199,6 +237,7 @@ def build_live_self_awareness_report(state: dict, counts: dict) -> dict:
             "субъективное переживание",
             "человеческое сознание",
             "независимая истинность записанных исходов",
+            "реальная способность рассуждать без отдельного поведенческого тестирования",
             "самостоятельное обучение весов модели",
         ],
         "automatic_self_modification": False,
