@@ -148,8 +148,8 @@ def suggest_next_steps(body: SuggestionsIn, principal: dict = Depends(auth)):
     except Exception as exc:
         raise HTTPException(502, "Не удалось сформировать анализ компаньона: " + type(exc).__name__) from exc
 
-    tone = result.get("tone")
-    confidence = result.get("confidence")
+    tone = result.get("tone") if isinstance(result.get("tone"), str) else ""
+    confidence = result.get("confidence") if isinstance(result.get("confidence"), str) else ""
     return {
         "engine": "VERSAL COMPANION LOOP 3",
         "user_intent": _clean_text(result.get("user_intent"), 500),
