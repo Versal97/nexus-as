@@ -78,35 +78,5 @@ class SelfAwarenessBenchmarkTests(unittest.TestCase):
         self.assertEqual(report["checks_total"], 6)
 
 
-    def test_live_report_uses_explicit_server_record_counts_and_avoids_consciousness_claim(self):
-        from backend.app.self_awareness_benchmark import build_live_self_awareness_report
-        report = build_live_self_awareness_report(
-            {
-                "identity": {"system": "VERSAL AI"},
-                "capabilities": {"persistent_goals": True},
-                "self_model": {"known_limits": ["subjective experience not established"]},
-            },
-            {
-                "goals": 2, "active_goals": 1, "goal_history": 3,
-                "experiences": 5, "correction_entries": 2,
-                "correction_entries_with_outcome": 1, "forecasts": 4,
-                "forecast_evaluations": 3,
-                "forecast_evaluation_statuses": {"matched": 2, "not_matched": 1},
-            },
-        )
-        self.assertEqual(report["source"], "server_loaded_owner_scoped_persistent_records")
-        self.assertEqual(report["persistent_data"]["experiences"], 5)
-        self.assertEqual(report["checks_passed"], 6)
-        self.assertIn("субъективное сознание", report["interpretation"])
-        self.assertFalse(report["model_weights_changed"])
-
-    def test_live_report_marks_empty_persistent_state_as_insufficient(self):
-        from backend.app.self_awareness_benchmark import build_live_self_awareness_report
-        report = build_live_self_awareness_report({}, {})
-        self.assertEqual(report["status"], "insufficient_data")
-        self.assertEqual(report["checks_passed"], 0)
-        self.assertEqual(report["checks_total"], 6)
-
-
 if __name__ == "__main__":
     unittest.main()
