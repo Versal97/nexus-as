@@ -188,8 +188,10 @@ def build_live_self_awareness_report(state: dict, counts: dict) -> dict:
                 for key, value in evaluation_statuses.items())
         and sum(evaluation_statuses.values()) == evaluations
     )
+    has_persistent_records = any(value > 0 for value in safe_counts.values())
     count_integrity = (
-        count_types_valid
+        has_persistent_records
+        and count_types_valid
         and correction_outcomes <= corrections
         and active_goals <= goals
     )
