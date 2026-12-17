@@ -318,7 +318,7 @@ def build_project_context(project_id: str, session_id: str, max_chars: int = 100
 
 def _validate_project_file_path(value: str) -> str:
     """Accept only normalized relative POSIX paths inside a project workspace."""
-    if "\\\\" in value:
+    if chr(92) in value:
         raise HTTPException(422, "Обратная косая черта в пути запрещена.")
     path = value.strip()
     if not path or path.startswith("/") or "\x00" in path:
