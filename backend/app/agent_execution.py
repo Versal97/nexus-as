@@ -35,6 +35,13 @@ def select_executable_steps(steps: list[dict]) -> tuple[list[dict], list[dict]]:
     return ready, blocked
 
 
+def final_task_status(completed: int, attempted: int, blocked: int) -> str:
+    """Close the task ledger only after the execution batch has a terminal outcome."""
+    if attempted == 0:
+        return "planned"
+    return "completed" if completed == attempted and blocked == 0 else "failed"
+
+
 def workspace_path_for_step(step: dict) -> str:
     description = str(step.get("description", "")).casefold()
     deliverable = str(step.get("deliverable", "")).casefold()
@@ -116,9 +123,18 @@ def execute_plan(body: ExecutePlanIn):
 
     blocked_count = sum(item.get("status") == "blocked" for item in results)
     failed_count = sum(item.get("status") == "failed" for item in results)
+    task_status = final_task_status(completed, len(ready), blocked_count)
+    if task_status != "planned":
+        with connect() as db:
+            db.execute(
+                "UPDATE agent_tasks SET status = ?, updated_at = CURRENT_TIMESTAMP "
+                "WHERE id = ? AND session_id = ? AND status = 'planned'",
+                (task_status, body.task_id, body.session_id),
+            )
     return {
         "task_id": body.task_id,
-        "status": "completed" if completed == len(ready) and not blocked_count else "partially_completed",
+        "status": "completed" if task_status == "completed" else "partially_completed",
+        "task_status": task_status,
         "executed": completed,
         "failed": failed_count,
         "blocked": blocked_count,
