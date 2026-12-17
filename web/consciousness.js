@@ -193,7 +193,7 @@ function renderReport(container,report,kind){
      const trajectories={advancing:'Развивается',stalled:'Застой',regressing:'Откат',mixed:'Смешанная динамика',unclear:'Недостаточно данных'};
      card.append(make('small','', 'Динамика: '+(trajectories[item.trajectory]||'Не определена')+' · Уверенность: '+(item.confidence||'низкая')));
     }else if(kind==='interest'){
-     const classes={single_occurrence:'Единичный сигнал',repeated:'Повторяется',long_term_confirmed:'Длительно подтверждён',unclear:'Неясно'};
+     const classes={single_occurrence:'Единичный сигнал',repeated:'Повторяется',long_term_pattern:'Длительный повторяющийся сигнал',unclear:'Неясно'};
      card.append(make('strong','',item.signal||'Сигнал'));
      card.append(make('p','',classes[item.classification]||'Не классифицировано'));
      card.append(make('small','', 'Записи охватывают '+Number(item.evidence_span_days||0)+' дней · уверенность: '+(item.confidence||'низкая')));
