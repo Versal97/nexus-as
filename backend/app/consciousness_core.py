@@ -990,6 +990,7 @@ def _summarize_forecast_evaluations(rows):
             counts[status] += 1
     resolved = counts["matched"] + counts["partially_matched"] + counts["not_matched"]
     evaluated = sum(counts.values())
+    # Suppress the aggregate score until the minimum evidence threshold is met.
     alignment = (
         (counts["matched"] + 0.5 * counts["partially_matched"]) / resolved
         if resolved >= 5 else None
