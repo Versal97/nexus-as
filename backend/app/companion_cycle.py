@@ -16,6 +16,7 @@ from .db import connect
 from .config import OPENAI_API_KEY, MODEL
 from .proactive_dialogue import _owner_signals
 from .security import auth
+from .companion_self_audit import audit_companion_output
 
 router = APIRouter(prefix="/v1/companion", tags=["companion-cycle"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
@@ -302,8 +303,8 @@ def run_companion_cycle(body: CompanionCycleIn, principal: dict = Depends(auth))
         metacognition = {}
     tone = result.get("tone")
     confidence = result.get("confidence")
-    return {
-        "engine": "VERSAL INTEGRATED COMPANION CYCLE 5",
+    output = {
+        "engine": "VERSAL INTEGRATED COMPANION CYCLE 6",
         "self_model_used": self_model.get("availability") != "unavailable",
         "inner_state": inner_state,
         "metacognition": {
@@ -343,3 +344,5 @@ def run_companion_cycle(body: CompanionCycleIn, principal: dict = Depends(auth))
         "memory_written": False,
         "tasks_created": False,
     }
+    output["self_audit"] = audit_companion_output(output, passes=100)
+    return output
