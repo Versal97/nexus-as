@@ -36,6 +36,13 @@ class EpistemicAuditTests(unittest.TestCase):
         self.assertEqual(structural["self_relations"], 1)
         self.assertTrue(result["epistemic_policy"]["cycles_are_structural_warnings_not_proof_of_falsehood"])
 
+    def test_invalid_confidence_is_reported_without_becoming_high_confidence(self):
+        result = build_epistemic_summary(relations=[
+            {"source_id": "a", "target_id": "b", "relation_type": "supports", "evidence": "hypothesis", "confidence": float("nan")},
+        ])
+        distribution = result["relation_confidence_distribution"]
+        self.assertEqual(distribution, {"invalid_declared_confidence": 1})
+
     def test_finds_overlapping_conflicting_temporal_facts(self):
         result = build_epistemic_summary(facts=[
             {"fact_key": "city", "fact_value": "Stockholm", "valid_from": "2026-01-01T00:00:00+00:00", "valid_to": None, "status": "active", "evidence": "observed"},
