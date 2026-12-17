@@ -474,4 +474,25 @@ def resolve_temporal_fact(fact_id: int, body: TemporalFactResolutionIn):
             (body.session_id, fact_id),
         ).fetchone()
         _fact_history(db, body.session_id, fact_id, "human_" + body.status, updated)
+        if body.status == "confirmed":
+            competitors = db.execute(
+                "SELECT * FROM world_facts WHERE session_id = ? AND fact_key = ? AND id != ? "
+                "AND status = 'conflict' AND fact_value != ? "
+                "AND (valid_to IS NULL OR valid_to > ?) "
+                "AND (? IS NULL OR valid_from < ?)",
+                (body.session_id, row["fact_key"], fact_id, row["fact_value"],
+                 row["valid_from"], row["valid_to"], row["valid_to"]),
+            ).fetchall()
+            for competitor in competitors:
+                note = "Заменено после подтверждения факта #" + str(fact_id) + ": " + body.note.strip()
+                db.execute(
+                    "UPDATE world_facts SET status = 'superseded', resolution_note = ?, "
+                    "updated_at = CURRENT_TIMESTAMP WHERE session_id = ? AND id = ?",
+                    (note[:1000], body.session_id, competitor["id"]),
+                )
+                superseded = db.execute(
+                    "SELECT * FROM world_facts WHERE session_id = ? AND id = ?",
+                    (body.session_id, competitor["id"]),
+                ).fetchone()
+                _fact_history(db, body.session_id, competitor["id"], "human_superseded_by_confirmation", superseded)
     return {"resolved": True, "fact_id": fact_id, "status": body.status, "history_preserved": True}
