@@ -60,6 +60,10 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertFalse(second["code_executed"])
         self.assertFalse(second["production_changed"])
 
+    def test_observed_gaps_normalize_tabs_newlines_and_repeated_whitespace(self):
+        normalized = engine._clean_gap("  пробел\tмежду\nсловами   и   ещё  ")
+        self.assertEqual(normalized, "пробел между словами и ещё")
+
     def test_benchmark_results_accept_only_tasks_from_same_session_cycle(self):
         cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="owner-a"))
         task_id = cycle["frontier"][0]["task_id"]
