@@ -99,6 +99,7 @@ def build_status() -> dict:
             "permission_aware_multistep_coordination": True,
             "explicit_feedback_learning": True,
             "result_verification_guidance": True,
+            "adaptive_device_speech_control": True,
         },
         "limitations": {
             "consciousness_or_subjective_feelings": False,
