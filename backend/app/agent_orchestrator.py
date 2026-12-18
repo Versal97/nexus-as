@@ -28,7 +28,7 @@ CAPABILITIES = [
     {"id": "conversation", "name": "Диалог и объяснения", "status": "available", "execution": "chat"},
     {"id": "runtime_inspection", "name": "Диагностика собственной среды исполнения", "status": "available", "execution": "read_only_runtime_snapshot"},
     {"id": "research", "name": "Исследование и проверка источников", "status": "available", "execution": "read_only_web_search"},
-    {"id": "coding", "name": "Разработка и анализ кода", "status": "available", "execution": "session_scoped_project_workspace"},
+    {"id": "coding", "name": "Разработка и анализ кода", "status": "partial", "execution": "session_scoped_project_workspace"},
     {"id": "documents", "name": "Анализ документов", "status": "available", "execution": "document_analysis"},
     {"id": "images", "name": "Генерация изображений", "status": "available", "execution": "image_generation"},
     {"id": "video", "name": "Генерация видео", "status": "conditional", "execution": "video_provider"},
