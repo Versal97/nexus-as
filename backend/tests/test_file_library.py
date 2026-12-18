@@ -84,7 +84,7 @@ class FileLibraryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             file_library.extract_stored_document_text("scan.pdf", b"%PDF-1.7")
         with self.assertRaises(ValueError):
-            file_library.extract_stored_document_text("notes.txt", b"\\xff")
+            file_library.extract_stored_document_text("notes.txt", b"\xff")
 
     def test_extract_endpoint_is_owner_scoped(self):
         principal = {"type": "user", "user_id": "owner-a"}
