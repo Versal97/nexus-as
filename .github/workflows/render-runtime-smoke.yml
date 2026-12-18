@@ -890,3 +890,41 @@ jobs:
           assert a.get("automatic_production_promotion") is False, a
           print("PASS: live self-improvement cycle is provider-free and cannot mutate production.")
           '
+
+      - name: Verify direct local speech settings access
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_url="${VERSAL_API_URL%/}"
+          settings_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            "$base_url/v1/cognition/speech/settings")"
+          printf '%s' "$settings_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          s = p.get("settings") or {}
+          assert p.get("engine") == "browser_speech_synthesis", p
+          assert p.get("provider_calls") == 0, p
+          assert p.get("paid_services_enabled") is False, p
+          assert s.get("voice"), s
+          assert 0.5 <= float(s.get("speed")) <= 2.0, s
+          print("PASS: authenticated owner speech settings are readable without a paid provider.")
+          '
+          plan_json="$(curl --fail-with-body --silent --show-error \
+            -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"text":"Проверка локального синтезатора речи VERSAL."}' \
+            "$base_url/v1/cognition/speech/plan")"
+          printf '%s' "$plan_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          plan = p.get("plan") or {}
+          assert plan.get("engine") == "browser_speech_synthesis", p
+          assert plan.get("provider_calls") == 0, p
+          assert plan.get("device_local_synthesis") is True, p
+          assert p.get("paid_services_enabled") is False, p
+          print("PASS: speech plan uses saved settings and keeps synthesis on the device.")
+          '
