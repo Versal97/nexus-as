@@ -4,8 +4,12 @@ A transparent instruction layer for perception, understanding, forecasting,
 permission-aware action planning, and emotionally aware communication. It does
 not provide consciousness, subjective feelings, or physical-world perception.
 """
-from fastapi import APIRouter, Depends
+from typing import Literal, Optional
 
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from .db import connect
 from .security import auth
 
 router = APIRouter(prefix="/v1/cognition", tags=["cognitive-core"])
@@ -116,6 +120,132 @@ def build_status() -> dict:
 def cognitive_status():
     """Return the implemented cognitive stages and their explicit limitations."""
     return build_status()
+
+
+SPEECH_SETTINGS_DEFAULTS = {
+    "voice": "shimmer",
+    "accent_mode": "multilingual",
+    "speed": 0.95,
+    "pitch": -2,
+    "intensity": -8,
+    "timbre": 0,
+    "emotion": None,
+}
+
+
+class SpeechSettingsIn(BaseModel):
+    voice: Literal["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse"] = "shimmer"
+    accent_mode: Literal["multilingual", "neutral_ru", "natural"] = "multilingual"
+    speed: float = Field(default=0.95, ge=0.5, le=2.0)
+    pitch: int = Field(default=-2, ge=-12, le=12)
+    intensity: int = Field(default=-8, ge=-100, le=100)
+    timbre: int = Field(default=0, ge=-100, le=100)
+    emotion: Optional[Literal["happy", "sad", "angry", "fearful", "disgusted", "surprised", "neutral"]] = None
+
+
+class SpeechPlanIn(BaseModel):
+    text: str = Field(min_length=1, max_length=12000)
+
+
+def _speech_settings_owner(principal: dict) -> str:
+    if principal.get("type") == "user" and principal.get("user_id"):
+        return "user:" + str(principal["user_id"])
+    if principal.get("type") == "service":
+        return "service-token-owner"
+    raise HTTPException(403, "Для управления настройками речи требуется авторизация VERSAL")
+
+
+def _ensure_speech_settings_table(db) -> None:
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS versal_device_speech_settings (
+            owner_id TEXT PRIMARY KEY,
+            settings_json TEXT NOT NULL,
+            updated_at INTEGER NOT NULL
+        )
+    """)
+
+
+def _read_speech_settings(owner_id: str) -> dict:
+    import json
+    with connect() as db:
+        _ensure_speech_settings_table(db)
+        row = db.execute(
+            "SELECT settings_json, updated_at FROM versal_device_speech_settings WHERE owner_id=?",
+            (owner_id,),
+        ).fetchone()
+    if not row:
+        return {**SPEECH_SETTINGS_DEFAULTS, "updated_at": None, "source": "defaults"}
+    try:
+        stored = json.loads(row["settings_json"])
+    except (TypeError, ValueError):
+        stored = {}
+    clean = {**SPEECH_SETTINGS_DEFAULTS, **{
+        key: stored[key] for key in SPEECH_SETTINGS_DEFAULTS if key in stored
+    }}
+    return {**clean, "updated_at": row["updated_at"], "source": "saved"}
+
+
+@router.get("/speech/settings", dependencies=[Depends(auth)])
+def get_device_speech_settings(principal: dict = Depends(auth)):
+    """Read the authenticated owner's free, device-local speech settings."""
+    return {
+        "settings": _read_speech_settings(_speech_settings_owner(principal)),
+        "engine": "browser_speech_synthesis",
+        "provider_calls": 0,
+        "paid_services_enabled": False,
+    }
+
+
+@router.put("/speech/settings", dependencies=[Depends(auth)])
+def update_device_speech_settings(
+    body: SpeechSettingsIn,
+    principal: dict = Depends(auth),
+):
+    """Persist bounded speech controls for the authenticated owner; no TTS provider is called."""
+    import json
+    import time
+    owner_id = _speech_settings_owner(principal)
+    values = body.model_dump() if hasattr(body, "model_dump") else body.dict()
+    now = int(time.time())
+    with connect() as db:
+        _ensure_speech_settings_table(db)
+        db.execute(
+            "INSERT INTO versal_device_speech_settings(owner_id, settings_json, updated_at) "
+            "VALUES (?, ?, ?) ON CONFLICT(owner_id) DO UPDATE SET "
+            "settings_json=excluded.settings_json, updated_at=excluded.updated_at",
+            (owner_id, json.dumps(values, ensure_ascii=False), now),
+        )
+    return {
+        "settings": {**values, "updated_at": now, "source": "saved"},
+        "engine": "browser_speech_synthesis",
+        "provider_calls": 0,
+        "paid_services_enabled": False,
+    }
+
+
+@router.post("/speech/plan", dependencies=[Depends(auth)])
+def build_saved_device_speech_plan(
+    body: SpeechPlanIn,
+    principal: dict = Depends(auth),
+):
+    """Build a speech plan using the owner's saved settings, without generating audio on the server."""
+    settings = _read_speech_settings(_speech_settings_owner(principal))
+    plan = build_speech_control_plan(
+        text=body.text,
+        voice=settings["voice"],
+        accent_mode=settings["accent_mode"],
+        speed=settings["speed"],
+        pitch=settings["pitch"],
+        intensity=settings["intensity"],
+        timbre=settings["timbre"],
+        emotion=settings["emotion"],
+    )
+    return {
+        "plan": plan,
+        "settings_source": settings["source"],
+        "provider_calls": 0,
+        "paid_services_enabled": False,
+    }
 
 
 def build_speech_control_plan(
