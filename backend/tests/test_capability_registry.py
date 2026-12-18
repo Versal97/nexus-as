@@ -63,6 +63,8 @@ class CapabilityRegistryTests(unittest.TestCase):
         )
         self.assertEqual(item["status"], "available")
         self.assertEqual(item["missing_endpoints"], [])
+        self.assertIn("/v1/intelligence/open-ended/progress", item["registered_endpoints"])
+        self.assertIn("/v1/intelligence/open-ended/progress", item["endpoints"])
         self.assertEqual(item["verification"]["route_registration"], "passed")
 
     def test_scientific_experiment_history_routes_are_registered(self):
