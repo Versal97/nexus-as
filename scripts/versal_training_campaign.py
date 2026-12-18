@@ -82,17 +82,17 @@ def load_or_create_state(state_path: Path, config: dict[str, Any]) -> dict[str, 
         return state
     return {
         "version": STATE_VERSION, "created_at": utc_now(), "updated_at": utc_now(),
-        "config": config, "status": "ready", "cycles": [],
+        "config": config, "status": "ready", "cycles": [], "campaign_started_epoch": None,
         "promotion_policy": "manual_only", "automatic_production_deployment": False,
     }
 
 
 def run_campaign(args: argparse.Namespace) -> int:
-    datasets = [str(Path(item).expanduser().resolve()) for item in args.dataset]
-    for dataset in datasets:
-        path = Path(dataset)
+    dataset_paths = [Path(item).expanduser() for item in args.dataset]
+    for path in dataset_paths:
         if path.is_symlink() or not path.is_file():
-            raise ValueError(f"Dataset must be an existing regular file, not a symlink: {dataset}")
+            raise ValueError(f"Dataset must be an existing regular file, not a symlink: {path}")
+    datasets = [str(path.resolve()) for path in dataset_paths]
     raw_root = Path(args.output_root).expanduser()
     if raw_root.is_symlink():
         raise ValueError("Campaign output root cannot be a symlink.")
@@ -111,18 +111,21 @@ def run_campaign(args: argparse.Namespace) -> int:
     try:
         config = campaign_config(args, datasets)
         state = load_or_create_state(state_path, config)
+        if state.get("status") in {"stopped_after_candidate_failure", "completed_max_cycles"}:
+            raise ValueError("This campaign is terminal; use a new output-root for a fresh campaign.")
         if args.dry_run:
             print(json.dumps({"config": config, "completed_cycles": len(state["cycles"]),
                               "next_cycle": len(state["cycles"]) + 1,
                               "will_train": False}, ensure_ascii=False, indent=2))
             return 0
 
-        started = time.monotonic()
+        state.setdefault("campaign_started_epoch", time.time())
+        started = float(state["campaign_started_epoch"])
         state["status"] = "running"
         atomic_write_json(state_path, state)
         trainer = Path(__file__).with_name("versal_train_lora.py")
         for index in range(len(state["cycles"]), args.max_cycles):
-            elapsed = time.monotonic() - started
+            elapsed = time.time() - started
             if elapsed >= args.max_total_minutes * 60:
                 state["status"] = "stopped_time_budget"
                 break
@@ -143,7 +146,7 @@ def run_campaign(args: argparse.Namespace) -> int:
                      "started_at": utc_now(), "status": "running"}
             state["cycles"].append(cycle)
             atomic_write_json(state_path, state)
-            remaining = max(1, int(args.max_total_minutes * 60 - (time.monotonic() - started)))
+            remaining = max(1, int(args.max_total_minutes * 60 - (time.time() - started)))
             try:
                 completed = subprocess.run(command, check=False, capture_output=True, text=True,
                                            timeout=remaining, shell=False)
