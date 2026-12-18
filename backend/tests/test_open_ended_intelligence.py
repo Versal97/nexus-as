@@ -35,6 +35,8 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertIn("/v1/intelligence/open-ended/status", paths)
         self.assertIn("/v1/intelligence/open-ended/progress", paths)
         self.assertIn("/v1/intelligence/open-ended/improvement-plan", paths)
+        self.assertIn("/v1/intelligence/open-ended/next-experiment", paths)
+        self.assertIn("/v1/intelligence/open-ended/schedule-next-cycle", paths)
         self.assertIn("/v1/intelligence/open-ended/evaluate-candidate", paths)
         self.assertIn("/v1/intelligence/open-ended/candidate-evaluations", paths)
         self.assertIn("/v1/intelligence/open-ended/cycle", paths)
@@ -134,6 +136,38 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertEqual(plan["plan_count"], len(engine.DIMENSIONS))
         self.assertTrue(all(item["status"] == "no_evidence" for item in plan["plans"]))
         self.assertTrue(all(not item["signals"] for item in plan["plans"]))
+
+    def test_next_experiment_prefers_regressing_dimension_and_is_session_scoped(self):
+        for score in [0.9, 0.85, 0.8, 0.2]:
+            cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="scheduler-a"))
+            task = next(item for item in cycle["frontier"] if item["dimension"] == "reasoning")
+            engine.record_open_ended_results(
+                cycle["cycle_id"],
+                engine.OpenEndedResultsIn(session_id="scheduler-a", results=[{
+                    "task_id": task["task_id"], "passed": score >= 0.5,
+                    "score": score, "evidence": "Повторяемый тест scheduler",
+                }]),
+            )
+        recommendation = engine.build_next_experiment_recommendation("scheduler-a")
+        self.assertEqual(recommendation["recommendation"]["dimension"], "reasoning")
+        self.assertEqual(recommendation["recommendation"]["reason"], "measured_regression")
+        self.assertFalse(recommendation["automatic_execution"])
+        other = engine.build_next_experiment_recommendation("scheduler-b")
+        self.assertNotEqual(other["session_id"], recommendation["session_id"])
+
+    def test_next_experiment_collects_evidence_when_no_scores_exist(self):
+        recommendation = engine.build_next_experiment_recommendation("scheduler-empty")
+        self.assertEqual(recommendation["recommendation"]["reason"], "collect_more_evidence")
+        self.assertEqual(recommendation["recommendation"]["observed_metrics"]["scored_count"], 0)
+
+    def test_schedule_next_cycle_creates_cycle_without_running_tests(self):
+        response = engine.schedule_next_open_ended_cycle("scheduler-cycle")
+        self.assertEqual(response["status"], "cycle_scheduled")
+        self.assertEqual(response["cycle"]["cycle_number"], 1)
+        self.assertEqual(response["cycle"]["frontier_size"], len(engine.DIMENSIONS) + 1)
+        self.assertFalse(response["tests_executed"])
+        self.assertFalse(response["automatic_approval"])
+        self.assertFalse(response["production_changed"])
 
     def test_candidate_evaluation_requires_independent_holdout_and_human_review(self):
         def items(prefix, scores):
