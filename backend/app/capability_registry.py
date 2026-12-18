@@ -205,6 +205,19 @@ CAPABILITY_DEFINITIONS = [
         "conditions": ["Одобрение человека обязательно; веса модели автоматически не меняются."],
     },
     {
+        "id": "self_improvement",
+        "name": "Управляемое самосовершенствование VERSAL",
+        "status": "available",
+        "source": "backend/app/learning_evaluation.py",
+        "endpoints": ["/v1/learning/improvement/status", "/v1/learning/improvement/cycle", "/v1/learning/improvement/history"],
+        "tests": ["backend/tests/test_learning_governor.py"],
+        "execution": "Запускает бесплатные детерминированные регрессионные проверки; при полном успехе выявляет слабые места по агрегированным оценкам и создаёт предложения для изолированной проверки.",
+        "conditions": [
+            "Цикл не вызывает AI-провайдеров и не подключает платные сервисы.",
+            "Автоматическое изменение исходников, обучение весов и продвижение в production отключены; изменения поведения требуют проверки и отдельного одобрения."
+        ],
+    },
+    {
         "id": "dialogue_quality_audit",
         "name": "Оценка качества мышления и общения",
         "requires_provider": True,

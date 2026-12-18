@@ -1,0 +1,56 @@
+name: VERSAL safe self-improvement
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: versal-safe-self-improvement
+  cancel-in-progress: false
+
+jobs:
+  provider-free-improvement-cycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Run bounded self-improvement cycle
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          response="$(curl --fail-with-body --silent --show-error --retry 2 \
+            -X POST "${VERSAL_API_URL%/}/v1/learning/improvement/cycle" \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -H "Accept: application/json" \
+            --data '{"session_id":"versal-autonomous"}')"
+          printf '%s' "$response" | python -c '
+          import json, sys
+          result = json.load(sys.stdin)
+          autonomy = result.get("autonomy", {})
+          if result.get("status") not in {"completed", "held"}:
+              raise SystemExit("Unexpected self-improvement cycle status")
+          if autonomy.get("provider_calls") != 0:
+              raise SystemExit("Provider calls are forbidden in this scheduled workflow")
+          if autonomy.get("automatic_source_changes") is not False:
+              raise SystemExit("Automatic source changes are forbidden")
+          if autonomy.get("automatic_model_training") is not False:
+              raise SystemExit("Automatic model training is forbidden")
+          if autonomy.get("automatic_production_promotion") is not False:
+              raise SystemExit("Automatic production promotion is forbidden")
+          experiment = result.get("experiment", {})
+          print(
+              "VERSAL safe self-improvement: "
+              f"status={result.get('status')}, "
+              f"regression={experiment.get('passed')}/{experiment.get('total')}, "
+              f"proposals={result.get('evolution', {}).get('created_count', 0)}, "
+              "provider_calls=0"
+          )
+          '
