@@ -433,7 +433,7 @@ async function startVoiceCapture(){
 function speakWithDeviceSynth(plan){
  if(!('speechSynthesis' in window)||typeof window.SpeechSynthesisUtterance!=='function')throw new Error('В этом браузере нет встроенного синтезатора речи. Попробуй обновить Safari или включить системный голос iOS.');
  const synth=window.speechSynthesis;
- synth.cancel();
+ window.speechSynthesis.cancel();
  const utterance=new SpeechSynthesisUtterance(plan.text);
  utterance.lang=plan.language||'ru-RU';
  utterance.rate=plan.rate;
@@ -534,7 +534,7 @@ voiceMic?.addEventListener('click',async(event)=>{
   voiceTranscribeController?.abort();voiceTranscribeController=null;
   if(voiceAudioSource){try{voiceAudioSource.stop()}catch{}voiceAudioSource=null;}
   if(voiceAudio){voiceAudio.pause();voiceAudio=null;}
-  if(voiceBrowserUtterance){window.speechSynthesis?.cancel();voiceBrowserUtterance=null;}
+  if(voiceBrowserUtterance){window.speechSynthesis.cancel();voiceBrowserUtterance=null;}
   voiceStarting=false;stopVoiceCapture();stopVoiceVision();setVoiceStatus('Голосовой режим остановлен');return;
  }
  try{
