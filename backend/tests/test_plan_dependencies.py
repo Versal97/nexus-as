@@ -61,6 +61,12 @@ class PlanDependencyTests(unittest.TestCase):
                 {"description": "Step two", "depends_on": [1]},
             ], CAPABILITIES)
 
+    def test_untrusted_non_string_capability_falls_back_safely(self):
+        steps = normalize_plan_steps([
+            {"description": "Safe fallback", "capability": ["admin"]},
+        ], CAPABILITIES)
+        self.assertEqual(steps[0]["capability"], "conversation")
+
     def test_duplicate_dependencies_are_deduplicated(self):
         steps = normalize_plan_steps([
             {"description": "Prerequisite"},
