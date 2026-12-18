@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from .agent_orchestrator import (
     CAPABILITIES,
     EXECUTABLE_CAPABILITIES,
+    DETERMINISTIC_EXECUTABLE_CAPABILITIES,
     ExecuteStepIn,
     execute_step,
     execution_block_reason,
@@ -43,6 +44,10 @@ _EXECUTOR_ADAPTERS: dict[str, ExecutorAdapter] = {
     capability: _existing_agent_adapter
     for capability in sorted(EXECUTABLE_CAPABILITIES)
 }
+_EXECUTOR_ADAPTERS.update({
+    capability: _existing_agent_adapter
+    for capability in sorted(DETERMINISTIC_EXECUTABLE_CAPABILITIES)
+})
 
 
 def capability_block_reason(step: object) -> str | None:
@@ -121,7 +126,8 @@ def executor_manifest() -> dict[str, Any]:
         "version": 1,
         "max_plan_steps": MAX_PLAN_STEPS,
         "capabilities": items,
-        "connected_adapters": sorted(_EXECUTOR_ADAPTERS),
+        "connected_adapters": sorted(EXECUTABLE_CAPABILITIES),
+        "deterministic_adapters": sorted(DETERMINISTIC_EXECUTABLE_CAPABILITIES),
         "execution_policy": {
             "confirmation_required_for_gated_steps": True,
             "unsupported_capabilities_fail_closed": True,
@@ -134,6 +140,7 @@ def executor_manifest() -> dict[str, Any]:
         },
         "limitations": [
             "Наличие возможности в планировщике не означает, что для неё подключён исполнитель.",
+            "Детерминированные локальные адаптеры перечислены отдельно от адаптеров, использующих модель.",
             "Новые внешние инструменты требуют отдельного адаптера, разрешений и тестов.",
             "Финансовые, разрушительные и необратимые действия требуют отдельного подтверждения.",
         ],

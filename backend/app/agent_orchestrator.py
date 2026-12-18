@@ -1,7 +1,8 @@
 """VERSAL INTELLIGENCE 6: safe planning and explicitly selected read-only execution.
 
-Conversational reasoning, read-only web research, and bounded runtime introspection
-are executable. Other capabilities remain planning-only until a real adapter is connected.
+Conversational reasoning, read-only web research, bounded runtime introspection, and
+restricted deterministic calculations are executable. Other capabilities remain
+planning-only until a real adapter is connected.
 """
 import json
 import platform
@@ -20,6 +21,7 @@ from .living_brain import save_planned_task, save_step_run, update_step_run
 from .db import connect
 from .project_workspaces import ProjectFileCreate, write_project_file, validate_project_python
 from .plan_dependencies import normalize_plan_steps
+from .reasoning_lab import evaluate_expression
 
 router = APIRouter(prefix="/v1/agent", tags=["intelligence"])
 _PROCESS_STARTED_MONOTONIC = time.monotonic()
@@ -28,6 +30,7 @@ client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 CAPABILITIES = [
     {"id": "conversation", "name": "Диалог и объяснения", "status": "available", "execution": "chat"},
     {"id": "runtime_inspection", "name": "Диагностика собственной среды исполнения", "status": "available", "execution": "read_only_runtime_snapshot"},
+    {"id": "mathematical_reasoning", "name": "Математические вычисления и проверка результата", "status": "available", "execution": "bounded_deterministic_calculation"},
     {"id": "research", "name": "Исследование и проверка источников", "status": "available", "execution": "read_only_web_search"},
     {"id": "coding", "name": "Разработка и анализ кода", "status": "partial", "execution": "session_scoped_project_workspace"},
     {"id": "documents", "name": "Анализ документов", "status": "available", "execution": "document_analysis"},
@@ -177,7 +180,7 @@ def create_plan(body: PlanIn):
             "Для нетривиальной задачи сформируй до 5 качественно разных вариантов решения, включая самый простой и резервный; не создавай искусственные варианты для простой задачи.",
             "Сравни варианты по доказательности, реализуемости, времени, ресурсам, рискам, обратимости и ожидаемому результату; выбери лучший допустимый.",
             "Разбей выбранный подход на 3–8 конкретных шагов, если задача сложная; простую задачу не усложняй.",
-            "Каждый шаг должен иметь проверяемый результат, подходящую capability и понятный deliverable. Если есть реальные зависимости, укажи depends_on как номера шагов из исходного списка; не создавай циклы.",
+            "Каждый шаг должен иметь проверяемый результат, подходящую capability и понятный deliverable. Для mathematical_reasoning обязательно укажи calculation.expression и при необходимости variables, expected и tolerance. Используй только арифметику и функции из ограниченного вычислительного ядра. Если есть реальные зависимости, укажи depends_on как номера шагов из исходного списка; не создавай циклы.",
             "Если шаг недоступен, предложи безопасную альтернативу и явно укажи, какой инструмент отсутствует; не симулируй выполнение.",
             "Предусмотри критерии проверки результата и диагностический резервный план на случай неудачи.",
             "Не утверждай, что действие уже выполнено.",
@@ -189,7 +192,7 @@ def create_plan(body: PlanIn):
             "title": "string", "summary": "string", "selected_approach": "string",
             "alternatives": [{"name": "string", "pros": ["string"], "cons": ["string"]}],
             "fallback_plan": "string",
-            "steps": [{"description": "string", "deliverable": "string", "capability": "one capability id", "requires_confirmation": "boolean", "depends_on": ["1-based raw step numbers"]}],
+            "steps": [{"description": "string", "deliverable": "string", "capability": "one capability id", "requires_confirmation": "boolean", "depends_on": ["1-based raw step numbers"], "calculation": {"expression": "safe arithmetic expression", "variables": {"x": 2}, "expected": 4, "tolerance": 1e-9}}],
             "risks": ["string"], "completion_criteria": ["string"]
         }
     }
@@ -307,12 +310,13 @@ def recover_failed_task(body: RecoveryIn):
 
 
 EXECUTABLE_CAPABILITIES = {"conversation", "research", "runtime_inspection", "coding"}
+DETERMINISTIC_EXECUTABLE_CAPABILITIES = {"mathematical_reasoning"}
 
 
 def execution_block_reason(step: dict) -> str | None:
     if step.get("requires_confirmation"):
         return "Для этого шага требуется отдельное подтверждение."
-    if step.get("capability") not in EXECUTABLE_CAPABILITIES:
+    if step.get("capability") not in EXECUTABLE_CAPABILITIES | DETERMINISTIC_EXECUTABLE_CAPABILITIES:
         return "Этот модуль пока не подключён к исполнителю."
     return None
 
@@ -355,7 +359,7 @@ def execute_step(body: ExecuteStepIn):
     capability = step.get("capability")
     if capability == "coding" and (not body.project_id or not body.file_path):
         raise HTTPException(422, "Для шага разработки укажи project_id и file_path workspace.")
-    if capability not in EXECUTABLE_CAPABILITIES:
+    if capability not in EXECUTABLE_CAPABILITIES | DETERMINISTIC_EXECUTABLE_CAPABILITIES:
         raise HTTPException(
             409,
             "Этот модуль пока не подключён к исполнителю. Шаг оставлен в плане без имитации выполнения.",
@@ -364,6 +368,50 @@ def execute_step(body: ExecuteStepIn):
     run_id = save_step_run(
         body.task_id, body.session_id, body.step_number, capability, "running"
     )
+    if capability == "mathematical_reasoning":
+        calculation = step.get("calculation")
+        if not isinstance(calculation, dict):
+            update_step_run(run_id, "failed", "Не заданы проверенные параметры вычисления.")
+            raise HTTPException(422, "Для математического шага нужны параметры calculation.")
+        try:
+            value = evaluate_expression(
+                calculation["expression"],
+                calculation.get("variables", {}),
+            )
+            expected = calculation.get("expected")
+            tolerance = calculation.get("tolerance", 1e-9)
+            expected_match = None
+            if expected is not None:
+                expected_match = abs(float(value) - expected) <= tolerance
+            result = {
+                "expression": calculation["expression"],
+                "variables": calculation.get("variables", {}),
+                "value": value,
+                "expected": expected,
+                "tolerance": tolerance,
+                "expected_match": expected_match,
+                "deterministic": True,
+                "provider_requests": 0,
+                "code_execution": False,
+            }
+            status = "completed" if expected_match is not False else "failed"
+            update_step_run(run_id, status, json.dumps(result, ensure_ascii=False))
+            return {
+                "task_id": body.task_id, "run_id": run_id,
+                "step_number": body.step_number, "capability": capability,
+                "status": status, "result": result,
+            }
+        except HTTPException:
+            raise
+        except Exception as exc:
+            update_step_run(run_id, "failed", "Ошибка вычисления: " + type(exc).__name__)
+            return {
+                "task_id": body.task_id, "run_id": run_id,
+                "step_number": body.step_number, "capability": capability,
+                "status": "failed",
+                "result": {"error": str(exc)[:300], "deterministic": True, "provider_requests": 0},
+            }
+
     if capability == "runtime_inspection":
         try:
             result = runtime_snapshot()

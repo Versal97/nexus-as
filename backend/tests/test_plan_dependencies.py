@@ -3,7 +3,7 @@ import unittest
 from backend.app.plan_dependencies import normalize_plan_steps
 
 
-CAPABILITIES = {"conversation", "research", "coding"}
+CAPABILITIES = {"conversation", "research", "coding", "mathematical_reasoning"}
 
 
 class PlanDependencyTests(unittest.TestCase):
@@ -66,6 +66,46 @@ class PlanDependencyTests(unittest.TestCase):
             {"description": "Safe fallback", "capability": ["admin"]},
         ], CAPABILITIES)
         self.assertEqual(steps[0]["capability"], "conversation")
+
+    def test_mathematical_step_preserves_validated_calculation(self):
+        steps = normalize_plan_steps([
+            {"description": "Calculate area", "capability": "mathematical_reasoning",
+             "calculation": {"expression": "width * height", "variables": {"width": 4, "height": 5},
+                             "expected": 20, "tolerance": 0.001}},
+        ], CAPABILITIES)
+        self.assertEqual(steps[0]["calculation"], {
+            "expression": "width * height",
+            "variables": {"width": 4, "height": 5},
+            "expected": 20,
+            "tolerance": 0.001,
+        })
+
+    def test_mathematical_step_requires_calculation_object(self):
+        with self.assertRaisesRegex(ValueError, "calculation"):
+            normalize_plan_steps([
+                {"description": "Calculate", "capability": "mathematical_reasoning"},
+            ], CAPABILITIES)
+
+    def test_math_expression_is_bounded_and_rejects_non_numeric_variable(self):
+        with self.assertRaisesRegex(ValueError, "числами"):
+            normalize_plan_steps([
+                {"description": "Calculate", "capability": "mathematical_reasoning",
+                 "calculation": {"expression": "x + 1", "variables": {"x": True}}},
+            ], CAPABILITIES)
+
+    def test_oversized_integer_variable_is_rejected_without_overflow(self):
+        with self.assertRaisesRegex(ValueError, "конечными и ограниченными"):
+            normalize_plan_steps([
+                {"description": "Calculate", "capability": "mathematical_reasoning",
+                 "calculation": {"expression": "x + 1", "variables": {"x": 10 ** 1000}}},
+            ], CAPABILITIES)
+
+    def test_math_tolerance_must_be_finite_and_non_negative(self):
+        with self.assertRaisesRegex(ValueError, "Допуск"):
+            normalize_plan_steps([
+                {"description": "Calculate", "capability": "mathematical_reasoning",
+                 "calculation": {"expression": "1 + 1", "tolerance": -1}},
+            ], CAPABILITIES)
 
     def test_duplicate_dependencies_are_deduplicated(self):
         steps = normalize_plan_steps([
