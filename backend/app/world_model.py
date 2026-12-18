@@ -292,12 +292,15 @@ def build_causal_evidence_review(db, session_id: str, query: str = "", *, limit:
         overlap = len(tokens & {word.casefold() for word in re.findall(r"[a-zа-яё0-9]{3,}", searchable, re.UNICODE)})
         if tokens and not overlap:
             continue
-        evaluations = db.execute(
-            "SELECT outcome, study_design, evidence_summary, confounders_json, created_at "
-            "FROM world_causal_evaluations WHERE session_id = ? AND relation_id = ? "
-            "ORDER BY id DESC LIMIT 20",
-            (session_id, int(row["id"])),
-        ).fetchall()
+        try:
+            evaluations = db.execute(
+                "SELECT outcome, study_design, evidence_summary, confounders_json, created_at "
+                "FROM world_causal_evaluations WHERE session_id = ? AND relation_id = ? "
+                "ORDER BY id DESC LIMIT 20",
+                (session_id, int(row["id"])),
+            ).fetchall()
+        except sqlite3.OperationalError:
+            evaluations = []
         counts = {"supported": 0, "contradicted": 0, "inconclusive": 0}
         designs = set()
         confounder_count = 0
