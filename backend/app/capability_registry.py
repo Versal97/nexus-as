@@ -313,6 +313,7 @@ CAPABILITY_DEFINITIONS = [
         "source": "backend/app/open_ended_intelligence.py",
         "endpoints": [
             "/v1/intelligence/open-ended/status",
+            "/v1/intelligence/open-ended/progress",
             "/v1/intelligence/open-ended/cycle",
             "/v1/intelligence/open-ended/cycle/{cycle_id}/results",
             "/v1/intelligence/open-ended/history",
