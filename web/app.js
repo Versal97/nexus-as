@@ -193,7 +193,7 @@ function setVersalVoiceKernelSettings(patch={}){
   voiceSelect.value=option.value;storageSet(voiceChoiceKey,option.value);
  }
  if(patch.accent_mode!==undefined&&voiceAccentMode){
-  if(!['multilingual','native'].includes(patch.accent_mode))throw new Error('Недопустимый режим акцента.');
+  if(!['multilingual','neutral_ru','natural'].includes(patch.accent_mode))throw new Error('Недопустимый режим акцента.');
   voiceAccentMode.value=patch.accent_mode;
  }
  if(patch.minimax_voice_id!==undefined&&voiceMiniMaxVoice){
@@ -216,11 +216,57 @@ function setVersalVoiceKernelSettings(patch={}){
  window.dispatchEvent(new CustomEvent('versal:voice-settings-changed',{detail:snapshot}));
  return snapshot;
 }
+const VERSAL_REMOTE_SPEECH_VOICES=new Set(['alloy','ash','ballad','coral','echo','fable','onyx','nova','sage','shimmer','verse']);
+function versalSpeechSettingsPayload(){
+ const current=readVoiceSettings();
+ const voice=voiceSelect?.value||'shimmer';
+ return {
+  voice:VERSAL_REMOTE_SPEECH_VOICES.has(voice)?voice:'shimmer',
+  accent_mode:['multilingual','neutral_ru','natural'].includes(current.accent_mode)?current.accent_mode:'multilingual',
+  speed:Math.max(.5,Math.min(2,Number(current.speed)||1)),
+  pitch:Math.max(-12,Math.min(12,Math.round(Number(current.pitch)||0))),
+  intensity:Math.max(-100,Math.min(100,Math.round(Number(current.intensity)||0))),
+  timbre:Math.max(-100,Math.min(100,Math.round(Number(current.timbre)||0))),
+  emotion:current.emotion||null
+ };
+}
+async function saveVersalSpeechSettings(){
+ const {server,token}=voiceConfig();
+ const response=await fetch(server+'/v1/cognition/speech/settings',{
+  method:'PUT',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+  body:JSON.stringify(versalSpeechSettingsPayload()),cache:'no-store'
+ });
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+ return data;
+}
+async function syncVersalSpeechSettings(){
+ const {server,token}=voiceConfig();
+ const response=await fetch(server+'/v1/cognition/speech/settings',{
+  headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store'
+ });
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+ const saved=data.settings||{};
+ const patch={};
+ if(VERSAL_REMOTE_SPEECH_VOICES.has(saved.voice))patch.voice=saved.voice;
+ if(['multilingual','neutral_ru','natural'].includes(saved.accent_mode))patch.accent_mode=saved.accent_mode;
+ for(const key of ['speed','pitch','intensity','timbre'])if(Number.isFinite(Number(saved[key])))patch[key]=Number(saved[key]);
+ if(saved.emotion===null||['happy','sad','angry','fearful','disgusted','surprised','neutral'].includes(saved.emotion))patch.emotion=saved.emotion||'';
+ const snapshot=setVersalVoiceKernelSettings(patch);
+ updateVoiceSettingsLabels(false);
+ storageSet(voiceAccentKey,patch.accent_mode||'multilingual');
+ storageSet(voiceAdvancedKey,JSON.stringify(readVoiceSettings()));
+ return {...data,applied:snapshot};
+}
 window.VERSALVoiceKernel=Object.freeze({
  getSettings:()=>({...readVoiceSettings(),voice:voiceSelect?.value||'shimmer',available_device_voices:listVersalDeviceVoices().length}),
  getAvailableDeviceVoices:listVersalDeviceVoices,
  setSettings:setVersalVoiceKernelSettings,
- getStatus:()=>({engine:voiceEngineSelect?.value||'browser',cloud_tts_enabled:false,paid_api_required:false,voice_session_active:voiceSessionActive})
+ saveSettings:saveVersalSpeechSettings,
+ syncSettings:syncVersalSpeechSettings,
+ setSettingsAndSave:async patch=>{const local=setVersalVoiceKernelSettings(patch);const saved=await saveVersalSpeechSettings();return {local,saved};},
+ getStatus:()=>({engine:voiceEngineSelect?.value||'browser',cloud_tts_enabled:false,paid_api_required:false,voice_session_active:voiceSessionActive,settings_sync_available:true})
 });
 function applyVersalRussianTimbre(){
  if(voiceSelect){voiceSelect.value='shimmer';storageSet(voiceChoiceKey,'shimmer');}
@@ -366,6 +412,21 @@ voiceCreateButton?.addEventListener('click',async()=>{
 
 voiceAutoSpeak?.addEventListener('change',()=>storageSet(voiceAutoKey,String(voiceAutoSpeak.checked)));
 function voiceConfig(){const {server,token}=config();if(!server||!token)throw new Error('Сначала укажи сервер и API-токен в профиле.');return {server,token}}
+async function syncVersalSpeechSettingsOnStartup(){
+ try{
+  await syncVersalSpeechSettings();
+  console.info('VERSAL: синхронизированы персональные настройки локального синтезатора речи.');
+ }catch(error){
+  console.info('VERSAL: серверные настройки речи пока недоступны; используются сохранённые настройки устройства.',error);
+ }
+}
+syncVersalSpeechSettingsOnStartup();
+[voiceSelect,voiceAccentMode,voiceMiniMaxVoice,voiceTimbre,voicePitch,voiceIntensity,voiceSpeed,voiceEmotion].forEach(control=>{
+ control?.addEventListener('change',()=>{
+  saveVersalSpeechSettings().catch(error=>console.info('VERSAL: не удалось сохранить настройки синтезатора.',error));
+ });
+});
+
 function stopVoiceMonitor(){
  if(voiceMonitorTimer){clearInterval(voiceMonitorTimer);voiceMonitorTimer=null;}
  try{voiceAnalyserSource?.disconnect();}catch{}
