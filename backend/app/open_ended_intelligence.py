@@ -104,7 +104,8 @@ def init_open_ended_db():
 
 
 def _clean_gap(value: str) -> str:
-    value = re.sub(r"\\s+", " ", str(value or "")).strip()
+    # Normalize all Unicode whitespace (including newlines and tabs) to one space.
+    value = re.sub(r"\s+", " ", str(value or "")).strip()
     return value[:240]
 
 
@@ -114,7 +115,6 @@ def _build_frontier(objective: str, observed_gaps: list[str], cycle_number: int)
         item for item in CAPABILITY_DEFINITIONS
         if item.get("status") in {"available", "partial"}
     ]
-    capability_ids = {item.get("id") for item in available}
     dimensions = list(DIMENSIONS)
     # Rotate the starting point so later cycles revisit skills with new combinations.
     offset = (cycle_number - 1) % len(dimensions)
