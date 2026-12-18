@@ -553,23 +553,33 @@ async function startVoiceCapture(){
  voiceMic?.classList.add('listening');
  setVoiceStatus(voiceVisionStream?'Слушаю… Камера передаёт кадры нейросети.':'Слушаю… Голос активен, камера не подключена.');
 }
-function speakWithDeviceSynth(plan){
+async function speakWithDeviceSynth(plan){
  if(!('speechSynthesis' in window)||typeof window.SpeechSynthesisUtterance!=='function')throw new Error('В этом браузере нет встроенного синтезатора речи. Попробуй обновить Safari или включить системный голос iOS.');
  const synth=window.speechSynthesis;
- window.speechSynthesis.cancel();
+ let available=synth.getVoices();
+ if(!available.length){
+  available=await new Promise(resolve=>{
+   let settled=false;
+   const finish=()=>{if(settled)return;settled=true;resolve(synth.getVoices());};
+   synth.addEventListener?.('voiceschanged',finish,{once:true});
+   setTimeout(finish,1200);
+  });
+ }
+ synth.cancel();
  const utterance=new SpeechSynthesisUtterance(plan.text);
  utterance.lang=plan.language||'ru-RU';
  utterance.rate=plan.rate;
  utterance.pitch=plan.pitch;
  utterance.volume=plan.volume;
- const available=synth.getVoices();
  const language=(plan.language||'ru-RU').toLowerCase();
  const matching=available.filter(item=>(item.lang||'').toLowerCase()===language);
  const sameLanguage=matching.length?matching:available.filter(item=>(item.lang||'').toLowerCase().startsWith(language.split('-')[0]));
  const preferred=plan.voice_preference==='feminine'?['samantha','karen','moira','tessa','victoria','milena','yuna','female']:
   (plan.voice_preference==='masculine'?['daniel','alex','fred','lee','tom','male']:[]);
- const selected=sameLanguage.find(item=>preferred.some(name=>(item.name||'').toLowerCase().includes(name)))||sameLanguage[0];
+ const selected=sameLanguage.find(item=>preferred.some(name=>(item.name||'').toLowerCase().includes(name)))||
+  (plan.voice_preference==='feminine'?sameLanguage.find(item=>item.default)||null:sameLanguage[0]||null);
  if(selected)utterance.voice=selected;
+ const feminineMatched=plan.voice_preference!=='feminine'||!!selected&&preferred.some(name=>(selected.name||'').toLowerCase().includes(name));
  voiceBrowserUtterance=utterance;
  utterance.onend=()=>{
   if(voiceBrowserUtterance===utterance)voiceBrowserUtterance=null;
@@ -580,9 +590,9 @@ function speakWithDeviceSynth(plan){
   if(event.error!=='canceled'&&event.error!=='interrupted')setVoiceStatus('Системный синтезатор iPhone не смог произнести текст.');
   resumeVoiceCapture();
  };
- window.speechSynthesis.speak(utterance);
+ synth.speak(utterance);
  if(synth.paused)synth.resume();
- setVoiceStatus('VERSAL отвечает голосом · синтез iPhone');
+ setVoiceStatus(feminineMatched?'VERSAL отвечает · женский голос iOS':'VERSAL отвечает · системный голос iOS (женский голос не найден)');
 }
 async function speakAnswer(text,force=false){
  if((!force&&!voiceAutoSpeak?.checked&&!voiceSessionActive)||!text.trim())return;
@@ -600,7 +610,7 @@ async function speakAnswer(text,force=false){
    if(!data.plan||data.plan.provider_calls!==0||data.plan.paid_api_required!==false)throw new Error('Ядро не подтвердило бесплатный локальный режим озвучивания.');
    if(voiceAudioSource){try{voiceAudioSource.stop()}catch{}voiceAudioSource=null;}
    if(voiceAudio){voiceAudio.pause();voiceAudio=null;}
-   speakWithDeviceSynth(data.plan);
+   await speakWithDeviceSynth(data.plan);
    return;
   }
   const response=await fetch(server+'/v1/audio/speech',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({...speechPayload,instructions:[profile?.instructions,voiceTimbreProfile?.value==='versal_ru_base'?'Единый голос VERSAL: сохраняй одну и ту же узнаваемую женскую манеру и тембр на всех языках. Не меняй личность, высоту и характер голоса при переключении языка. Произноси каждый фрагмент на его собственном языке с естественной для этого языка фонетикой, ударениями и интонацией. По-русски говори как носитель современного нормативного русского, без иностранного или регионального акцента; на других языках используй естественное произношение соответствующего языка. Голос тёплый, мягкий, взрослый, уверенный и живой, без мультяшности и переигрывания.':'' ].filter(Boolean).join(' ')||undefined})});
