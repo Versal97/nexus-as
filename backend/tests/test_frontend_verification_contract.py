@@ -122,6 +122,10 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("build_speech_control_plan", main)
         self.assertIn("device_local_synthesis", core)
         self.assertIn("paid_api_required", core)
+        self.assertIn("CLOUD_TTS_ENABLED = False", main)
+        self.assertIn("require_cloud_tts_disabled()", main)
+        self.assertIn('"cloud_tts_enabled": False', main)
+        self.assertIn('"provider_calls": 0', main)
         self.assertIn("app.js?v=157", page)
         self.assertIn("./app.js?v=157", worker)
 
