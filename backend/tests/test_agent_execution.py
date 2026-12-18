@@ -2,6 +2,7 @@ import unittest
 
 from backend.app.agent_execution import (
     final_task_status, select_executable_steps, workspace_path_for_step,
+    completed_step_records,
     assess_execution_evidence, summarize_verification, effective_step_status,
 )
 
@@ -17,6 +18,21 @@ class AgentExecutionLoopTests(unittest.TestCase):
         self.assertEqual([step["number"] for step in ready], [1, 2])
         self.assertEqual([item["step_number"] for item in blocked], [3, 4])
         self.assertTrue(all(item["status"] == "blocked" for item in blocked))
+
+    def test_retry_reuses_completed_step_records_and_ignores_invalid_rows(self):
+        records = completed_step_records([
+            {"id": "run-1", "step_number": 1, "status": "completed"},
+            {"id": "run-2", "step_number": "2", "status": "completed"},
+            {"id": "run-3", "step_number": 3, "status": "running"},
+            {"id": "run-4", "step_number": 4, "status": "failed"},
+            {"id": "run-5", "step_number": "bad", "status": "completed"},
+            {"id": "run-6", "step_number": 13, "status": "completed"},
+            None,
+        ])
+        self.assertEqual(records, {
+            1: {"run_id": "run-1"},
+            2: {"run_id": "run-2"},
+        })
 
     def test_task_ledger_closes_only_after_terminal_execution(self):
         self.assertEqual(final_task_status(2, 2, 0), "completed")
