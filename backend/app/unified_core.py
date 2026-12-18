@@ -109,3 +109,67 @@ def unified_core_status(request: Request):
     """Expose the current registered capabilities, not a static module claim."""
     routes = request.app.openapi()["paths"].keys()
     return build_status(routes, provider_configured=bool(OPENAI_API_KEY))
+
+
+# Critical routes are checked against FastAPI's generated OpenAPI table. This
+# audit is read-only: it does not call models, mutate data, or execute tasks.
+INTEGRATION_ROUTE_GROUPS = {
+    "conversation": ["/v1/chat"],
+    "cognitive_core": ["/v1/cognition/status"],
+    "companion_cycle": ["/v1/companion/cycle"],
+    "task_planning_and_execution": ["/v1/agent/plan", "/v1/agent/execute-plan", "/v1/agent/runtime"],
+    "unified_coordination": ["/v1/unified-core/status"],
+    "free_device_speech": ["/v1/audio/speech/control", "/v1/audio/providers"],
+    "world_model": ["/v1/world-model/status"],
+}
+
+
+def build_integration_audit(routes, provider_configured: bool | None = None) -> dict:
+    """Verify that the main cognitive layers are wired into the live API.
+
+    Route presence is evidence of registration only, not proof that external
+    providers, credentials, quotas, or persistent storage are operational.
+    """
+    route_set = set(routes)
+    groups = []
+    for group_id, required_routes in INTEGRATION_ROUTE_GROUPS.items():
+        missing = [path for path in required_routes if path not in route_set]
+        groups.append({
+            "id": group_id,
+            "status": "available" if not missing else "incomplete",
+            "required_routes": list(required_routes),
+            "missing_routes": missing,
+        })
+    missing = [path for group in groups for path in group["missing_routes"]]
+    return {
+        "engine": "VERSAL COGNITIVE INTEGRATION AUDIT",
+        "version": "1.0.0",
+        "status": "passed" if not missing else "needs_attention",
+        "mode": "read_only_route_and_policy_audit",
+        "groups": groups,
+        "checks": {
+            "all_critical_routes_registered": not missing,
+            "provider_calls": 0,
+            "paid_api_required_for_audit": False,
+            "production_data_modified": False,
+            "tasks_executed": False,
+            "interface_modified": False,
+        },
+        "provider_configuration": {
+            "model_provider_configured": provider_configured,
+            "provider_called_by_audit": False,
+        },
+        "missing_routes": missing,
+        "limitations": [
+            "Проверяется регистрация маршрутов, а не успешность каждого запроса.",
+            "Наличие настроенного провайдера не означает, что аудит его вызывает.",
+            "Аудит не доказывает наличие сознания, самообучения весов модели или автономного доступа к устройству.",
+        ],
+    }
+
+
+@router.get("/audit", dependencies=[Depends(auth)])
+def unified_core_integration_audit(request: Request):
+    """Expose a free, deterministic, read-only integration audit."""
+    routes = request.app.openapi()["paths"].keys()
+    return build_integration_audit(routes, provider_configured=bool(OPENAI_API_KEY))
