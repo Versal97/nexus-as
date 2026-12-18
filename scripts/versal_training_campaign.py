@@ -12,6 +12,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from versal_training_data import load_jsonl, split_dataset
+
 STATE_VERSION = 1
 MAX_CYCLES = 20
 MAX_MINUTES = 24 * 60
@@ -113,8 +115,18 @@ def run_campaign(args: argparse.Namespace) -> int:
         state = load_or_create_state(state_path, config)
         if state.get("status") in {"stopped_after_candidate_failure", "completed_max_cycles"}:
             raise ValueError("This campaign is terminal; use a new output-root for a fresh campaign.")
+        # Validate the full approved dataset before declaring a campaign ready.
+        validated_counts = []
+        for dataset_path in datasets:
+            rows = load_jsonl(dataset_path)
+            train_rows, validation_rows = split_dataset(rows)
+            validated_counts.append({
+                "dataset": dataset_path, "unique_examples": len(rows),
+                "training_examples": len(train_rows), "validation_examples": len(validation_rows),
+            })
         if args.dry_run:
-            print(json.dumps({"config": config, "completed_cycles": len(state["cycles"]),
+            print(json.dumps({"config": config, "datasets": validated_counts,
+                              "completed_cycles": len(state["cycles"]),
                               "next_cycle": len(state["cycles"]) + 1,
                               "will_train": False}, ensure_ascii=False, indent=2))
             return 0
