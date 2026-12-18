@@ -127,7 +127,7 @@ class DeterministicMathExecutionTests(unittest.TestCase):
         return result, update
 
     def test_mathematical_step_executes_without_model_provider(self):
-        self.assertIn("mathematical_reasoning", EXECUTABLE_CAPABILITIES)
+        self.assertIn("mathematical_reasoning", DETERMINISTIC_EXECUTABLE_CAPABILITIES)
         result, update = self._execute({
             "expression": "width * height",
             "variables": {"width": 4, "height": 5},
