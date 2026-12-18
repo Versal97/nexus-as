@@ -10,6 +10,12 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from fastapi.responses import Response
 from .db import connect
 from .security import auth
+from .document_extractors import (
+    MAX_EXTRACTED_CHARS,
+    extract_docx_text,
+    extract_tabular_or_presentation_text,
+    extract_zip_members,
+)
 
 router = APIRouter()
 MAX_FILE_BYTES = 40 * 1024 * 1024
@@ -74,6 +80,67 @@ def save_file_record(principal: dict, session_id: str, filename: str, content: b
              len(content), digest, content, source, created_at),
         )
     return {"id": file_id, "filename": filename, "size": len(content), "sha256": digest, "duplicate": False}
+
+
+def extract_stored_document_text(filename: str, content: bytes) -> dict:
+    """Extract bounded text offline; never execute document content or call a model."""
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if extension in {"txt", "md"}:
+        try:
+            extracted = content.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise ValueError("Текстовый документ должен быть в кодировке UTF-8.") from exc
+        if len(extracted) > MAX_EXTRACTED_CHARS:
+            raise ValueError("В документе больше 100 000 символов текста.")
+        files = [{"filename": filename, "characters": len(extracted)}]
+    elif extension == "docx":
+        extracted = extract_docx_text(content)
+        files = [{"filename": filename, "characters": len(extracted)}]
+    elif extension in {"csv", "xlsx", "pptx"}:
+        extracted = extract_tabular_or_presentation_text(extension, content)
+        files = [{"filename": filename, "characters": len(extracted)}]
+    elif extension == "zip":
+        members = extract_zip_members(content)
+        chunks = []
+        files = []
+        skipped = []
+        total = 0
+        for member_name, member_extension, member_data in members:
+            if member_extension == "pdf":
+                skipped.append(member_name)
+                continue
+            if member_extension == "docx":
+                member_text = extract_docx_text(member_data)
+            elif member_extension in {"csv", "xlsx", "pptx"}:
+                member_text = extract_tabular_or_presentation_text(member_extension, member_data)
+            else:
+                try:
+                    member_text = member_data.decode("utf-8-sig")
+                except UnicodeDecodeError as exc:
+                    raise ValueError("Текстовый файл внутри ZIP должен быть UTF-8: " + member_name) from exc
+            if not member_text.strip():
+                continue
+            total += len(member_text)
+            if total > MAX_EXTRACTED_CHARS:
+                raise ValueError("Суммарный текст архива превышает 100 000 символов.")
+            chunks.append("===== " + member_name + " =====\n" + member_text)
+            files.append({"filename": member_name, "characters": len(member_text)})
+        if not chunks:
+            raise ValueError("В архиве нет поддерживаемых текстовых документов; PDF извлекается отдельно.")
+        extracted = "\n\n".join(chunks)
+        if skipped:
+            files.extend({"filename": name, "status": "pdf_text_extraction_not_available"} for name in skipped)
+    else:
+        raise ValueError("Офлайн-извлечение поддерживает TXT, MD, DOCX, CSV, XLSX, PPTX и ZIP. PDF требует отдельного анализатора.")
+    return {
+        "text": extracted,
+        "characters": len(extracted),
+        "files": files,
+        "offline": True,
+        "provider_requests": 0,
+        "code_execution": False,
+        "document_content_is_untrusted": True,
+    }
 
 
 @router.post("/v1/files")
@@ -141,3 +208,25 @@ def delete_file(file_id: str, principal: dict = Depends(auth)):
     if cursor.rowcount == 0:
         raise HTTPException(404, "Файл не найден.")
     return {"status": "deleted", "id": file_id}
+
+
+@router.get("/v1/files/{file_id}/extract")
+def extract_file_text(file_id: str, principal: dict = Depends(auth)):
+    """Return bounded offline text from an owned file, without model or code execution."""
+    with connect() as db:
+        row = db.execute(
+            "SELECT filename, content, sha256 FROM file_library WHERE id=? AND owner_id=?",
+            (file_id, _owner(principal)),
+        ).fetchone()
+    if not row:
+        raise HTTPException(404, "Файл не найден.")
+    try:
+        result = extract_stored_document_text(row["filename"], row["content"])
+    except ValueError as exc:
+        raise HTTPException(415, str(exc)) from exc
+    return {
+        "id": file_id,
+        "filename": row["filename"],
+        "sha256": row["sha256"],
+        **result,
+    }
