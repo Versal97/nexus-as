@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - "backend/app/capability_registry.py"
+      - "backend/app/open_ended_intelligence.py"
+      - "backend/app/advanced_intelligence.py"
+      - "backend/tests/test_open_ended_intelligence.py"
+      - "backend/tests/test_capability_registry.py"
       - "backend/app/config.py"
       - "backend/app/security.py"
       - "backend/app/profile_intelligence.py"
