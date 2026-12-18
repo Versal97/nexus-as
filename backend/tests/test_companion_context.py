@@ -195,7 +195,7 @@ class CompanionContextTests(unittest.TestCase):
                  "Чужая оценка не должна попасть в контекст.", "[]"),
             )
         result = companion_context.build_companion_context("session-a", "VERSAL deployment reliability")
-        payload = json.loads(result.rsplit("\\n", 1)[-1])
+        payload = json.loads(result.rsplit("\n", 1)[-1])
         self.assertEqual(len(payload["causal_evaluations"]), 1)
         evaluation = payload["causal_evaluations"][0]
         self.assertEqual(evaluation["outcome"], "inconclusive")
