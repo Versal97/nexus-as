@@ -359,7 +359,7 @@ def execute_step(body: ExecuteStepIn):
     capability = step.get("capability")
     if capability == "coding" and (not body.project_id or not body.file_path):
         raise HTTPException(422, "Для шага разработки укажи project_id и file_path workspace.")
-    if capability not in EXECUTABLE_CAPABILITIES:
+    if capability not in EXECUTABLE_CAPABILITIES | DETERMINISTIC_EXECUTABLE_CAPABILITIES:
         raise HTTPException(
             409,
             "Этот модуль пока не подключён к исполнителю. Шаг оставлен в плане без имитации выполнения.",
