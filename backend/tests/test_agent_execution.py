@@ -64,7 +64,8 @@ class AgentExecutionLoopTests(unittest.TestCase):
             "execution_failed": 1,
         })
         self.assertFalse(summary["independently_verified_task_completion"])
-\n    def test_generated_paths_are_relative_and_step_scoped(self):
+
+    def test_generated_paths_are_relative_and_step_scoped(self):
         self.assertEqual(
             workspace_path_for_step({"number": 2, "description": "Написать Python скрипт"}),
             "generated/step-02.py",
