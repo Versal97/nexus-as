@@ -4,6 +4,7 @@ from backend.app.agent_execution import (
     final_task_status, select_executable_steps, workspace_path_for_step,
     completed_step_records, coding_steps_requiring_execution,
     assess_execution_evidence, summarize_verification, effective_step_status,
+    unmet_dependencies,
 )
 
 
@@ -18,6 +19,33 @@ class AgentExecutionLoopTests(unittest.TestCase):
         self.assertEqual([step["number"] for step in ready], [1, 2])
         self.assertEqual([item["step_number"] for item in blocked], [3, 4])
         self.assertTrue(all(item["status"] == "blocked" for item in blocked))
+
+
+    def test_dependent_step_is_blocked_when_prerequisite_is_unsupported(self):
+        ready, blocked = select_executable_steps([
+            {"number": 1, "capability": "images"},
+            {"number": 2, "capability": "coding", "depends_on": [1]},
+            {"number": 3, "capability": "research"},
+        ])
+        self.assertEqual([step["number"] for step in ready], [3])
+        self.assertEqual([item["step_number"] for item in blocked], [1, 2])
+
+    def test_confirmation_gate_blocks_dependent_steps(self):
+        ready, blocked = select_executable_steps([
+            {"number": 1, "capability": "research", "requires_confirmation": True},
+            {"number": 2, "capability": "research", "depends_on": [1]},
+        ])
+        self.assertEqual(ready, [])
+        self.assertEqual([item["step_number"] for item in blocked], [1, 2])
+
+    def test_runtime_failure_leaves_dependent_step_unmet(self):
+        step = {"number": 2, "depends_on": [1]}
+        self.assertEqual(unmet_dependencies(step, set()), [1])
+        self.assertEqual(unmet_dependencies(step, {1}), [])
+
+    def test_invalid_runtime_dependency_fails_closed(self):
+        self.assertTrue(unmet_dependencies({"depends_on": [True]}, {1}))
+        self.assertTrue(unmet_dependencies({"depends_on": "1"}, {1}))
 
     def test_retry_reuses_completed_step_records_and_ignores_invalid_rows(self):
         records = completed_step_records([
