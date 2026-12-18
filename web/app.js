@@ -457,7 +457,7 @@ function speakWithDeviceSynth(plan){
   if(event.error!=='canceled'&&event.error!=='interrupted')setVoiceStatus('Системный синтезатор iPhone не смог произнести текст.');
   resumeVoiceCapture();
  };
- synth.speak(utterance);
+ window.speechSynthesis.speak(utterance);
  if(synth.paused)synth.resume();
  setVoiceStatus('VERSAL отвечает голосом · синтез iPhone');
 }
