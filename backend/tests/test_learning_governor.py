@@ -70,5 +70,19 @@ class LearningGovernorTests(unittest.TestCase):
         self.assertFalse(result["autonomy"]["automatic_model_training"])
 
 
+    def test_core_assessment_is_registry_backed_and_never_activates_providers(self):
+        assessment = governor.build_core_assessment()
+        self.assertEqual(assessment["source"], "declared_capability_registry")
+        self.assertGreater(assessment["inventory"]["total"], 0)
+        self.assertEqual(
+            assessment["inventory"]["total"],
+            len(assessment["capabilities"]),
+        )
+        self.assertEqual(assessment["provider_calls"], 0)
+        self.assertFalse(assessment["automatic_source_changes"])
+        self.assertFalse(assessment["automatic_provider_activation"])
+        self.assertTrue(assessment["human_review_required_for_behavior_changes"])
+
+
 if __name__ == "__main__":
     unittest.main()
