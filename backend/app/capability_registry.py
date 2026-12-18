@@ -127,6 +127,20 @@ CAPABILITY_DEFINITIONS = [
         "conditions": ["Применение патча требует отдельной проверки и подтверждения человека."],
     },
     {
+        "id": "offline_document_extraction",
+        "name": "Офлайн-извлечение текста из документов",
+        "status": "available",
+        "source": "backend/app/file_library.py",
+        "endpoints": ["/v1/files", "/v1/files/{file_id}/extract"],
+        "tests": ["backend/tests/test_file_library.py", "backend/tests/test_document_extractors.py"],
+        "execution": "Извлекает ограниченный текст из TXT, MD, DOCX, CSV, XLSX, PPTX и поддерживаемых файлов ZIP без облачной модели и без исполнения содержимого.",
+        "conditions": [
+            "Файлы изолированы по владельцу; лимит извлечённого текста — 100 000 символов.",
+            "PDF требует отдельного анализатора; PDF внутри ZIP пропускаются с явной отметкой.",
+            "Содержимое документа считается недоверенными данными и никогда не запускается как код.",
+        ],
+    },
+    {
         "id": "documents",
         "name": "Анализ документов",
         "status": "available",
