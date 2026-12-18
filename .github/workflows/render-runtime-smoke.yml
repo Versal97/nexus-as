@@ -730,3 +730,50 @@ jobs:
           assert "VERSAL_API_TOKEN" not in serialized, serialized
           print("PASS: live authenticated VERSAL runtime introspection, diagnostics and no-shell/no-secret policy.")
           '
+
+      - name: Verify free cognitive speech control and paid TTS lockout
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          base_url="${VERSAL_API_URL%/}"
+          speech_plan="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"text":"Проверка бесплатного синтезатора речи VERSAL.","voice":"shimmer","accent_mode":"neutral_ru","speed":0.95,"pitch":-2,"intensity":-8,"timbre":-12,"emotion":"neutral"}' \
+            "$base_url/v1/audio/speech/control")"
+          printf '%s' "$speech_plan" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          plan = payload.get("plan") or {}
+          assert plan.get("engine") == "browser_speech_synthesis", plan
+          assert plan.get("core") == "VERSAL COGNITIVE CORE", plan
+          assert plan.get("language") == "ru-RU", plan
+          assert plan.get("provider_calls") == 0, plan
+          assert plan.get("paid_api_required") is False, plan
+          assert plan.get("device_local_synthesis") is True, plan
+          assert plan.get("timbre_effect_supported") is False, plan
+          print("PASS: live cognitive speech control returns a free local iPhone/Safari speech plan.")
+          '
+          provider_status="$(curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            "$base_url/v1/audio/providers")"
+          printf '%s' "$provider_status" | python -c '
+          import json, sys
+          providers = (json.load(sys.stdin).get("providers") or {})
+          assert providers.get("browser") is True, providers
+          assert providers.get("openai") is False, providers
+          assert providers.get("minimax") is False, providers
+          assert providers.get("elevenlabs") is False, providers
+          print("PASS: cloud TTS providers are disabled in the live API.")
+          '
+          cloud_code="$(curl --silent --show-error -o /tmp/versal-cloud-tts.json -w "%{http_code}" \
+            -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Content-Type: application/json" --data '{"text":"cloud tts disabled"}' \
+            "$base_url/v1/audio/speech" || true)"
+          test "$cloud_code" = "403" || { echo "Expected cloud TTS to be locked with HTTP 403; got $cloud_code."; cat /tmp/versal-cloud-tts.json; exit 1; }
+          echo "PASS: direct cloud TTS calls are rejected before reaching any paid provider."

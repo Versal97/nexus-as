@@ -99,6 +99,7 @@ def build_status() -> dict:
             "permission_aware_multistep_coordination": True,
             "explicit_feedback_learning": True,
             "result_verification_guidance": True,
+            "adaptive_device_speech_control": True,
         },
         "limitations": {
             "consciousness_or_subjective_feelings": False,
@@ -115,3 +116,87 @@ def build_status() -> dict:
 def cognitive_status():
     """Return the implemented cognitive stages and their explicit limitations."""
     return build_status()
+
+
+def build_speech_control_plan(
+    text: str,
+    voice: str = "shimmer",
+    accent_mode: str = "multilingual",
+    speed: float = 0.95,
+    pitch: int = -2,
+    intensity: int = -8,
+    timbre: int = 0,
+    emotion: str | None = None,
+) -> dict:
+    """Create a deterministic, provider-free speech plan for the device's native TTS."""
+    clean_text = " ".join(str(text or "").split())
+    if not clean_text:
+        raise ValueError("speech_text_required")
+
+    cyrillic = sum("\u0400" <= char <= "\u04FF" for char in clean_text)
+    latin = sum(("a" <= char.lower() <= "z") for char in clean_text)
+    language = "ru-RU" if accent_mode == "neutral_ru" or cyrillic >= latin else "en-US"
+
+    try:
+        requested_speed = float(speed)
+    except (TypeError, ValueError):
+        requested_speed = 0.95
+    rate = max(0.5, min(2.0, requested_speed))
+    if emotion in {"sad", "fearful"}:
+        rate *= 0.94
+    elif emotion in {"happy", "surprised"}:
+        rate *= 1.03
+    rate = max(0.5, min(2.0, rate))
+
+    try:
+        requested_pitch = int(pitch)
+    except (TypeError, ValueError):
+        requested_pitch = -2
+    normalized_pitch = max(-12, min(12, requested_pitch))
+    pitch_value = max(0.5, min(2.0, 1.0 + normalized_pitch / 24.0))
+
+    try:
+        requested_intensity = int(intensity)
+    except (TypeError, ValueError):
+        requested_intensity = -8
+    normalized_intensity = max(-100, min(100, requested_intensity))
+    volume = max(0.0, min(1.0, 0.82 + normalized_intensity / 500.0))
+
+    voice_key = str(voice or "shimmer").casefold()
+    if voice_key in {"shimmer", "coral", "nova", "sage", "ballad"}:
+        voice_preference = "feminine"
+    elif voice_key in {"onyx", "ash", "echo"}:
+        voice_preference = "masculine"
+    else:
+        voice_preference = "language_default"
+
+    if emotion in {"sad", "fearful"}:
+        delivery = "gentle"
+    elif emotion in {"happy", "surprised"}:
+        delivery = "lively"
+    elif clean_text.endswith("?"):
+        delivery = "curious"
+    else:
+        delivery = "calm"
+
+    return {
+        "engine": "browser_speech_synthesis",
+        "core": "VERSAL COGNITIVE CORE",
+        "core_version": VERSION,
+        "text": clean_text,
+        "language": language,
+        "rate": round(rate, 3),
+        "pitch": round(pitch_value, 3),
+        "volume": round(volume, 3),
+        "timbre_requested": max(-100, min(100, int(timbre))),
+        "timbre_effect_supported": False,
+        "voice_preference": voice_preference,
+        "delivery": delivery,
+        "provider_calls": 0,
+        "paid_api_required": False,
+        "device_local_synthesis": True,
+        "limitations": [
+            "Доступные голоса и качество произношения определяются iOS и Safari.",
+            "Натуральный тембр и клонирование голоса не создаются этим локальным режимом.",
+        ],
+    }

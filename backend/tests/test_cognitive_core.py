@@ -16,6 +16,7 @@ class CognitiveCoreTests(unittest.TestCase):
             ["perceive", "understand", "anticipate", "act", "empathize"],
         )
         self.assertTrue(status["integrated_into_chat"])
+        self.assertTrue(status["capabilities"]["adaptive_device_speech_control"])
         self.assertFalse(status["limitations"]["consciousness_or_subjective_feelings"])
         self.assertFalse(status["limitations"]["physical_senses_without_connected_tools"])
         self.assertTrue(status["human_approval_required_for_external_or_irreversible_actions"])
@@ -41,6 +42,41 @@ class CognitiveCoreTests(unittest.TestCase):
         self.assertIn("без предусмотренного явного подтверждения", guidance)
         self.assertIn("не делай скрытую непрерывную запись", guidance.casefold())
         self.assertIn("не меняй модельные веса", guidance.casefold())
+
+    def test_device_speech_plan_is_deterministic_and_never_calls_paid_providers(self):
+        plan = cognitive_core.build_speech_control_plan(
+            "Привет, VERSAL!", voice="shimmer", speed=9, pitch=-30,
+            intensity=200, timbre=40, emotion="happy",
+        )
+        self.assertEqual(plan["engine"], "browser_speech_synthesis")
+        self.assertEqual(plan["core"], "VERSAL COGNITIVE CORE")
+        self.assertEqual(plan["language"], "ru-RU")
+        self.assertEqual(plan["rate"], 2.0)
+        self.assertEqual(plan["pitch"], 0.5)
+        self.assertEqual(plan["volume"], 1.0)
+        self.assertEqual(plan["timbre_requested"], 40)
+        self.assertFalse(plan["timbre_effect_supported"])
+        self.assertEqual(plan["voice_preference"], "feminine")
+        self.assertEqual(plan["provider_calls"], 0)
+        self.assertFalse(plan["paid_api_required"])
+        self.assertTrue(plan["device_local_synthesis"])
+        self.assertTrue(plan["limitations"])
+
+    def test_device_speech_plan_detects_english_and_clamps_settings(self):
+        plan = cognitive_core.build_speech_control_plan(
+            "Hello, how are you?", voice="onyx", accent_mode="natural",
+            speed=0.1, pitch=12, intensity=-100,
+        )
+        self.assertEqual(plan["language"], "en-US")
+        self.assertEqual(plan["rate"], 0.5)
+        self.assertEqual(plan["pitch"], 1.5)
+        self.assertEqual(plan["volume"], 0.62)
+        self.assertEqual(plan["voice_preference"], "masculine")
+        self.assertEqual(plan["delivery"], "curious")
+
+    def test_device_speech_plan_rejects_empty_text(self):
+        with self.assertRaises(ValueError):
+            cognitive_core.build_speech_control_plan("   ")
 
     def test_guidance_requires_verification_and_permission_checks(self):
         guidance = cognitive_core.build_cognitive_guidance("Проверь задачу")

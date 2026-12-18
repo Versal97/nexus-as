@@ -26,7 +26,7 @@ from .security import auth, backup_auth, router as identity_router, init_identit
 from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories, select_relevant_history
 from .dialogue_intelligence import build_dialogue_guidance, augment_history_with_semantic_context
-from .cognitive_core import router as cognitive_core_router, build_cognitive_guidance
+from .cognitive_core import router as cognitive_core_router, build_cognitive_guidance, build_speech_control_plan
 from .cognitive_engine import add_cognitive_protocol
 from .intelligence_hub import router as intelligence_hub_router
 from .consciousness_core import (router as consciousness_router, init_consciousness_db,
@@ -334,6 +334,24 @@ class VoiceDesignSaveIn(BaseModel):
     voice_name: str = Field(min_length=1, max_length=48)
 
 
+class SpeechControlIn(BaseModel):
+    text: str = Field(min_length=1, max_length=12000)
+    voice: str = Field(default="shimmer", max_length=32)
+    accent_mode: Literal["multilingual", "neutral_ru", "natural"] = "multilingual"
+    speed: float = Field(default=0.95, ge=0.5, le=2.0)
+    pitch: int = Field(default=-2, ge=-12, le=12)
+    intensity: int = Field(default=-8, ge=-100, le=100)
+    timbre: int = Field(default=0, ge=-100, le=100)
+    emotion: Optional[VOICE_EMOTIONS] = None
+
+CLOUD_TTS_ENABLED = False
+
+
+def require_cloud_tts_disabled():
+    if not CLOUD_TTS_ENABLED:
+        raise HTTPException(403, "Облачный синтез речи отключён. Используй бесплатный синтезатор iPhone через /v1/audio/speech/control.")
+
+
 def _voice_owner_id(principal: dict) -> str:
     """Return an isolated storage owner for account or legacy service-token voice profiles."""
     principal_type = principal.get("type")
@@ -403,6 +421,7 @@ def list_voice_profiles(principal: dict = Depends(auth)):
 @app.post("/v1/audio/voices", dependencies=[Depends(auth)])
 def create_voice_profile(body: VoiceProfileIn, principal: dict = Depends(auth)):
     owner_id = _voice_owner_id(principal)
+    require_cloud_tts_disabled()
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     try:
@@ -1040,7 +1059,27 @@ def transcribe_audio(
 
 @app.get("/v1/audio/providers", dependencies=[Depends(auth)])
 def audio_provider_status():
-    return {"providers": {"openai": bool(client), "minimax": bool(FAL_KEY), "elevenlabs": bool(ELEVENLABS_API_KEY)}}
+    return {"providers": {"browser": True, "openai": False, "minimax": False, "elevenlabs": False},
+            "cloud_tts_enabled": False, "provider_calls": 0}
+
+
+@app.post("/v1/audio/speech/control", dependencies=[Depends(auth)])
+def control_device_speech(body: SpeechControlIn):
+    """Return a free, deterministic speech plan for the iPhone/Safari native synthesizer."""
+    try:
+        plan = build_speech_control_plan(
+            text=body.text,
+            voice=body.voice,
+            accent_mode=body.accent_mode,
+            speed=body.speed,
+            pitch=body.pitch,
+            intensity=body.intensity,
+            timbre=body.timbre,
+            emotion=body.emotion,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, "Текст для озвучивания пуст.") from exc
+    return {"plan": plan}
 
 
 def _elevenlabs_request(path: str, payload: dict) -> dict:
@@ -1066,6 +1105,7 @@ def _elevenlabs_request(path: str, payload: dict) -> dict:
 @app.post("/v1/audio/voices/design", dependencies=[Depends(auth)])
 def design_voice(body: VoiceDesignIn, principal: dict = Depends(auth)):
     owner_id = _voice_owner_id(principal)
+    require_cloud_tts_disabled()
     result = _elevenlabs_request("/v1/text-to-voice/design", {
         "voice_description": body.voice_description,
         "model_id": "eleven_multilingual_ttv_v2",
@@ -1118,6 +1158,7 @@ def design_voice(body: VoiceDesignIn, principal: dict = Depends(auth)):
 @app.post("/v1/audio/voices/save", dependencies=[Depends(auth)])
 def save_designed_voice(body: VoiceDesignSaveIn, principal: dict = Depends(auth)):
     owner_id = _voice_owner_id(principal)
+    require_cloud_tts_disabled()
     now = int(time.time())
     with connect() as db:
         count = db.execute(
@@ -1257,6 +1298,7 @@ def _synthesize_minimax_speech(body: SpeechIn) -> Response:
 
 @app.post("/v1/audio/speech", dependencies=[Depends(auth)])
 def synthesize_speech(body: SpeechIn):
+    require_cloud_tts_disabled()
     if body.engine == "minimax":
         return _synthesize_minimax_speech(body)
     if body.engine == "elevenlabs":
