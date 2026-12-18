@@ -340,6 +340,13 @@ def run_companion_cycle(body: CompanionCycleIn, principal: dict = Depends(auth))
         metacognition = {}
     tone = result.get("tone")
     confidence = result.get("confidence")
+    epistemic_review = _epistemic_review(session_context)
+    uncertainties = _items(result.get("uncertainties"), 4, 300)
+    clarifying_question = _text(result.get("clarifying_question"), 400)
+    if epistemic_review["temporal_conflict_count"]:
+        uncertainties = _items(uncertainties + ["В релевантной памяти обнаружены неразрешённые противоречия."], 5, 300)
+        if not clarifying_question:
+            clarifying_question = "В релевантной памяти есть противоречащие друг другу записи. Какое значение считать актуальным?"
     output = {
         "engine": "VERSAL INTEGRATED COMPANION CYCLE 6",
         "self_model_used": self_model.get("availability") != "unavailable",
@@ -372,8 +379,8 @@ def run_companion_cycle(body: CompanionCycleIn, principal: dict = Depends(auth))
             "success_criteria": _items(verification.get("success_criteria"), 5, 300),
             "checks": _items(verification.get("checks"), 5, 300),
         },
-        "uncertainties": _items(result.get("uncertainties"), 4, 300),
-        "clarifying_question": _text(result.get("clarifying_question"), 400),
+        "uncertainties": uncertainties,
+        "clarifying_question": clarifying_question,
         "tone": tone if isinstance(tone, str) and tone in _ALLOWED_TONES else "calm",
         "confidence": confidence if isinstance(confidence, str) and confidence in _ALLOWED_CONFIDENCE else "low",
         "reason": _text(result.get("reason"), 500),
@@ -381,5 +388,6 @@ def run_companion_cycle(body: CompanionCycleIn, principal: dict = Depends(auth))
         "memory_written": False,
         "tasks_created": False,
     }
+    output["epistemic_review"] = epistemic_review
     output["self_audit"] = audit_companion_output(output, passes=100)
     return output
