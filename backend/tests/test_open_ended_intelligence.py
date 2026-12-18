@@ -355,6 +355,25 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertEqual(saved["decision"], "pending")
         self.assertTrue(saved["hypothesis_id"])
         self.assertEqual(engine.list_open_ended_hypotheses("other-session")["count"], 0)
+
+        def items(prefix, score):
+            return [
+                {"task_id": f"{prefix}-{index}", "passed": score >= 0.5,
+                 "score": score, "evidence": "Повторная парная проверка гипотезы"}
+                for index in range(4)
+            ]
+
+        evaluation = engine.evaluate_open_ended_candidate(engine.CandidateEvaluationIn(
+            session_id="hyp-owner",
+            dimension="reasoning",
+            hypothesis_id=saved["hypothesis_id"],
+            baseline=items("dev", 0.7),
+            candidate=items("dev", 0.6),
+            holdout_baseline=items("hold", 0.7),
+            holdout_candidate=items("hold", 0.6),
+        ))
+        self.assertEqual(evaluation["decision"], "rejected")
+
         decision = engine.decide_open_ended_hypothesis(
             saved["hypothesis_id"],
             engine.HypothesisDecisionIn(
