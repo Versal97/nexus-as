@@ -17,7 +17,7 @@ def valid_dataset(path: Path) -> None:
         ]}
         for index in range(10)
     ]
-    path.write_text("".join(json.dumps(row) + "\\n" for row in rows), encoding="utf-8")
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
 
 
 class CampaignTests(unittest.TestCase):
@@ -52,7 +52,7 @@ class CampaignTests(unittest.TestCase):
     def test_dry_run_rejects_unvalidated_dataset(self):
         with tempfile.TemporaryDirectory() as tmp:
             dataset = Path(tmp) / "bad.jsonl"
-            dataset.write_text('{"messages":[]}\\n', encoding="utf-8")
+            dataset.write_text('{"messages":[]}\n', encoding="utf-8")
             args = parse_args(["--dataset", str(dataset), "--base-model", "m",
                                "--output-root", str(Path(tmp) / "campaign"), "--dry-run"])
             with self.assertRaises(ValueError):
