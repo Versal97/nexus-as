@@ -1,59 +1,74 @@
-# VERSAL AI persistent storage on Render
+# VERSAL AI persistent storage and free backups
 
-## Current safety state
+## Verified runtime storage
 
-The API uses SQLite. Its database path is controlled by `NEXUS_DB_PATH` and currently defaults to `./nexus_memory.sqlite3`. A path inside the container filesystem is **not** a durable backup and may be lost when Render replaces the instance. The repository's current Render blueprint does not attach a persistent disk.
+The live Render runtime smoke test on 2026-12-18 reported `storage.engine: "turso"` and `storage.cloud_configured: true`. This means the deployed API was using the configured Turso cloud database at the time of that check. It does not prove the account's future plan, quotas, or retention policy; review those in the provider dashboard and do not upgrade to a paid plan.
 
-The API status response reports `storage.persistent_disk_configured`. It is true only when the configured database path is under `/var/data/`; it does not prove that a disk is actually attached or that backups exist.
+The API can also use SQLite. Its path is controlled by `NEXUS_DB_PATH` and defaults to `./nexus_memory.sqlite3`. A path inside a container filesystem is ephemeral and may be lost when Render replaces the instance. The status field `storage.persistent_disk_configured` only describes whether a SQLite path is under `/var/data/`; it does not prove that a disk is attached.
 
-## Required Render configuration
+## No-paid-service policy
 
-1. Choose a Render service plan that supports persistent disks and review the current monthly price before applying it.
-2. In the Render service settings, attach a persistent disk mounted at `/var/data`.
-3. Set the service environment variable `NEXUS_DB_PATH=/var/data/nexus_memory.sqlite3`.
-4. Deploy the service and verify the authenticated `GET /v1/status` response reports `storage.persistent_disk_configured: true`.
-5. Restart the service and verify chat history, memories, feedback, and learning proposals remain available.
-6. Configure a separate, encrypted backup/export process. A persistent disk protects against routine instance replacement, but it is not a backup against deletion, corruption, or account loss.
-
-## SQLite operating settings
-
-Connections use a 30-second busy timeout, foreign-key enforcement, and FULL synchronous mode. Database initialization enables WAL journaling. Keep the SQLite database and its WAL files together on the same persistent disk; do not put the database on an ephemeral filesystem and do not share one SQLite file across multiple independent service instances.
-
-## Important
-
-Do not change the Render plan or attach a paid disk until the account owner has reviewed and approved the cost. The repository change alone cannot create a disk in the Render account.
-
+Do not change the Render plan, add a paid disk, enable paid database features, or provision paid servers or GPUs. If the free database quota is reached, stop and ask the account owner before any upgrade. The repository changes cannot modify billing or provider account settings.
 
 ## Free encrypted backup workflow
 
-The repository includes a GitHub Actions workflow at `.github/workflows/free-database-backup.yml`. It requests a consistent SQLite snapshot from the API, verifies it with SQLite's integrity check, encrypts it with OpenSSL, and stores only the encrypted file as a GitHub Actions artifact. The scheduled run is daily; artifacts are retained for 90 days. This uses the free GitHub Actions allowance, subject to GitHub's usage limits. It is not permanent archival storage.
+The repository includes `.github/workflows/free-database-backup.yml`. It requests a consistent database snapshot from the authenticated API endpoint, checks SQLite integrity, encrypts the snapshot with OpenSSL AES-256-CBC using PBKDF2-SHA256 (200,000 iterations), and creates a separate HMAC-SHA256 authentication tag over the ciphertext using an independently derived key. Only the encrypted file and its authentication tag are uploaded as a GitHub Actions artifact. The workflow runs daily and artifacts are retained for 90 days, subject to GitHub's free Actions allowance and artifact limits. This is not permanent archival storage.
 
-### One-time setup (no paid services)
+### One-time secret setup
 
-1. In Render, open the `nexus-ai-api` service → Environment and add `NEXUS_BACKUP_TOKEN` with a newly generated, long random secret. Save it and redeploy the API. Keep this value private.
-2. In GitHub, open the repository → Settings → Secrets and variables → Actions → New repository secret.
-3. Add `VERSAL_BACKUP_TOKEN` with the exact same secret value used for `NEXUS_BACKUP_TOKEN`.
-4. Add `VERSAL_BACKUP_ENCRYPTION_KEY` with a different, strong random passphrase. Store this passphrase safely outside GitHub; it is required to decrypt backups.
-5. Add `VERSAL_API_URL` only if it is not already configured; set it to the base URL of the Render API (without a trailing slash).
-6. Run **Actions → VERSAL free encrypted database backup → Run workflow** once and confirm an encrypted artifact is created.
+1. In the Render service environment, set `NEXUS_BACKUP_TOKEN` to a newly generated, long random secret, then redeploy. Keep it private.
+2. In GitHub repository Settings → Secrets and variables → Actions, add `VERSAL_BACKUP_TOKEN` with the exact same value.
+3. Add `VERSAL_BACKUP_ENCRYPTION_KEY` with a different, strong random passphrase. Store it safely outside GitHub; it is required to verify and decrypt backups.
+4. Add `VERSAL_API_URL` with the base URL of the Render API (without a trailing slash), if it is not already configured.
+5. Run **Actions → VERSAL free encrypted database backup → Run workflow** once and confirm that both the `.enc` and `.enc.hmac` files appear in the artifact.
 
-The backup endpoint is separate from the normal app API credential and is disabled until `NEXUS_BACKUP_TOKEN` is configured. Never place either secret in source code, issues, chat messages, or logs.
+The endpoint is disabled until `NEXUS_BACKUP_TOKEN` is configured. The Render token and GitHub token secret must match. Never place secrets in source code, issues, chat messages, or logs. I cannot inspect secret values and will not ask you to send them.
 
-### Restore
+### Verify and restore
 
-Download an encrypted artifact from the workflow run, then decrypt it locally:
+Download both files from the same workflow artifact. Verify the HMAC before decrypting; do not decrypt a backup whose authentication check fails.
+
+Save this as `verify_backup.py` beside the downloaded files and run it with the passphrase in the environment:
+
+```python
+import hashlib, hmac, os
+from pathlib import Path
+
+ciphertext = Path("versal-ai-backup.sqlite3.enc").read_bytes()
+if len(ciphertext) < 16 or ciphertext[:8] != b"Salted__":
+    raise SystemExit("Invalid encrypted backup format")
+salt = ciphertext[8:16]
+key = hashlib.pbkdf2_hmac(
+    "sha256",
+    os.environ["VERSAL_BACKUP_ENCRYPTION_KEY"].encode("utf-8"),
+    b"VERSAL-BACKUP-HMAC-v1" + salt,
+    200000,
+    dklen=32,
+)
+expected = Path("versal-ai-backup.sqlite3.enc.hmac").read_text(encoding="ascii").strip()
+actual = hmac.new(key, ciphertext, hashlib.sha256).hexdigest()
+if not hmac.compare_digest(expected, actual):
+    raise SystemExit("Backup authentication FAILED; do not restore")
+print("Backup authentication: OK")
+```
+
+Then decrypt:
 
 ```sh
-openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in versal-ai-backup.sqlite3.enc -out versal-ai-backup.sqlite3
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 \
+  -in versal-ai-backup.sqlite3.enc \
+  -out versal-ai-backup.sqlite3 \
+  -pass env:VERSAL_BACKUP_ENCRYPTION_KEY
 python -c "import sqlite3; c=sqlite3.connect('versal-ai-backup.sqlite3'); print(c.execute('PRAGMA integrity_check').fetchone()[0]); c.close()"
 ```
 
-The integrity check must print `ok`. Stop writes to the live service before restoring; replace the database only during a controlled maintenance window and preserve a copy of the pre-restore database.
+The SQLite integrity check must print `ok`. Stop writes to the live service before restoring; restore only during a controlled maintenance window and preserve a copy of the pre-restore database.
 
 ### Limitations
 
-- Backups are encrypted before upload; the workflow never commits the database or plaintext backup to the repository.
-- GitHub Actions artifacts expire after 90 days (or earlier if manually deleted). Download important backups before expiry if longer retention is needed.
-- The API's current Render filesystem is still ephemeral. This workflow protects against data loss only after the endpoint is deployed and the required secrets are configured.
-- The workflow cannot back up data while the Render service is asleep or unreachable; failed runs are visible in the Actions tab.
-- No paid Render disk, server, or GPU is created or enabled by these changes.
+- Backups are uploaded only after encryption and authentication-tag generation; plaintext is removed from the workflow workspace before artifact upload.
+- Artifacts expire after 90 days (or earlier if manually deleted). Download important backups before expiry if longer retention is needed.
+- The backup workflow does not run successfully until the three GitHub Actions secrets are configured and the Render backup token is deployed.
+- The workflow cannot back up data while the API is unreachable; failed runs are visible in Actions.
+- A successful runtime storage check does not guarantee that the current provider plan has unlimited retention or that its free quota will never be exceeded.
+- No paid Render disk, plan, server, GPU, or third-party service is created or enabled by these changes.
