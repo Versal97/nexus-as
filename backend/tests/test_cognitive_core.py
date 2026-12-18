@@ -103,7 +103,7 @@ class CognitiveCoreTests(unittest.TestCase):
             saved = cognitive_core.update_device_speech_settings(
                 cognitive_core.SpeechSettingsIn(
                     voice="coral", accent_mode="neutral_ru", speed=1.1,
-                    pitch=-3, intensity=12, timbre=0, emotion="calm"
+                    pitch=-3, intensity=12, timbre=0, emotion="neutral"
                 ),
                 owner_a,
             )
