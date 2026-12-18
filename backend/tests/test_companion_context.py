@@ -144,6 +144,45 @@ class CompanionContextTests(unittest.TestCase):
         self.assertNotIn("Отчёт B", result)
         self.assertIn("not verified facts", result)
 
+
+    def test_context_surfaces_execution_evidence_labels_for_future_planning(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO agent_tasks(id,session_id,task,status,plan_json) VALUES(?,?,?,?,?)",
+                ("task-evidence", "session-a", "VERSAL coding verification", "failed", "{}"),
+            )
+            db.execute(
+                "INSERT INTO agent_step_runs(id,task_id,session_id,step_number,capability,status,result) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("run-evidence", "task-evidence", "session-a", 1, "coding", "failed",
+                 json.dumps({
+                     "result": {"file": {"path": "generated/step-01.py"}},
+                     "verification": {
+                         "status": "syntax_check_failed",
+                         "scope": "generated_python_file",
+                         "independent_verification": False,
+                     },
+                 })),
+            )
+            db.execute(
+                "INSERT INTO agent_step_runs(id,task_id,session_id,step_number,capability,status,result) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("run-unverified", "task-evidence", "session-a", 2, "research", "completed",
+                 json.dumps({
+                     "result": "Research summary",
+                     "verification": {"status": "model_output_unverified"},
+                 })),
+            )
+        result = companion_context.build_companion_context("session-a", "VERSAL coding verification")
+        payload = json.loads(result.rsplit("\n", 1)[-1])
+        self.assertEqual(
+            payload["execution_outcome_summary"]["recorded_verification_counts"],
+            {"syntax_check_failed": 1, "model_output_unverified": 1},
+        )
+        self.assertIn("syntax_check_failed", result)
+        self.assertIn("model_output_unverified", result)
+        self.assertIn("never infer task correctness", result)
+
     def test_context_never_includes_other_sessions(self):
         with sqlite3.connect(self.path) as db:
             db.execute(

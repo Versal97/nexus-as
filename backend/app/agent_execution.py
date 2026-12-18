@@ -98,6 +98,15 @@ def assess_execution_evidence(capability: str, result: object) -> dict:
     }
 
 
+
+def effective_step_status(execution_status: str, verification: dict) -> str:
+    """Do not count a generated Python artifact with a failed syntax check as complete."""
+    if execution_status == "completed" and isinstance(verification, dict):
+        if verification.get("status") == "syntax_check_failed":
+            return "failed"
+    return execution_status
+
+
 def summarize_verification(results: list[dict]) -> dict:
     counts = {}
     for item in results:
@@ -176,9 +185,10 @@ def execute_plan(body: ExecutePlanIn):
             ))
             verification = assess_execution_evidence(capability, result)
             run_id = result.get("run_id")
+            step_status = effective_step_status(result.get("status", "completed"), verification)
             if isinstance(run_id, str) and result.get("status") == "completed":
                 update_step_run(
-                    run_id, "completed",
+                    run_id, step_status,
                     json.dumps({
                         "result": result.get("result"),
                         "verification": verification,
@@ -186,12 +196,12 @@ def execute_plan(body: ExecutePlanIn):
                 )
             results.append({
                 "step_number": step["number"],
-                "status": result.get("status", "completed"),
+                "status": step_status,
                 "capability": capability,
                 "result": result.get("result"),
                 "verification": verification,
             })
-            if result.get("status") == "completed":
+            if step_status == "completed":
                 completed += 1
         except HTTPException as exc:
             results.append({

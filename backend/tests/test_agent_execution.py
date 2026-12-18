@@ -2,7 +2,7 @@ import unittest
 
 from backend.app.agent_execution import (
     final_task_status, select_executable_steps, workspace_path_for_step,
-    assess_execution_evidence, summarize_verification,
+    assess_execution_evidence, summarize_verification, effective_step_status,
 )
 
 
@@ -64,6 +64,21 @@ class AgentExecutionLoopTests(unittest.TestCase):
             "execution_failed": 1,
         })
         self.assertFalse(summary["independently_verified_task_completion"])
+
+
+    def test_failed_python_syntax_validation_fails_the_coding_step(self):
+        self.assertEqual(
+            effective_step_status("completed", {"status": "syntax_check_failed"}),
+            "failed",
+        )
+        self.assertEqual(
+            effective_step_status("completed", {"status": "syntax_validated"}),
+            "completed",
+        )
+        self.assertEqual(
+            effective_step_status("failed", {"status": "model_output_unverified"}),
+            "failed",
+        )
 
     def test_generated_paths_are_relative_and_step_scoped(self):
         self.assertEqual(
