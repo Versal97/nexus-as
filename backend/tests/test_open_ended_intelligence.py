@@ -1,0 +1,109 @@
+import os
+import sqlite3
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from fastapi import HTTPException
+
+from backend.app import open_ended_intelligence as engine
+
+
+class OpenEndedIntelligenceTests(unittest.TestCase):
+    def setUp(self):
+        handle, self.path = tempfile.mkstemp(suffix=".sqlite3")
+        os.close(handle)
+        self.patch_connect = patch.object(engine, "connect", self.connect)
+        self.patch_connect.start()
+        engine.init_open_ended_db()
+
+    def tearDown(self):
+        self.patch_connect.stop()
+        os.unlink(self.path)
+
+    def connect(self):
+        db = sqlite3.connect(self.path)
+        db.row_factory = sqlite3.Row
+        return db
+
+    def test_status_is_honest_about_unproven_unbounded_intelligence(self):
+        status = engine.build_open_ended_status("test")
+        self.assertIsNone(status["fixed_total_cycle_limit"])
+        self.assertFalse(status["claims"]["general_intelligence_proven"])
+        self.assertFalse(status["claims"]["unbounded_intelligence_proven"])
+        self.assertEqual(status["autonomy"]["provider_calls"], 0)
+
+    def test_cycles_repeat_without_a_fixed_total_count(self):
+        first = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="test"))
+        second = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(
+            session_id="test", objective="Новая цель", observed_gaps=["перенос между доменами"]
+        ))
+        self.assertEqual(first["cycle_number"], 1)
+        self.assertEqual(second["cycle_number"], 2)
+        self.assertEqual(first["frontier_size"], len(engine.DIMENSIONS))
+        self.assertNotEqual(
+            first["frontier"][0]["dimension"], second["frontier"][0]["dimension"]
+        )
+        self.assertFalse(second["code_executed"])
+        self.assertFalse(second["production_changed"])
+
+    def test_benchmark_results_accept_only_tasks_from_same_session_cycle(self):
+        cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="owner-a"))
+        task_id = cycle["frontier"][0]["task_id"]
+        result = engine.record_open_ended_results(
+            cycle["cycle_id"],
+            engine.OpenEndedResultsIn(session_id="owner-a", results=[{
+                "task_id": task_id, "passed": True, "score": 0.9,
+                "evidence": "Повторяемый тестовый отчёт"
+            }])
+        )
+        self.assertEqual(result["passed"], 1)
+        self.assertIsNone(result["production_changed"] if "production_changed" not in result else result["production_changed"])
+        with self.assertRaises(HTTPException) as error:
+            engine.record_open_ended_results(
+                cycle["cycle_id"],
+                engine.OpenEndedResultsIn(session_id="owner-b", results=[{
+                    "task_id": task_id, "passed": True
+                }])
+            )
+        self.assertEqual(error.exception.status_code, 404)
+
+    def test_unknown_or_duplicate_task_results_are_rejected(self):
+        cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="test"))
+        with self.assertRaises(HTTPException) as unknown:
+            engine.record_open_ended_results(
+                cycle["cycle_id"],
+                engine.OpenEndedResultsIn(session_id="test", results=[{
+                    "task_id": "not-a-real-task", "passed": True
+                }])
+            )
+        self.assertEqual(unknown.exception.status_code, 400)
+        task_id = cycle["frontier"][0]["task_id"]
+        with self.assertRaises(HTTPException) as duplicate:
+            engine.record_open_ended_results(
+                cycle["cycle_id"],
+                engine.OpenEndedResultsIn(session_id="test", results=[
+                    {"task_id": task_id, "passed": True},
+                    {"task_id": task_id, "passed": False},
+                ])
+            )
+        self.assertEqual(duplicate.exception.status_code, 400)
+
+    def test_results_are_measured_locally_and_never_unlock_skills_automatically(self):
+        cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="test"))
+        result = engine.record_open_ended_results(
+            cycle["cycle_id"],
+            engine.OpenEndedResultsIn(session_id="test", results=[{
+                "task_id": cycle["frontier"][0]["task_id"],
+                "passed": False,
+                "score": 0.2,
+            }])
+        )
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(result["score_scope"], "only submitted benchmark items; not a general-intelligence score")
+        self.assertFalse(result["automatic_skill_unlock"])
+        self.assertFalse(result["automatic_model_training"])
+
+
+if __name__ == "__main__":
+    unittest.main()
