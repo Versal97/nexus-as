@@ -150,6 +150,28 @@ class MillionIdeaSkillLearningTests(unittest.TestCase):
             idea_learning.evaluate_idea_skill(body)
         self.assertEqual(raised.exception.status_code, 404)
 
+
+    def test_next_idea_finds_first_gap_instead_of_skipping_to_max(self):
+        idea_learning.prepare_idea_skill(
+            idea_learning.PrepareIdeaSkillIn(
+                session_id="session-a",
+                idea_id="idea-0000005",
+                dimension="reasoning",
+            )
+        )
+        result = idea_learning.next_unprepared_idea("session-a")
+        self.assertEqual(result["idea"]["id"], "idea-0000000")
+
+    def test_learning_routes_are_registered(self):
+        from fastapi import FastAPI
+        app = FastAPI()
+        app.include_router(idea_learning.router)
+        paths = app.openapi()["paths"]
+        self.assertIn("/v1/intelligence/idea-learning/next", paths)
+        self.assertIn("/v1/intelligence/idea-learning/prepare", paths)
+        self.assertIn("/v1/intelligence/idea-learning/evaluate", paths)
+        self.assertIn("/v1/intelligence/idea-learning/skills", paths)
+
     def test_catalog_bounds_are_enforced(self):
         with self.assertRaises(HTTPException) as raised:
             idea_learning.prepare_idea_skill(
