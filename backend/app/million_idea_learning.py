@@ -101,13 +101,17 @@ def next_unprepared_idea(
 ):
     """Return the next sequential, not-yet-prepared idea for this session."""
     init_idea_skill_db()
+    ordinal = 0
     with connect() as db:
-        row = db.execute(
-            "SELECT COALESCE(MAX(ordinal), -1) AS latest "
-            "FROM million_idea_skill_links WHERE session_id = ?",
+        rows = db.execute(
+            "SELECT ordinal FROM million_idea_skill_links "
+            "WHERE session_id = ? ORDER BY ordinal ASC",
             (session_id,),
-        ).fetchone()
-    ordinal = int(row["latest"]) + 1
+        )
+        for row in rows:
+            if int(row["ordinal"]) != ordinal:
+                break
+            ordinal += 1
     if ordinal >= MILLION_IDEA_TOTAL:
         return {
             "complete": True,
