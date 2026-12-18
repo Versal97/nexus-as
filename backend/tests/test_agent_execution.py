@@ -88,6 +88,21 @@ class AgentExecutionLoopTests(unittest.TestCase):
         self.assertEqual(final_task_status(1, 1, 1), "failed")
 
 
+    def test_deterministic_math_expected_value_is_verified(self):
+        evidence = assess_execution_evidence("mathematical_reasoning", {"result": {
+            "value": 20, "expected": 20, "expected_match": True,
+        }})
+        self.assertEqual(evidence["status"], "calculation_verified")
+        self.assertTrue(evidence["independent_verification"])
+        self.assertIn("expected_value_compared", evidence["checks"])
+
+    def test_math_without_expected_value_is_not_overstated_as_verified(self):
+        evidence = assess_execution_evidence("mathematical_reasoning", {"result": {
+            "value": 20, "expected": None, "expected_match": None,
+        }})
+        self.assertEqual(evidence["status"], "calculation_completed")
+        self.assertFalse(evidence["independent_verification"])
+
     def test_runtime_snapshot_verification_is_scoped_to_api_process(self):
         evidence = assess_execution_evidence("runtime_inspection", {"result": {"runtime": "versal-api"}})
         self.assertEqual(evidence["status"], "runtime_snapshot_captured")
