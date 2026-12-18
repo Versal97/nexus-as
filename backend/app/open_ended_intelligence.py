@@ -802,11 +802,14 @@ def decide_open_ended_hypothesis(
             "ORDER BY created_at DESC, id DESC LIMIT 1",
             (body.session_id, hypothesis_id),
         ).fetchone()
-        if linked is None:
-            raise HTTPException(409, "Сначала привяжите повторную оценку candidate к этой гипотезе.")
-        if body.decision == "supported" and linked["decision"] != "eligible_for_human_review":
-            raise HTTPException(409, "Гипотеза не подтверждена: последняя оценка candidate отклонена.")
-        if body.decision == "rejected" and linked["decision"] != "rejected":
+        # A human may reject a hypothesis using other documented evidence;
+        # positive support must always be backed by a linked independent evaluation.
+        if body.decision == "supported":
+            if linked is None:
+                raise HTTPException(409, "Сначала привяжите повторную оценку candidate к этой гипотезе.")
+            if linked["decision"] != "eligible_for_human_review":
+                raise HTTPException(409, "Гипотеза не подтверждена: последняя оценка candidate отклонена.")
+        if body.decision == "rejected" and linked is not None and linked["decision"] != "rejected":
             raise HTTPException(409, "Для отклонения гипотезы последняя оценка должна быть отклонена.")
         db.execute(
             "UPDATE open_ended_hypothesis_history SET decision = ?, "
