@@ -1,6 +1,9 @@
 import unittest
 
-from backend.app.agent_execution import final_task_status, select_executable_steps, workspace_path_for_step
+from backend.app.agent_execution import (
+    final_task_status, select_executable_steps, workspace_path_for_step,
+    assess_execution_evidence, summarize_verification,
+)
 
 
 class AgentExecutionLoopTests(unittest.TestCase):
@@ -21,7 +24,47 @@ class AgentExecutionLoopTests(unittest.TestCase):
         self.assertEqual(final_task_status(0, 0, 2), "planned")
         self.assertEqual(final_task_status(1, 1, 1), "failed")
 
-    def test_generated_paths_are_relative_and_step_scoped(self):
+
+    def test_runtime_snapshot_verification_is_scoped_to_api_process(self):
+        evidence = assess_execution_evidence("runtime_inspection", {"result": {"runtime": "versal-api"}})
+        self.assertEqual(evidence["status"], "runtime_snapshot_captured")
+        self.assertEqual(evidence["scope"], "current_api_process_only")
+        self.assertTrue(evidence["independent_verification"])
+        self.assertIn("всего хоста", evidence["limitations"][0])
+
+    def test_python_code_is_only_marked_syntax_validated(self):
+        valid = assess_execution_evidence("coding", {"result": {
+            "validation": {"check": "python_ast_parse", "valid": True}
+        }})
+        invalid = assess_execution_evidence("coding", {"result": {
+            "validation": {"check": "python_ast_parse", "valid": False}
+        }})
+        self.assertEqual(valid["status"], "syntax_validated")
+        self.assertFalse(valid["independent_verification"])
+        self.assertEqual(invalid["status"], "syntax_check_failed")
+        self.assertIn("не запускает код", valid["limitations"][0])
+
+    def test_non_code_model_outputs_are_not_treated_as_verified(self):
+        for capability in ("research", "conversation"):
+            evidence = assess_execution_evidence(capability, {"result": "Ответ модели"})
+            self.assertEqual(evidence["status"], "model_output_unverified")
+            self.assertFalse(evidence["independent_verification"])
+
+    def test_verification_summary_distinguishes_execution_and_evidence(self):
+        summary = summarize_verification([
+            {"status": "completed", "verification": {"status": "syntax_validated"}},
+            {"status": "completed", "verification": {"status": "model_output_unverified"}},
+            {"status": "blocked"},
+            {"status": "failed"},
+        ])
+        self.assertEqual(summary["counts"], {
+            "syntax_validated": 1,
+            "model_output_unverified": 1,
+            "not_executed": 1,
+            "execution_failed": 1,
+        })
+        self.assertFalse(summary["independently_verified_task_completion"])
+\n    def test_generated_paths_are_relative_and_step_scoped(self):
         self.assertEqual(
             workspace_path_for_step({"number": 2, "description": "Написать Python скрипт"}),
             "generated/step-02.py",
