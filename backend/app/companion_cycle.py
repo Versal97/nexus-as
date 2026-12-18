@@ -138,6 +138,43 @@ def _memory_provenance(context):
     }
 
 
+def _epistemic_review(context):
+    """Expose bounded world-model diagnostics without treating stored claims as truth."""
+    empty = {
+        "available": False, "temporal_conflict_count": 0, "temporal_conflict_keys": [],
+        "evidence_distribution": {}, "structural_diagnostics": {},
+        "independent_fact_verification": False, "automatic_conflict_resolution": False,
+    }
+    if not isinstance(context, str) or not context:
+        return {"scope": "no_persistent_context", **empty}
+    try:
+        header = "PERSISTENT COMPANION CONTEXT — VERIFIED SESSION DATA"
+        if not context.startswith(header + chr(10)):
+            raise ValueError("invalid_context_header")
+        payload = json.loads(context.rsplit(chr(10), 1)[-1])
+        if not isinstance(payload, dict):
+            raise ValueError("invalid_context")
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return {"scope": "context_unavailable_or_unparseable", **empty}
+    conflicts = payload.get("fact_conflicts", [])
+    conflicts = [item for item in conflicts if isinstance(item, dict)] if isinstance(conflicts, list) else []
+    audit = payload.get("world_model_audit")
+    audit = audit if isinstance(audit, dict) else {}
+    evidence = audit.get("evidence_distribution")
+    evidence = evidence if isinstance(evidence, dict) else {}
+    structural = audit.get("structural_diagnostics")
+    structural = structural if isinstance(structural, dict) else {}
+    return {
+        "scope": "current_verified_session_only",
+        "available": bool(audit) and audit.get("omitted_due_to_context_budget") is not True,
+        "temporal_conflict_count": len(conflicts),
+        "temporal_conflict_keys": _items([item.get("key") for item in conflicts], 6, 160),
+        "evidence_distribution": {key: value for key, value in evidence.items() if key in {"observations", "relations", "temporal_facts"} and isinstance(value, dict)},
+        "structural_diagnostics": {key: structural[key] for key in ("orphan_relations", "self_relations", "causal_nodes_examined", "declared_cycle_count", "cycle_scan_truncated") if key in structural and isinstance(structural[key], (int, float, bool))},
+        "independent_fact_verification": False,
+        "automatic_conflict_resolution": False,
+    }
+
 def _steps(value):
     if not isinstance(value, list):
         return []
