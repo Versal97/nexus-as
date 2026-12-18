@@ -1,0 +1,67 @@
+import ast
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from training.kaggle.train_lora import load_dataset, split_dataset, validate_record
+
+
+class KaggleLoRATests(unittest.TestCase):
+    def example(self, n):
+        return {"messages": [
+            {"role": "user", "content": f"Вопрос {n}?"},
+            {"role": "assistant", "content": f"Проверенный ответ {n}."},
+        ]}
+
+    def test_valid_record(self):
+        self.assertEqual(validate_record(self.example(1), 1), self.example(1))
+
+    def test_rejects_noncanonical_schema_and_tool_role(self):
+        with self.assertRaises(ValueError):
+            validate_record({"text": "not accepted"}, 1)
+        item = {"messages": [{"role": "tool", "content": "x"}, {"role": "assistant", "content": "y"}]}
+        with self.assertRaises(ValueError):
+            validate_record(item, 1)
+
+    def test_rejects_direct_identifiers_and_secrets(self):
+        for value in ("Contact me at person@example.com", "Bearer abcdefghijklmnopqrstuvwxyz",
+                      "Мой пароль: secret123", "+1 202 555 0184"):
+            item = {"messages": [
+                {"role": "user", "content": "Question"},
+                {"role": "assistant", "content": value},
+            ]}
+            with self.assertRaises(ValueError):
+                validate_record(item, 1)
+
+    def test_deduplicates_before_minimum_count(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "train.jsonl"
+            rows = [self.example(i) for i in range(10)]
+            path.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in rows + rows[:1]), encoding="utf-8")
+            loaded, counts = load_dataset(path)
+            self.assertEqual(len(loaded), 10)
+            self.assertEqual(counts["duplicates"], 1)
+
+    def test_minimum_unique_rows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "train.jsonl"
+            path.write_text("\n".join(json.dumps(self.example(i)) for i in range(9)), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_dataset(path)
+
+    def test_deterministic_disjoint_split(self):
+        rows = [self.example(i) for i in range(20)]
+        a_train, a_valid = split_dataset(rows)
+        b_train, b_valid = split_dataset(list(reversed(rows)))
+        self.assertEqual(a_train, b_train)
+        self.assertEqual(a_valid, b_valid)
+        self.assertFalse(set(map(str, a_train)) & set(map(str, a_valid)))
+
+    def test_training_script_parses(self):
+        source = (Path(__file__).resolve().parents[2] / "training/kaggle/train_lora.py").read_text(encoding="utf-8")
+        ast.parse(source)
+
+
+if __name__ == "__main__":
+    unittest.main()
