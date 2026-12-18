@@ -56,6 +56,19 @@ def select_executable_steps(steps: list[dict]) -> tuple[list[dict], list[dict]]:
     return ready, blocked
 
 
+def unmet_dependencies(step: dict, completed_step_numbers: set[int]) -> list[object]:
+    """List prerequisites that have not completed successfully."""
+    dependencies = step.get("depends_on", [])
+    if not isinstance(dependencies, list):
+        return ["invalid"]
+    return [
+        dependency for dependency in dependencies
+        if isinstance(dependency, bool)
+        or not isinstance(dependency, int)
+        or dependency not in completed_step_numbers
+    ]
+
+
 def completed_step_records(rows: list[dict]) -> dict[int, dict]:
     """Index previously completed step runs so a retried batch does not repeat work."""
     completed = {}
@@ -229,8 +242,7 @@ def execute_plan(body: ExecutePlanIn):
     completed = 0
     completed_step_numbers = set()
     for step in ready:
-        dependencies = step.get("depends_on", [])
-        if any(dependency not in completed_step_numbers for dependency in dependencies):
+        if unmet_dependencies(step, completed_step_numbers):
             results.append({
                 "step_number": step.get("number"),
                 "status": "blocked",
