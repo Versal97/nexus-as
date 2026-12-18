@@ -1264,11 +1264,35 @@ def synthesize_speech(body: SpeechIn):
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     try:
+        control_notes = []
+        if body.accent_mode == "multilingual":
+            control_notes.append(
+                "Сохраняй один и тот же узнаваемый женский голос и тембр на всех языках. "
+                "Определи язык текста и произноси его с естественной фонетикой, ударениями и интонацией этого языка. "
+                "Для русского используй современное нормативное произношение носителя языка без иностранного или регионального акцента. "
+                "Не меняй личность голоса между языками, не добавляй и не опускай слова."
+            )
+        elif body.accent_mode == "neutral_ru":
+            control_notes.append(
+                "Произноси текст на естественном нейтральном русском языке: без иностранного или регионального акцента, "
+                "с нормативными русскими ударениями, чёткой дикцией и спокойной естественной интонацией. "
+                "Не меняй смысл, не добавляй слова и не растягивай гласные."
+            )
+        if body.pitch:
+            control_notes.append("Высота голоса: " + ("ниже" if body.pitch < 0 else "выше") + " базовой, степень " + str(abs(body.pitch)) + " из 12; сохраняй естественность.")
+        if body.timbre:
+            control_notes.append("Тембральная окраска: " + ("более тёплая и округлая" if body.timbre < 0 else "более яркая и звонкая") + ", интенсивность настройки " + str(abs(body.timbre)) + " из 100.")
+        if body.intensity:
+            control_notes.append("Выразительность и энергия подачи: " + ("мягче и спокойнее" if body.intensity < 0 else "энергичнее и выразительнее") + ", степень " + str(abs(body.intensity)) + " из 100.")
+        if body.emotion:
+            control_notes.append("Эмоциональная окраска речи: " + body.emotion + ". Без театрального переигрывания.")
+        instructions = " ".join(part for part in [body.instructions, *control_notes] if part) or None
         result = client.audio.speech.create(
             model="gpt-4o-mini-tts",
             voice=body.voice,
             input=body.text,
-            instructions=(" ".join(part for part in [body.instructions, ("Сохраняй один и тот же узнаваемый женский голос и тембр на всех языках. Определи язык текста и произноси его с естественной фонетикой, ударениями и интонацией этого языка. Для русского используй современное нормативное произношение носителя языка без иностранного или регионального акцента. Не меняй личность голоса между языками, не добавляй и не опускай слова." if body.accent_mode == "multilingual" else ("Произноси текст на естественном нейтральном русском языке: без иностранного или регионального акцента, с нормативными русскими ударениями, чёткой дикцией, спокойной естественной интонацией. Не меняй смысл, не добавляй слова и не растягивай гласные." if body.accent_mode == "neutral_ru" else None))] if part) or None),
+            instructions=instructions,
+            speed=body.speed,
             response_format="mp3",
         )
         return Response(content=result.content, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
