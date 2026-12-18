@@ -347,6 +347,8 @@ def run_companion_cycle(body: CompanionCycleIn, principal: dict = Depends(auth))
             "Complete a metacognitive audit: identify known inputs, assumptions, unknowns, confidence basis, a result check, and a correction path. Do not expose hidden chain-of-thought.",
             "Reflect on the proposed approach and past owner-approved forecast outcomes; propose at most one testable improvement, but never claim self-modification or model-weight learning.",
             "Use recent forecast evaluations only as owner-assessed feedback, not independently verified ground truth.",
+            "Use execution_outcome_summary only as recorded task-run status evidence; avoid repeating recorded failures and do not claim independent verification.",
+            "Use learning_evaluations only as model-assessed dialogue-quality feedback; treat suggested improvements as hypotheses to test, not truth or automatic behavior changes.",
             "Inner state is an operational interaction estimate only; never infer the user's emotions or claim subjective experience.",
             "Tone is response style, not an emotion diagnosis. Never claim human feelings, consciousness, jealousy, attachment, or dependency.",
             "Ask at most one clarifying question, only if a missing fact materially changes the safe next step.",
