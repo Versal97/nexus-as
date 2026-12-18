@@ -99,13 +99,22 @@ CAPABILITY_DEFINITIONS = [
     },
     {
         "id": "coding",
-        "name": "Разработка и изменение кода",
-        "status": "planned",
+        "name": "Создание кода в проектном workspace",
+        "status": "partial",
         "source": "backend/app/agent_orchestrator.py",
-        "endpoints": [],
-        "tests": ["backend/tests/test_agent_orchestrator.py"],
-        "execution": "Только планирование; подключённого исполняемого workspace-адаптера нет.",
-        "conditions": ["Изменение репозитория выполняется отдельным подтверждённым workflow."],
+        "endpoints": [
+            "/v1/agent/plan",
+            "/v1/agent/execute-step",
+            "/v1/workspaces/status",
+            "/v1/workspaces",
+            "/v1/workspaces/{project_id}",
+        ],
+        "tests": ["backend/tests/test_agent_orchestrator.py", "backend/tests/test_project_workspaces.py"],
+        "execution": "Создаёт файлы в изолированном workspace текущей сессии и проверяет синтаксис Python; не изменяет исходный репозиторий и не запускает произвольный код.",
+        "conditions": [
+            "Нужны project_id и относительный file_path; файлы сохраняются только в workspace проекта.",
+            "Изменение production-репозитория проходит отдельный workflow с проверкой и pull request; произвольный shell и выполнение кода на API-хосте запрещены.",
+        ],
     },
     {
         "id": "code_review",
