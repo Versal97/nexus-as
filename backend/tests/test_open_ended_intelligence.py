@@ -117,6 +117,14 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertFalse(result["automatic_skill_unlock"])
         self.assertFalse(result["automatic_model_training"])
 
+    def test_gap_normalization_collapses_whitespace_and_line_breaks(self):
+        cleaned = engine._clean_gap("  перенос\\n\\t знаний   между\\r\\n областями  ")
+        self.assertEqual(cleaned, "перенос знаний между областями")
+
+    def test_gap_normalization_preserves_text_and_enforces_length_limit(self):
+        value = "x" * 300
+        self.assertEqual(engine._clean_gap(value), "x" * 240)
+
 
 if __name__ == "__main__":
     unittest.main()
