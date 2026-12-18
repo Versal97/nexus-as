@@ -51,6 +51,12 @@ class CompanionContextTests(unittest.TestCase):
                     entity_id TEXT, content TEXT NOT NULL, source TEXT NOT NULL,
                     evidence TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP
                 );
+                CREATE TABLE world_causal_evaluations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
+                    relation_id INTEGER NOT NULL, outcome TEXT NOT NULL, study_design TEXT NOT NULL,
+                    evidence_summary TEXT NOT NULL, confounders_json TEXT NOT NULL DEFAULT '[]',
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
                 CREATE TABLE world_facts (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
                     fact_key TEXT NOT NULL, fact_value TEXT NOT NULL,
@@ -164,6 +170,45 @@ class CompanionContextTests(unittest.TestCase):
         self.assertEqual(audit["structural_diagnostics"]["orphan_relations"], 1)
         self.assertFalse(audit["epistemic_policy"]["claims_independently_verified"])
         self.assertIn("do not infer causation", result)
+
+
+    def test_context_includes_relevant_causal_evidence_reviews_without_claiming_proof(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO world_entities(id,session_id,name,entity_type) VALUES(?,?,?,?)",
+                ("cause-a", "session-a", "VERSAL deployment", "event"),
+            )
+            db.execute(
+                "INSERT INTO world_entities(id,session_id,name,entity_type) VALUES(?,?,?,?)",
+                ("effect-a", "session-a", "VERSAL reliability", "outcome"),
+            )
+            cursor = db.execute(
+                "INSERT INTO world_relations(session_id,source_id,target_id,relation_type,evidence,confidence) "
+                "VALUES(?,?,?,?,?,?)",
+                ("session-a", "cause-a", "effect-a", "causes", "hypothesis", 0.6),
+            )
+            relation_id = cursor.lastrowid
+            db.execute(
+                "INSERT INTO world_causal_evaluations(session_id,relation_id,outcome,study_design,evidence_summary,confounders_json) "
+                "VALUES(?,?,?,?,?,?)",
+                ("session-a", relation_id, "inconclusive", "observational",
+                 "Наблюдаемая связь может объясняться нагрузкой.", '["общая нагрузка","сезонность"]'),
+            )
+            db.execute(
+                "INSERT INTO world_causal_evaluations(session_id,relation_id,outcome,study_design,evidence_summary,confounders_json) "
+                "VALUES(?,?,?,?,?,?)",
+                ("session-b", relation_id, "supported", "interventional",
+                 "Чужая оценка не должна попасть в контекст.", "[]"),
+            )
+        result = companion_context.build_companion_context("session-a", "VERSAL deployment reliability")
+        payload = json.loads(result.rsplit("\n", 1)[-1])
+        self.assertEqual(len(payload["causal_evaluations"]), 1)
+        evaluation = payload["causal_evaluations"][0]
+        self.assertEqual(evaluation["outcome"], "inconclusive")
+        self.assertEqual(evaluation["confounders_considered"], ["общая нагрузка", "сезонность"])
+        self.assertFalse(evaluation["causation_verified"])
+        self.assertNotIn("Чужая оценка", result)
+        self.assertIn("not causal proof", result)
 
     def test_unrelated_records_are_not_injected(self):
         with sqlite3.connect(self.path) as db:
