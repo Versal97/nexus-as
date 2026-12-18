@@ -95,10 +95,10 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn('value="versal_ru_base"', page)
         self.assertIn("versal_voice_timbre_profile_v1", app)
         self.assertIn("applyVersalRussianTimbre", app)
-        self.assertIn("Базовый тембр VERSAL", app)
+        self.assertIn("Единый голос VERSAL", app)
         self.assertIn('value="neutral_ru"', page)
         self.assertIn("versal_voice_accent_v1", app)
-        self.assertIn("accent_mode:voiceAccentMode?.value||'neutral_ru'", app)
+        self.assertIn("accent_mode:voiceAccentMode?.value||'multilingual'", app)
         self.assertIn("без иностранного или регионального акцента", main)
         self.assertIn('"language_code": "ru"', main)
         self.assertIn('"language_boost": "Russian"', main)
@@ -106,6 +106,25 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("./app.js?v=149", worker)
         self.assertIn("nexus-pwa-v195", worker)
 
+
+    def test_unified_feminine_multilingual_voice_keeps_one_voice_and_adapts_pronunciation(self):
+        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
+        worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+        self.assertIn('value="shimmer">Shimmer — единый мягкий женский голос VERSAL', page)
+        self.assertIn('value="multilingual">Один голос', page)
+        self.assertIn("voiceSelect.value=storageGet(voiceChoiceKey)||'shimmer'", app)
+        self.assertIn("accent_mode:voiceAccentMode?.value||'multilingual'", app)
+        self.assertIn("Единый голос VERSAL:", app)
+        self.assertIn("женскую манеру и тембр на всех языках", app)
+        self.assertIn('accent_mode: Literal["multilingual", "neutral_ru", "natural"]', main)
+        self.assertIn("Сохраняй один и тот же узнаваемый женский голос и тембр на всех языках", main)
+        self.assertIn("app.js?v=156", page)
+        self.assertIn("app.js?v=155", page)
+        self.assertIn("./app.js?v=156", worker)
+        self.assertIn("./app.js?v=155", worker)
+        self.assertIn("nexus-pwa-v206", worker)
 
     def test_consciousness_workbench_connects_analysis_forecast_and_reviewed_learning(self):
         page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
