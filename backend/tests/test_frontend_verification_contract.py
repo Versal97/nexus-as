@@ -107,6 +107,15 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("nexus-pwa-v195", worker)
 
 
+    def test_voice_playback_applies_pitch_timbre_and_dynamics_to_audio(self):
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("voiceAudioSource.detune.value", app)
+        self.assertIn("createBiquadFilter", app)
+        self.assertIn("voiceToneFilter.gain.value", app)
+        self.assertIn("createDynamicsCompressor", app)
+        self.assertIn("voiceOutputGain.gain.value", app)
+        self.assertIn("voiceToneFilter.disconnect()", app)
+
     def test_unified_feminine_multilingual_voice_keeps_one_voice_and_adapts_pronunciation(self):
         page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
