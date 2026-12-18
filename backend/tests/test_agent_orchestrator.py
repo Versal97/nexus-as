@@ -1,7 +1,10 @@
 import unittest
+import json
+from unittest.mock import patch
 
 from backend.app.agent_orchestrator import (
     validate_plan, execution_block_reason, runtime_snapshot, EXECUTABLE_CAPABILITIES,
+    ExecuteStepIn, execute_step,
 )
 
 
@@ -73,6 +76,82 @@ class IntelligencePlanTests(unittest.TestCase):
         plan = validate_plan({"steps": [{"description": "Run command", "capability": "admin_shell"}]})
         self.assertEqual(plan["steps"][0]["capability"], "conversation")
         self.assertFalse(plan["steps"][0]["requires_confirmation"])
+
+
+class DeterministicMathExecutionTests(unittest.TestCase):
+    def _execute(self, calculation):
+        row = {
+            "task": "Проверить вычисление",
+            "plan_json": json.dumps({"steps": [{
+                "number": 1,
+                "description": "Вычислить выражение",
+                "deliverable": "Численный результат",
+                "capability": "mathematical_reasoning",
+                "requires_confirmation": False,
+                "depends_on": [],
+                "calculation": calculation,
+            }]}),
+            "status": "planned",
+        }
+
+        class Cursor:
+            def fetchone(self):
+                return row
+
+        class Database:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def execute(self, *args):
+                return Cursor()
+
+        with patch("backend.app.agent_orchestrator.connect", return_value=Database()), \
+             patch("backend.app.agent_orchestrator.save_step_run", return_value="run-math-1"), \
+             patch("backend.app.agent_orchestrator.update_step_run") as update:
+            result = execute_step(ExecuteStepIn(
+                task_id="task-math-1", step_number=1, session_id="session-math"
+            ))
+        return result, update
+
+    def test_mathematical_step_executes_without_model_provider(self):
+        self.assertIn("mathematical_reasoning", EXECUTABLE_CAPABILITIES)
+        result, update = self._execute({
+            "expression": "width * height",
+            "variables": {"width": 4, "height": 5},
+            "expected": 20,
+            "tolerance": 1e-9,
+        })
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["result"]["value"], 20)
+        self.assertTrue(result["result"]["expected_match"])
+        self.assertEqual(result["result"]["provider_requests"], 0)
+        update.assert_called_once()
+        self.assertEqual(update.call_args.args[1], "completed")
+
+    def test_expected_value_mismatch_fails_step(self):
+        result, update = self._execute({
+            "expression": "2 + 2",
+            "variables": {},
+            "expected": 5,
+            "tolerance": 0,
+        })
+        self.assertEqual(result["status"], "failed")
+        self.assertFalse(result["result"]["expected_match"])
+        self.assertEqual(update.call_args.args[1], "failed")
+
+    def test_unsafe_expression_is_rejected_without_provider_call(self):
+        result, update = self._execute({
+            "expression": "__import__('os').system('id')",
+            "variables": {},
+            "expected": None,
+            "tolerance": 1e-9,
+        })
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(result["result"]["provider_requests"], 0)
+        self.assertEqual(update.call_args.args[1], "failed")
 
 
 if __name__ == "__main__":
