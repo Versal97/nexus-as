@@ -34,6 +34,7 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         paths = set(app.openapi()["paths"])
         self.assertIn("/v1/intelligence/open-ended/status", paths)
         self.assertIn("/v1/intelligence/open-ended/progress", paths)
+        self.assertIn("/v1/intelligence/open-ended/improvement-plan", paths)
         self.assertIn("/v1/intelligence/open-ended/cycle", paths)
         self.assertIn("/v1/intelligence/open-ended/cycle/{cycle_id}/results", paths)
         self.assertIn("/v1/intelligence/open-ended/history", paths)
@@ -106,6 +107,25 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertFalse(reasoning["execution"]["tests_executed"])
         self.assertFalse(reasoning["execution"]["production_changed"])
         self.assertFalse(plan["automatic_execution"])
+
+    def test_improvement_plan_prioritizes_measured_regression(self):
+        for score in [0.9, 0.85, 0.8, 0.2]:
+            cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="regression-plan"))
+            task = next(item for item in cycle["frontier"] if item["dimension"] == "reasoning")
+            engine.record_open_ended_results(
+                cycle["cycle_id"],
+                engine.OpenEndedResultsIn(session_id="regression-plan", results=[{
+                    "task_id": task["task_id"],
+                    "passed": score >= 0.5,
+                    "score": score,
+                    "evidence": "Независимый контрольный результат",
+                }]),
+            )
+        plan = engine.build_open_ended_improvement_plan("regression-plan")
+        reasoning = next(item for item in plan["plans"] if item["dimension"] == "reasoning")
+        self.assertEqual(reasoning["status"], "weakness_detected")
+        self.assertEqual(reasoning["priority"], "high")
+        self.assertIn("measured_regression", reasoning["signals"])
 
     def test_improvement_plan_marks_missing_data_without_claiming_weakness(self):
         plan = engine.build_open_ended_improvement_plan("empty-plan-session")
