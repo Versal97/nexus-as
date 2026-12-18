@@ -48,6 +48,22 @@ class CapabilityRegistryTests(unittest.TestCase):
             self.assertEqual(items[capability]["missing_endpoints"], [])
             self.assertEqual(items[capability]["verification"]["route_registration"], "passed")
 
+    def test_open_ended_intelligence_growth_routes_are_registered(self):
+        paths = [
+            "/v1/intelligence/open-ended/status",
+            "/v1/intelligence/open-ended/cycle",
+            "/v1/intelligence/open-ended/cycle/{cycle_id}/results",
+            "/v1/intelligence/open-ended/history",
+        ]
+        snapshot = build_capability_registry(paths)
+        item = next(
+            item for item in snapshot["items"]
+            if item["id"] == "open_ended_intelligence"
+        )
+        self.assertEqual(item["status"], "available")
+        self.assertEqual(item["missing_endpoints"], [])
+        self.assertEqual(item["verification"]["route_registration"], "passed")
+
     def test_scientific_experiment_history_routes_are_registered(self):
         paths = [
             "/v1/scientific-lab/status",
