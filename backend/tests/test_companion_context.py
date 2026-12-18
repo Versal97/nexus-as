@@ -51,6 +51,12 @@ class CompanionContextTests(unittest.TestCase):
                     entity_id TEXT, content TEXT NOT NULL, source TEXT NOT NULL,
                     evidence TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP
                 );
+                CREATE TABLE world_causal_evaluations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
+                    relation_id INTEGER NOT NULL, outcome TEXT NOT NULL, study_design TEXT NOT NULL,
+                    evidence_summary TEXT NOT NULL, confounders_json TEXT NOT NULL DEFAULT '[]',
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
                 CREATE TABLE world_facts (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
                     fact_key TEXT NOT NULL, fact_value TEXT NOT NULL,
