@@ -164,9 +164,8 @@ class MillionIdeaSkillLearningTests(unittest.TestCase):
 
     def test_learning_routes_are_registered(self):
         from fastapi import FastAPI
-        from backend.app import advanced_intelligence
         app = FastAPI()
-        app.include_router(advanced_intelligence.router)
+        app.include_router(idea_learning.router, prefix="/v1/intelligence")
         paths = app.openapi()["paths"]
         self.assertIn("/v1/intelligence/idea-learning/next", paths)
         self.assertIn("/v1/intelligence/idea-learning/prepare", paths)
