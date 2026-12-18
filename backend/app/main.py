@@ -61,7 +61,6 @@ from .memory_evaluation import router as memory_evaluation_router, init_memory_e
 from .hypermemory import router as hypermemory_router, init_hypermemory_db, retrieve_memories_across_sessions
 from .training_data import router as training_data_router, init_training_data_db
 from .meta_learning import router as meta_learning_router, init_meta_learning_db
-from .open_ended_intelligence import router as open_ended_intelligence_router, init_open_ended_db
 from .knowledge_auditor import router as knowledge_auditor_router, init_knowledge_auditor_db
 from .advanced_intelligence import router as advanced_intelligence_router
 from .cognitive_council import router as cognitive_council_router
@@ -167,7 +166,6 @@ def startup():
     init_hypermemory_db()
     init_training_data_db()
     init_meta_learning_db()
-    init_open_ended_db()
     init_knowledge_auditor_db()
     init_mind_forge_db()
     init_scientific_lab_db()
@@ -212,7 +210,6 @@ app.include_router(memory_evaluation_router)
 app.include_router(hypermemory_router)
 app.include_router(training_data_router)
 app.include_router(meta_learning_router)
-app.include_router(open_ended_intelligence_router)
 app.include_router(knowledge_auditor_router)
 app.include_router(advanced_intelligence_router)
 app.include_router(cognitive_core_router)
