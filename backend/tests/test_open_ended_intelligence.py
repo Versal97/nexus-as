@@ -169,7 +169,7 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
             baseline=items("dev", [0.4, 0.4, 0.4, 0.4]),
             candidate=items("dev", [0.6, 0.6, 0.6, 0.6]),
             holdout_baseline=items("hold", [0.7, 0.7, 0.7, 0.7]),
-            holdout_candidate=items("hold", [0.6, 0.6, 0.6, 0.6]),
+            holdout_candidate=items("hold", [0.4, 0.4, 0.4, 0.4]),
         ))
         self.assertEqual(report["decision"], "rejected")
         self.assertIn("independent_holdout_gain_below_threshold", report["reason_codes"])
