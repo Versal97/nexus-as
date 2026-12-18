@@ -126,8 +126,10 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("require_cloud_tts_disabled()", main)
         self.assertIn('"cloud_tts_enabled": False', main)
         self.assertIn('"provider_calls": 0', main)
-        self.assertIn("app.js?v=157", page)
-        self.assertIn("./app.js?v=157", worker)
+        self.assertIn("app.js?v=158", page)
+        self.assertIn("./app.js?v=158", worker)
+        self.assertIn("voiceschanged", app)
+        self.assertIn("женский голос iOS", app)
 
     def test_voice_playback_applies_pitch_timbre_and_dynamics_to_audio(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
