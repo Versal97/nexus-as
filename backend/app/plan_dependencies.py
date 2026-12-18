@@ -5,6 +5,44 @@ steps array. The validator rejects dangling references and cycles, then returns
 a stable topological order with dependencies remapped to normalized step numbers.
 """
 import heapq
+import math
+
+
+def _normalize_calculation(value: object) -> dict:
+    if not isinstance(value, dict):
+        raise ValueError("Для математического шага нужен объект calculation.")
+    expression = value.get("expression")
+    if not isinstance(expression, str) or not expression.strip() or len(expression) > 500:
+        raise ValueError("Математическое выражение должно содержать от 1 до 500 символов.")
+    variables = value.get("variables", {})
+    if not isinstance(variables, dict) or len(variables) > 30:
+        raise ValueError("Переменные должны быть объектом не более чем из 30 значений.")
+    clean_variables = {}
+    for name, number in variables.items():
+        if not isinstance(name, str) or not name.isidentifier() or name.startswith("_"):
+            raise ValueError("Имя математической переменной некорректно.")
+        if isinstance(number, bool) or not isinstance(number, (int, float)):
+            raise ValueError("Значения переменных должны быть числами.")
+        if not math.isfinite(number) or abs(number) > 1e100:
+            raise ValueError("Значения переменных должны быть конечными и ограниченными.")
+        clean_variables[name] = number
+    expected = value.get("expected")
+    if expected is not None:
+        if isinstance(expected, bool) or not isinstance(expected, (int, float)) or not math.isfinite(expected):
+            raise ValueError("Ожидаемый результат должен быть конечным числом.")
+        if abs(expected) > 1e100:
+            raise ValueError("Ожидаемый результат превышает допустимый диапазон.")
+    tolerance = value.get("tolerance", 1e-9)
+    if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)):
+        raise ValueError("Допуск должен быть числом.")
+    if not math.isfinite(tolerance) or tolerance < 0 or tolerance > 1e6:
+        raise ValueError("Допуск должен быть от 0 до 1000000.")
+    return {
+        "expression": expression.strip(),
+        "variables": clean_variables,
+        "expected": expected,
+        "tolerance": tolerance,
+    }
 
 
 def normalize_plan_steps(raw_steps: object, capabilities: set[str], limit: int = 12) -> list[dict]:
@@ -27,12 +65,18 @@ def normalize_plan_steps(raw_steps: object, capabilities: set[str], limit: int =
             if isinstance(requested_capability, str) and requested_capability in capabilities
             else "conversation"
         )
+        calculation = item.get("calculation")
+        if capability == "mathematical_reasoning":
+            calculation = _normalize_calculation(calculation)
+        elif calculation is not None:
+            raise ValueError("Поле calculation разрешено только для математического шага.")
         nodes.append({
             "number": compact_number,
             "description": description,
             "deliverable": str(item.get("deliverable", "")).strip()[:300],
             "capability": capability,
             "requires_confirmation": bool(item.get("requires_confirmation", False)),
+            "calculation": calculation,
             "raw_index": raw_index,
             "raw_dependencies": item.get("depends_on", []),
         })
@@ -91,6 +135,7 @@ def normalize_plan_steps(raw_steps: object, capabilities: set[str], limit: int =
             "deliverable": node["deliverable"],
             "capability": node["capability"],
             "requires_confirmation": node["requires_confirmation"],
+            **({"calculation": node["calculation"]} if node["calculation"] is not None else {}),
             "depends_on": sorted(new_number[value] for value in node["dependencies"]),
         })
     return normalized
