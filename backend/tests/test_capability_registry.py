@@ -130,6 +130,16 @@ class CapabilityRegistryTests(unittest.TestCase):
         self.assertEqual(coding["verification"]["route_registration"], "passed")
         self.assertIn("не запускает произвольный код", coding["execution"])
 
+    def test_offline_document_extraction_is_reported_from_registered_routes(self):
+        paths = ["/v1/files", "/v1/files/{file_id}/extract"]
+        snapshot = build_capability_registry(paths, provider_configured=False)
+        item = next(item for item in snapshot["items"] if item["id"] == "offline_document_extraction")
+        self.assertEqual(item["status"], "available")
+        self.assertEqual(item["registered_endpoints"], paths)
+        self.assertEqual(item["missing_endpoints"], [])
+        self.assertEqual(item["verification"]["route_registration"], "passed")
+        self.assertIn("без облачной модели", item["execution"])
+
     def test_browser_automation_is_truthfully_reported_as_planned(self):
         snapshot = build_capability_registry([])
         browser = next(item for item in snapshot["items"] if item["id"] == "browser_automation")
