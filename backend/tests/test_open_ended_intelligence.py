@@ -27,8 +27,11 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         return db
 
     def test_nested_router_exposes_expected_public_api_paths(self):
+        from fastapi import FastAPI
         from backend.app.advanced_intelligence import router as intelligence_router
-        paths = {route.path for route in intelligence_router.routes}
+        app = FastAPI()
+        app.include_router(intelligence_router)
+        paths = set(app.openapi()["paths"])
         self.assertIn("/v1/intelligence/open-ended/status", paths)
         self.assertIn("/v1/intelligence/open-ended/cycle", paths)
         self.assertIn("/v1/intelligence/open-ended/cycle/{cycle_id}/results", paths)
