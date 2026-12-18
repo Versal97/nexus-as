@@ -70,5 +70,42 @@ class CompanionMemoryRetrievalTests(unittest.TestCase):
         self.assertEqual(len(retrieve_session_memories(self.db, "s1", "VERSAL memory")), 1)
 
 
+    def test_valid_non_list_tags_and_malformed_numeric_metadata_are_safe(self):
+        self.add("bad-metadata", "s1", "VERSAL memory")
+        self.db.execute(
+            "UPDATE hypermemory_records SET tags_json=?, confidence=?, importance=? WHERE id=?",
+            ('{"unexpected":"object"}', "NaN", "not-a-number", "bad-metadata"),
+        )
+        self.db.commit()
+        items = retrieve_session_memories(self.db, "s1", "VERSAL memory")
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["tags"], [])
+        self.assertEqual(items[0]["confidence"], 0.0)
+        self.assertEqual(items[0]["importance"], 1)
+        self.assertFalse(items[0]["is_verified_fact"])
+
+    def test_access_analytics_failure_does_not_hide_retrieved_memories(self):
+        self.add("read-only", "s1", "VERSAL memory architecture")
+
+        class ReadOnlyMetadataDB:
+            def execute(inner_self, *args, **kwargs):
+                return self.db.execute(*args, **kwargs)
+
+            def executemany(inner_self, *args, **kwargs):
+                raise RuntimeError("metadata store is read-only")
+
+        items = retrieve_session_memories(ReadOnlyMetadataDB(), "s1", "VERSAL memory")
+        self.assertEqual([item["id"] for item in items], ["read-only"])
+        row = self.db.execute(
+            "SELECT access_count,last_accessed_at FROM hypermemory_records WHERE id='read-only'"
+        ).fetchone()
+        self.assertEqual(row["access_count"], 0)
+        self.assertIsNone(row["last_accessed_at"])
+
+    def test_non_string_query_fails_closed(self):
+        self.add("typed", "s1", "VERSAL memory architecture")
+        self.assertEqual(retrieve_session_memories(self.db, "s1", None), [])
+
+
 if __name__ == "__main__":
     unittest.main()

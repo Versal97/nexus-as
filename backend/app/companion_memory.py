@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from datetime import datetime, timezone
 from typing import Any
@@ -14,7 +15,9 @@ def retrieve_session_memories(db, session_id: str, query: str, *, limit: int = 6
     """Rank relevant active memories inside one already-authorized session."""
     if not isinstance(session_id, str) or not session_id or len(session_id) > 128:
         return []
-    query = (query or "").strip().casefold()[:2000]
+    if not isinstance(query, str):
+        return []
+    query = query.strip().casefold()[:2000]
     tokens = {word for word in _WORDS.findall(query) if len(word) >= 3}
     if not tokens and not query:
         return []
@@ -39,38 +42,52 @@ def retrieve_session_memories(db, session_id: str, query: str, *, limit: int = 6
             tags = []
         if not isinstance(tags, list):
             tags = []
+        tags = [tag[:160] for tag in tags[:64] if isinstance(tag, str)]
         content_tokens = {word for word in _WORDS.findall(content.casefold()) if len(word) >= 3}
-        tag_tokens = {word for tag in tags if isinstance(tag, str)
+        tag_tokens = {word for tag in tags
                       for word in _WORDS.findall(tag.casefold()) if len(word) >= 3}
         overlap = len(tokens & content_tokens)
         tag_overlap = len(tokens & tag_tokens)
         phrase = bool(query and query in content.casefold())
         if not overlap and not tag_overlap and not phrase:
             continue
+        created_at = str(row["created_at"] or "")
+        created_epoch = 0.0
         try:
-            created = datetime.fromisoformat(str(row["created_at"]))
+            created = datetime.fromisoformat(created_at)
             if created.tzinfo is None:
                 created = created.replace(tzinfo=timezone.utc)
+            created_epoch = created.timestamp()
             age_days = max(0.0, (now - created).total_seconds() / 86400)
             recency = 1.0 / (1.0 + age_days / 30.0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError, OSError):
             recency = 0.0
-        importance = max(1, min(5, int(row["importance"] or 1)))
-        confidence = max(0.0, min(1.0, float(row["confidence"] or 0.0)))
+        try:
+            importance = max(1, min(5, int(row["importance"] or 1)))
+        except (TypeError, ValueError, OverflowError):
+            importance = 1
+        try:
+            confidence = float(row["confidence"] or 0.0)
+            if not math.isfinite(confidence):
+                confidence = 0.0
+            confidence = max(0.0, min(1.0, confidence))
+        except (TypeError, ValueError, OverflowError):
+            confidence = 0.0
         score = overlap * 3.0 + tag_overlap * 2.0 + (2.0 if phrase else 0.0)
         score += importance * 0.25 + confidence * 0.5 + recency
-        ranked.append((score, str(row["created_at"] or ""), {
+        ranked.append((score, created_epoch, str(row["id"]), {
             "id": str(row["id"]), "content": content,
             "type": str(row["memory_type"] or "fact")[:24],
-            "tags": [str(tag)[:40] for tag in tags[:12] if isinstance(tag, str)],
+            "tags": [tag[:40] for tag in tags[:12]],
             "confidence": confidence, "importance": importance,
             "source": str(row["source"] or "")[:32],
-            "created_at": str(row["created_at"] or "")[:40],
+            "created_at": created_at[:40],
             "relevance_score": round(score, 3), "is_verified_fact": False,
         }))
-    ranked.sort(key=lambda item: (-item[0], item[1], item[2]["id"]))
+    # Relevance remains primary; equal scores prefer newer records deterministically.
+    ranked.sort(key=lambda entry: (-entry[0], -entry[1], entry[2]))
     selected, used = [], 0
-    for _, _, item in ranked:
+    for _, _, _, item in ranked:
         cost = len(item["content"]) + 160
         if len(selected) >= max(1, min(limit, 12)):
             break
@@ -80,9 +97,14 @@ def retrieve_session_memories(db, session_id: str, query: str, *, limit: int = 6
         used += cost
     if selected:
         timestamp = now.isoformat()
-        db.executemany(
-            "UPDATE hypermemory_records SET access_count = access_count + 1, "
-            "last_accessed_at = ? WHERE id = ? AND session_id = ? AND status = 'active'",
-            [(timestamp, item["id"], session_id) for item in selected],
-        )
+        try:
+            db.executemany(
+                "UPDATE hypermemory_records SET access_count = access_count + 1, "
+                "last_accessed_at = ? WHERE id = ? AND session_id = ? AND status = 'active'",
+                [(timestamp, item["id"], session_id) for item in selected],
+            )
+        except Exception:
+            # Access analytics are best-effort; a read-only or degraded store
+            # must not suppress otherwise valid memory retrieval.
+            pass
     return selected
