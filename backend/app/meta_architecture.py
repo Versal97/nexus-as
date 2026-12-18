@@ -4,7 +4,7 @@ A bounded coordination and audit layer over existing VERSAL research modules.
 It reports operational checks, not consciousness, omniscience, or proof of truth.
 """
 import re
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from .security import auth
