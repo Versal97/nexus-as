@@ -4,7 +4,7 @@ A bounded coordination and audit layer over existing VERSAL research modules.
 It reports operational checks, not consciousness, omniscience, or proof of truth.
 """
 import re
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from .security import auth
@@ -161,3 +161,25 @@ def meta_architecture_status():
 @router.post("/assess", dependencies=[Depends(auth)])
 def meta_architecture_assess(body: MetaAssessmentIn):
     return assess(body)
+
+
+# The registry exposes the 25 roadmap domains without claiming 25 independent
+# models. Routing is deterministic, bounded, and side-effect free.
+from .cognitive_architecture import architecture_status, coordinate_task
+
+
+class CognitiveRouteIn(BaseModel):
+    task: str = Field(min_length=1, max_length=8000)
+
+
+@router.get("/cores", dependencies=[Depends(auth)])
+def cognitive_cores_status():
+    return architecture_status()
+
+
+@router.post("/coordinate", dependencies=[Depends(auth)])
+def cognitive_coordinate(body: CognitiveRouteIn):
+    try:
+        return coordinate_task(body.task)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Некорректная задача для маршрутизации.") from exc
