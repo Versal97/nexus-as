@@ -34,7 +34,7 @@ class LearningGovernorTests(unittest.TestCase):
         experiment = {"experiment_id": 7, "passed": 6, "total": 6, "score": 1.0}
         with patch.object(governor, "run_learning_experiment", return_value=experiment) as run:
             result = governor.run_governed_learning_cycle(
-                governor.LearningCycleIn(session_id="test-session")
+                governor.EvaluationIn(session_id="test-session")
             )
         run.assert_called_once()
         self.assertEqual(result["experiment"]["experiment_id"], 7)
