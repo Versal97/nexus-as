@@ -2,8 +2,6 @@ name: VERSAL self-UI evolution
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "23 8 * * 1"
 
 permissions:
   contents: write
