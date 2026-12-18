@@ -1,0 +1,56 @@
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from versal_training_campaign import campaign_config, load_or_create_state, parse_args, run_campaign
+
+
+class CampaignTests(unittest.TestCase):
+    def test_bounds_reject_unbounded_cycles(self):
+        with self.assertRaises(SystemExit):
+            parse_args(["--dataset", "x", "--base-model", "m", "--output-root", "out",
+                        "--max-cycles", "1000000"])
+
+    def test_state_resume_requires_identical_configuration(self):
+        args = parse_args(["--dataset", "x", "--base-model", "m", "--output-root", "out"])
+        config = campaign_config(args, ["/tmp/x"])
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "campaign-state.json"
+            state = load_or_create_state(state_path, config)
+            state_path.write_text(json.dumps(state), encoding="utf-8")
+            self.assertEqual(load_or_create_state(state_path, config)["status"], "ready")
+            changed = dict(config, epochs=2.0)
+            with self.assertRaises(ValueError):
+                load_or_create_state(state_path, changed)
+
+    def test_dry_run_does_not_invoke_trainer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dataset = Path(tmp) / "data.jsonl"
+            dataset.write_text('{"messages":[]}\n', encoding="utf-8")
+            args = parse_args(["--dataset", str(dataset), "--base-model", "m",
+                               "--output-root", str(Path(tmp) / "campaign"), "--dry-run"])
+            with patch("versal_training_campaign.subprocess.run") as run:
+                self.assertEqual(run_campaign(args), 0)
+                run.assert_not_called()
+            state = json.loads((Path(tmp) / "campaign" / "campaign-state.json").read_text())
+            self.assertEqual(state["cycles"], [])
+
+    def test_lock_prevents_concurrent_campaigns(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dataset = Path(tmp) / "data.jsonl"
+            dataset.write_text("x\n", encoding="utf-8")
+            root = Path(tmp) / "campaign"
+            root.mkdir()
+            (root / ".campaign.lock").write_text("locked")
+            args = parse_args(["--dataset", str(dataset), "--base-model", "m",
+                               "--output-root", str(root), "--dry-run"])
+            with self.assertRaises(RuntimeError):
+                run_campaign(args)
+
+
+if __name__ == "__main__":
+    unittest.main()
