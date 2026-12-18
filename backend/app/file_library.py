@@ -82,7 +82,6 @@ def save_file_record(principal: dict, session_id: str, filename: str, content: b
     return {"id": file_id, "filename": filename, "size": len(content), "sha256": digest, "duplicate": False}
 
 
-
 def extract_stored_document_text(filename: str, content: bytes) -> dict:
     """Extract bounded text offline; never execute document content or call a model."""
     extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
