@@ -41,5 +41,26 @@ class UnifiedCoreTests(unittest.TestCase):
         self.assertTrue(all(group["status"] == "planned" for group in status["groups"]))
 
 
+    def test_integration_audit_passes_only_when_all_critical_routes_exist(self):
+        from backend.app.unified_core import build_integration_audit, INTEGRATION_ROUTE_GROUPS
+        routes = [path for group in INTEGRATION_ROUTE_GROUPS.values() for path in group]
+        audit = build_integration_audit(routes, provider_configured=True)
+        self.assertEqual(audit["status"], "passed")
+        self.assertTrue(audit["checks"]["all_critical_routes_registered"])
+        self.assertEqual(audit["checks"]["provider_calls"], 0)
+        self.assertFalse(audit["checks"]["paid_api_required_for_audit"])
+        self.assertFalse(audit["checks"]["production_data_modified"])
+        self.assertFalse(audit["checks"]["tasks_executed"])
+        self.assertFalse(audit["provider_configuration"]["provider_called_by_audit"])
+
+    def test_integration_audit_reports_missing_routes_without_guessing(self):
+        from backend.app.unified_core import build_integration_audit
+        audit = build_integration_audit(["/v1/chat"], provider_configured=False)
+        self.assertEqual(audit["status"], "needs_attention")
+        self.assertIn("/v1/cognition/status", audit["missing_routes"])
+        self.assertEqual(audit["checks"]["provider_calls"], 0)
+        self.assertFalse(audit["provider_configuration"]["model_provider_configured"])
+
+
 if __name__ == "__main__":
     unittest.main()
