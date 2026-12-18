@@ -38,22 +38,46 @@ jobs:
           print("SQLite integrity check: ok")
           PY
 
-      - name: Encrypt snapshot
+      - name: Encrypt snapshot and authenticate ciphertext
         env:
           VERSAL_BACKUP_ENCRYPTION_KEY: ${{ secrets.VERSAL_BACKUP_ENCRYPTION_KEY }}
         run: |
           set -euo pipefail
           test -n "$VERSAL_BACKUP_ENCRYPTION_KEY" || { echo "Missing VERSAL_BACKUP_ENCRYPTION_KEY secret"; exit 1; }
-          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -md sha256 \
             -in backup/versal-ai-backup.sqlite3 \
             -out backup/versal-ai-backup.sqlite3.enc \
             -pass env:VERSAL_BACKUP_ENCRYPTION_KEY
+          VERSAL_BACKUP_ENCRYPTION_KEY="$VERSAL_BACKUP_ENCRYPTION_KEY" python - <<'PY'
+          import hashlib
+          import hmac
+          import os
+          from pathlib import Path
+
+          path = Path("backup/versal-ai-backup.sqlite3.enc")
+          ciphertext = path.read_bytes()
+          if len(ciphertext) < 16 or ciphertext[:8] != b"Salted__":
+              raise SystemExit("Unexpected OpenSSL encrypted-file format")
+          salt = ciphertext[8:16]
+          key = hashlib.pbkdf2_hmac(
+              "sha256",
+              os.environ["VERSAL_BACKUP_ENCRYPTION_KEY"].encode("utf-8"),
+              b"VERSAL-BACKUP-HMAC-v1" + salt,
+              200000,
+              dklen=32,
+          )
+          tag = hmac.new(key, ciphertext, hashlib.sha256).hexdigest()
+          Path("backup/versal-ai-backup.sqlite3.enc.hmac").write_text(tag + "\\n", encoding="ascii")
+          print("Backup ciphertext authentication tag created.")
+          PY
           rm -f backup/versal-ai-backup.sqlite3
 
-      - name: Upload encrypted backup artifact
+      - name: Upload encrypted and authenticated backup artifacts
         uses: actions/upload-artifact@v4
         with:
           name: versal-ai-encrypted-sqlite-backup
-          path: backup/versal-ai-backup.sqlite3.enc
+          path: |
+            backup/versal-ai-backup.sqlite3.enc
+            backup/versal-ai-backup.sqlite3.enc.hmac
           if-no-files-found: error
           retention-days: 90
