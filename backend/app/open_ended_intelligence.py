@@ -217,11 +217,13 @@ def build_open_ended_status(session_id: str = "default") -> dict:
 
 @router.get("/status", dependencies=[Depends(auth)])
 def open_ended_status(session_id: str = Query(default="default", min_length=1, max_length=128)):
+    init_open_ended_db()
     return build_open_ended_status(session_id)
 
 
 @router.post("/cycle", dependencies=[Depends(auth)])
 def create_open_ended_cycle(body: OpenEndedCycleIn):
+    init_open_ended_db()
     with connect() as db:
         row = db.execute(
             "SELECT COALESCE(MAX(cycle_number), 0) AS latest "
@@ -264,6 +266,7 @@ def create_open_ended_cycle(body: OpenEndedCycleIn):
 
 @router.post("/cycle/{cycle_id}/results", dependencies=[Depends(auth)])
 def record_open_ended_results(cycle_id: str, body: OpenEndedResultsIn):
+    init_open_ended_db()
     with connect() as db:
         row = db.execute(
             "SELECT report_json, results_json FROM open_ended_intelligence_cycles "
@@ -313,6 +316,7 @@ def open_ended_history(
     session_id: str = Query(default="default", min_length=1, max_length=128),
     limit: int = Query(default=10, ge=1, le=50),
 ):
+    init_open_ended_db()
     with connect() as db:
         rows = db.execute(
             "SELECT id, cycle_number, objective, report_json, results_json, created_at, updated_at "
