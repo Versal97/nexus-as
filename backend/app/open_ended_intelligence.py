@@ -374,11 +374,135 @@ def build_open_ended_improvement_plan(session_id: str = "default") -> dict:
     }
 
 
+def build_next_experiment_recommendation(session_id: str = "default") -> dict:
+    """Choose the next measurable experiment from session-scoped evidence."""
+    progress = build_open_ended_progress(session_id)
+    plan = build_open_ended_improvement_plan(session_id)
+    with connect() as db:
+        rows = db.execute(
+            "SELECT dimension, decision, report_json, created_at "
+            "FROM open_ended_candidate_evaluations "
+            "WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT 100",
+            (session_id,),
+        ).fetchall()
+
+    latest_evaluation = {}
+    for row in rows:
+        latest_evaluation.setdefault(row["dimension"], {
+            "decision": row["decision"],
+            "created_at": row["created_at"],
+            "evaluation_id": json.loads(row["report_json"]).get("evaluation_id"),
+        })
+
+    plan_by_dimension = {item["dimension"]: item for item in plan["plans"]}
+    candidates = []
+    for dimension, metrics in progress["dimensions"].items():
+        evaluation = latest_evaluation.get(dimension)
+        weakness = plan_by_dimension.get(dimension)
+        if evaluation and evaluation["decision"] == "rejected":
+            rank, reason = 0, "candidate_rejected"
+        elif metrics["trend"] == "regressing":
+            rank, reason = 1, "measured_regression"
+        elif weakness and weakness["priority"] == "high":
+            rank, reason = 2, "high_priority_weakness"
+        elif metrics["scored_count"] < 4:
+            rank, reason = 3, "collect_more_evidence"
+        elif weakness:
+            rank, reason = 4, "measured_weakness"
+        else:
+            rank, reason = 5, "periodic_revalidation"
+        candidates.append({
+            "dimension": dimension,
+            "rank": rank,
+            "reason": reason,
+            "metrics": metrics,
+            "latest_candidate_evaluation": evaluation,
+        })
+
+    # Deterministic tie-break: least-tested dimension first, then stable key.
+    candidates.sort(key=lambda item: (
+        item["rank"],
+        item["metrics"]["scored_count"],
+        item["metrics"]["latest_cycle"] or 0,
+        item["dimension"],
+    ))
+    chosen = candidates[0]
+    definition = DIMENSIONS[chosen["dimension"]]
+    return {
+        "session_id": session_id,
+        "recommendation": {
+            "dimension": chosen["dimension"],
+            "name": definition["name"],
+            "reason": chosen["reason"],
+            "objective": definition["goal"],
+            "benchmark": definition["test"],
+            "observed_gap": (
+                f"Приоритетная проверка измерения {chosen['dimension']}: "
+                f"{chosen['reason']}. Провести новый baseline и независимый holdout; "
+                "не использовать holdout для настройки candidate."
+            ),
+            "observed_metrics": chosen["metrics"],
+            "latest_candidate_evaluation": chosen["latest_candidate_evaluation"],
+        },
+        "selection_policy": [
+            "Отклонённый candidate требует анализа причин.",
+            "Измеренная регрессия имеет приоритет над плановой проверкой.",
+            "Недостаток данных означает сбор доказательств, а не объявление слабости.",
+            "При равном приоритете выбирается наименее проверенное измерение.",
+        ],
+        "all_dimensions_considered": len(candidates),
+        "automatic_execution": False,
+        "source_changed": False,
+        "model_weights_changed": False,
+        "memory_changed": False,
+        "production_changed": False,
+        "paid_services_required": False,
+        "note": "Это рекомендация следующего эксперимента, а не обучение и не доказательство общего интеллекта.",
+    }
+
+
 @router.get("/improvement-plan", dependencies=[Depends(auth)])
 def open_ended_improvement_plan(
     session_id: str = Query(default="default", min_length=1, max_length=128)
 ):
     return build_open_ended_improvement_plan(session_id)
+
+
+@router.get("/next-experiment", dependencies=[Depends(auth)])
+def next_open_ended_experiment(
+    session_id: str = Query(default="default", min_length=1, max_length=128)
+):
+    init_open_ended_db()
+    return build_next_experiment_recommendation(session_id)
+
+
+@router.post("/schedule-next-cycle", dependencies=[Depends(auth)])
+def schedule_next_open_ended_cycle(
+    session_id: str = Query(default="default", min_length=1, max_length=128)
+):
+    init_open_ended_db()
+    recommendation = build_next_experiment_recommendation(session_id)["recommendation"]
+    body = OpenEndedCycleIn(
+        session_id=session_id,
+        objective=(
+            f"Следующий эксперимент: {recommendation['name']}. "
+            f"{recommendation['objective']}"
+        ),
+        observed_gaps=[recommendation["observed_gap"]],
+    )
+    cycle = create_open_ended_cycle(body)
+    return {
+        "status": "cycle_scheduled",
+        "selected_dimension": recommendation["dimension"],
+        "selection_reason": recommendation["reason"],
+        "recommendation": recommendation,
+        "cycle": cycle,
+        "tests_executed": False,
+        "code_executed": False,
+        "automatic_approval": False,
+        "production_changed": False,
+        "next_step": "Выполнить предложенные проверки отдельно и записать фактические результаты.",
+    }
 
 
 def _evaluation_summary(items: list[CandidateEvaluationItem]) -> dict:
