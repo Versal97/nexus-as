@@ -177,6 +177,51 @@ function readVoiceSettings(){
   timbre:Number(voiceTimbre?.value||0),pitch:Number(voicePitch?.value||0),intensity:Number(voiceIntensity?.value||0),
   speed:Number(voiceSpeed?.value||1),emotion:voiceEmotion?.value||null};
 }
+// Controlled bridge for VERSAL's internal kernels: exposes speech settings only,
+// never credentials or unrestricted browser APIs. Cloud TTS remains disabled.
+function listVersalDeviceVoices(){
+ if(!('speechSynthesis' in window))return [];
+ return window.speechSynthesis.getVoices().map(item=>({name:item.name,lang:item.lang,localService:!!item.localService,default:!!item.default}));
+}
+function setVersalVoiceKernelSettings(patch={}){
+ if(!patch||typeof patch!=='object'||Array.isArray(patch))throw new Error('Ожидается объект настроек голоса.');
+ const allowed=new Set(['voice','accent_mode','minimax_voice_id','timbre','pitch','intensity','speed','emotion']);
+ for(const key of Object.keys(patch))if(!allowed.has(key))throw new Error('Параметр синтезатора запрещён: '+key);
+ if(patch.voice!==undefined&&voiceSelect){
+  const option=[...voiceSelect.options].find(item=>item.value===String(patch.voice));
+  if(!option)throw new Error('Запрошенный голос отсутствует в списке VERSAL.');
+  voiceSelect.value=option.value;storageSet(voiceChoiceKey,option.value);
+ }
+ if(patch.accent_mode!==undefined&&voiceAccentMode){
+  if(!['multilingual','native'].includes(patch.accent_mode))throw new Error('Недопустимый режим акцента.');
+  voiceAccentMode.value=patch.accent_mode;
+ }
+ if(patch.minimax_voice_id!==undefined&&voiceMiniMaxVoice){
+  const option=[...voiceMiniMaxVoice.options].find(item=>item.value===String(patch.minimax_voice_id));
+  if(!option)throw new Error('Неизвестный профиль голоса.');
+  voiceMiniMaxVoice.value=option.value;
+ }
+ const numeric={timbre:{node:voiceTimbre,min:-100,max:100},pitch:{node:voicePitch,min:-12,max:12},intensity:{node:voiceIntensity,min:-100,max:100},speed:{node:voiceSpeed,min:.5,max:2}};
+ for(const [key,rule] of Object.entries(numeric))if(patch[key]!==undefined){
+  const value=Number(patch[key]);if(!Number.isFinite(value))throw new Error('Некорректное значение '+key);
+  if(rule.node)rule.node.value=String(Math.max(rule.min,Math.min(rule.max,value)));
+ }
+ if(patch.emotion!==undefined&&voiceEmotion){
+  const option=[...voiceEmotion.options].find(item=>item.value===String(patch.emotion));
+  if(!option)throw new Error('Неизвестный эмоциональный профиль.');
+  voiceEmotion.value=option.value;
+ }
+ updateVoiceSettingsLabels();
+ const snapshot={...readVoiceSettings(),voice:voiceSelect?.value||'shimmer',available_device_voices:listVersalDeviceVoices().length};
+ window.dispatchEvent(new CustomEvent('versal:voice-settings-changed',{detail:snapshot}));
+ return snapshot;
+}
+window.VERSALVoiceKernel=Object.freeze({
+ getSettings:()=>({...readVoiceSettings(),voice:voiceSelect?.value||'shimmer',available_device_voices:listVersalDeviceVoices().length}),
+ getAvailableDeviceVoices:listVersalDeviceVoices,
+ setSettings:setVersalVoiceKernelSettings,
+ getStatus:()=>({engine:voiceEngineSelect?.value||'browser',cloud_tts_enabled:false,paid_api_required:false,voice_session_active:voiceSessionActive})
+});
 function applyVersalRussianTimbre(){
  if(voiceSelect){voiceSelect.value='shimmer';storageSet(voiceChoiceKey,'shimmer');}
  if(voiceAccentMode)voiceAccentMode.value='multilingual';
