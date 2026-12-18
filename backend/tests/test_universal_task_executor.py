@@ -5,6 +5,7 @@ from fastapi import HTTPException
 
 from backend.app.universal_task_executor import (
     MAX_PLAN_STEPS,
+    _EXECUTOR_ADAPTERS,
     capability_block_reason,
     executor_manifest,
     execute_registered_step,
@@ -43,10 +44,8 @@ class UniversalTaskExecutorTests(unittest.TestCase):
             "status": "completed",
             "result": "source-backed summary",
         }
-        with patch(
-            "backend.app.universal_task_executor._existing_agent_adapter",
-            return_value=expected,
-        ) as adapter:
+        adapter = unittest.mock.Mock(return_value=expected)
+        with patch.dict(_EXECUTOR_ADAPTERS, {"research": adapter}):
             result = execute_registered_step(
                 step={"capability": "research"},
                 task_id="task-1",
@@ -57,13 +56,9 @@ class UniversalTaskExecutorTests(unittest.TestCase):
         adapter.assert_called_once()
 
     def test_adapter_result_must_match_requested_capability(self):
-        with patch(
-            "backend.app.universal_task_executor._existing_agent_adapter",
-            return_value={
-                "capability": "coding",
-                "status": "completed",
-            },
-        ):
+        with patch.dict(_EXECUTOR_ADAPTERS, {"research": lambda **kwargs: {
+            "capability": "coding", "status": "completed"
+        }}):
             with self.assertRaises(HTTPException) as raised:
                 execute_registered_step(
                     step={"capability": "research"},
@@ -74,10 +69,9 @@ class UniversalTaskExecutorTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 502)
 
     def test_adapter_result_must_have_terminal_status(self):
-        with patch(
-            "backend.app.universal_task_executor._existing_agent_adapter",
-            return_value={"capability": "research", "status": "running"},
-        ):
+        with patch.dict(_EXECUTOR_ADAPTERS, {"research": lambda **kwargs: {
+            "capability": "research", "status": "running"
+        }}):
             with self.assertRaises(HTTPException) as raised:
                 execute_registered_step(
                     step={"capability": "research"},
