@@ -12,6 +12,7 @@ from .agent_orchestrator import (
 )
 from .project_workspaces import ProjectCreate, create_project
 from .security import auth
+from .living_brain import update_step_run
 
 router = APIRouter(prefix="/v1/agent", tags=["intelligence"])
 
@@ -41,6 +42,76 @@ def final_task_status(completed: int, attempted: int, blocked: int) -> str:
         return "planned"
     return "completed" if completed == attempted and blocked == 0 else "failed"
 
+
+
+def assess_execution_evidence(capability: str, result: object) -> dict:
+    """Describe what the executor actually checked, without overstating completion."""
+    payload = result.get("result") if isinstance(result, dict) else None
+    if capability == "runtime_inspection" and isinstance(payload, dict):
+        return {
+            "status": "runtime_snapshot_captured",
+            "scope": "current_api_process_only",
+            "independent_verification": True,
+            "checks": ["runtime_snapshot_returned"],
+            "limitations": ["Не подтверждает корректность пользовательской задачи или всего хоста."],
+        }
+    if capability == "coding" and isinstance(payload, dict):
+        validation = payload.get("validation")
+        if isinstance(validation, dict) and validation.get("check") == "python_ast_parse":
+            valid = validation.get("valid") is True
+            return {
+                "status": "syntax_validated" if valid else "syntax_check_failed",
+                "scope": "generated_python_file",
+                "independent_verification": False,
+                "checks": ["python_ast_parse"],
+                "limitations": ["Синтаксическая проверка не запускает код и не доказывает его функциональную корректность."],
+            }
+        return {
+            "status": "artifact_saved_only",
+            "scope": "session_project_workspace",
+            "independent_verification": False,
+            "checks": ["workspace_file_saved"],
+            "limitations": ["Файл не запускался; семантическая и функциональная корректность не проверялась."],
+        }
+    if capability == "research":
+        return {
+            "status": "model_output_unverified",
+            "scope": "research_response",
+            "independent_verification": False,
+            "checks": [],
+            "limitations": ["Ссылки и утверждения требуют отдельной проверки источников."],
+        }
+    if capability == "conversation":
+        return {
+            "status": "model_output_unverified",
+            "scope": "conversation_response",
+            "independent_verification": False,
+            "checks": [],
+            "limitations": ["Ответ модели не является независимым подтверждением фактов."],
+        }
+    return {
+        "status": "execution_evidence_unavailable",
+        "scope": "unknown",
+        "independent_verification": False,
+        "checks": [],
+        "limitations": ["Исполнитель не предоставил проверяемые сведения."],
+    }
+
+
+def summarize_verification(results: list[dict]) -> dict:
+    counts = {}
+    for item in results:
+        evidence = item.get("verification")
+        status = evidence.get("status") if isinstance(evidence, dict) else (
+            "not_executed" if item.get("status") == "blocked" else
+            "execution_failed" if item.get("status") == "failed" else "not_assessed"
+        )
+        counts[status] = counts.get(status, 0) + 1
+    return {
+        "counts": counts,
+        "independently_verified_task_completion": False,
+        "note": "Статус выполнения и статус проверки результата — разные показатели.",
+    }
 
 def workspace_path_for_step(step: dict) -> str:
     description = str(step.get("description", "")).casefold()
@@ -77,6 +148,7 @@ def execute_plan(body: ExecutePlanIn):
         return {
             "task_id": body.task_id, "status": "partially_blocked",
             "executed": 0, "results": results,
+            "verification": summarize_verification(results),
             "message": "В плане нет шагов, которые можно выполнить без дополнительного подключения или подтверждения.",
         }
 
@@ -102,11 +174,22 @@ def execute_plan(body: ExecutePlanIn):
                 project_id=project["id"] if project else None,
                 file_path=file_path,
             ))
+            verification = assess_execution_evidence(capability, result)
+            run_id = result.get("run_id")
+            if isinstance(run_id, str) and result.get("status") == "completed":
+                update_step_run(
+                    run_id, "completed",
+                    json.dumps({
+                        "result": result.get("result"),
+                        "verification": verification,
+                    }, ensure_ascii=False),
+                )
             results.append({
                 "step_number": step["number"],
                 "status": result.get("status", "completed"),
                 "capability": capability,
                 "result": result.get("result"),
+                "verification": verification,
             })
             if result.get("status") == "completed":
                 completed += 1
@@ -140,6 +223,7 @@ def execute_plan(body: ExecutePlanIn):
         "blocked": blocked_count,
         "project": project,
         "results": results,
+        "verification": summarize_verification(results),
         "safety": {
             "confirmation_gated_steps_skipped": True,
             "unsupported_steps_skipped": True,
