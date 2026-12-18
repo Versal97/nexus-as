@@ -18,14 +18,14 @@ class UniversalTaskExecutorTests(unittest.TestCase):
         self.assertEqual(manifest["engine"], "VERSAL UNIVERSAL TASK EXECUTOR")
         self.assertEqual(manifest["max_plan_steps"], MAX_PLAN_STEPS)
         connected = set(manifest["connected_adapters"])
-        self.assertEqual(connected, {"conversation", "research", "runtime_inspection", "coding", "mathematical_reasoning"})
+        self.assertEqual(connected, {"conversation", "research", "runtime_inspection", "coding"})
         image = next(item for item in manifest["capabilities"] if item["id"] == "images")
         self.assertEqual(image["executor_status"], "planning_only")
         self.assertFalse(image["executable_now"])
 
     def test_math_executor_is_connected_without_paid_provider(self):
         manifest = executor_manifest()
-        self.assertIn("mathematical_reasoning", manifest["connected_adapters"])
+        self.assertIn("mathematical_reasoning", manifest["deterministic_adapters"])
         math = next(item for item in manifest["capabilities"] if item["id"] == "mathematical_reasoning")
         self.assertTrue(math["executable_now"])
 
