@@ -97,8 +97,19 @@ jobs:
           set -euo pipefail
           test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
           base_url="${VERSAL_API_URL%/}"
-          openapi="$(curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors --retry-delay 5 --retry-max-time 30 "$base_url/openapi.json")"
-          printf '%s' "$openapi" | python -c 'import json,sys; p=json.load(sys.stdin); path="/v1/files/{file_id}/extract"; assert path in p.get("paths",{}), f"Missing live route: {path}"; assert "get" in p["paths"][path], p["paths"][path]; print("PASS: offline document extraction route is deployed.")'
+          openapi=""
+          route_ready="false"
+          for attempt in $(seq 1 36); do
+            openapi="$(curl --silent --show-error --retry 2 --retry-all-errors --retry-delay 5 --retry-max-time 30 "$base_url/openapi.json" || true)"
+            if printf '%s' "$openapi" | python -c 'import json,sys; p=json.load(sys.stdin); path="/v1/files/{file_id}/extract"; assert "get" in p.get("paths",{}).get(path,{});' >/dev/null 2>&1; then
+              route_ready="true"
+              break
+            fi
+            echo "Waiting for Render to deploy offline document extraction route (attempt $attempt/36)."
+            sleep 10
+          done
+          test "$route_ready" = "true" || { echo "Render did not publish /v1/files/{file_id}/extract after the deployment wait."; exit 1; }
+          echo "PASS: offline document extraction route is deployed."
           status="$(curl --silent --show-error -o /tmp/versal-file-extract-auth.json -w "%{http_code}" "$base_url/v1/files/runtime-smoke-id/extract" || true)"
           test "$status" = "401" || { echo "Expected unauthenticated file extraction to return 401; got $status"; cat /tmp/versal-file-extract-auth.json; exit 1; }
           echo "PASS: file extraction enforces authentication before file lookup."
