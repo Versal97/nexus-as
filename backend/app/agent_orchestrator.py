@@ -309,13 +309,14 @@ def recover_failed_task(body: RecoveryIn):
     }
 
 
-EXECUTABLE_CAPABILITIES = {"conversation", "research", "runtime_inspection", "coding", "mathematical_reasoning"}
+EXECUTABLE_CAPABILITIES = {"conversation", "research", "runtime_inspection", "coding"}
+DETERMINISTIC_EXECUTABLE_CAPABILITIES = {"mathematical_reasoning"}
 
 
 def execution_block_reason(step: dict) -> str | None:
     if step.get("requires_confirmation"):
         return "Для этого шага требуется отдельное подтверждение."
-    if step.get("capability") not in EXECUTABLE_CAPABILITIES:
+    if step.get("capability") not in EXECUTABLE_CAPABILITIES | DETERMINISTIC_EXECUTABLE_CAPABILITIES:
         return "Этот модуль пока не подключён к исполнителю."
     return None
 
