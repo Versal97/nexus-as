@@ -253,6 +253,104 @@ def build_open_ended_progress(session_id: str = "default") -> dict:
     }
 
 
+def build_open_ended_improvement_plan(session_id: str = "default") -> dict:
+    """Create bounded, evidence-driven improvement plans; never execute changes."""
+    progress = build_open_ended_progress(session_id)
+    plans = []
+    for dimension, metrics in progress["dimensions"].items():
+        scored_count = metrics["scored_count"]
+        mean_score = metrics["mean_score"]
+        pass_rate = metrics["pass_rate"]
+        trend = metrics["trend"]
+        weak_signals = []
+        if trend == "regressing":
+            weak_signals.append("measured_regression")
+        if mean_score is not None and mean_score < 0.6:
+            weak_signals.append("low_mean_score")
+        if pass_rate is not None and pass_rate < 0.7:
+            weak_signals.append("low_pass_rate")
+
+        if scored_count == 0:
+            status = "no_evidence"
+            priority = "collect_evidence"
+        elif scored_count < 4:
+            status = "insufficient_evidence"
+            priority = "high" if weak_signals else "collect_evidence"
+        elif weak_signals:
+            status = "weakness_detected"
+            priority = "high" if "measured_regression" in weak_signals else "medium"
+        else:
+            continue
+
+        definition = DIMENSIONS[dimension]
+        plans.append({
+            "dimension": dimension,
+            "name": definition["name"],
+            "status": status,
+            "priority": priority,
+            "signals": weak_signals,
+            "observed_metrics": {
+                "scored_count": scored_count,
+                "mean_score": mean_score,
+                "pass_rate": pass_rate,
+                "trend": trend,
+                "score_delta_earlier_vs_later": metrics["score_delta_earlier_vs_later"],
+            },
+            "objective": definition["goal"],
+            "work_plan": [
+                "Зафиксировать текущий baseline на воспроизводимом наборе задач.",
+                "Разобрать ошибки и сформулировать проверяемую гипотезу улучшения.",
+                "Провести ограниченный эксперимент вне production и записать фактические результаты.",
+                "Проверить candidate на отдельном holdout-наборе, не использованном при разработке.",
+                "Сравнить baseline и candidate на одинаковых тестах и отдельно на holdout.",
+                "Отклонить изменение при ухудшении любой защитной метрики или недостатке доказательств.",
+            ],
+            "holdout_requirements": [
+                "Независимые задания с другими формулировками и исходными данными.",
+                "Эталон или заранее определённая рубрика оценки до запуска candidate.",
+                "Результаты holdout не используются для настройки проверяемого candidate.",
+            ],
+            "acceptance_criteria": {
+                "minimum_scored_observations_per_window": 4,
+                "target_score_gain": 0.05,
+                "maximum_allowed_regression_in_other_dimensions": 0.05,
+                "require_baseline_and_candidate": True,
+                "require_independent_holdout": True,
+            },
+            "execution": {
+                "tests_executed": False,
+                "source_changed": False,
+                "model_weights_changed": False,
+                "memory_changed": False,
+                "production_changed": False,
+                "human_approval_required_for_changes": True,
+            },
+        })
+
+    plans.sort(key=lambda item: (
+        {"high": 0, "medium": 1, "collect_evidence": 2}[item["priority"]],
+        item["dimension"],
+    ))
+    return {
+        "session_id": session_id,
+        "plan_count": len(plans),
+        "plans": plans,
+        "summary": (
+            "План показывает, какие измерения требуют дополнительной проверки или улучшения. "
+            "Это не выполнение обучения и не доказательство роста интеллекта."
+        ),
+        "automatic_execution": False,
+        "paid_services_required": False,
+    }
+
+
+@router.get("/improvement-plan", dependencies=[Depends(auth)])
+def open_ended_improvement_plan(
+    session_id: str = Query(default="default", min_length=1, max_length=128)
+):
+    return build_open_ended_improvement_plan(session_id)
+
+
 @router.get("/progress", dependencies=[Depends(auth)])
 def open_ended_progress(session_id: str = Query(default="default", min_length=1, max_length=128)):
     return build_open_ended_progress(session_id)
