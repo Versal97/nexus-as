@@ -164,10 +164,13 @@ CAPABILITY_DEFINITIONS = [
         "id": "speech",
         "name": "Распознавание и озвучивание речи",
         "status": "partial",
-        "source": "backend/app/main.py",
-        "endpoints": ["/v1/audio/transcribe", "/v1/audio/speech/control"],
+        "source": "backend/app/cognitive_core.py",
+        "endpoints": [
+            "/v1/audio/transcribe", "/v1/audio/speech/control",
+            "/v1/cognition/speech/settings", "/v1/cognition/speech/plan"
+        ],
         "tests": ["backend/tests/test_cognitive_core.py"],
-        "execution": "Озвучивание управляется когнитивным ядром и выполняется локальным синтезатором iPhone/Safari без платного TTS API; распознавание входящей речи остаётся отдельным серверным API.",
+        "execution": "Озвучивание управляется когнитивным ядром и выполняется локальным синтезатором iPhone/Safari без платного TTS API; настройки профиля доступны владельцу через защищённый API, а план речи строится по сохранённому профилю.",
         "conditions": [
             "Системные голоса, произношение и качество локального синтеза зависят от iOS/Safari.",
             "Распознавание речи использует текущую серверную конфигурацию и может требовать внешнюю квоту.",
