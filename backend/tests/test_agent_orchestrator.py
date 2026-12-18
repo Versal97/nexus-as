@@ -34,6 +34,9 @@ class IntelligencePlanTests(unittest.TestCase):
     def test_coding_is_executable_only_through_project_workspace(self):
         from backend.app.agent_orchestrator import EXECUTABLE_CAPABILITIES, ExecuteStepIn
         self.assertIn("coding", EXECUTABLE_CAPABILITIES)
+        from backend.app.agent_orchestrator import CAPABILITIES
+        coding = next(item for item in CAPABILITIES if item["id"] == "coding")
+        self.assertEqual(coding["status"], "partial")
         request = ExecuteStepIn(task_id="task-1", step_number=1, session_id="session-a",
                                 project_id="project-1", file_path="src/main.py")
         self.assertEqual(request.file_path, "src/main.py")
