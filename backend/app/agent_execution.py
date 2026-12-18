@@ -7,8 +7,8 @@ the session-owned project workspace and are never executed on the API host.
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from .agent_orchestrator import (
-    ExecuteStepIn, EXECUTABLE_CAPABILITIES, execute_step, execution_block_reason,
+from .universal_task_executor import (
+    capability_block_reason, execute_registered_step, executor_manifest,
 )
 from .project_workspaces import ProjectCreate, create_project
 from .security import auth
@@ -28,7 +28,7 @@ def select_executable_steps(steps: list[dict]) -> tuple[list[dict], list[dict]]:
     for step in steps[:12]:
         if not isinstance(step, dict):
             continue
-        reason = execution_block_reason(step)
+        reason = capability_block_reason(step)
         if reason:
             blocked.append({"step_number": step.get("number"), "status": "blocked", "reason": reason})
         else:
@@ -233,13 +233,14 @@ def execute_plan(body: ExecutePlanIn):
         capability = step.get("capability")
         file_path = workspace_path_for_step(step) if capability == "coding" else None
         try:
-            result = execute_step(ExecuteStepIn(
+            result = execute_registered_step(
+                step=step,
                 task_id=body.task_id,
                 step_number=int(step["number"]),
                 session_id=body.session_id,
                 project_id=project["id"] if project else None,
                 file_path=file_path,
-            ))
+            )
             verification = assess_execution_evidence(capability, result)
             run_id = result.get("run_id")
             step_status = effective_step_status(result.get("status", "completed"), verification)
@@ -298,3 +299,10 @@ def execute_plan(body: ExecutePlanIn):
             "production_changes_performed": False,
         },
     }
+
+
+
+@router.get("/executor/capabilities", dependencies=[Depends(auth)])
+def universal_executor_capabilities():
+    """Expose the real adapter coverage, not just planner capability labels."""
+    return executor_manifest()
