@@ -484,5 +484,85 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertEqual(planning["patterns"][0]["type"], "missing_evidence")
 
 
+    def test_candidate_evaluation_links_to_hypothesis_and_gates_decision(self):
+        cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="linked-hypothesis"))
+        task = next(item for item in cycle["frontier"] if item["dimension"] == "reasoning")
+        engine.record_open_ended_results(
+            cycle["cycle_id"],
+            engine.OpenEndedResultsIn(session_id="linked-hypothesis", results=[{
+                "task_id": task["task_id"], "passed": False, "score": 0.2,
+                "evidence": "Повторяемая ошибка для проверки гипотезы",
+            }]),
+        )
+        hypothesis = engine.record_open_ended_hypothesis("linked-hypothesis")
+
+        def items(prefix, scores):
+            return [
+                {"task_id": f"{prefix}-{i}", "passed": score >= 0.5,
+                 "score": score, "evidence": "Парное независимое свидетельство"}
+                for i, score in enumerate(scores)
+            ]
+
+        with self.assertRaises(HTTPException) as unlinked:
+            engine.decide_open_ended_hypothesis(
+                hypothesis["hypothesis_id"],
+                engine.HypothesisDecisionIn(
+                    session_id="linked-hypothesis", decision="supported",
+                    evidence="Нельзя подтвердить без повторной оценки.",
+                ),
+            )
+        self.assertEqual(unlinked.exception.status_code, 409)
+
+        report = engine.evaluate_open_ended_candidate(engine.CandidateEvaluationIn(
+            session_id="linked-hypothesis", dimension="reasoning",
+            hypothesis_id=hypothesis["hypothesis_id"],
+            baseline=items("dev", [0.4, 0.4, 0.4, 0.4]),
+            candidate=items("dev", [0.6, 0.6, 0.6, 0.6]),
+            holdout_baseline=items("hold", [0.4, 0.4, 0.4, 0.4]),
+            holdout_candidate=items("hold", [0.6, 0.6, 0.6, 0.6]),
+        ))
+        self.assertEqual(report["hypothesis_id"], hypothesis["hypothesis_id"])
+        self.assertEqual(report["decision"], "eligible_for_human_review")
+        decision = engine.decide_open_ended_hypothesis(
+            hypothesis["hypothesis_id"],
+            engine.HypothesisDecisionIn(
+                session_id="linked-hypothesis", decision="supported",
+                evidence="Независимый holdout повторил улучшение на четырёх задачах.",
+            ),
+        )
+        self.assertEqual(decision["decision"], "supported")
+        self.assertFalse(decision["model_trained"])
+
+    def test_hypothesis_candidate_link_rejects_cross_session_and_wrong_dimension(self):
+        cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="link-owner"))
+        task = next(item for item in cycle["frontier"] if item["dimension"] == "reasoning")
+        engine.record_open_ended_results(
+            cycle["cycle_id"],
+            engine.OpenEndedResultsIn(session_id="link-owner", results=[{
+                "task_id": task["task_id"], "passed": False, "score": 0.1,
+                "evidence": "Свидетельство для гипотезы",
+            }]),
+        )
+        hypothesis = engine.record_open_ended_hypothesis("link-owner")
+        def items(prefix):
+            return [{"task_id": f"{prefix}-{i}", "passed": True, "score": 0.8,
+                     "evidence": "Достаточное свидетельство"} for i in range(4)]
+        with self.assertRaises(HTTPException) as private:
+            engine.evaluate_open_ended_candidate(engine.CandidateEvaluationIn(
+                session_id="other-owner", dimension="reasoning",
+                hypothesis_id=hypothesis["hypothesis_id"],
+                baseline=items("d"), candidate=items("d"),
+                holdout_baseline=items("h"), holdout_candidate=items("h"),
+            ))
+        self.assertEqual(private.exception.status_code, 404)
+        with self.assertRaises(HTTPException) as wrong_dimension:
+            engine.evaluate_open_ended_candidate(engine.CandidateEvaluationIn(
+                session_id="link-owner", dimension="transfer",
+                hypothesis_id=hypothesis["hypothesis_id"],
+                baseline=items("d"), candidate=items("d"),
+                holdout_baseline=items("h"), holdout_candidate=items("h"),
+            ))
+        self.assertEqual(wrong_dimension.exception.status_code, 400)
+
 if __name__ == "__main__":
     unittest.main()
