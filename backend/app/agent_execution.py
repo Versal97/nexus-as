@@ -36,6 +36,23 @@ def select_executable_steps(steps: list[dict]) -> tuple[list[dict], list[dict]]:
     return ready, blocked
 
 
+def completed_step_records(rows: list[dict]) -> dict[int, dict]:
+    """Index previously completed step runs so a retried batch does not repeat work."""
+    completed = {}
+    for row in rows:
+        if not isinstance(row, dict) or row.get("status") != "completed":
+            continue
+        try:
+            step_number = int(row.get("step_number"))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if 1 <= step_number <= 12:
+            completed[step_number] = {
+                "run_id": row.get("id"),
+            }
+    return completed
+
+
 def final_task_status(completed: int, attempted: int, blocked: int) -> str:
     """Close the task ledger only after the execution batch has a terminal outcome."""
     if attempted == 0:
@@ -171,8 +188,39 @@ def execute_plan(body: ExecutePlanIn):
             goal=str(row["task"])[:2000],
         ))
 
+    with connect() as db:
+        previous_runs = db.execute(
+            "SELECT id, step_number, status FROM agent_step_runs "
+            "WHERE task_id = ? AND session_id = ? AND status = 'completed' "
+            "ORDER BY created_at",
+            (body.task_id, body.session_id),
+        ).fetchall()
+    completed_records = completed_step_records([dict(item) for item in previous_runs])
+
     completed = 0
     for step in ready:
+        previous = completed_records.get(step.get("number"))
+        if previous:
+            results.append({
+                "step_number": step["number"],
+                "status": "completed",
+                "capability": step.get("capability"),
+                "result": {
+                    "reused_existing_run": True,
+                    "previous_run_id": previous.get("run_id"),
+                },
+                "verification": {
+                    "status": "previous_execution_record_reused",
+                    "scope": "existing_step_run_record",
+                    "independent_verification": False,
+                    "checks": ["completed_run_record_found"],
+                    "limitations": [
+                        "Повторно использована запись успешного выполнения; содержимое результата заново не проверялось."
+                    ],
+                },
+            })
+            completed += 1
+            continue
         capability = step.get("capability")
         file_path = workspace_path_for_step(step) if capability == "coding" else None
         try:
