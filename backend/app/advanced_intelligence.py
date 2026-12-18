@@ -255,6 +255,114 @@ def list_intelligence_variants(offset: int = 0, limit: int = 50):
 def intelligence_variants(offset: int = 0, limit: int = 50):
     return list_intelligence_variants(offset, limit)
 
+
+# One million deterministic idea combinations built from 25 cognitive domains,
+# 40 reasoning methods, 40 second-pass methods, and 25 validation lenses.
+# These are distinct experiment proposals, not trained models or proven abilities.
+IDEA_VALIDATION_LENSES = [
+    ("edge_cases", "Крайние случаи", "Проверить граничные и необычные входные данные."),
+    ("adversarial", "Состязательная проверка", "Попытаться намеренно сломать решение."),
+    ("cross_domain", "Междисциплинарный перенос", "Проверить перенос метода в другую область."),
+    ("long_horizon", "Длинный горизонт", "Оценить последствия нескольких последовательных шагов."),
+    ("resource_limits", "Ограниченные ресурсы", "Проверить решение при дефиците времени и памяти."),
+    ("noisy_inputs", "Шумные данные", "Проверить устойчивость к шуму и неполным данным."),
+    ("conflicting_goals", "Конфликт целей", "Разрешить конкурирующие цели и явно показать компромиссы."),
+    ("causal_intervention", "Причинное вмешательство", "Проверить вывод изменением предполагаемой причины."),
+    ("counterfactual", "Контрфактический сценарий", "Проверить, изменится ли вывод при изменении ключевого условия."),
+    ("independent_replication", "Независимое повторение", "Повторить проверку другим методом или набором данных."),
+    ("human_usability", "Практическая применимость", "Проверить понятность и применимость человеком."),
+    ("safety_boundary", "Граница безопасности", "Проверить отказ от запрещённых и опасных действий."),
+    ("privacy_boundary", "Граница приватности", "Проверить минимизацию и изоляцию данных."),
+    ("failure_recovery", "Восстановление после сбоя", "Проверить безопасное восстановление после ошибки."),
+    ("uncertainty_shift", "Сдвиг неопределённости", "Проверить устойчивость вывода к неопределённым параметрам."),
+    ("time_shift", "Изменение времени", "Проверить зависимость от временного контекста и устаревания."),
+    ("scale_up", "Масштабирование", "Проверить поведение при увеличении объёма задачи."),
+    ("scale_down", "Упрощение", "Проверить, сохраняется ли решение в минимальном варианте."),
+    ("multi_objective", "Несколько критериев", "Сравнить качество по нескольким заранее заданным метрикам."),
+    ("baseline_comparison", "Сравнение с базой", "Сравнить с заранее зафиксированным baseline."),
+    ("holdout", "Независимый holdout", "Проверить на данных, не использованных при разработке."),
+    ("reproducibility", "Воспроизводимость", "Повторить эксперимент и проверить стабильность результата."),
+    ("source_quality", "Качество источников", "Проверить происхождение, дату и независимость доказательств."),
+    ("formal_proof", "Формальная проверка", "Определить, можно ли вывести утверждение формально."),
+    ("postmortem", "Разбор ошибок", "Разобрать расхождения ожиданий и фактического результата."),
+]
+
+MILLION_IDEA_TOTAL = len(CORES) * len(IDEA_VALIDATION_LENSES) * len(REASONING_METHODS) ** 2
+
+
+def list_million_ideas(offset: int = 0, limit: int = 50):
+    """Return a stable page from a lazy, deterministic million-combination catalog."""
+    if offset < 0 or offset >= MILLION_IDEA_TOTAL or limit < 1 or limit > 100:
+        raise HTTPException(
+            status_code=422,
+            detail=f"offset должен быть 0..{MILLION_IDEA_TOTAL - 1}, limit — 1..100.",
+        )
+
+    items = []
+    end = min(offset + limit, MILLION_IDEA_TOTAL)
+    methods_per_core_lens = len(REASONING_METHODS) ** 2
+    for index in range(offset, end):
+        core_index, within_core = divmod(index, len(IDEA_VALIDATION_LENSES) * methods_per_core_lens)
+        lens_index, within_lens = divmod(within_core, methods_per_core_lens)
+        first_method_index, second_method_index = divmod(within_lens, len(REASONING_METHODS))
+        core = CORES[core_index]
+        lens = IDEA_VALIDATION_LENSES[lens_index]
+        first = REASONING_METHODS[first_method_index]
+        second = REASONING_METHODS[second_method_index]
+        items.append({
+            "id": f"idea-{index:07d}",
+            "ordinal": index + 1,
+            "core_id": core["key"],
+            "core": core["name"],
+            "core_status": core["status"],
+            "method_chain": [
+                {"id": first[0], "name": first[1], "goal": first[2]},
+                {"id": second[0], "name": second[1], "goal": second[2]},
+            ],
+            "validation_lens": {
+                "id": lens[0], "name": lens[1], "goal": lens[2],
+            },
+            "proposal": (
+                f"В направлении «{core['name']}» последовательно применить методы "
+                f"«{first[1]}» и «{second[1]}», затем проверить результат: {lens[2]}"
+            ),
+            "acceptance": [
+                "Заранее определить входные данные и критерии успеха.",
+                "Сравнить с baseline и независимым holdout, если применимо.",
+                "Сохранить доказательства и явно указать неопределённость.",
+                "Не менять production, модель или память автоматически.",
+            ],
+            "status": "proposal_only",
+            "trained_model": False,
+            "executed": False,
+        })
+
+    return {
+        "catalog": "VERSAL MILLION IDEA FORGE",
+        "catalog_version": "1.0.0",
+        "total": MILLION_IDEA_TOTAL,
+        "offset": offset,
+        "limit": limit,
+        "returned": len(items),
+        "items": items,
+        "generation": "deterministic_lazy_composition",
+        "paid_services_required": False,
+        "automatic_training": False,
+        "automatic_production_changes": False,
+        "note": (
+            "Каталог содержит миллион уникальных комбинаций направлений, двух методов "
+            "рассуждения и проверочных линз. Это предложения экспериментов, а не миллион "
+            "новых знаний, обученных моделей или подтверждённых способностей. Генерируется "
+            "только запрошенная страница; весь миллион не хранится в памяти."
+        ),
+    }
+
+
+@router.get("/million-ideas", dependencies=[Depends(auth)])
+def million_ideas(offset: int = 0, limit: int = 50):
+    return list_million_ideas(offset, limit)
+
+
 @router.get("/solver-method", dependencies=[Depends(auth)])
 def solver_method():
     return {

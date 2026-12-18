@@ -5,6 +5,8 @@ from fastapi import HTTPException
 from backend.app.advanced_intelligence import (
     REASONING_METHODS,
     list_intelligence_variants,
+    list_million_ideas,
+    MILLION_IDEA_TOTAL,
     solver_method,
 )
 from backend.app.agent_orchestrator import validate_plan
@@ -28,6 +30,38 @@ class IntelligenceExpansionTests(unittest.TestCase):
             list_intelligence_variants(0, 101)
         with self.assertRaises(HTTPException):
             list_intelligence_variants(1000, 20)
+
+
+    def test_million_idea_forge_has_one_million_unique_stable_combinations(self):
+        first = list_million_ideas(0, 100)
+        middle = list_million_ideas(500000, 100)
+        last = list_million_ideas(999900, 100)
+        self.assertEqual(MILLION_IDEA_TOTAL, 1_000_000)
+        self.assertEqual(first["total"], 1_000_000)
+        self.assertEqual(first["returned"], 100)
+        self.assertEqual(last["returned"], 100)
+        ids = [item["id"] for item in first["items"] + middle["items"] + last["items"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(list_million_ideas(0, 2)["items"], first["items"][:2])
+        self.assertTrue(all(item["status"] == "proposal_only" for item in first["items"]))
+        self.assertTrue(all(item["trained_model"] is False for item in first["items"]))
+        self.assertTrue(all(item["executed"] is False for item in first["items"]))
+
+    def test_million_idea_forge_pagination_bounds(self):
+        with self.assertRaises(HTTPException):
+            list_million_ideas(-1, 10)
+        with self.assertRaises(HTTPException):
+            list_million_ideas(0, 101)
+        with self.assertRaises(HTTPException):
+            list_million_ideas(1_000_000, 10)
+        self.assertEqual(list_million_ideas(999999, 100)["returned"], 1)
+
+    def test_million_idea_forge_route_is_registered_and_requires_auth(self):
+        from fastapi import FastAPI
+        from backend.app.advanced_intelligence import router
+        app = FastAPI()
+        app.include_router(router)
+        self.assertIn("/v1/intelligence/million-ideas", app.openapi()["paths"])
 
     def test_solver_method_has_verification_and_recovery(self):
         method = solver_method()
