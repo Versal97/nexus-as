@@ -161,7 +161,7 @@ def world_model_status():
         "state": "available",
         "storage": "session_scoped",
         "counts": counts,
-        "capabilities": ["entities", "directed_relations", "evidence_labels", "confidence_scores", "timestamped_observations", "temporal_fact_intervals", "overlap_conflict_detection", "append_only_fact_history", "human_reviewed_resolution"],
+        "capabilities": ["entities", "directed_relations", "evidence_labels", "confidence_scores", "timestamped_observations", "temporal_fact_intervals", "overlap_conflict_detection", "append_only_fact_history", "human_reviewed_resolution", "causal_evidence_review", "append_only_causal_assessments"],
         "limitations": [
             "The graph stores explicit claims; it does not independently establish truth or causation.",
             "No continuously synchronized external-world simulator is included.",
@@ -262,6 +262,112 @@ def list_observations(session_id: str = Query(min_length=1, max_length=128), lim
 # The API never infers causation from timestamp proximity or text similarity.
 _CAUSAL_RELATION_TYPES = {"causes", "caused_by", "triggers", "triggered_by", "precedes"}
 _CONFLICT_RELATION_TYPES = {"contradicts", "conflicts_with", "supersedes"}
+
+
+def build_causal_evidence_review(db, session_id: str, query: str = "", *, limit: int = 8) -> dict:
+    """Summarize declared causal claims and their append-only assessments.
+
+    This is evidence bookkeeping, not causal discovery or proof. Every query is
+    scoped to the caller-validated session and bounded to avoid unbounded context.
+    """
+    if not isinstance(session_id, str) or not session_id or len(session_id) > 128:
+        return {"items": [], "count": 0, "causation_verified": False}
+    tokens = {word.casefold() for word in re.findall(r"[^\\W_]{3,}", (query or "")[:2000], re.UNICODE)}
+    rows = db.execute(
+        "SELECT r.id, r.source_id, r.target_id, r.relation_type, r.evidence, r.confidence, "
+        "r.created_at, s.name AS source_name, t.name AS target_name "
+        "FROM world_relations r "
+        "LEFT JOIN world_entities s ON s.session_id = r.session_id AND s.id = r.source_id "
+        "LEFT JOIN world_entities t ON t.session_id = r.session_id AND t.id = r.target_id "
+        "WHERE r.session_id = ? AND lower(r.relation_type) IN "
+        "('causes','caused_by','triggers','triggered_by','precedes') "
+        "ORDER BY r.created_at DESC, r.id DESC LIMIT 200",
+        (session_id,),
+    ).fetchall()
+    ranked = []
+    for row in rows:
+        searchable = " ".join(str(row[key] or "") for key in
+                              ("source_name", "target_name", "relation_type", "evidence"))
+        overlap = len(tokens & {word.casefold() for word in re.findall(r"[^\\W_]{3,}", searchable, re.UNICODE)})
+        if tokens and not overlap:
+            continue
+        evaluations = db.execute(
+            "SELECT outcome, study_design, evidence_summary, confounders_json, created_at "
+            "FROM world_causal_evaluations WHERE session_id = ? AND relation_id = ? "
+            "ORDER BY id DESC LIMIT 20",
+            (session_id, int(row["id"])),
+        ).fetchall()
+        counts = {"supported": 0, "contradicted": 0, "inconclusive": 0}
+        designs = set()
+        confounder_count = 0
+        recent = []
+        for evaluation in evaluations:
+            outcome = str(evaluation["outcome"] or "")
+            if outcome in counts:
+                counts[outcome] += 1
+            designs.add(str(evaluation["study_design"] or "observational"))
+            try:
+                confounders = json.loads(evaluation["confounders_json"] or "[]")
+            except (TypeError, ValueError):
+                confounders = []
+            if isinstance(confounders, list) and confounders:
+                confounder_count += 1
+            if len(recent) < 3:
+                recent.append({
+                    "outcome": outcome,
+                    "study_design": str(evaluation["study_design"] or "observational"),
+                    "evidence_summary": str(evaluation["evidence_summary"] or "")[:500],
+                    "confounders_considered": [str(item)[:160] for item in confounders[:8]
+                                               if isinstance(item, str)] if isinstance(confounders, list) else [],
+                    "created_at": str(evaluation["created_at"] or "")[:40],
+                })
+        if not evaluations:
+            assessment = "unassessed"
+        elif counts["supported"] and counts["contradicted"]:
+            assessment = "mixed_assessments"
+        elif counts["supported"]:
+            assessment = "supported_in_recorded_assessments"
+        elif counts["contradicted"]:
+            assessment = "contradicted_in_recorded_assessments"
+        else:
+            assessment = "inconclusive_assessments"
+        ranked.append((overlap, str(row["created_at"] or ""), {
+            "relation_id": int(row["id"]),
+            "source_id": str(row["source_id"]),
+            "source_name": str(row["source_name"] or "")[:160],
+            "target_id": str(row["target_id"]),
+            "target_name": str(row["target_name"] or "")[:160],
+            "declared_relation": str(row["relation_type"] or "")[:80],
+            "declared_evidence": str(row["evidence"] or "")[:32],
+            "declared_confidence": max(0.0, min(1.0, float(row["confidence"] or 0.0))),
+            "assessment": assessment,
+            "assessment_counts": counts,
+            "assessment_count": len(evaluations),
+            "study_designs": sorted(designs),
+            "assessments_with_confounders": confounder_count,
+            "recent_assessments": recent,
+            "independently_verified": False,
+            "causation_verified": False,
+        }))
+    ranked.sort(key=lambda item: (-item[0], item[1], item[2]["relation_id"]))
+    items = [item for _, _, item in ranked[:max(1, min(limit, 12))]]
+    return {
+        "items": items,
+        "count": len(items),
+        "session_scope": "current_verified_session_only",
+        "causation_verified": False,
+        "interpretation": "Recorded assessments summarize entered evidence; they do not prove causation.",
+    }
+
+
+@router.get("/causal-review", dependencies=[Depends(auth)])
+def causal_evidence_review(
+    session_id: str = Query(min_length=1, max_length=128),
+    query: str = Query(default="", max_length=2000),
+    limit: int = Query(default=8, ge=1, le=12),
+):
+    with connect() as db:
+        return build_causal_evidence_review(db, session_id, query, limit=limit)
 
 
 @router.get("/timeline", dependencies=[Depends(auth)])
