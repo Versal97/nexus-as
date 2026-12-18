@@ -26,7 +26,7 @@ from .security import auth, backup_auth, router as identity_router, init_identit
 from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories, select_relevant_history
 from .dialogue_intelligence import build_dialogue_guidance, augment_history_with_semantic_context
-from .cognitive_core import router as cognitive_core_router, build_cognitive_guidance
+from .cognitive_core import router as cognitive_core_router, build_cognitive_guidance, build_speech_control_plan
 from .cognitive_engine import add_cognitive_protocol
 from .intelligence_hub import router as intelligence_hub_router
 from .consciousness_core import (router as consciousness_router, init_consciousness_db,
@@ -332,6 +332,16 @@ class VoiceDesignIn(BaseModel):
 class VoiceDesignSaveIn(BaseModel):
     preview_id: str = Field(min_length=16, max_length=64)
     voice_name: str = Field(min_length=1, max_length=48)
+
+
+class SpeechControlIn(BaseModel):
+    text: str = Field(min_length=1, max_length=12000)
+    voice: str = Field(default="shimmer", max_length=32)
+    accent_mode: Literal["multilingual", "neutral_ru", "natural"] = "multilingual"
+    speed: float = Field(default=0.95, ge=0.5, le=2.0)
+    pitch: int = Field(default=-2, ge=-12, le=12)
+    intensity: int = Field(default=-8, ge=-100, le=100)
+    emotion: Optional[VOICE_EMOTIONS] = None
 
 
 def _voice_owner_id(principal: dict) -> str:
@@ -1041,6 +1051,24 @@ def transcribe_audio(
 @app.get("/v1/audio/providers", dependencies=[Depends(auth)])
 def audio_provider_status():
     return {"providers": {"openai": bool(client), "minimax": bool(FAL_KEY), "elevenlabs": bool(ELEVENLABS_API_KEY)}}
+
+
+@app.post("/v1/audio/speech/control", dependencies=[Depends(auth)])
+def control_device_speech(body: SpeechControlIn):
+    """Return a free, deterministic speech plan for the iPhone/Safari native synthesizer."""
+    try:
+        plan = build_speech_control_plan(
+            text=body.text,
+            voice=body.voice,
+            accent_mode=body.accent_mode,
+            speed=body.speed,
+            pitch=body.pitch,
+            intensity=body.intensity,
+            emotion=body.emotion,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, "Текст для озвучивания пуст.") from exc
+    return {"plan": plan}
 
 
 def _elevenlabs_request(path: str, payload: dict) -> dict:
