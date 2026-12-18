@@ -4,7 +4,7 @@ Step dependencies are expressed using the 1-based positions in the model's raw
 steps array. The validator rejects dangling references and cycles, then returns
 a stable topological order with dependencies remapped to normalized step numbers.
 """
-from collections import deque
+import heapq
 
 
 def normalize_plan_steps(raw_steps: object, capabilities: set[str], limit: int = 12) -> list[dict]:
@@ -61,15 +61,16 @@ def normalize_plan_steps(raw_steps: object, capabilities: set[str], limit: int =
             outgoing[dependency].append(node["number"])
 
     # Stable Kahn ordering: among currently-ready steps, keep original order.
-    ready = deque(node["number"] for node in nodes if indegree[node["number"]] == 0)
+    ready = [node["number"] for node in nodes if indegree[node["number"]] == 0]
+    heapq.heapify(ready)
     ordered = []
     while ready:
-        current = ready.popleft()
+        current = heapq.heappop(ready)
         ordered.append(current)
         for dependent in outgoing[current]:
             indegree[dependent] -= 1
             if indegree[dependent] == 0:
-                ready.append(dependent)
+                heapq.heappush(ready, dependent)
 
     if len(ordered) != len(nodes):
         raise ValueError("В зависимостях шагов обнаружен цикл.")
