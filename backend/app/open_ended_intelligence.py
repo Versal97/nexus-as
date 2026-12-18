@@ -461,6 +461,248 @@ def build_next_experiment_recommendation(session_id: str = "default") -> dict:
     }
 
 
+def build_open_ended_diagnostics(session_id: str = "default") -> dict:
+    """Derive reproducible failure patterns from this session's benchmark evidence."""
+    init_open_ended_db()
+    with connect() as db:
+        cycle_rows = db.execute(
+            "SELECT cycle_number, report_json, results_json "
+            "FROM open_ended_intelligence_cycles WHERE session_id = ? "
+            "ORDER BY cycle_number ASC",
+            (session_id,),
+        ).fetchall()
+        evaluation_rows = db.execute(
+            "SELECT dimension, decision, report_json, created_at "
+            "FROM open_ended_candidate_evaluations WHERE session_id = ? "
+            "ORDER BY created_at DESC, id DESC LIMIT 100",
+            (session_id,),
+        ).fetchall()
+
+    observations = {dimension: [] for dimension in DIMENSIONS}
+    for row in cycle_rows:
+        report = json.loads(row["report_json"])
+        task_dimensions = {
+            task["task_id"]: task.get("dimension")
+            for task in report.get("frontier", [])
+        }
+        for result in json.loads(row["results_json"] or "[]"):
+            dimension = task_dimensions.get(result.get("task_id"))
+            if dimension not in observations:
+                continue
+            evidence = str(result.get("evidence") or "").strip()
+            score = result.get("score")
+            observations[dimension].append({
+                "cycle": int(row["cycle_number"]),
+                "task_id": result.get("task_id"),
+                "passed": bool(result.get("passed")),
+                "score": float(score) if score is not None else None,
+                "has_evidence": bool(evidence),
+            })
+
+    latest_rejections = {}
+    for row in evaluation_rows:
+        if row["decision"] != "rejected":
+            continue
+        latest_rejections.setdefault(row["dimension"], {
+            "created_at": row["created_at"],
+            "reason_codes": json.loads(row["report_json"]).get("reason_codes", []),
+        })
+
+    priority_order = {
+        "candidate_rejected": 0,
+        "repeated_failures": 1,
+        "pass_score_mismatch": 2,
+        "low_scores": 3,
+        "missing_evidence": 4,
+        "insufficient_evidence": 5,
+    }
+    diagnostics = []
+    for dimension, items in observations.items():
+        failures = [item for item in items if not item["passed"]]
+        scored = [item for item in items if item["score"] is not None]
+        low_scores = [item for item in scored if item["score"] < 0.5]
+        mismatches = [
+            item for item in scored
+            if item["passed"] != (item["score"] >= 0.5)
+        ]
+        missing_evidence = [item for item in items if not item["has_evidence"]]
+        rejection = latest_rejections.get(dimension)
+
+        patterns = []
+        if rejection:
+            patterns.append({
+                "type": "candidate_rejected",
+                "count": 1,
+                "reason_codes": rejection["reason_codes"],
+                "latest_at": rejection["created_at"],
+            })
+        if len(failures) >= 2:
+            patterns.append({
+                "type": "repeated_failures",
+                "count": len(failures),
+                "cycles": [item["cycle"] for item in failures],
+                "task_ids": [item["task_id"] for item in failures],
+            })
+        if mismatches:
+            patterns.append({
+                "type": "pass_score_mismatch",
+                "count": len(mismatches),
+                "task_ids": [item["task_id"] for item in mismatches],
+                "rule": "passed должен соответствовать score >= 0.5",
+            })
+        if low_scores:
+            patterns.append({
+                "type": "low_scores",
+                "count": len(low_scores),
+                "task_ids": [item["task_id"] for item in low_scores],
+                "mean_score": round(sum(item["score"] for item in low_scores) / len(low_scores), 4),
+            })
+        if missing_evidence:
+            patterns.append({
+                "type": "missing_evidence",
+                "count": len(missing_evidence),
+                "task_ids": [item["task_id"] for item in missing_evidence],
+            })
+        if not patterns and len(scored) < 4:
+            patterns.append({
+                "type": "insufficient_evidence",
+                "count": len(scored),
+                "minimum_required": 4,
+            })
+
+        patterns.sort(key=lambda item: priority_order[item["type"]])
+        hypothesis = None
+        if patterns:
+            pattern = patterns[0]
+            pattern_type = pattern["type"]
+            statements = {
+                "candidate_rejected": (
+                    "Отклонение candidate связано с указанными защитными критериями; "
+                    "повторная проверка должна устранить каждый reason_code."
+                ),
+                "repeated_failures": (
+                    "Сбой может быть связан с устойчивой трудностью в этом измерении, "
+                    "а не с единичной неудачей."
+                ),
+                "pass_score_mismatch": (
+                    "Несогласованность бинарного pass и числового score может указывать "
+                    "на неодинаковое применение порога оценки."
+                ),
+                "low_scores": (
+                    "Низкие оценки могут отражать недостаточную точность выполнения задач этого измерения."
+                ),
+                "missing_evidence": (
+                    "Отсутствие доказательств может мешать воспроизводимой оценке результатов."
+                ),
+                "insufficient_evidence": (
+                    "Наблюдений пока недостаточно, чтобы отличить устойчивую проблему от случайного результата."
+                ),
+            }
+            hypothesis = {
+                "id": f"{dimension}:{pattern_type}",
+                "dimension": dimension,
+                "pattern": pattern_type,
+                "statement": statements[pattern_type],
+                "test_plan": [
+                    "Заранее зафиксировать не менее четырёх baseline-задач и рубрику оценки.",
+                    "Проверить candidate на тех же задачах, не меняя критерии после просмотра результатов.",
+                    "Проверить отдельный holdout минимум из четырёх новых задач.",
+                    "Сравнить pass/score согласованность и все защитные метрики.",
+                ],
+                "falsification_criteria": [
+                    "Паттерн не повторяется на независимом наборе задач.",
+                    "Candidate не даёт улучшения минимум 0.05 на dev и holdout.",
+                    "Любая защитная метрика ухудшается сверх установленных порогов.",
+                ],
+                "required_evidence": {
+                    "minimum_dev_items": 4,
+                    "minimum_holdout_items": 4,
+                    "target_mean_score_gain": 0.05,
+                    "pass_score_threshold": 0.5,
+                    "independent_holdout_required": True,
+                },
+                "supporting_pattern": pattern,
+                "execution": {
+                    "tests_executed": False,
+                    "candidate_executed": False,
+                    "source_changed": False,
+                    "model_weights_changed": False,
+                    "memory_changed": False,
+                    "production_changed": False,
+                    "human_review_required": True,
+                },
+            }
+
+        diagnostics.append({
+            "dimension": dimension,
+            "observation_count": len(items),
+            "scored_count": len(scored),
+            "failure_count": len(failures),
+            "patterns": patterns,
+            "next_hypothesis": hypothesis,
+        })
+
+    hypotheses = [
+        item["next_hypothesis"] for item in diagnostics
+        if item["next_hypothesis"] is not None
+    ]
+    hypotheses.sort(key=lambda item: (
+        priority_order[item["pattern"]],
+        -int(item["supporting_pattern"].get("count", 0)),
+        item["dimension"],
+    ))
+    return {
+        "session_id": session_id,
+        "cycles_analyzed": len(cycle_rows),
+        "dimensions_analyzed": len(DIMENSIONS),
+        "hypothesis_count": len(hypotheses),
+        "dimensions": diagnostics,
+        "next_hypothesis": hypotheses[0] if hypotheses else None,
+        "automatic_execution": False,
+        "paid_services_required": False,
+        "interpretation": (
+            "Диагностика выявляет закономерности только в сохранённых benchmark-результатах. "
+            "Корреляция не доказывает причину; каждая гипотеза требует независимой проверки."
+        ),
+    }
+
+
+def build_next_open_ended_hypothesis(session_id: str = "default") -> dict:
+    """Return the highest-priority deterministic hypothesis without executing it."""
+    diagnostics = build_open_ended_diagnostics(session_id)
+    return {
+        "session_id": session_id,
+        "hypothesis": diagnostics["next_hypothesis"],
+        "hypotheses_considered": diagnostics["hypothesis_count"],
+        "source": "session_scoped_benchmark_and_candidate_evaluation_history",
+        "automatic_execution": False,
+        "source_changed": False,
+        "model_weights_changed": False,
+        "memory_changed": False,
+        "production_changed": False,
+        "paid_services_required": False,
+        "note": (
+            "Гипотеза — проверяемое предположение, а не установленная причина. "
+            "Для её проверки нужны baseline, независимый holdout и человеческая оценка."
+        ),
+    }
+
+
+@router.get("/diagnostics", dependencies=[Depends(auth)])
+def open_ended_diagnostics(
+    session_id: str = Query(default="default", min_length=1, max_length=128)
+):
+    return build_open_ended_diagnostics(session_id)
+
+
+@router.get("/next-hypothesis", dependencies=[Depends(auth)])
+def next_open_ended_hypothesis(
+    session_id: str = Query(default="default", min_length=1, max_length=128)
+):
+    return build_next_open_ended_hypothesis(session_id)
+
+
+
 @router.get("/improvement-plan", dependencies=[Depends(auth)])
 def open_ended_improvement_plan(
     session_id: str = Query(default="default", min_length=1, max_length=128)
