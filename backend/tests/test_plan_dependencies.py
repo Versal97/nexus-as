@@ -1,0 +1,73 @@
+import unittest
+
+from backend.app.plan_dependencies import normalize_plan_steps
+
+
+CAPABILITIES = {"conversation", "research", "coding"}
+
+
+class PlanDependencyTests(unittest.TestCase):
+    def test_dependencies_are_executed_before_dependents_and_remapped(self):
+        steps = normalize_plan_steps([
+            {"description": "Publish report", "capability": "coding", "depends_on": [3]},
+            {"description": "Write report", "capability": "coding", "depends_on": [3]},
+            {"description": "Research facts", "capability": "research"},
+        ], CAPABILITIES)
+        self.assertEqual(
+            [step["description"] for step in steps],
+            ["Research facts", "Publish report", "Write report"],
+        )
+        self.assertEqual([step["number"] for step in steps], [1, 2, 3])
+        self.assertEqual([step["depends_on"] for step in steps], [[], [1], [1]])
+
+    def test_independent_steps_keep_their_original_order(self):
+        steps = normalize_plan_steps([
+            {"description": "First"},
+            {"description": "Second"},
+            {"description": "Third"},
+        ], CAPABILITIES)
+        self.assertEqual([step["description"] for step in steps], ["First", "Second", "Third"])
+
+    def test_dangling_dependency_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "отсутствующий"):
+            normalize_plan_steps([
+                {"description": "Step one", "depends_on": [2]},
+            ], CAPABILITIES)
+
+    def test_self_dependency_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "самого себя"):
+            normalize_plan_steps([
+                {"description": "Step one", "depends_on": [1]},
+            ], CAPABILITIES)
+
+    def test_dependency_cycle_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "цикл"):
+            normalize_plan_steps([
+                {"description": "Step one", "depends_on": [2]},
+                {"description": "Step two", "depends_on": [1]},
+            ], CAPABILITIES)
+
+    def test_boolean_dependency_is_not_accepted_as_integer(self):
+        with self.assertRaisesRegex(ValueError, "целым числом"):
+            normalize_plan_steps([
+                {"description": "Step one"},
+                {"description": "Step two", "depends_on": [True]},
+            ], CAPABILITIES)
+
+    def test_dependencies_on_skipped_empty_steps_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, "отсутствующий"):
+            normalize_plan_steps([
+                {"description": ""},
+                {"description": "Step two", "depends_on": [1]},
+            ], CAPABILITIES)
+
+    def test_duplicate_dependencies_are_deduplicated(self):
+        steps = normalize_plan_steps([
+            {"description": "Prerequisite"},
+            {"description": "Dependent", "depends_on": [1, 1]},
+        ], CAPABILITIES)
+        self.assertEqual(steps[1]["depends_on"], [1])
+
+
+if __name__ == "__main__":
+    unittest.main()
