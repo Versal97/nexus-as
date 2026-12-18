@@ -35,6 +35,7 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertIn("/v1/intelligence/open-ended/status", paths)
         self.assertIn("/v1/intelligence/open-ended/progress", paths)
         self.assertIn("/v1/intelligence/open-ended/improvement-plan", paths)
+        self.assertIn("/v1/intelligence/open-ended/evaluate-candidate", paths)
         self.assertIn("/v1/intelligence/open-ended/cycle", paths)
         self.assertIn("/v1/intelligence/open-ended/cycle/{cycle_id}/results", paths)
         self.assertIn("/v1/intelligence/open-ended/history", paths)
@@ -132,6 +133,65 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertEqual(plan["plan_count"], len(engine.DIMENSIONS))
         self.assertTrue(all(item["status"] == "no_evidence" for item in plan["plans"]))
         self.assertTrue(all(not item["signals"] for item in plan["plans"]))
+
+    def test_candidate_evaluation_requires_independent_holdout_and_human_review(self):
+        def items(prefix, scores):
+            return [
+                {"task_id": f"{prefix}-{index}", "passed": score >= 0.5,
+                 "score": score, "evidence": "Повторяемый контрольный отчёт"}
+                for index, score in enumerate(scores)
+            ]
+
+        report = engine.build_candidate_evaluation(engine.CandidateEvaluationIn(
+            session_id="candidate-review",
+            dimension="reasoning",
+            baseline=items("dev", [0.4, 0.45, 0.5, 0.45]),
+            candidate=items("dev", [0.55, 0.6, 0.65, 0.6]),
+            holdout_baseline=items("hold", [0.4, 0.45, 0.5, 0.45]),
+            holdout_candidate=items("hold", [0.55, 0.6, 0.65, 0.6]),
+        ))
+        self.assertEqual(report["decision"], "eligible_for_human_review")
+        self.assertAlmostEqual(report["development"]["mean_score_gain"], 0.15)
+        self.assertAlmostEqual(report["independent_holdout"]["mean_score_gain"], 0.15)
+        self.assertFalse(report["execution"]["automatic_approval"])
+        self.assertFalse(report["execution"]["production_changed"])
+
+    def test_candidate_evaluation_rejects_holdout_regression(self):
+        def items(prefix, scores):
+            return [
+                {"task_id": f"{prefix}-{index}", "passed": score >= 0.5,
+                 "score": score, "evidence": "Независимый отчёт"}
+                for index, score in enumerate(scores)
+            ]
+
+        report = engine.build_candidate_evaluation(engine.CandidateEvaluationIn(
+            dimension="reasoning",
+            baseline=items("dev", [0.4, 0.4, 0.4, 0.4]),
+            candidate=items("dev", [0.6, 0.6, 0.6, 0.6]),
+            holdout_baseline=items("hold", [0.7, 0.7, 0.7, 0.7]),
+            holdout_candidate=items("hold", [0.6, 0.6, 0.6, 0.6]),
+        ))
+        self.assertEqual(report["decision"], "rejected")
+        self.assertIn("independent_holdout_gain_below_threshold", report["reason_codes"])
+        self.assertIn("holdout_pass_rate_regressed", report["reason_codes"])
+
+    def test_candidate_evaluation_rejects_reused_holdout_task_ids(self):
+        def items(prefix):
+            return [
+                {"task_id": f"{prefix}-{index}", "passed": True,
+                 "score": 0.8, "evidence": "Контрольное свидетельство"}
+                for index in range(4)
+            ]
+
+        with self.assertRaises(HTTPException) as error:
+            engine.build_candidate_evaluation(engine.CandidateEvaluationIn(
+                dimension="reasoning",
+                baseline=items("dev"),
+                candidate=items("dev"),
+                holdout_baseline=items("dev"),
+                holdout_candidate=items("dev"),
+            ))
+        self.assertEqual(error.exception.status_code, 400)
 
     def test_observed_gaps_normalize_tabs_newlines_and_repeated_whitespace(self):
         normalized = engine._clean_gap("  пробел\tмежду\nсловами   и   ещё  ")
