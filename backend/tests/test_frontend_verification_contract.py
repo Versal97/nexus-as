@@ -157,7 +157,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("app.js?v=155", page)
         self.assertIn("./app.js?v=156", worker)
         self.assertIn("./app.js?v=155", worker)
-        self.assertIn("nexus-pwa-v207", worker)
+        self.assertIn("nexus-pwa-v208", worker)
 
     def test_consciousness_workbench_connects_analysis_forecast_and_reviewed_learning(self):
         page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
