@@ -116,11 +116,14 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn('value="multilingual">Один голос', page)
         self.assertIn("voiceSelect.value=storageGet(voiceChoiceKey)||'shimmer'", app)
         self.assertIn("accent_mode:voiceAccentMode?.value||'multilingual'", app)
-        self.assertIn("Сохраняй одну и ту же узнаваемую женскую манеру и тембр на всех языках", app)
+        self.assertIn("Единый голос VERSAL:", app)
+        self.assertIn("женскую манеру и тембр на всех языках", app)
         self.assertIn('accent_mode: Literal["multilingual", "neutral_ru", "natural"]', main)
         self.assertIn("Сохраняй один и тот же узнаваемый женский голос и тембр на всех языках", main)
         self.assertIn("app.js?v=156", page)
+        self.assertIn("app.js?v=155", page)
         self.assertIn("./app.js?v=156", worker)
+        self.assertIn("./app.js?v=155", worker)
         self.assertIn("nexus-pwa-v206", worker)
 
     def test_consciousness_workbench_connects_analysis_forecast_and_reviewed_learning(self):
