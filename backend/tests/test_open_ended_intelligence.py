@@ -58,7 +58,7 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
             }])
         )
         self.assertEqual(result["passed"], 1)
-        self.assertIsNone(result["production_changed"] if "production_changed" not in result else result["production_changed"])
+        self.assertFalse(result["automatic_skill_unlock"])
         with self.assertRaises(HTTPException) as error:
             engine.record_open_ended_results(
                 cycle["cycle_id"],
