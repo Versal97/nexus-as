@@ -324,6 +324,8 @@ CAPABILITY_DEFINITIONS = [
             "/v1/intelligence/open-ended/candidate-evaluations",
             "/v1/intelligence/open-ended/next-experiment",
             "/v1/intelligence/open-ended/schedule-next-cycle",
+            "/v1/intelligence/open-ended/diagnostics",
+            "/v1/intelligence/open-ended/next-hypothesis",
         ],
         "tests": ["backend/tests/test_open_ended_intelligence.py"],
         "execution": "Повторяемые сессионные циклы создают новые пакеты проверок семи измерений способностей и сохраняют фактические результаты; общего лимита циклов нет.",
