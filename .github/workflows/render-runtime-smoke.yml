@@ -1059,8 +1059,19 @@ jobs:
           base_url="${VERSAL_API_URL%/}"
           test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
           test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
-          unauth_code="$(curl --silent --show-error -o /tmp/versal-idea-skill-unauth.json -w "%{http_code}" "$base_url/v1/intelligence/idea-learning/next?session_id=runtime-smoke" || true)"
-          test "$unauth_code" = "401" || test "$unauth_code" = "403" || { echo "Expected auth rejection, got $unauth_code"; exit 1; }
+          # Render auto-deploys asynchronously after a merge. Wait for the new
+          # authenticated route to appear instead of treating a deploy-in-progress
+          # 404 as a permanent regression.
+          unauth_code="000"
+          for attempt in $(seq 1 36); do
+            unauth_code="$(curl --silent --show-error -o /tmp/versal-idea-skill-unauth.json -w "%{http_code}" "$base_url/v1/intelligence/idea-learning/next?session_id=runtime-smoke" || true)"
+            if [ "$unauth_code" = "401" ] || [ "$unauth_code" = "403" ]; then
+              break
+            fi
+            echo "Waiting for Render to publish the authenticated idea-skill route (attempt $attempt/36; HTTP $unauth_code)."
+            sleep 10
+          done
+          test "$unauth_code" = "401" || test "$unauth_code" = "403" || { echo "Idea-skill route was not deployed after six minutes (HTTP $unauth_code)."; cat /tmp/versal-idea-skill-unauth.json 2>/dev/null || true; exit 1; }
           openapi="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 "$base_url/openapi.json")"
           printf '%s' "$openapi" | python -c '
           import json, sys
