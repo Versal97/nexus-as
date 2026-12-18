@@ -93,6 +93,7 @@ class CandidateEvaluationItem(BaseModel):
 class CandidateEvaluationIn(BaseModel):
     session_id: str = Field(default="default", min_length=1, max_length=128)
     dimension: str = Field(min_length=1, max_length=64)
+    hypothesis_id: str | None = Field(default=None, min_length=1, max_length=64)
     baseline: list[CandidateEvaluationItem] = Field(min_length=4, max_length=32)
     candidate: list[CandidateEvaluationItem] = Field(min_length=4, max_length=32)
     holdout_baseline: list[CandidateEvaluationItem] = Field(min_length=4, max_length=32)
@@ -795,6 +796,21 @@ def decide_open_ended_hypothesis(
             raise HTTPException(404, "Гипотеза не найдена в этой сессии.")
         if row["decision"] != "pending":
             raise HTTPException(409, "Решение по этой гипотезе уже сохранено.")
+        linked = db.execute(
+            "SELECT decision FROM open_ended_candidate_evaluations "
+            "WHERE session_id = ? AND json_extract(report_json, '$.hypothesis_id') = ? "
+            "ORDER BY created_at DESC, id DESC LIMIT 1",
+            (body.session_id, hypothesis_id),
+        ).fetchone()
+        # A human may reject a hypothesis using other documented evidence;
+        # positive support must always be backed by a linked independent evaluation.
+        if body.decision == "supported":
+            if linked is None:
+                raise HTTPException(409, "Сначала привяжите повторную оценку candidate к этой гипотезе.")
+            if linked["decision"] != "eligible_for_human_review":
+                raise HTTPException(409, "Гипотеза не подтверждена: последняя оценка candidate отклонена.")
+        if body.decision == "rejected" and linked is not None and linked["decision"] != "rejected":
+            raise HTTPException(409, "Для отклонения гипотезы последняя оценка должна быть отклонена.")
         db.execute(
             "UPDATE open_ended_hypothesis_history SET decision = ?, "
             "decision_evidence = ?, decided_at = ? WHERE id = ? AND session_id = ?",
@@ -999,7 +1015,21 @@ def build_candidate_evaluation(body: CandidateEvaluationIn) -> dict:
 @router.post("/evaluate-candidate", dependencies=[Depends(auth)])
 def evaluate_open_ended_candidate(body: CandidateEvaluationIn):
     init_open_ended_db()
+    if body.hypothesis_id:
+        with connect() as db:
+            hypothesis = db.execute(
+                "SELECT dimension, decision FROM open_ended_hypothesis_history "
+                "WHERE id = ? AND session_id = ?",
+                (body.hypothesis_id, body.session_id),
+            ).fetchone()
+        if hypothesis is None:
+            raise HTTPException(404, "Гипотеза не найдена в этой сессии.")
+        if hypothesis["decision"] != "pending":
+            raise HTTPException(409, "Нельзя привязать оценку к уже закрытой гипотезе.")
+        if hypothesis["dimension"] != body.dimension:
+            raise HTTPException(400, "Измерение оценки должно совпадать с измерением гипотезы.")
     report = build_candidate_evaluation(body)
+    report["hypothesis_id"] = body.hypothesis_id
     evaluation_id = str(uuid.uuid4())
     created_at = datetime.now(timezone.utc).isoformat()
     report["evaluation_id"] = evaluation_id
