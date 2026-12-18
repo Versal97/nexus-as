@@ -992,3 +992,57 @@ jobs:
           assert isinstance(p.get("regressing_dimensions"), list), p
           print("PASS: live longitudinal capability progress report and seven-dimension metrics.")
           '
+
+      - name: Verify million-idea forge runtime
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_url="${VERSAL_API_URL%/}"
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          unauth_code="$(curl --silent --show-error -o /tmp/versal-million-ideas-unauth.json -w "%{http_code}" "$base_url/v1/intelligence/million-ideas?offset=0&limit=5" || true)"
+          test "$unauth_code" = "401" || test "$unauth_code" = "403" || { echo "Expected auth rejection, got $unauth_code"; exit 1; }
+          fetch_page() {
+            curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+              -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+              -H "Accept: application/json" \
+              "$base_url/v1/intelligence/million-ideas?offset=$1&limit=$2"
+          }
+          first="$(fetch_page 0 7)"
+          middle="$(fetch_page 500000 3)"
+          last="$(fetch_page 999999 10)"
+          repeat="$(fetch_page 0 7)"
+          printf '%s\n%s\n%s\n%s' "$first" "$middle" "$last" "$repeat" | python -c '
+          import json, sys
+          docs = [json.loads(line) for line in sys.stdin if line.strip()]
+          assert len(docs) == 4, len(docs)
+          first, middle, last, repeat = docs
+          for p in docs:
+              assert p.get("catalog") == "VERSAL MILLION IDEA FORGE", p
+              assert p.get("catalog_version") == "1.0.0", p
+              assert p.get("total") == 1_000_000, p
+              assert p.get("paid_services_required") is False, p
+              assert p.get("automatic_training") is False, p
+              assert p.get("automatic_production_changes") is False, p
+          assert first["offset"] == 0 and first["returned"] == 7, first
+          assert middle["offset"] == 500000 and middle["returned"] == 3, middle
+          assert last["offset"] == 999999 and last["returned"] == 1, last
+          assert first["items"] == repeat["items"], "pagination is not deterministic"
+          ids = [x["id"] for p in (first, middle, last) for x in p["items"]]
+          assert len(ids) == len(set(ids)), ids
+          for p in docs:
+              for item in p["items"]:
+                  assert item["status"] == "proposal_only", item
+                  assert item["trained_model"] is False, item
+                  assert item["executed"] is False, item
+                  assert len(item["method_chain"]) == 2, item
+                  assert item["validation_lens"]["id"], item
+          print("PASS: authenticated million-idea runtime, deterministic pagination, unique sampled IDs, proposal-only status, and no training/production mutation.")
+          '
+          bounds_code="$(curl --silent --show-error -o /tmp/versal-million-ideas-bounds.json -w "%{http_code}" \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            "$base_url/v1/intelligence/million-ideas?offset=1000000&limit=5" || true)"
+          test "$bounds_code" = "422" || { echo "Expected offset bound 422, got $bounds_code"; exit 1; }
+          echo "PASS: out-of-range pagination is rejected."
