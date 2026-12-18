@@ -104,7 +104,7 @@ if(voiceSelect){
  for(const [value,label] of voiceOptions){
   if(![...voiceSelect.options].some(option=>option.value===value))voiceSelect.add(new Option(label,value));
  }
- voiceSelect.value=storageGet(voiceChoiceKey)||'ash';
+ voiceSelect.value=storageGet(voiceChoiceKey)||'shimmer';
 }
 function setVoiceStatus(text){if(voiceStatus)voiceStatus.textContent=text}
 function handleAvatarVoiceCommand(rawText){
@@ -149,7 +149,7 @@ async function refreshCustomVoiceProfiles(){
    const option=new Option('✦ '+profile.name,'custom:'+profile.id);
    option.dataset.customVoice='true';voiceSelect.add(option);
   }
-  const saved=storageGet(voiceChoiceKey)||'coral';
+  const saved=storageGet(voiceChoiceKey)||'shimmer';
   if([...voiceSelect.options].some(option=>option.value===saved))voiceSelect.value=saved;
   const selectedProfile=customVoiceProfiles.find(item=>'custom:'+item.id===voiceSelect.value);
   if(selectedProfile)applyVoiceProfile(selectedProfile);
@@ -170,23 +170,23 @@ const voiceTimbreProfile=$('#voiceTimbreProfile');
 const voiceTimbreProfileKey='versal_voice_timbre_profile_v1';
 if(voiceTimbreProfile){voiceTimbreProfile.value=storageGet(voiceTimbreProfileKey)||'versal_ru_base';voiceTimbreProfile.addEventListener('change',()=>{storageSet(voiceTimbreProfileKey,voiceTimbreProfile.value);if(voiceTimbreProfile.value==='versal_ru_base')applyVersalRussianTimbre();});}
 const voiceAccentKey='versal_voice_accent_v1';
-if(voiceAccentMode){voiceAccentMode.value=storageGet(voiceAccentKey)||'neutral_ru';voiceAccentMode.addEventListener('change',()=>storageSet(voiceAccentKey,voiceAccentMode.value));}
+if(voiceAccentMode){voiceAccentMode.value=storageGet(voiceAccentKey)||'multilingual';voiceAccentMode.addEventListener('change',()=>storageSet(voiceAccentKey,voiceAccentMode.value));}
 const voiceAdvancedKey='versal_voice_advanced_v1';
 function readVoiceSettings(){
- return {accent_mode:voiceAccentMode?.value||'neutral_ru',engine:voiceEngineSelect?.value||'openai',minimax_voice_id:voiceMiniMaxVoice?.value||'Friendly_Person',
+ return {accent_mode:voiceAccentMode?.value||'multilingual',engine:voiceEngineSelect?.value||'openai',minimax_voice_id:voiceMiniMaxVoice?.value||'Friendly_Person',
   timbre:Number(voiceTimbre?.value||0),pitch:Number(voicePitch?.value||0),intensity:Number(voiceIntensity?.value||0),
   speed:Number(voiceSpeed?.value||1),emotion:voiceEmotion?.value||null};
 }
 function applyVersalRussianTimbre(){
- if(voiceSelect){voiceSelect.value='ash';storageSet(voiceChoiceKey,'ash');}
- if(voiceAccentMode)voiceAccentMode.value='neutral_ru';
+ if(voiceSelect){voiceSelect.value='shimmer';storageSet(voiceChoiceKey,'shimmer');}
+ if(voiceAccentMode)voiceAccentMode.value='multilingual';
  if(voiceMiniMaxVoice)voiceMiniMaxVoice.value='Friendly_Person';
  if(voiceTimbre)voiceTimbre.value='-12';
  if(voicePitch)voicePitch.value='-2';
  if(voiceIntensity)voiceIntensity.value='-8';
  if(voiceSpeed)voiceSpeed.value='0.95';
  if(voiceEmotion)voiceEmotion.value='neutral';
- storageSet(voiceAccentKey,'neutral_ru');
+ storageSet(voiceAccentKey,'multilingual');
  updateVoiceSettingsLabels();
 }
 function updateVoiceSettingsLabels(save=true){
@@ -435,7 +435,7 @@ async function speakAnswer(text,force=false){
  try{
   const {server,token}=voiceConfig();
   setVoiceStatus('Готовлю голосовой ответ…');
-  const response=await fetch(server+'/v1/audio/speech',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify((()=>{const selected=voiceSelect?.value||'coral';const profile=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;return {text:text.trim(),voice:profile?.base_voice||selected,instructions:[profile?.instructions,voiceTimbreProfile?.value==='versal_ru_base'?'Базовый тембр VERSAL: естественный тёплый низко-средний голос, мягкое округлое звучание, чистая артикуляция, спокойная живая интонация без металлического оттенка и без переигрывания. Сохраняй естественную русскую фонетику и нормативные ударения.':'' ].filter(Boolean).join(' ' )||undefined,eleven_voice_id:profile?.eleven_voice_id||undefined,...readVoiceSettings()}})())});
+  const response=await fetch(server+'/v1/audio/speech',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify((()=>{const selected=voiceSelect?.value||'coral';const profile=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;return {text:text.trim(),voice:profile?.base_voice||selected,instructions:[profile?.instructions,voiceTimbreProfile?.value==='versal_ru_base'?'Единый голос VERSAL: сохраняй одну и ту же узнаваемую женскую манеру и тембр на всех языках. Не меняй личность, высоту и характер голоса при переключении языка. Произноси каждый фрагмент на его собственном языке с естественной для этого языка фонетикой, ударениями и интонацией. По-русски говори как носитель современного нормативного русского, без иностранного или регионального акцента; на других языках используй естественное произношение соответствующего языка. Голос тёплый, мягкий, взрослый, уверенный и живой, без мультяшности и переигрывания.':'' ].filter(Boolean).join(' ' )||undefined,eleven_voice_id:profile?.eleven_voice_id||undefined,...readVoiceSettings()}})())});
   if(!response.ok){let detail='Ошибка озвучивания: HTTP '+response.status;try{detail=(await response.json()).detail||detail}catch{}throw new Error(detail)}
   const audioData=await response.arrayBuffer();
   if(voiceAudioSource){try{voiceAudioSource.stop()}catch{}voiceAudioSource=null}
