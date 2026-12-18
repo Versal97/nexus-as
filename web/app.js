@@ -248,6 +248,10 @@ async function syncVersalSpeechSettings(){
  const data=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
  const saved=data.settings||{};
+ if(saved.source!=='saved'){
+  const initialized=await saveVersalSpeechSettings();
+  return {...data,initialized_from_device:true,save_result:initialized};
+ }
  const patch={};
  if(VERSAL_REMOTE_SPEECH_VOICES.has(saved.voice))patch.voice=saved.voice;
  if(['multilingual','neutral_ru','natural'].includes(saved.accent_mode))patch.accent_mode=saved.accent_mode;
