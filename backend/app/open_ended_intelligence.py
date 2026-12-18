@@ -17,7 +17,7 @@ from .db import connect
 from .security import auth
 from .capability_registry import CAPABILITY_DEFINITIONS
 
-router = APIRouter(prefix="/v1/intelligence/open-ended", tags=["open-ended-intelligence"])
+router = APIRouter(prefix="/open-ended", tags=["open-ended-intelligence"])
 
 DIMENSIONS = {
     "reasoning": {
