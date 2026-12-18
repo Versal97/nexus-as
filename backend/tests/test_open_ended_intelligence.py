@@ -339,7 +339,7 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
 
 
     def test_diagnostics_detect_repeated_failures_and_score_pass_mismatch(self):
-        for index, (passed, score) in enumerate([(False, 0.2), (True, 0.3)]):
+        for index, (passed, score) in enumerate([(False, 0.2), (False, 0.25), (True, 0.3)]):
             cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="diagnostics-owner"))
             task = next(item for item in cycle["frontier"] if item["dimension"] == "reasoning")
             engine.record_open_ended_results(
@@ -373,7 +373,8 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         )
         self.assertIsNone(engine.build_open_ended_diagnostics("diagnostics-empty")["next_hypothesis"])
         private = engine.build_open_ended_diagnostics("diagnostics-private")
-        self.assertEqual(private["dimensions"][0]["observation_count"], 0)
+        transfer = next(item for item in private["dimensions"] if item["dimension"] == "transfer")
+        self.assertEqual(transfer["observation_count"], 0)
         reasoning = next(item for item in private["dimensions"] if item["dimension"] == "reasoning")
         self.assertEqual(reasoning["failure_count"], 1)
 
