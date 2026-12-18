@@ -107,6 +107,22 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("nexus-pwa-v195", worker)
 
 
+    def test_unified_feminine_multilingual_voice_keeps_one_voice_and_adapts_pronunciation(self):
+        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
+        worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+        self.assertIn('value="shimmer">Shimmer — единый мягкий женский голос VERSAL', page)
+        self.assertIn('value="multilingual">Один голос', page)
+        self.assertIn("voiceSelect.value=storageGet(voiceChoiceKey)||'shimmer'", app)
+        self.assertIn("accent_mode:voiceAccentMode?.value||'multilingual'", app)
+        self.assertIn("Сохраняй одну и ту же узнаваемую женскую манеру и тембр на всех языках", app)
+        self.assertIn('accent_mode: Literal["multilingual", "neutral_ru", "natural"]', main)
+        self.assertIn("Сохраняй один и тот же узнаваемый женский голос и тембр на всех языках", main)
+        self.assertIn("app.js?v=156", page)
+        self.assertIn("./app.js?v=156", worker)
+        self.assertIn("nexus-pwa-v206", worker)
+
     def test_consciousness_workbench_connects_analysis_forecast_and_reviewed_learning(self):
         page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         script = (ROOT / "web" / "consciousness.js").read_text(encoding="utf-8")
