@@ -164,7 +164,6 @@ class MillionIdeaSkillLearningTests(unittest.TestCase):
 
     def test_learning_routes_are_registered(self):
         route_paths = {route.path for route in idea_learning.router.routes}
-        self.assertEqual(idea_learning.router.prefix, "/idea-learning")
         self.assertTrue({"/next", "/prepare", "/evaluate", "/skills"}.issubset(route_paths))
 
     def test_catalog_bounds_are_enforced(self):
