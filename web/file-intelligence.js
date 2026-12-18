@@ -286,18 +286,7 @@
         line.split(' | ').slice(0,30).forEach(value=>{const cell=document.createElement('td');cell.textContent=value;tr.append(cell);});
         table.append(tr);rowCount++;
       });
-            const transfer=document.createElement('button');transfer.type='button';transfer.className='vfi-action';transfer.textContent='Добавить текст в сообщение';
-      transfer.addEventListener('click',()=>{
-        const field=document.querySelector('#message');
-        if(!field){status('Поле сообщения не найдено.');return;}
-        const heading='\n\n[Извлечённый текст: '+doc.name+']\n';
-        const content=String(result.text||'');
-        field.value=(field.value?field.value+'\n':'')+heading+content;
-        field.dispatchEvent(new Event('input',{bubbles:true}));
-        field.focus();
-        status('Текст добавлен в поле сообщения. Нажми «Отправить», чтобы передать его VERSAL.');
-      });
-      root.append(transfer);
+      
 const note=document.createElement('p');note.className='vfi-note';note.textContent='Показаны первые 500 строк на лист. Форматирование, формулы без сохранённых значений, диаграммы и изображения не входят в текстовый предпросмотр.';root.append(note);
       return;
     }
@@ -369,6 +358,18 @@ const note=document.createElement('p');note.className='vfi-note';note.textConten
       const pre=document.createElement('pre');pre.className='vfi-text';
       pre.textContent=String(result.text||'').slice(0,100000);
       root.append(pre);
+      const transfer=document.createElement('button');transfer.type='button';transfer.className='vfi-action';transfer.textContent='Добавить текст в сообщение';
+      transfer.addEventListener('click',()=>{
+        const field=document.querySelector('#message');
+        if(!field){status('Поле сообщения не найдено.');return;}
+        const heading='\n\n[Извлечённый текст: '+doc.name+']\n';
+        const content=String(result.text||'');
+        field.value=(field.value?field.value+'\n':'')+heading+content;
+        field.dispatchEvent(new Event('input',{bubbles:true}));
+        field.focus();
+        status('Текст добавлен в поле сообщения. Нажми «Отправить», чтобы передать его VERSAL.');
+      });
+      root.append(transfer);
       const note=document.createElement('p');note.className='vfi-note';
       note.textContent='Извлечено символов: '+(result.characters||0)+' · Офлайн-обработка · Запросов к AI-провайдерам: 0 · Содержимое не исполнялось.';
       root.append(note);
