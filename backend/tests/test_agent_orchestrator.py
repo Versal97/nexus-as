@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from backend.app.agent_orchestrator import (
     validate_plan, execution_block_reason, runtime_snapshot, EXECUTABLE_CAPABILITIES,
-    ExecuteStepIn, execute_step,
+    ExecuteStepIn, execute_step, DETERMINISTIC_EXECUTABLE_CAPABILITIES,
 )
 
 
@@ -45,7 +45,7 @@ class IntelligencePlanTests(unittest.TestCase):
         self.assertEqual(request.file_path, "src/main.py")
 
     def test_mathematical_reasoning_is_executable_without_provider(self):
-        self.assertIn("mathematical_reasoning", EXECUTABLE_CAPABILITIES)
+        self.assertIn("mathematical_reasoning", DETERMINISTIC_EXECUTABLE_CAPABILITIES)
         self.assertIsNone(execution_block_reason({"capability": "mathematical_reasoning"}))
         plan = validate_plan({"steps": [{
             "description": "Calculate rectangle area",
