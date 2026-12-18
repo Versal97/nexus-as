@@ -53,6 +53,14 @@ def completed_step_records(rows: list[dict]) -> dict[int, dict]:
     return completed
 
 
+def coding_steps_requiring_execution(coding_steps: list[dict], completed_records: dict[int, dict]) -> list[dict]:
+    """Return coding steps not already completed, avoiding empty retry workspaces."""
+    return [
+        step for step in coding_steps
+        if step.get("number") not in completed_records
+    ]
+
+
 def final_task_status(completed: int, attempted: int, blocked: int) -> str:
     """Close the task ledger only after the execution batch has a terminal outcome."""
     if attempted == 0:
@@ -179,14 +187,6 @@ def execute_plan(body: ExecutePlanIn):
         }
 
     coding_steps = [step for step in ready if step.get("capability") == "coding"]
-    project = None
-    if coding_steps:
-        project = create_project(ProjectCreate(
-            session_id=body.session_id,
-            title=("VERSAL task: " + str(plan.get("title") or row["task"]))[:120],
-            description="Автоматически созданное рабочее пространство задачи VERSAL.",
-            goal=str(row["task"])[:2000],
-        ))
 
     with connect() as db:
         previous_runs = db.execute(
@@ -196,6 +196,15 @@ def execute_plan(body: ExecutePlanIn):
             (body.task_id, body.session_id),
         ).fetchall()
     completed_records = completed_step_records([dict(item) for item in previous_runs])
+
+    project = None
+    if coding_steps_requiring_execution(coding_steps, completed_records):
+        project = create_project(ProjectCreate(
+            session_id=body.session_id,
+            title=("VERSAL task: " + str(plan.get("title") or row["task"]))[:120],
+            description="Автоматически созданное рабочее пространство задачи VERSAL.",
+            goal=str(row["task"])[:2000],
+        ))
 
     completed = 0
     for step in ready:
