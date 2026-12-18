@@ -93,6 +93,13 @@ class PlanDependencyTests(unittest.TestCase):
                  "calculation": {"expression": "x + 1", "variables": {"x": True}}},
             ], CAPABILITIES)
 
+    def test_oversized_integer_variable_is_rejected_without_overflow(self):
+        with self.assertRaisesRegex(ValueError, "конечными и ограниченными"):
+            normalize_plan_steps([
+                {"description": "Calculate", "capability": "mathematical_reasoning",
+                 "calculation": {"expression": "x + 1", "variables": {"x": 10 ** 1000}}},
+            ], CAPABILITIES)
+
     def test_math_tolerance_must_be_finite_and_non_negative(self):
         with self.assertRaisesRegex(ValueError, "Допуск"):
             normalize_plan_steps([
