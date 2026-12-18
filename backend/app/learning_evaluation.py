@@ -17,6 +17,7 @@ from .db import connect
 from .security import auth
 from .self_learning import _redact_sensitive_data, ReflectIn, run_learning_experiment
 from .evolution_lab import EvolutionCycleIn, run_evolution_cycle
+from .capability_registry import CAPABILITY_DEFINITIONS
 
 router = APIRouter(prefix="/v1/learning", tags=["learning-evaluation"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
@@ -294,12 +295,64 @@ def run_governed_learning_cycle(body: EvaluationIn):
 
 # Provider-free self-improvement orchestration. These endpoints intentionally
 # share the already-registered learning router to keep application wiring stable.
+def build_core_assessment() -> dict:
+    """Summarize declared core capabilities and their evidence gaps without provider calls."""
+    items = []
+    for definition in CAPABILITY_DEFINITIONS:
+        tests = definition.get("tests") or []
+        items.append({
+            "id": definition.get("id"),
+            "name": definition.get("name"),
+            "status": definition.get("status", "unknown"),
+            "requires_provider": bool(definition.get("requires_provider")),
+            "test_count": len(tests),
+            "has_test_reference": bool(tests),
+            "endpoints": list(definition.get("endpoints") or []),
+        })
+    partial = [item for item in items if item["status"] != "available"]
+    no_test_reference = [item for item in items if not item["has_test_reference"]]
+    provider_dependent = [item for item in items if item["requires_provider"]]
+    return {
+        "source": "declared_capability_registry",
+        "provider_calls": 0,
+        "inventory": {
+            "total": len(items),
+            "available": sum(item["status"] == "available" for item in items),
+            "partial_or_other": len(partial),
+            "without_test_reference": len(no_test_reference),
+            "provider_dependent": len(provider_dependent),
+        },
+        "priority_actions": [
+            {
+                "priority": "high",
+                "action": "Добавить или связать регрессионные тесты для возможностей без ссылки на тесты.",
+                "capabilities": [item["id"] for item in no_test_reference[:8]],
+            },
+            {
+                "priority": "medium",
+                "action": "Уточнить ограничения и завершить частичные возможности только при наличии бесплатного безопасного пути.",
+                "capabilities": [item["id"] for item in partial[:8]],
+            },
+            {
+                "priority": "deferred",
+                "action": "Не запускать провайдер-зависимые функции в бесплатном цикле самопроверки.",
+                "capabilities": [item["id"] for item in provider_dependent[:8]],
+            },
+        ],
+        "automatic_source_changes": False,
+        "automatic_provider_activation": False,
+        "human_review_required_for_behavior_changes": True,
+        "capabilities": items,
+    }
+
+
 def run_self_improvement_cycle(session_id: str) -> dict:
     """Test first; only a perfect local suite may generate new proposals."""
     experiment_result = run_governed_learning_cycle(EvaluationIn(session_id=session_id))
     experiment = experiment_result.get("experiment", {})
     governor = experiment_result.get("governor", {})
     status = "completed" if governor.get("decision") == "eligible_for_review" else "held"
+    core_assessment = build_core_assessment()
     evolution = {}
     if status == "completed":
         evolution = run_evolution_cycle(
@@ -321,6 +374,7 @@ def run_self_improvement_cycle(session_id: str) -> dict:
         "cycle_id": cycle_id, "engine": "versal-safe-self-improvement-v1",
         "status": status, "experiment": experiment, "governor": governor,
         "evolution": evolution,
+        "core_assessment": core_assessment,
         "autonomy": {
             "automatic_diagnostics": True, "automatic_regression_tests": True,
             "automatic_weakness_detection": status == "completed",
@@ -352,6 +406,7 @@ def self_improvement_status(
         "cycles_completed_or_held": total,
         "latest_cycle": dict(latest) if latest else None,
         "provider_calls": 0, "paid_services_enabled": False,
+        "core_assessment": build_core_assessment(),
         "capabilities": {
             "deterministic_self_audit": True, "regression_testing": True,
             "weakness_detection_from_aggregated_scores": True,
