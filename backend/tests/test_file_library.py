@@ -3,6 +3,9 @@ import unittest
 from unittest.mock import patch
 
 from backend.app import file_library
+from fastapi import HTTPException
+import io
+import zipfile
 
 
 class FileLibraryTests(unittest.TestCase):
@@ -40,6 +43,57 @@ class FileLibraryTests(unittest.TestCase):
     def test_rejects_path_traversal(self):
         with self.assertRaises(Exception):
             file_library.save_file_record({"user_id": "user-1"}, "session-1", "../secret.txt", b"x")
+
+    def test_extracts_text_offline_without_provider(self):
+        result = file_library.extract_stored_document_text("notes.txt", b"VERSAL offline document")
+        self.assertEqual(result["text"], "VERSAL offline document")
+        self.assertTrue(result["offline"])
+        self.assertEqual(result["provider_requests"], 0)
+        self.assertFalse(result["code_execution"])
+        self.assertTrue(result["document_content_is_untrusted"])
+
+    def test_extracts_docx_and_spreadsheet_offline(self):
+        docx = io.BytesIO()
+        with zipfile.ZipFile(docx, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr(
+                "word/document.xml",
+                '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>VERSAL DOCX</w:t></w:r></w:p></w:body></w:document>',
+            )
+        result = file_library.extract_stored_document_text("report.docx", docx.getvalue())
+        self.assertIn("VERSAL DOCX", result["text"])
+
+        sheet = io.BytesIO()
+        with zipfile.ZipFile(sheet, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr(
+                "xl/worksheets/sheet1.xml",
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>42</v></c></row></sheetData></worksheet>',
+            )
+        result = file_library.extract_stored_document_text("report.xlsx", sheet.getvalue())
+        self.assertIn("42", result["text"])
+
+    def test_zip_extraction_is_bounded_and_skips_pdf_with_notice(self):
+        zipped = io.BytesIO()
+        with zipfile.ZipFile(zipped, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("docs/notes.txt", "safe text")
+            archive.writestr("docs/scan.pdf", "%PDF-1.7 placeholder")
+        result = file_library.extract_stored_document_text("bundle.zip", zipped.getvalue())
+        self.assertIn("safe text", result["text"])
+        self.assertTrue(any(item.get("status") == "pdf_text_extraction_not_available" for item in result["files"]))
+
+    def test_rejects_unsupported_and_invalid_text_formats(self):
+        with self.assertRaises(ValueError):
+            file_library.extract_stored_document_text("scan.pdf", b"%PDF-1.7")
+        with self.assertRaises(ValueError):
+            file_library.extract_stored_document_text("notes.txt", b"\xff")
+
+    def test_extract_endpoint_is_owner_scoped(self):
+        principal = {"type": "user", "user_id": "owner-a"}
+        saved = file_library.save_file_record(principal, "session-1", "notes.txt", b"private text")
+        result = file_library.extract_file_text(saved["id"], principal)
+        self.assertEqual(result["text"], "private text")
+        with self.assertRaises(HTTPException) as raised:
+            file_library.extract_file_text(saved["id"], {"type": "user", "user_id": "owner-b"})
+        self.assertEqual(raised.exception.status_code, 404)
 
     def test_rejects_empty_or_oversized_content(self):
         with self.assertRaises(Exception):
