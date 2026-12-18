@@ -85,6 +85,34 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertEqual(isolated["benchmark_results_count"], 0)
         self.assertEqual(isolated["overall_mean_score"], None)
 
+    def test_improvement_plan_flags_weak_dimensions_and_requires_holdout(self):
+        for score in [0.2, 0.25, 0.3, 0.35]:
+            cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="plan-owner"))
+            task = next(item for item in cycle["frontier"] if item["dimension"] == "reasoning")
+            engine.record_open_ended_results(
+                cycle["cycle_id"],
+                engine.OpenEndedResultsIn(session_id="plan-owner", results=[{
+                    "task_id": task["task_id"],
+                    "passed": score >= 0.5,
+                    "score": score,
+                    "evidence": "Повторяемый baseline",
+                }]),
+            )
+        plan = engine.build_open_ended_improvement_plan("plan-owner")
+        reasoning = next(item for item in plan["plans"] if item["dimension"] == "reasoning")
+        self.assertEqual(reasoning["status"], "weakness_detected")
+        self.assertIn("low_mean_score", reasoning["signals"])
+        self.assertTrue(reasoning["acceptance_criteria"]["require_independent_holdout"])
+        self.assertFalse(reasoning["execution"]["tests_executed"])
+        self.assertFalse(reasoning["execution"]["production_changed"])
+        self.assertFalse(plan["automatic_execution"])
+
+    def test_improvement_plan_marks_missing_data_without_claiming_weakness(self):
+        plan = engine.build_open_ended_improvement_plan("empty-plan-session")
+        self.assertEqual(plan["plan_count"], len(engine.DIMENSIONS))
+        self.assertTrue(all(item["status"] == "no_evidence" for item in plan["plans"]))
+        self.assertTrue(all(not item["signals"] for item in plan["plans"]))
+
     def test_observed_gaps_normalize_tabs_newlines_and_repeated_whitespace(self):
         normalized = engine._clean_gap("  пробел\tмежду\nсловами   и   ещё  ")
         self.assertEqual(normalized, "пробел между словами и ещё")
