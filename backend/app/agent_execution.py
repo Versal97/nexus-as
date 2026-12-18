@@ -176,9 +176,13 @@ def execute_plan(body: ExecutePlanIn):
             ))
             verification = assess_execution_evidence(capability, result)
             run_id = result.get("run_id")
+            step_status = result.get("status", "completed")
+            if verification.get("status") == "syntax_check_failed":
+                # A saved file with invalid syntax is not a successful coding step.
+                step_status = "failed"
             if isinstance(run_id, str) and result.get("status") == "completed":
                 update_step_run(
-                    run_id, "completed",
+                    run_id, step_status,
                     json.dumps({
                         "result": result.get("result"),
                         "verification": verification,
@@ -186,12 +190,12 @@ def execute_plan(body: ExecutePlanIn):
                 )
             results.append({
                 "step_number": step["number"],
-                "status": result.get("status", "completed"),
+                "status": step_status,
                 "capability": capability,
                 "result": result.get("result"),
                 "verification": verification,
             })
-            if result.get("status") == "completed":
+            if step_status == "completed":
                 completed += 1
         except HTTPException as exc:
             results.append({
