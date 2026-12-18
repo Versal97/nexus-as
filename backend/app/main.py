@@ -341,6 +341,7 @@ class SpeechControlIn(BaseModel):
     speed: float = Field(default=0.95, ge=0.5, le=2.0)
     pitch: int = Field(default=-2, ge=-12, le=12)
     intensity: int = Field(default=-8, ge=-100, le=100)
+    timbre: int = Field(default=0, ge=-100, le=100)
     emotion: Optional[VOICE_EMOTIONS] = None
 
 
@@ -1064,6 +1065,7 @@ def control_device_speech(body: SpeechControlIn):
             speed=body.speed,
             pitch=body.pitch,
             intensity=body.intensity,
+            timbre=body.timbre,
             emotion=body.emotion,
         )
     except ValueError as exc:
