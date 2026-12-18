@@ -563,7 +563,7 @@ def build_open_ended_diagnostics(session_id: str = "default") -> dict:
                 "count": len(missing_evidence),
                 "task_ids": [item["task_id"] for item in missing_evidence],
             })
-        if not patterns and len(scored) < 4:
+        if not patterns and items and len(scored) < 4:
             patterns.append({
                 "type": "insufficient_evidence",
                 "count": len(scored),
