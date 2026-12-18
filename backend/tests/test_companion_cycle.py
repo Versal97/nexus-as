@@ -56,7 +56,7 @@ class CompanionCycleTests(unittest.TestCase):
                 ),
                 principal={"type": "user", "user_id": "owner"},
             )
-        self.assertEqual(result["engine"], "VERSAL INTEGRATED COMPANION CYCLE 6")
+        self.assertEqual(result["engine"], "VERSAL INTEGRATED COMPANION CYCLE 7 — SELF-MODEL AND FEEDBACK")
         self.assertEqual(result["self_audit"]["status"], "passed")
         self.assertEqual(result["self_audit"]["passes"], 100)
         self.assertTrue(result["self_audit"]["stable_across_passes"])
@@ -255,6 +255,60 @@ class CompanionCycleTests(unittest.TestCase):
         self.assertFalse(report["available"])
         self.assertEqual(report["structural_diagnostics"], {})
         self.assertFalse(report["independent_fact_verification"])
+
+
+    def test_self_model_snapshot_is_grounded_and_bounded(self):
+        state = {
+            "identity": {"self_description": "A software system that reasons over supplied context.", "role": "personal_ai_companion"},
+            "self_model": {"strengths": ["planning", "memory retrieval"], "known_limits": ["No established subjective experience", "No autonomous weight updates"]},
+            "capabilities": {"persistent_goals": True, "self_analysis": True, "world_model": "available_context_only", "unverified": "maybe"},
+            "counts": {"active_goals": 2, "recent_experiences": 3, "forecast_evaluations": 1},
+        }
+        snapshot = companion_cycle._self_model_snapshot(state, "Review the next milestone")
+        self.assertTrue(snapshot["available"])
+        self.assertIn("persistent_goals", snapshot["current_capabilities"])
+        self.assertIn("world_model: available_context_only", snapshot["current_capabilities"])
+        self.assertEqual(snapshot["current_focus"], "Review the next milestone")
+        self.assertIn("оценок прогнозов 1", snapshot["continuity_note"])
+        self.assertFalse(snapshot["subjective_consciousness_verified"])
+        self.assertFalse(snapshot["autonomous_weight_training"])
+
+    def test_self_model_snapshot_fails_closed_without_state(self):
+        snapshot = companion_cycle._self_model_snapshot({"availability": "unavailable"}, "Review")
+        self.assertFalse(snapshot["available"])
+        self.assertFalse(snapshot["subjective_consciousness_verified"])
+        self.assertFalse(snapshot["autonomous_weight_training"])
+
+    def test_companion_cycle_passes_forecast_feedback_and_returns_reflection(self):
+        captured = {}
+        response_payload = {
+            "reflection": {"previous_approach_review": "Нужна повторная проверка.", "improvement_candidate": "Добавить тест регрессии.", "verification_needed": ["Запустить CI"]},
+            "metacognition": {"known_inputs": ["Ввод пользователя"], "assumptions": ["Данные актуальны"], "unknowns": ["Состояние production"], "confidence_basis": "Только проверенные результаты", "self_check": ["Проверить тесты"], "correction_if_failed": "Исправить и повторить"},
+        }
+        class CapturingResponses:
+            def create(self, **kwargs):
+                captured.update(json.loads(kwargs["input"]))
+                return SimpleNamespace(output_text=json.dumps(response_payload, ensure_ascii=False))
+        state = {
+            "identity": {"self_description": "VERSAL software system", "role": "companion"},
+            "self_model": {"strengths": ["planning"], "known_limits": ["No subjective experience"]},
+            "capabilities": {"persistent_goals": True},
+            "counts": {"active_goals": 1, "recent_experiences": 2, "forecast_evaluations": 1},
+            "active_goals": [], "recent_experiences": [],
+            "recent_forecast_evaluations": [{"outcome_status": "partially_matched", "observed_outcome": "owner assessed", "created_at": "2026-12-01"}],
+        }
+        fake_client = SimpleNamespace(responses=CapturingResponses())
+        from contextlib import nullcontext
+        with patch.object(companion_cycle, "client", fake_client), patch.object(companion_cycle, "connect", return_value=nullcontext(None)), patch.object(companion_cycle, "_fetch_state", return_value=state), patch.object(companion_cycle, "_owner_id", return_value="user:owner"), patch.object(companion_cycle, "build_companion_context", return_value=""), patch.object(companion_cycle, "_owner_signals", return_value=([], [])):
+            result = companion_cycle.run_companion_cycle(companion_cycle.CompanionCycleIn(message="Проверь прогресс.", session_id="service-session", focus="Оценить следующий этап"), principal={"type": "user", "user_id": "owner"})
+        self.assertEqual(captured["versal_self_model"]["recent_forecast_evaluations"][0]["outcome_status"], "partially_matched")
+        self.assertEqual(result["forecast_feedback_considered"], 1)
+        self.assertEqual(result["reflection"]["improvement_candidate"], "Добавить тест регрессии.")
+        self.assertEqual(result["reflection"]["verification_needed"], ["Запустить CI"])
+        self.assertFalse(result["reflection"]["self_modification_performed"])
+        self.assertFalse(result["self_model"]["subjective_consciousness_verified"])
+        self.assertEqual(result["self_audit"]["status"], "passed")
+
 
 
 
