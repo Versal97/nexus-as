@@ -52,6 +52,7 @@ class CapabilityRegistryTests(unittest.TestCase):
         paths = [
             "/v1/intelligence/open-ended/status",
             "/v1/intelligence/open-ended/progress",
+            "/v1/intelligence/open-ended/improvement-plan",
             "/v1/intelligence/open-ended/cycle",
             "/v1/intelligence/open-ended/cycle/{cycle_id}/results",
             "/v1/intelligence/open-ended/history",
