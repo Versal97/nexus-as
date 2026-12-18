@@ -23,16 +23,36 @@ class ExecutePlanIn(BaseModel):
 
 
 def select_executable_steps(steps: list[dict]) -> tuple[list[dict], list[dict]]:
-    """Partition plan steps without silently promoting unsupported actions."""
+    """Partition steps and fail closed when a prerequisite cannot be executed."""
     ready, blocked = [], []
+    outcomes = {}
     for step in steps[:12]:
         if not isinstance(step, dict):
             continue
-        reason = capability_block_reason(step)
+        number = step.get("number")
+        dependencies = step.get("depends_on", [])
+        if not isinstance(dependencies, list):
+            dependencies = ["invalid"]
+        unavailable = [
+            dependency for dependency in dependencies
+            if isinstance(dependency, bool)
+            or not isinstance(dependency, int)
+            or outcomes.get(dependency) != "ready"
+        ]
+        reason = (
+            "Предварительный шаг отсутствует или заблокирован."
+            if unavailable else capability_block_reason(step)
+        )
         if reason:
-            blocked.append({"step_number": step.get("number"), "status": "blocked", "reason": reason})
+            blocked.append({
+                "step_number": number, "status": "blocked", "reason": reason,
+            })
+            if isinstance(number, int) and not isinstance(number, bool):
+                outcomes[number] = "blocked"
         else:
             ready.append(step)
+            if isinstance(number, int) and not isinstance(number, bool):
+                outcomes[number] = "ready"
     return ready, blocked
 
 
@@ -207,7 +227,17 @@ def execute_plan(body: ExecutePlanIn):
         ))
 
     completed = 0
+    completed_step_numbers = set()
     for step in ready:
+        dependencies = step.get("depends_on", [])
+        if any(dependency not in completed_step_numbers for dependency in dependencies):
+            results.append({
+                "step_number": step.get("number"),
+                "status": "blocked",
+                "capability": step.get("capability"),
+                "reason": "Предварительный шаг не завершился успешно; зависимое действие пропущено.",
+            })
+            continue
         previous = completed_records.get(step.get("number"))
         if previous:
             results.append({
@@ -229,6 +259,7 @@ def execute_plan(body: ExecutePlanIn):
                 },
             })
             completed += 1
+            completed_step_numbers.add(step.get("number"))
             continue
         capability = step.get("capability")
         file_path = workspace_path_for_step(step) if capability == "coding" else None
@@ -261,6 +292,7 @@ def execute_plan(body: ExecutePlanIn):
             })
             if step_status == "completed":
                 completed += 1
+                completed_step_numbers.add(step.get("number"))
         except HTTPException as exc:
             results.append({
                 "step_number": step.get("number"), "status": "failed",
