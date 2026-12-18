@@ -307,6 +307,25 @@ CAPABILITY_DEFINITIONS = [
         ],
     },
     {
+        "id": "open_ended_intelligence",
+        "name": "Открытый цикл развития способностей",
+        "status": "available",
+        "source": "backend/app/open_ended_intelligence.py",
+        "endpoints": [
+            "/v1/intelligence/open-ended/status",
+            "/v1/intelligence/open-ended/cycle",
+            "/v1/intelligence/open-ended/cycle/{cycle_id}/results",
+            "/v1/intelligence/open-ended/history",
+        ],
+        "tests": ["backend/tests/test_open_ended_intelligence.py"],
+        "execution": "Повторяемые сессионные циклы создают новые пакеты проверок семи измерений способностей и сохраняют фактические результаты; общего лимита циклов нет.",
+        "conditions": [
+            "Планирование тестов не доказывает общий или неограниченный интеллект; рост подтверждается только воспроизводимыми результатами.",
+            "Каждый цикл ограничен восемью заданиями; тесты и результаты должны быть выполнены и представлены отдельно.",
+            "Нет автоматического исполнения кода, изменения весов, разблокировки навыков или продвижения в production.",
+        ],
+    },
+    {
         "id": "project_workspaces",
         "name": "Проектные рабочие пространства",
         "status": "available",
