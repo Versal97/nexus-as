@@ -51,6 +51,13 @@ class CompanionContextTests(unittest.TestCase):
                     entity_id TEXT, content TEXT NOT NULL, source TEXT NOT NULL,
                     evidence TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP
                 );
+                CREATE TABLE world_causal_evaluations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
+                    relation_id INTEGER NOT NULL, outcome TEXT NOT NULL,
+                    study_design TEXT NOT NULL, evidence_summary TEXT NOT NULL,
+                    confounders_json TEXT NOT NULL DEFAULT '[]',
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
                 CREATE TABLE world_facts (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
                     fact_key TEXT NOT NULL, fact_value TEXT NOT NULL,
@@ -174,5 +181,24 @@ class CompanionContextTests(unittest.TestCase):
         self.assertEqual(companion_context.build_companion_context("session-a", "VERSAL robotics"), "")
 
 
+    def test_context_includes_bounded_causal_evidence_review(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute("INSERT INTO world_entities(id,session_id,name,entity_type) VALUES(?,?,?,?)",
+                       ("cause", "session-a", "Rainfall", "weather_event"))
+            db.execute("INSERT INTO world_entities(id,session_id,name,entity_type) VALUES(?,?,?,?)",
+                       ("effect", "session-a", "Harvest", "outcome"))
+            db.execute("INSERT INTO world_relations(session_id,source_id,target_id,relation_type,evidence,confidence) VALUES(?,?,?,?,?,?)",
+                       ("session-a", "cause", "effect", "causes", "hypothesis", 0.8))
+            relation_id = db.execute("SELECT id FROM world_relations WHERE session_id = ? ORDER BY id DESC LIMIT 1",
+                                      ("session-a",)).fetchone()[0]
+            db.execute("INSERT INTO world_causal_evaluations(session_id,relation_id,outcome,study_design,evidence_summary,confounders_json) VALUES(?,?,?,?,?,?)",
+                       ("session-a", relation_id, "supported", "observational", "Observed association only.", "[\"seasonality\"]"))
+        result = companion_context.build_companion_context("session-a", "Explain Rainfall and Harvest")
+        payload = json.loads(result.rsplit("\n", 1)[-1])
+        item = payload["causal_evidence_review"][0]
+        self.assertEqual(item["assessment"], "supported_in_recorded_assessments")
+        self.assertEqual(item["assessments_with_confounders"], 1)
+        self.assertFalse(item["causation_verified"])
+        self.assertIn("not proof of causation", result)
 if __name__ == "__main__":
     unittest.main()
