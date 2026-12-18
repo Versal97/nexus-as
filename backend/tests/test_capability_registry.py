@@ -104,12 +104,21 @@ class CapabilityRegistryTests(unittest.TestCase):
         self.assertEqual(evolution["last_successful_test_at"], "2026-12-14T18:00:00Z")
         self.assertEqual(evolution["test_evidence"][0]["latest_result"], "success")
 
-    def test_planning_only_capability_never_becomes_executable(self):
-        snapshot = build_capability_registry([SimpleNamespace(path="/v1/chat")])
+    def test_coding_workspace_is_reported_as_partial_not_planning_only(self):
+        paths = [
+            "/v1/agent/plan",
+            "/v1/agent/execute-step",
+            "/v1/workspaces/status",
+            "/v1/workspaces",
+            "/v1/workspaces/{project_id}",
+        ]
+        snapshot = build_capability_registry(paths)
         coding = next(item for item in snapshot["items"] if item["id"] == "coding")
-        self.assertEqual(coding["status"], "planned")
-        self.assertEqual(coding["registered_endpoints"], [])
-        self.assertEqual(coding["verification"]["route_registration"], "not_registered")
+        self.assertEqual(coding["status"], "partial")
+        self.assertEqual(coding["registered_endpoints"], paths)
+        self.assertEqual(coding["missing_endpoints"], [])
+        self.assertEqual(coding["verification"]["route_registration"], "passed")
+        self.assertIn("не запускает произвольный код", coding["execution"])
 
     def test_missing_route_downgrades_capability(self):
         snapshot = build_capability_registry([SimpleNamespace(path="/v1/images")])
