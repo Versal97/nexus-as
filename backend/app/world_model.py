@@ -273,7 +273,7 @@ def build_causal_evidence_review(db, session_id: str, query: str = "", *, limit:
     """
     if not isinstance(session_id, str) or not session_id or len(session_id) > 128:
         return {"items": [], "count": 0, "causation_verified": False}
-    tokens = {word.casefold() for word in re.findall(r"[^\\W_]{3,}", (query or "")[:2000], re.UNICODE)}
+    tokens = {word.casefold() for word in re.findall(r"[a-zа-яё0-9]{3,}", (query or "")[:2000], re.UNICODE)}
     rows = db.execute(
         "SELECT r.id, r.source_id, r.target_id, r.relation_type, r.evidence, r.confidence, "
         "r.created_at, s.name AS source_name, t.name AS target_name "
@@ -289,7 +289,7 @@ def build_causal_evidence_review(db, session_id: str, query: str = "", *, limit:
     for row in rows:
         searchable = " ".join(str(row[key] or "") for key in
                               ("source_name", "target_name", "relation_type", "evidence"))
-        overlap = len(tokens & {word.casefold() for word in re.findall(r"[^\\W_]{3,}", searchable, re.UNICODE)})
+        overlap = len(tokens & {word.casefold() for word in re.findall(r"[a-zа-яё0-9]{3,}", searchable, re.UNICODE)})
         if tokens and not overlap:
             continue
         evaluations = db.execute(
