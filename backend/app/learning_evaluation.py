@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from .config import OPENAI_API_KEY, MODEL
 from .db import connect
 from .security import auth
-from .self_learning import (\n    _redact_sensitive_data, ReflectIn, run_learning_experiment,\n)
+from .self_learning import _redact_sensitive_data, ReflectIn, run_learning_experiment
 
 router = APIRouter(prefix="/v1/learning", tags=["learning-evaluation"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
