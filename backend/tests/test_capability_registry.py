@@ -51,6 +51,7 @@ class CapabilityRegistryTests(unittest.TestCase):
     def test_open_ended_intelligence_growth_routes_are_registered(self):
         paths = [
             "/v1/intelligence/open-ended/status",
+            "/v1/intelligence/open-ended/progress",
             "/v1/intelligence/open-ended/cycle",
             "/v1/intelligence/open-ended/cycle/{cycle_id}/results",
             "/v1/intelligence/open-ended/history",
