@@ -133,7 +133,7 @@ class CompanionContextTests(unittest.TestCase):
                 ("run-failed", "task-a", "session-a", 1, "research", "failed", "Проверка источника завершилась ошибкой"),
             )
         result = companion_context.build_companion_context("session-a", "VERSAL learning evaluation")
-        payload = json.loads(result.rsplit("\\n", 1)[-1])
+        payload = json.loads(result.rsplit("\n", 1)[-1])
         self.assertEqual(len(payload["learning_evaluations"]), 1)
         evaluation = payload["learning_evaluations"][0]
         self.assertEqual(evaluation["overall_score"], 82)
@@ -143,7 +143,8 @@ class CompanionContextTests(unittest.TestCase):
         self.assertNotIn("Чужая рекомендация", result)
         self.assertNotIn("Отчёт B", result)
         self.assertIn("not verified facts", result)
-\n    def test_context_never_includes_other_sessions(self):
+
+    def test_context_never_includes_other_sessions(self):
         with sqlite3.connect(self.path) as db:
             db.execute(
                 "INSERT INTO agent_tasks(id,session_id,task,status,plan_json) VALUES(?,?,?,?,?)",
