@@ -390,3 +390,7 @@ def solver_method():
 # Attach the repeatable open-ended growth API to the already-mounted intelligence router.
 from .open_ended_intelligence import router as open_ended_intelligence_router
 router.include_router(open_ended_intelligence_router)
+
+# Keep the million-idea learning API mounted under the existing intelligence router.
+from .million_idea_learning import router as million_idea_learning_router
+router.include_router(million_idea_learning_router)

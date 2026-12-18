@@ -7,6 +7,8 @@ on:
       - "backend/app/capability_registry.py"
       - "backend/app/open_ended_intelligence.py"
       - "backend/app/advanced_intelligence.py"
+      - "backend/app/million_idea_learning.py"
+      - "backend/tests/test_million_idea_skill_learning.py"
       - "backend/tests/test_open_ended_intelligence.py"
       - "backend/tests/test_capability_registry.py"
       - "backend/app/config.py"
@@ -1046,3 +1048,44 @@ jobs:
             "$base_url/v1/intelligence/million-ideas?offset=1000000&limit=5" || true)"
           test "$bounds_code" = "422" || { echo "Expected offset bound 422, got $bounds_code"; exit 1; }
           echo "PASS: out-of-range pagination is rejected."
+
+      - name: Verify evidence-gated million-idea skill learning runtime
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_url="${VERSAL_API_URL%/}"
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          unauth_code="$(curl --silent --show-error -o /tmp/versal-idea-skill-unauth.json -w "%{http_code}" "$base_url/v1/intelligence/idea-learning/next?session_id=runtime-smoke" || true)"
+          test "$unauth_code" = "401" || test "$unauth_code" = "403" || { echo "Expected auth rejection, got $unauth_code"; exit 1; }
+          openapi="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 "$base_url/openapi.json")"
+          printf '%s' "$openapi" | python -c '
+          import json, sys
+          paths = json.load(sys.stdin).get("paths", {})
+          required = {
+              "/v1/intelligence/idea-learning/next": "get",
+              "/v1/intelligence/idea-learning/prepare": "post",
+              "/v1/intelligence/idea-learning/evaluate": "post",
+              "/v1/intelligence/idea-learning/skills": "get",
+          }
+          for path, method in required.items():
+              assert method in paths.get(path, {}), (path, method)
+          print("PASS: live idea-to-skill preparation, evidence evaluation and skill inventory routes are deployed.")
+          '
+          next_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/intelligence/idea-learning/next?session_id=versal-runtime-smoke-million-skill")"
+          printf '%s' "$next_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          assert p.get("complete") is False, p
+          idea = p.get("idea") or {}
+          assert idea.get("id") == "idea-0000000", idea
+          assert p.get("total") == 1_000_000, p
+          assert p.get("suggested_dimension"), p
+          print("PASS: live skill learner selects a deterministic first idea and exposes a bounded human-reviewed training path.")
+          '
