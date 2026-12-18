@@ -44,6 +44,16 @@ class IntelligencePlanTests(unittest.TestCase):
                                 project_id="project-1", file_path="src/main.py")
         self.assertEqual(request.file_path, "src/main.py")
 
+    def test_mathematical_reasoning_is_executable_without_provider(self):
+        self.assertIn("mathematical_reasoning", EXECUTABLE_CAPABILITIES)
+        self.assertIsNone(execution_block_reason({"capability": "mathematical_reasoning"}))
+        plan = validate_plan({"steps": [{
+            "description": "Calculate rectangle area",
+            "capability": "mathematical_reasoning",
+            "calculation": {"expression": "width * height", "variables": {"width": 4, "height": 5}},
+        }]})
+        self.assertEqual(plan["steps"][0]["calculation"]["expression"], "width * height")
+
     def test_runtime_inspection_is_an_executable_read_only_capability(self):
         self.assertIn("runtime_inspection", EXECUTABLE_CAPABILITIES)
         self.assertIsNone(execution_block_reason({"capability": "runtime_inspection"}))
