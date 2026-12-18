@@ -928,3 +928,50 @@ jobs:
           assert p.get("paid_services_enabled") is False, p
           print("PASS: speech plan uses saved settings and keeps synthesis on the device.")
           '
+
+      - name: Verify open-ended intelligence growth runtime
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_url="${VERSAL_API_URL%/}"
+          status_json="$(curl --fail-with-body --silent --show-error --retry 36 --retry-all-errors --retry-delay 10 --retry-max-time 360 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            "$base_url/v1/intelligence/open-ended/status?session_id=versal-runtime-smoke-open-ended")"
+          printf '%s' "$status_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          assert p.get("engine") == "VERSAL OPEN-ENDED CAPABILITY GROWTH", p
+          assert p.get("fixed_total_cycle_limit") is None, p
+          assert p.get("claims", {}).get("unbounded_intelligence_proven") is False, p
+          assert p.get("autonomy", {}).get("provider_calls") == 0, p
+          assert p.get("max_tasks_per_cycle") == 8, p
+          print("PASS: open-ended growth status is available and reports evidence boundaries.")
+          '
+          cycle_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"session_id":"versal-runtime-smoke-open-ended","objective":"Runtime integration smoke check"}' \
+            "$base_url/v1/intelligence/open-ended/cycle")"
+          printf '%s' "$cycle_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          assert p.get("status") == "frontier_created", p
+          assert p.get("frontier_size") == 7, p
+          assert p.get("provider_calls") == 0, p
+          assert p.get("code_executed") is False, p
+          assert p.get("production_changed") is False, p
+          assert p.get("model_weights_changed") is False, p
+          print("PASS: live open-ended frontier cycle created seven bounded benchmark tasks without provider calls or mutations.")
+          '
+          history_json="$(curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            "$base_url/v1/intelligence/open-ended/history?session_id=versal-runtime-smoke-open-ended&limit=2")"
+          printf '%s' "$history_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          assert p.get("count", 0) >= 1, p
+          print("PASS: open-ended cycle history is persisted.")
+          '
