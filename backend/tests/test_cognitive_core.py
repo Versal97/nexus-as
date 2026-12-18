@@ -45,7 +45,7 @@ class CognitiveCoreTests(unittest.TestCase):
     def test_device_speech_plan_is_deterministic_and_never_calls_paid_providers(self):
         plan = cognitive_core.build_speech_control_plan(
             "Привет, VERSAL!", voice="shimmer", speed=9, pitch=-30,
-            intensity=200, emotion="happy",
+            intensity=200, timbre=40, emotion="happy",
         )
         self.assertEqual(plan["engine"], "browser_speech_synthesis")
         self.assertEqual(plan["core"], "VERSAL COGNITIVE CORE")
@@ -53,6 +53,8 @@ class CognitiveCoreTests(unittest.TestCase):
         self.assertEqual(plan["rate"], 2.0)
         self.assertEqual(plan["pitch"], 0.5)
         self.assertEqual(plan["volume"], 1.0)
+        self.assertEqual(plan["timbre_requested"], 40)
+        self.assertFalse(plan["timbre_effect_supported"])
         self.assertEqual(plan["voice_preference"], "feminine")
         self.assertEqual(plan["provider_calls"], 0)
         self.assertFalse(plan["paid_api_required"])
