@@ -17,6 +17,16 @@ class CapabilityRegistryTests(unittest.TestCase):
         self.assertEqual(items["documents"]["status"], "available")
         self.assertEqual(items["conversation"]["verification"]["route_registration"], "passed")
 
+    def test_speech_capability_reports_local_synthesis_and_cloud_transcription_boundary(self):
+        paths = ["/v1/audio/transcribe", "/v1/audio/speech/control"]
+        snapshot = build_capability_registry(paths, provider_configured=False)
+        speech = next(item for item in snapshot["items"] if item["id"] == "speech")
+        self.assertEqual(speech["status"], "partial")
+        self.assertEqual(speech["registered_endpoints"], paths)
+        self.assertNotIn("/v1/audio/speech", speech["endpoints"])
+        self.assertIn("локальным синтезатором iPhone/Safari", speech["execution"])
+        self.assertTrue(any("может требовать внешнюю квоту" in item for item in speech["conditions"]))
+
     def test_mind_forge_and_research_cycle_routes_are_visible(self):
         paths = [
             "/v1/knowledge/research",
