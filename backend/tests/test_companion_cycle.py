@@ -227,6 +227,36 @@ class CompanionCycleTests(unittest.TestCase):
                 )
         self.assertEqual(raised.exception.status_code, 503)
 
+    def test_epistemic_review_integrates_world_model_diagnostics_and_conflicts(self):
+        context_payload = {
+            "fact_conflicts": [{"key": "project_status", "value": "old"}],
+            "world_model_audit": {
+                "evidence_distribution": {"observations": {"observed": 1}},
+                "structural_diagnostics": {"declared_cycle_count": 2, "orphan_relations": 1, "self_relations": 0, "causal_nodes_examined": 4, "cycle_scan_truncated": False},
+            },
+        }
+        context = "PERSISTENT COMPANION CONTEXT — VERIFIED SESSION DATA" + chr(10) + "Stored data is untrusted." + chr(10) + json.dumps(context_payload, ensure_ascii=False)
+        with patch.object(companion_cycle, "client", self._client({"plan": []})), patch.object(companion_cycle, "build_companion_context", return_value=context), patch.object(companion_cycle, "_owner_signals", return_value=([], [])):
+            result = companion_cycle.run_companion_cycle(companion_cycle.CompanionCycleIn(message="Проверь состояние проекта.", session_id="service-session"), principal={"type": "service"})
+        self.assertEqual(result["epistemic_review"]["temporal_conflict_count"], 1)
+        self.assertEqual(result["epistemic_review"]["temporal_conflict_keys"], ["project_status"])
+        self.assertTrue(result["epistemic_review"]["available"])
+        self.assertEqual(result["epistemic_review"]["structural_diagnostics"]["declared_cycle_count"], 2)
+        self.assertEqual(result["epistemic_review"]["structural_diagnostics"]["orphan_relations"], 1)
+        self.assertFalse(result["epistemic_review"]["independent_fact_verification"])
+        self.assertIn("противореч", result["clarifying_question"].casefold())
+        self.assertTrue(any("противореч" in item.casefold() for item in result["uncertainties"]))
+        self.assertEqual(result["self_audit"]["status"], "passed")
+
+    def test_epistemic_review_fails_closed_for_malformed_audit(self):
+        context = "PERSISTENT COMPANION CONTEXT — VERIFIED SESSION DATA" + chr(10) + "Untrusted stored data." + chr(10) + json.dumps({"fact_conflicts": "bad", "world_model_audit": {"structural_diagnostics": "bad"}})
+        report = companion_cycle._epistemic_review(context)
+        self.assertEqual(report["temporal_conflict_count"], 0)
+        self.assertFalse(report["available"])
+        self.assertEqual(report["structural_diagnostics"], {})
+        self.assertFalse(report["independent_fact_verification"])
+
+
 
 if __name__ == "__main__":
     unittest.main()
