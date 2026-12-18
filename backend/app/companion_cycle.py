@@ -166,7 +166,7 @@ def _epistemic_review(context):
     structural = structural if isinstance(structural, dict) else {}
     return {
         "scope": "current_verified_session_only",
-        "available": bool(audit) and audit.get("omitted_due_to_context_budget") is not True,
+        "available": isinstance(audit.get("evidence_distribution"), dict) and isinstance(audit.get("structural_diagnostics"), dict) and audit.get("omitted_due_to_context_budget") is not True,
         "temporal_conflict_count": len(conflicts),
         "temporal_conflict_keys": _items([item.get("key") for item in conflicts], 6, 160),
         "evidence_distribution": {key: value for key, value in evidence.items() if key in {"observations", "relations", "temporal_facts"} and isinstance(value, dict)},
