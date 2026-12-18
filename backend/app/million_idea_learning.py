@@ -23,7 +23,7 @@ from .open_ended_intelligence import (
 from .security import auth
 from .self_learning import _evaluate_proposal, init_learning_db
 
-router = APIRouter(prefix="/v1/intelligence/idea-learning", tags=["million-idea-learning"])
+router = APIRouter(prefix="/idea-learning", tags=["million-idea-learning"])
 
 
 class PrepareIdeaSkillIn(BaseModel):
