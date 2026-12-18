@@ -105,6 +105,22 @@ def final_task_status(completed: int, attempted: int, blocked: int) -> str:
 def assess_execution_evidence(capability: str, result: object) -> dict:
     """Describe what the executor actually checked, without overstating completion."""
     payload = result.get("result") if isinstance(result, dict) else None
+    if capability == "mathematical_reasoning" and isinstance(payload, dict):
+        expected_match = payload.get("expected_match")
+        status = (
+            "calculation_verified" if expected_match is True else
+            "calculation_mismatch" if expected_match is False else
+            "calculation_completed"
+        )
+        return {
+            "status": status,
+            "scope": "bounded_deterministic_expression",
+            "independent_verification": expected_match is True,
+            "checks": ["expression_evaluated", "expected_value_compared"] if expected_match is not None else ["expression_evaluated"],
+            "limitations": [
+                "Проверено только заданное выражение и указанный ожидаемый результат; корректность исходных данных не подтверждается."
+            ],
+        }
     if capability == "runtime_inspection" and isinstance(payload, dict):
         return {
             "status": "runtime_snapshot_captured",
