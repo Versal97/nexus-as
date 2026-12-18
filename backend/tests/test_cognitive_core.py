@@ -86,5 +86,73 @@ class CognitiveCoreTests(unittest.TestCase):
         self.assertIn("не утверждай, что у ИИ есть субъективные чувства", guidance)
 
 
+    def test_speech_settings_are_owner_scoped_and_provider_free(self):
+        import sqlite3
+        from unittest.mock import patch
+
+        db = sqlite3.connect(":memory:")
+        db.row_factory = sqlite3.Row
+        owner_a = {"type": "user", "user_id": "account-a"}
+        owner_b = {"type": "user", "user_id": "account-b"}
+        with patch.object(cognitive_core, "connect", return_value=db):
+            defaults = cognitive_core.get_device_speech_settings(owner_a)
+            self.assertEqual(defaults["settings"]["voice"], "shimmer")
+            self.assertEqual(defaults["provider_calls"], 0)
+            self.assertFalse(defaults["paid_services_enabled"])
+
+            saved = cognitive_core.update_device_speech_settings(
+                cognitive_core.SpeechSettingsIn(
+                    voice="coral", accent_mode="neutral_ru", speed=1.1,
+                    pitch=-3, intensity=12, timbre=0, emotion="calm"
+                ),
+                owner_a,
+            )
+            self.assertEqual(saved["settings"]["voice"], "coral")
+            self.assertEqual(saved["provider_calls"], 0)
+
+            owner_a_settings = cognitive_core.get_device_speech_settings(owner_a)
+            owner_b_settings = cognitive_core.get_device_speech_settings(owner_b)
+        self.assertEqual(owner_a_settings["settings"]["accent_mode"], "neutral_ru")
+        self.assertEqual(owner_a_settings["settings"]["source"], "saved")
+        self.assertEqual(owner_b_settings["settings"]["voice"], "shimmer")
+        self.assertEqual(owner_b_settings["settings"]["source"], "defaults")
+        db.close()
+
+    def test_speech_settings_reject_out_of_range_values(self):
+        from pydantic import ValidationError
+
+        with self.assertRaises(ValidationError):
+            cognitive_core.SpeechSettingsIn(speed=2.5)
+        with self.assertRaises(ValidationError):
+            cognitive_core.SpeechSettingsIn(pitch=13)
+        with self.assertRaises(ValidationError):
+            cognitive_core.SpeechSettingsIn(voice="not-a-device-voice")
+
+    def test_saved_speech_plan_uses_saved_profile_without_provider(self):
+        import sqlite3
+        from unittest.mock import patch
+
+        db = sqlite3.connect(":memory:")
+        db.row_factory = sqlite3.Row
+        principal = {"type": "service"}
+        with patch.object(cognitive_core, "connect", return_value=db):
+            cognitive_core.update_device_speech_settings(
+                cognitive_core.SpeechSettingsIn(
+                    voice="onyx", accent_mode="natural", speed=1.25,
+                    pitch=4, intensity=10, timbre=0, emotion="happy"
+                ),
+                principal,
+            )
+            result = cognitive_core.build_saved_device_speech_plan(
+                cognitive_core.SpeechPlanIn(text="Hello VERSAL!"),
+                principal,
+            )
+        self.assertEqual(result["plan"]["voice_preference"], "masculine")
+        self.assertEqual(result["plan"]["provider_calls"], 0)
+        self.assertTrue(result["plan"]["device_local_synthesis"])
+        self.assertEqual(result["settings_source"], "saved")
+        db.close()
+
+
 if __name__ == "__main__":
     unittest.main()
