@@ -777,3 +777,48 @@ jobs:
             "$base_url/v1/audio/speech" || true)"
           test "$cloud_code" = "403" || { echo "Expected cloud TTS to be locked with HTTP 403; got $cloud_code."; cat /tmp/versal-cloud-tts.json; exit 1; }
           echo "PASS: direct cloud TTS calls are rejected before reaching any paid provider."
+
+      - name: Verify authenticated learning governor status and live cycle
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          base_url="${VERSAL_API_URL%/}"
+          unauth_code="$(curl --silent --show-error -o /tmp/learning-governor-unauth.json -w "%{http_code}" "$base_url/v1/learning/governor/status" || true)"
+          test "$unauth_code" = "401" || { echo "Expected unauthenticated governor status to return HTTP 401; got $unauth_code."; cat /tmp/learning-governor-unauth.json; exit 1; }
+          status_json="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Accept: application/json" "$base_url/v1/learning/governor/status")"
+          printf '%s' "$status_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          assert p.get("engine") == "VERSAL SAFE LEARNING GOVERNOR", p
+          assert p.get("available") is True, p
+          assert p.get("local_regression_cycles") is True, p
+          assert p.get("automatic_observation_or_background_loop") is False, p
+          assert p.get("provider_calls") == 0, p
+          assert p.get("paid_services_enabled") is False, p
+          assert p.get("automatic_model_training") is False, p
+          assert p.get("automatic_code_changes") is False, p
+          assert p.get("automatic_promotion") is False, p
+          print("PASS: authenticated live learning governor status and safety boundaries.")
+          '
+          cycle_json="$(curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors --retry-delay 5 --retry-max-time 30             -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Content-Type: application/json"             --data '{"session_id":"versal-runtime-smoke-learning-governor"}'             "$base_url/v1/learning/governor/cycle")"
+          printf '%s' "$cycle_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          experiment = p.get("experiment") or {}
+          governor = p.get("governor") or {}
+          assert isinstance(experiment.get("passed"), int), experiment
+          assert isinstance(experiment.get("total"), int) and experiment["total"] > 0, experiment
+          assert 0 <= experiment["passed"] <= experiment["total"], experiment
+          assert governor.get("decision") in ("eligible_for_review", "hold_for_investigation"), governor
+          assert governor.get("automatic_promotion") is False, governor
+          assert governor.get("production_behavior_changed") is False, governor
+          assert governor.get("model_weights_changed") is False, governor
+          assert governor.get("source_code_changed") is False, governor
+          assert governor.get("provider_calls") == 0, governor
+          print("PASS: live learning governor cycle returned bounded regression results without promotion or production mutation.")
+          '
