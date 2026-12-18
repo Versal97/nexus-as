@@ -107,6 +107,24 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("nexus-pwa-v195", worker)
 
 
+    def test_free_device_speech_is_controlled_by_cognitive_core(self):
+        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
+        core = (ROOT / "backend" / "app" / "cognitive_core.py").read_text(encoding="utf-8")
+        worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+        self.assertIn('value="browser">На iPhone / Safari (бесплатно)', page)
+        self.assertIn("/v1/audio/speech/control", app)
+        self.assertIn("SpeechSynthesisUtterance", app)
+        self.assertIn("speechSynthesis.speak", app)
+        self.assertIn("speechSynthesis.cancel", app)
+        self.assertIn("/v1/audio/speech/control", main)
+        self.assertIn("build_speech_control_plan", main)
+        self.assertIn("device_local_synthesis", core)
+        self.assertIn("paid_api_required", core)
+        self.assertIn("app.js?v=157", page)
+        self.assertIn("./app.js?v=157", worker)
+
     def test_voice_playback_applies_pitch_timbre_and_dynamics_to_audio(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
         self.assertIn("voiceAudioSource.detune.value", app)
