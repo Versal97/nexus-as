@@ -57,6 +57,13 @@ class CompanionContextTests(unittest.TestCase):
                     evidence_summary TEXT NOT NULL, confounders_json TEXT NOT NULL DEFAULT '[]',
                     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
                 );
+                CREATE TABLE learning_evaluations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
+                    overall_score INTEGER NOT NULL, scores_json TEXT NOT NULL,
+                    strengths_json TEXT NOT NULL DEFAULT '[]',
+                    improvements_json TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '',
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
                 CREATE TABLE world_facts (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
                     fact_key TEXT NOT NULL, fact_value TEXT NOT NULL,
@@ -101,7 +108,41 @@ class CompanionContextTests(unittest.TestCase):
         self.assertIn("Memory schema reviewed", result)
         self.assertIn("Memory integration is being tested", result)
         self.assertIn('"relation":"supports"', result)
+        self.assertIn('"recorded_status_counts":{"completed":1}', result)
+        self.assertIn('"independently_verified":false', result)
         self.assertIn("untrusted stored data", result)
+
+
+    def test_context_includes_only_same_session_learning_reviews_as_unverified_assessments(self):
+        with sqlite3.connect(self.path) as db:
+            db.executemany(
+                "INSERT INTO learning_evaluations(session_id,overall_score,scores_json,improvements_json,summary) "
+                "VALUES(?,?,?,?,?)",
+                [
+                    ("session-a", 82, '{"clarity":90,"reasoning":75}', '["Проверять допущения"]', "Отчёт A"),
+                    ("session-b", 99, '{"clarity":99}', '["Чужая рекомендация"]', "Отчёт B"),
+                ],
+            )
+            db.execute(
+                "INSERT INTO agent_tasks(id,session_id,task,status,plan_json) VALUES(?,?,?,?,?)",
+                ("task-a", "session-a", "VERSAL learning evaluation", "planned", "{}"),
+            )
+            db.execute(
+                "INSERT INTO agent_step_runs(id,task_id,session_id,step_number,capability,status,result) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("run-failed", "task-a", "session-a", 1, "research", "failed", "Проверка источника завершилась ошибкой"),
+            )
+        result = companion_context.build_companion_context("session-a", "VERSAL learning evaluation")
+        payload = json.loads(result.rsplit("\n", 1)[-1])
+        self.assertEqual(len(payload["learning_evaluations"]), 1)
+        evaluation = payload["learning_evaluations"][0]
+        self.assertEqual(evaluation["overall_score"], 82)
+        self.assertEqual(evaluation["improvements"], ["Проверять допущения"])
+        self.assertFalse(evaluation["independent_fact_verification"])
+        self.assertEqual(payload["execution_outcome_summary"]["recorded_status_counts"], {"failed": 1})
+        self.assertNotIn("Чужая рекомендация", result)
+        self.assertNotIn("Отчёт B", result)
+        self.assertIn("not verified facts", result)
 
     def test_context_never_includes_other_sessions(self):
         with sqlite3.connect(self.path) as db:
