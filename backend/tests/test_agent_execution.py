@@ -2,7 +2,7 @@ import unittest
 
 from backend.app.agent_execution import (
     final_task_status, select_executable_steps, workspace_path_for_step,
-    completed_step_records,
+    completed_step_records, coding_steps_requiring_execution,
     assess_execution_evidence, summarize_verification, effective_step_status,
 )
 
@@ -33,6 +33,25 @@ class AgentExecutionLoopTests(unittest.TestCase):
             1: {"run_id": "run-1"},
             2: {"run_id": "run-2"},
         })
+
+    def test_retry_does_not_create_workspace_when_all_coding_steps_completed(self):
+        coding_steps = [
+            {"number": 1, "capability": "coding"},
+            {"number": 2, "capability": "coding"},
+        ]
+        completed = {1: {"run_id": "run-1"}, 2: {"run_id": "run-2"}}
+        self.assertEqual(coding_steps_requiring_execution(coding_steps, completed), [])
+
+    def test_retry_creates_workspace_for_remaining_coding_step(self):
+        coding_steps = [
+            {"number": 1, "capability": "coding"},
+            {"number": 2, "capability": "coding"},
+        ]
+        completed = {1: {"run_id": "run-1"}}
+        self.assertEqual(
+            coding_steps_requiring_execution(coding_steps, completed),
+            [{"number": 2, "capability": "coding"}],
+        )
 
     def test_task_ledger_closes_only_after_terminal_execution(self):
         self.assertEqual(final_task_status(2, 2, 0), "completed")
