@@ -33,6 +33,7 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         app.include_router(intelligence_router)
         paths = set(app.openapi()["paths"])
         self.assertIn("/v1/intelligence/open-ended/status", paths)
+        self.assertIn("/v1/intelligence/open-ended/progress", paths)
         self.assertIn("/v1/intelligence/open-ended/cycle", paths)
         self.assertIn("/v1/intelligence/open-ended/cycle/{cycle_id}/results", paths)
         self.assertIn("/v1/intelligence/open-ended/history", paths)
@@ -59,6 +60,30 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertEqual(second["frontier"][-1]["dimension"], "emergent_gap")
         self.assertFalse(second["code_executed"])
         self.assertFalse(second["production_changed"])
+
+    def test_progress_report_tracks_measured_improvement_and_session_isolation(self):
+        scores = [0.2, 0.35, 0.7, 0.85]
+        for score in scores:
+            cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="progress-owner"))
+            task = next(item for item in cycle["frontier"] if item["dimension"] == "reasoning")
+            engine.record_open_ended_results(
+                cycle["cycle_id"],
+                engine.OpenEndedResultsIn(session_id="progress-owner", results=[{
+                    "task_id": task["task_id"],
+                    "passed": score >= 0.5,
+                    "score": score,
+                    "evidence": "Повторяемый контрольный набор",
+                }]),
+            )
+        progress = engine.build_open_ended_progress("progress-owner")
+        reasoning = progress["dimensions"]["reasoning"]
+        self.assertEqual(reasoning["scored_count"], 4)
+        self.assertEqual(reasoning["trend"], "improving")
+        self.assertAlmostEqual(reasoning["mean_score"], 0.525)
+        self.assertIn("reasoning", progress["improving_dimensions"])
+        isolated = engine.build_open_ended_progress("other-session")
+        self.assertEqual(isolated["benchmark_results_count"], 0)
+        self.assertEqual(isolated["overall_mean_score"], None)
 
     def test_observed_gaps_normalize_tabs_newlines_and_repeated_whitespace(self):
         normalized = engine._clean_gap("  пробел\tмежду\nсловами   и   ещё  ")

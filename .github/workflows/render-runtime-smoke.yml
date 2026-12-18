@@ -979,3 +979,16 @@ jobs:
           assert p.get("count", 0) >= 1, p
           print("PASS: open-ended cycle history is persisted.")
           '
+          progress_json="$(curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            "$base_url/v1/intelligence/open-ended/progress?session_id=versal-runtime-smoke-open-ended")"
+          printf '%s' "$progress_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          assert p.get("session_id") == "versal-runtime-smoke-open-ended", p
+          assert isinstance(p.get("benchmark_results_count"), int), p
+          assert isinstance(p.get("dimensions"), dict) and len(p["dimensions"]) == 7, p
+          assert isinstance(p.get("improving_dimensions"), list), p
+          assert isinstance(p.get("regressing_dimensions"), list), p
+          print("PASS: live longitudinal capability progress report and seven-dimension metrics.")
+          '

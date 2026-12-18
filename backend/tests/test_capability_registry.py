@@ -51,6 +51,7 @@ class CapabilityRegistryTests(unittest.TestCase):
     def test_open_ended_intelligence_growth_routes_are_registered(self):
         paths = [
             "/v1/intelligence/open-ended/status",
+            "/v1/intelligence/open-ended/progress",
             "/v1/intelligence/open-ended/cycle",
             "/v1/intelligence/open-ended/cycle/{cycle_id}/results",
             "/v1/intelligence/open-ended/history",
@@ -62,6 +63,8 @@ class CapabilityRegistryTests(unittest.TestCase):
         )
         self.assertEqual(item["status"], "available")
         self.assertEqual(item["missing_endpoints"], [])
+        self.assertIn("/v1/intelligence/open-ended/progress", item["registered_endpoints"])
+        self.assertIn("/v1/intelligence/open-ended/progress", item["endpoints"])
         self.assertEqual(item["verification"]["route_registration"], "passed")
 
     def test_scientific_experiment_history_routes_are_registered(self):

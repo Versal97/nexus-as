@@ -317,6 +317,7 @@ CAPABILITY_DEFINITIONS = [
             "/v1/intelligence/open-ended/cycle/{cycle_id}/results",
             "/v1/intelligence/open-ended/history",
         ],
+        "optional_endpoints": ["/v1/intelligence/open-ended/progress"],
         "tests": ["backend/tests/test_open_ended_intelligence.py"],
         "execution": "Повторяемые сессионные циклы создают новые пакеты проверок семи измерений способностей и сохраняют фактические результаты; общего лимита циклов нет.",
         "conditions": [
@@ -357,9 +358,11 @@ def build_capability_registry(routes, checked_at=None, ci_status=None, provider_
     timestamp = checked_at or datetime.now(timezone.utc).isoformat()
     items = []
     for definition in CAPABILITY_DEFINITIONS:
-        endpoints = list(definition["endpoints"])
+        required_endpoints = list(definition["endpoints"])
+        optional_endpoints = list(definition.get("optional_endpoints", []))
+        endpoints = required_endpoints + optional_endpoints
         present = [path for path in endpoints if path in registered]
-        missing = [path for path in endpoints if path not in registered]
+        missing = [path for path in required_endpoints if path not in registered]
         planned = definition["status"] == "planned"
         if planned:
             status = "planned"
@@ -405,7 +408,7 @@ def build_capability_registry(routes, checked_at=None, ci_status=None, provider_
             "last_checked_at": timestamp,
             "last_successful_test_at": last_success.get("updated_at"),
             "verification": {
-                "route_registration": "passed" if endpoints and not missing else ("partial" if present else "not_registered"),
+                "route_registration": "passed" if required_endpoints and not missing else ("partial" if present else "not_registered"),
                 "automated_test_result": latest_result if ci_status.get("state") == "available" else "not_reported_by_runtime",
             },
             "conditions": list(definition["conditions"]),

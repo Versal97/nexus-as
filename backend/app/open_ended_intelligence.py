@@ -167,6 +167,97 @@ def _build_frontier(objective: str, observed_gaps: list[str], cycle_number: int)
     return tasks
 
 
+def build_open_ended_progress(session_id: str = "default") -> dict:
+    """Summarize measured benchmark evidence over time without claiming AGI."""
+    init_open_ended_db()
+    with connect() as db:
+        rows = db.execute(
+            "SELECT cycle_number, report_json, results_json FROM open_ended_intelligence_cycles "
+            "WHERE session_id = ? ORDER BY cycle_number ASC",
+            (session_id,),
+        ).fetchall()
+
+    observations = {dimension: [] for dimension in DIMENSIONS}
+    total_results = 0
+    evidence_count = 0
+    for row in rows:
+        report = json.loads(row["report_json"])
+        task_dimensions = {
+            task["task_id"]: task.get("dimension")
+            for task in report.get("frontier", [])
+        }
+        for result in json.loads(row["results_json"] or "[]"):
+            dimension = task_dimensions.get(result.get("task_id"))
+            if dimension not in observations:
+                continue
+            total_results += 1
+            evidence_count += bool(str(result.get("evidence") or "").strip())
+            observations[dimension].append({
+                "cycle": int(row["cycle_number"]),
+                "passed": bool(result["passed"]),
+                "score": result.get("score"),
+                "has_evidence": bool(str(result.get("evidence") or "").strip()),
+            })
+
+    dimensions = {}
+    for dimension, items in observations.items():
+        scored = [item for item in items if item["score"] is not None]
+        scores = [float(item["score"]) for item in scored]
+        mean_score = round(sum(scores) / len(scores), 4) if scores else None
+        trend = "insufficient_data"
+        delta = None
+        # Compare equally sized earlier and later windows; never infer a trend from one point.
+        if len(scores) >= 4:
+            midpoint = len(scores) // 2
+            earlier = scores[:midpoint]
+            later = scores[midpoint:]
+            earlier_mean = sum(earlier) / len(earlier)
+            later_mean = sum(later) / len(later)
+            delta = round(later_mean - earlier_mean, 4)
+            if delta >= 0.05:
+                trend = "improving"
+            elif delta <= -0.05:
+                trend = "regressing"
+            else:
+                trend = "stable"
+        dimensions[dimension] = {
+            "name": DIMENSIONS[dimension]["name"],
+            "benchmark_count": len(items),
+            "scored_count": len(scored),
+            "passed_count": sum(1 for item in items if item["passed"]),
+            "pass_rate": round(sum(1 for item in items if item["passed"]) / len(items), 4) if items else None,
+            "mean_score": mean_score,
+            "trend": trend,
+            "score_delta_earlier_vs_later": delta,
+            "evidence_count": sum(1 for item in items if item["has_evidence"]),
+            "latest_cycle": items[-1]["cycle"] if items else None,
+        }
+
+    scored_dimensions = [item["mean_score"] for item in dimensions.values() if item["mean_score"] is not None]
+    regressions = [key for key, item in dimensions.items() if item["trend"] == "regressing"]
+    improvements = [key for key, item in dimensions.items() if item["trend"] == "improving"]
+    return {
+        "session_id": session_id,
+        "cycles_with_data": len(rows),
+        "benchmark_results_count": total_results,
+        "evidence_count": evidence_count,
+        "overall_mean_score": round(sum(scored_dimensions) / len(scored_dimensions), 4) if scored_dimensions else None,
+        "improving_dimensions": improvements,
+        "regressing_dimensions": regressions,
+        "dimensions": dimensions,
+        "interpretation": (
+            "Показатели описывают только представленные результаты бенчмарков. "
+            "Тренд вычисляется при наличии минимум четырёх оценённых наблюдений на измерение "
+            "и не является доказательством общего или неограниченного интеллекта."
+        ),
+    }
+
+
+@router.get("/progress", dependencies=[Depends(auth)])
+def open_ended_progress(session_id: str = Query(default="default", min_length=1, max_length=128)):
+    return build_open_ended_progress(session_id)
+
+
 def build_open_ended_status(session_id: str = "default") -> dict:
     with connect() as db:
         row = db.execute(
