@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from backend.app import learning_governor as governor
+from backend.app import learning_evaluation as governor
 
 
 class LearningGovernorTests(unittest.TestCase):
