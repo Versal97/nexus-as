@@ -36,8 +36,7 @@ class CampaignTests(unittest.TestCase):
             with patch("versal_training_campaign.subprocess.run") as run:
                 self.assertEqual(run_campaign(args), 0)
                 run.assert_not_called()
-            state = json.loads((Path(tmp) / "campaign" / "campaign-state.json").read_text())
-            self.assertEqual(state["cycles"], [])
+            self.assertFalse((Path(tmp) / "campaign" / "campaign-state.json").exists())
 
     def test_lock_prevents_concurrent_campaigns(self):
         with tempfile.TemporaryDirectory() as tmp:
