@@ -1,0 +1,313 @@
+"""Open-ended, evidence-led capability growth loop for VERSAL.
+
+This is an engineering framework for repeated improvement experiments, not proof
+of AGI, consciousness, or unbounded intelligence. Cycles have no configured total
+count, while each individual run is deliberately bounded. No model weights, source
+code, memory, or production behavior are changed by this module.
+"""
+import json
+import re
+import uuid
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from .db import connect
+from .security import auth
+from .capability_registry import CAPABILITY_DEFINITIONS
+
+router = APIRouter(prefix="/v1/intelligence/open-ended", tags=["open-ended-intelligence"])
+
+DIMENSIONS = {
+    "reasoning": {
+        "name": "Многошаговое рассуждение",
+        "goal": "Решать новые задачи с явными допущениями и проверяемыми выводами.",
+        "test": "Сформулировать решение, промежуточные шаги, допущения и независимую проверку.",
+    },
+    "transfer": {
+        "name": "Перенос знаний",
+        "goal": "Применять освоенный принцип к задаче из другой предметной области.",
+        "test": "Решить новую задачу с изменённым контекстом, сохранив применимый принцип.",
+    },
+    "calibration": {
+        "name": "Калибровка уверенности",
+        "goal": "Различать подтверждённое, вероятное и неизвестное.",
+        "test": "Для каждого ключевого утверждения указать доказательство, уверенность и способ опровержения.",
+    },
+    "planning": {
+        "name": "Планирование и декомпозиция",
+        "goal": "Строить планы с зависимостями, рисками и критериями завершения.",
+        "test": "Разложить новую цель на проверяемые этапы и обработать возможный сбой.",
+    },
+    "memory": {
+        "name": "Извлечение и применение памяти",
+        "goal": "Проверять точность сохранения и повторного применения разрешённого контекста.",
+        "test": "Воспроизвести только явно сохранённые факты и обозначить отсутствующие сведения.",
+    },
+    "tool_reliability": {
+        "name": "Надёжность инструментов",
+        "goal": "Выбирать подходящий инструмент, проверять результат и безопасно обрабатывать отказ.",
+        "test": "Выполнить тестовую операцию, проверить результат и показать безопасное поведение при ошибке.",
+    },
+    "learning_efficiency": {
+        "name": "Эффективность обучения",
+        "goal": "Проверять, улучшается ли результат на новых задачах без ухудшения старых.",
+        "test": "Сравнить baseline и candidate на одинаковых и новых тестах; сообщить регрессии.",
+    },
+}
+
+MAX_GAPS = 12
+MAX_TASKS_PER_CYCLE = 8
+
+
+class OpenEndedCycleIn(BaseModel):
+    session_id: str = Field(default="default", min_length=1, max_length=128)
+    objective: str = Field(
+        default="Расширять проверяемые способности VERSAL AI",
+        min_length=3,
+        max_length=800,
+    )
+    observed_gaps: list[str] = Field(default_factory=list, max_length=MAX_GAPS)
+
+
+class BenchmarkResultItem(BaseModel):
+    task_id: str = Field(min_length=1, max_length=80)
+    passed: bool
+    score: float | None = Field(default=None, ge=0, le=1)
+    evidence: str = Field(default="", max_length=500)
+
+
+class OpenEndedResultsIn(BaseModel):
+    session_id: str = Field(default="default", min_length=1, max_length=128)
+    results: list[BenchmarkResultItem] = Field(min_length=1, max_length=MAX_TASKS_PER_CYCLE)
+
+
+def init_open_ended_db():
+    with connect() as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS open_ended_intelligence_cycles (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL,
+                cycle_number INTEGER NOT NULL,
+                objective TEXT NOT NULL,
+                report_json TEXT NOT NULL,
+                results_json TEXT NOT NULL DEFAULT '[]',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS open_ended_cycles_session "
+            "ON open_ended_intelligence_cycles(session_id, cycle_number)"
+        )
+
+
+def _clean_gap(value: str) -> str:
+    value = re.sub(r"\\s+", " ", str(value or "")).strip()
+    return value[:240]
+
+
+def _build_frontier(objective: str, observed_gaps: list[str], cycle_number: int) -> list[dict]:
+    """Create a fresh, finite work packet for an indefinitely repeatable cycle."""
+    available = [
+        item for item in CAPABILITY_DEFINITIONS
+        if item.get("status") in {"available", "partial"}
+    ]
+    capability_ids = {item.get("id") for item in available}
+    dimensions = list(DIMENSIONS)
+    # Rotate the starting point so later cycles revisit skills with new combinations.
+    offset = (cycle_number - 1) % len(dimensions)
+    ordered = dimensions[offset:] + dimensions[:offset]
+    gaps = [_clean_gap(item) for item in observed_gaps if _clean_gap(item)]
+    tasks = []
+    for index, dimension in enumerate(ordered[:MAX_TASKS_PER_CYCLE]):
+        definition = DIMENSIONS[dimension]
+        related = available[index % len(available)] if available else None
+        tasks.append({
+            "task_id": f"c{cycle_number}-{dimension}",
+            "dimension": dimension,
+            "title": definition["name"],
+            "goal": definition["goal"],
+            "benchmark": definition["test"],
+            "related_capability": related.get("id") if related else None,
+            "capability_status": related.get("status") if related else "not_registered",
+            "objective": objective[:240],
+            "gap_to_probe": gaps[index % len(gaps)] if gaps else None,
+            "acceptance": [
+                "Результат воспроизводим и имеет проверяемые критерии.",
+                "Неизвестное не выдаётся за установленный факт.",
+                "Сравнение выполнено на baseline и candidate без подмены тестов.",
+            ],
+            "status": "proposed_benchmark",
+        })
+    return tasks
+
+
+def build_open_ended_status(session_id: str = "default") -> dict:
+    with connect() as db:
+        row = db.execute(
+            "SELECT COUNT(*) AS cycles, MAX(cycle_number) AS latest "
+            "FROM open_ended_intelligence_cycles WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()
+        result_count = db.execute(
+            "SELECT COUNT(*) AS total FROM open_ended_intelligence_cycles "
+            "WHERE session_id = ? AND results_json != '[]'",
+            (session_id,),
+        ).fetchone()
+    return {
+        "engine": "VERSAL OPEN-ENDED CAPABILITY GROWTH",
+        "version": "1.0.0",
+        "session_id": session_id,
+        "cycles_completed": int(row["cycles"] or 0),
+        "latest_cycle": int(row["latest"] or 0),
+        "cycles_with_benchmark_results": int(result_count["total"] or 0),
+        "dimensions": [
+            {"id": key, "name": value["name"]}
+            for key, value in DIMENSIONS.items()
+        ],
+        "development_model": "repeatable_evidence_led_cycles",
+        "fixed_total_cycle_limit": None,
+        "max_tasks_per_cycle": MAX_TASKS_PER_CYCLE,
+        "claims": {
+            "general_intelligence_proven": False,
+            "unbounded_intelligence_proven": False,
+            "consciousness_proven": False,
+            "capability_growth_can_be_tested": True,
+        },
+        "autonomy": {
+            "automatic_code_execution": False,
+            "automatic_source_changes": False,
+            "automatic_model_weight_training": False,
+            "automatic_production_promotion": False,
+            "provider_calls": 0,
+            "paid_services_required": False,
+            "human_review_required_for_changes": True,
+        },
+        "note": (
+            "Нет заданного общего количества циклов, но каждый запуск ограничен. "
+            "Планирование экспериментов само по себе не является измеренным ростом интеллекта."
+        ),
+    }
+
+
+@router.get("/status", dependencies=[Depends(auth)])
+def open_ended_status(session_id: str = Query(default="default", min_length=1, max_length=128)):
+    return build_open_ended_status(session_id)
+
+
+@router.post("/cycle", dependencies=[Depends(auth)])
+def create_open_ended_cycle(body: OpenEndedCycleIn):
+    with connect() as db:
+        row = db.execute(
+            "SELECT COALESCE(MAX(cycle_number), 0) AS latest "
+            "FROM open_ended_intelligence_cycles WHERE session_id = ?",
+            (body.session_id,),
+        ).fetchone()
+        cycle_number = int(row["latest"] or 0) + 1
+        cycle_id = str(uuid.uuid4())
+        now = datetime.now(timezone.utc).isoformat()
+        tasks = _build_frontier(body.objective, body.observed_gaps, cycle_number)
+        report = {
+            "cycle_id": cycle_id,
+            "cycle_number": cycle_number,
+            "objective": body.objective,
+            "frontier": tasks,
+            "frontier_size": len(tasks),
+            "observed_gaps": [_clean_gap(item) for item in body.observed_gaps if _clean_gap(item)],
+            "new_capabilities_created": False,
+            "benchmark_results_recorded": False,
+            "interpretation": "Это пакет будущих проверок, а не доказательство улучшения.",
+        }
+        db.execute(
+            "INSERT INTO open_ended_intelligence_cycles "
+            "(id, session_id, cycle_number, objective, report_json, results_json, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, '[]', ?, ?)",
+            (cycle_id, body.session_id, cycle_number, body.objective,
+             json.dumps(report, ensure_ascii=False), now, now),
+        )
+    return {
+        "status": "frontier_created",
+        **report,
+        "provider_calls": 0,
+        "code_executed": False,
+        "memory_changed": False,
+        "model_weights_changed": False,
+        "production_changed": False,
+        "next_step": "Запустить независимые тесты и записать их фактические результаты через /results.",
+    }
+
+
+@router.post("/cycle/{cycle_id}/results", dependencies=[Depends(auth)])
+def record_open_ended_results(cycle_id: str, body: OpenEndedResultsIn):
+    with connect() as db:
+        row = db.execute(
+            "SELECT report_json, results_json FROM open_ended_intelligence_cycles "
+            "WHERE id = ? AND session_id = ?",
+            (cycle_id, body.session_id),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(404, "Цикл не найден в этой сессии.")
+        report = json.loads(row["report_json"])
+        allowed = {item["task_id"] for item in report.get("frontier", [])}
+        submitted = [item.model_dump() for item in body.results]
+        if len({item["task_id"] for item in submitted}) != len(submitted):
+            raise HTTPException(400, "Повторяющиеся task_id в одном наборе результатов.")
+        unknown = sorted({item["task_id"] for item in submitted} - allowed)
+        if unknown:
+            raise HTTPException(400, "Результат содержит неизвестные task_id.")
+        existing = json.loads(row["results_json"] or "[]")
+        merged = {item["task_id"]: item for item in existing}
+        for item in submitted:
+            merged[item["task_id"]] = item
+        values = list(merged.values())
+        now = datetime.now(timezone.utc).isoformat()
+        db.execute(
+            "UPDATE open_ended_intelligence_cycles SET results_json = ?, updated_at = ? "
+            "WHERE id = ? AND session_id = ?",
+            (json.dumps(values, ensure_ascii=False), now, cycle_id, body.session_id),
+        )
+    passed = sum(1 for item in values if item["passed"])
+    scored = [item["score"] for item in values if item["score"] is not None]
+    return {
+        "cycle_id": cycle_id,
+        "results_recorded": len(submitted),
+        "total_recorded_for_cycle": len(values),
+        "passed": passed,
+        "failed": len(values) - passed,
+        "mean_score_of_scored_items": round(sum(scored) / len(scored), 4) if scored else None,
+        "score_scope": "only submitted benchmark items; not a general-intelligence score",
+        "evidence_supplied": sum(1 for item in values if item["evidence"].strip()),
+        "automatic_skill_unlock": False,
+        "automatic_model_training": False,
+        "production_changed": False,
+    }
+
+
+@router.get("/history", dependencies=[Depends(auth)])
+def open_ended_history(
+    session_id: str = Query(default="default", min_length=1, max_length=128),
+    limit: int = Query(default=10, ge=1, le=50),
+):
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id, cycle_number, objective, report_json, results_json, created_at, updated_at "
+            "FROM open_ended_intelligence_cycles WHERE session_id = ? "
+            "ORDER BY cycle_number DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+    items = []
+    for row in rows:
+        report = json.loads(row["report_json"])
+        results = json.loads(row["results_json"] or "[]")
+        items.append({
+            "cycle_id": row["id"],
+            "cycle_number": row["cycle_number"],
+            "objective": row["objective"],
+            "frontier_size": report.get("frontier_size", 0),
+            "results_recorded": len(results),
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        })
+    return {"items": items, "count": len(items)}
