@@ -63,7 +63,6 @@ from .training_data import router as training_data_router, init_training_data_db
 from .meta_learning import router as meta_learning_router, init_meta_learning_db
 from .knowledge_auditor import router as knowledge_auditor_router, init_knowledge_auditor_db
 from .advanced_intelligence import router as advanced_intelligence_router
-from .million_idea_learning import router as million_idea_learning_router
 from .cognitive_council import router as cognitive_council_router
 from .model_hub import router as model_hub_router
 from .omni_intelligence import router as omni_intelligence_router
@@ -213,7 +212,6 @@ app.include_router(training_data_router)
 app.include_router(meta_learning_router)
 app.include_router(knowledge_auditor_router)
 app.include_router(advanced_intelligence_router)
-app.include_router(million_idea_learning_router)
 app.include_router(cognitive_core_router)
 app.include_router(intelligence_hub_router)
 app.include_router(consciousness_router)
