@@ -1503,6 +1503,73 @@ async function send(){
                   if(result.project?.id)lines.push('Рабочее пространство проекта: '+result.project.id);
                   lines.push('Итог: выполнено '+(result.executed||0)+', ошибок '+(result.failed||0)+', заблокировано '+(result.blocked||0)+'.');
                   output.textContent=lines.join('\\n\\n');
+                  // Offer one explicit recovery cycle after a failed execution.
+                  // Recovery only creates a new plan; the user must press Execute.
+                  if((result.failed||0)>0 && !planData.plan?.recovery_of){
+                    const recover=document.createElement('button');
+                    recover.type='button';
+                    recover.className='send';
+                    recover.textContent='Найти другой способ и составить план восстановления';
+                    recover.style.marginTop='8px';
+                    const recoveryOutput=document.createElement('div');
+                    recoveryOutput.className='plan-step-result';
+                    recoveryOutput.style.whiteSpace='pre-wrap';
+                    recoveryOutput.style.marginTop='8px';
+                    recover.addEventListener('click',async()=>{
+                      recover.disabled=true;
+                      recoveryOutput.textContent='VERSAL анализирует ошибки и ищет альтернативный способ…';
+                      try{
+                        const recoveryResponse=await fetch(server+'/v1/agent/recover',{
+                          method:'POST',
+                          headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'},
+                          body:JSON.stringify({task_id:planData.task_id,session_id:requestSession}),
+                          signal:controller.signal
+                        });
+                        const recovery=await responseJson(recoveryResponse);
+                        const recoveryPlan=recovery.plan||{};
+                        const recoveryLines=[recoveryPlan.title||'План восстановления',recoveryPlan.summary||'',
+                          ...(recoveryPlan.steps||[]).map(step=>step.number+'. '+step.description+(step.deliverable?' — результат: '+step.deliverable:'')),
+                          ...(recoveryPlan.risks||[]).map(risk=>'Ограничение: '+risk),
+                          'Завершённые шаги сохранены: '+(recovery.completed_steps_preserved||[]).join(', '),
+                          'Новый план создан; выполнение ещё не начато.'].filter(Boolean);
+                        recoveryOutput.textContent=recoveryLines.join('\\n');
+                        if(recovery.task_id){
+                          const executeRecovery=document.createElement('button');
+                          executeRecovery.type='button';
+                          executeRecovery.className='send';
+                          executeRecovery.textContent='Выполнить доступные шаги нового плана';
+                          executeRecovery.style.marginTop='8px';
+                          executeRecovery.addEventListener('click',async()=>{
+                            executeRecovery.disabled=true;
+                            recoveryOutput.textContent+='\\n\\nВыполняю доступные шаги нового плана…';
+                            try{
+                              const retryResponse=await fetch(server+'/v1/agent/execute-plan',{
+                                method:'POST',
+                                headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'},
+                                body:JSON.stringify({task_id:recovery.task_id,session_id:requestSession}),
+                                signal:controller.signal
+                              });
+                              const retry=await responseJson(retryResponse);
+                              const retryLines=(retry.results||[]).map(item=>'Шаг '+item.step_number+' ['+item.status+']: '+String(
+                                typeof item.result==='string'?item.result:item.result?.note||item.result?.file?.path||item.reason||item.status
+                              ).slice(0,1200));
+                              retryLines.push('Итог восстановления: выполнено '+(retry.executed||0)+', ошибок '+(retry.failed||0)+', заблокировано '+(retry.blocked||0)+'.');
+                              recoveryOutput.textContent+='\\n\\n'+retryLines.join('\\n\\n');
+                              executeRecovery.remove();
+                            }catch(retryError){
+                              recoveryOutput.textContent+='\\nНе удалось выполнить новый план: '+(retryError.message||'ошибка сервера');
+                              executeRecovery.disabled=false;
+                            }
+                          });
+                          recoveryOutput.append(document.createElement('br'),executeRecovery);
+                        }
+                      }catch(recoveryError){
+                        recoveryOutput.textContent='Не удалось создать план восстановления: '+(recoveryError.message||'ошибка сервера');
+                        recover.disabled=false;
+                      }
+                    });
+                    output.append(document.createElement('br'),recover,recoveryOutput);
+                  }
                 }catch(error){
                   if(error.name==='AbortError')output.textContent='Выполнение отменено.';
                   else output.textContent='Не удалось выполнить задачу: '+(error.message||'ошибка сервера');
