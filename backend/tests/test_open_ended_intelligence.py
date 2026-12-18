@@ -39,6 +39,9 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertIn("/v1/intelligence/open-ended/schedule-next-cycle", paths)
         self.assertIn("/v1/intelligence/open-ended/diagnostics", paths)
         self.assertIn("/v1/intelligence/open-ended/next-hypothesis", paths)
+        self.assertIn("/v1/intelligence/open-ended/hypotheses/record", paths)
+        self.assertIn("/v1/intelligence/open-ended/hypotheses/history", paths)
+        self.assertIn("/v1/intelligence/open-ended/hypotheses/{hypothesis_id}/decision", paths)
         self.assertIn("/v1/intelligence/open-ended/evaluate-candidate", paths)
         self.assertIn("/v1/intelligence/open-ended/candidate-evaluations", paths)
         self.assertIn("/v1/intelligence/open-ended/cycle", paths)
@@ -337,6 +340,78 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertFalse(result["automatic_skill_unlock"])
         self.assertFalse(result["automatic_model_training"])
 
+
+    def test_hypothesis_history_persists_human_decisions_and_is_session_scoped(self):
+        cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="hyp-owner"))
+        task = next(item for item in cycle["frontier"] if item["dimension"] == "reasoning")
+        engine.record_open_ended_results(
+            cycle["cycle_id"],
+            engine.OpenEndedResultsIn(session_id="hyp-owner", results=[{
+                "task_id": task["task_id"], "passed": False, "score": 0.1,
+                "evidence": "Проверяемый сбой reasoning",
+            }]),
+        )
+        saved = engine.record_open_ended_hypothesis("hyp-owner")
+        self.assertEqual(saved["decision"], "pending")
+        self.assertTrue(saved["hypothesis_id"])
+        self.assertEqual(engine.list_open_ended_hypotheses("other-session")["count"], 0)
+        decision = engine.decide_open_ended_hypothesis(
+            saved["hypothesis_id"],
+            engine.HypothesisDecisionIn(
+                session_id="hyp-owner",
+                decision="rejected",
+                evidence="Независимый holdout не подтвердил повторяемость гипотезы.",
+            ),
+        )
+        self.assertEqual(decision["decision"], "rejected")
+        self.assertFalse(decision["model_trained"])
+        history = engine.list_open_ended_hypotheses("hyp-owner")
+        self.assertEqual(history["count"], 1)
+        self.assertEqual(history["items"][0]["decision"], "rejected")
+        with self.assertRaises(HTTPException) as duplicate:
+            engine.decide_open_ended_hypothesis(
+                saved["hypothesis_id"],
+                engine.HypothesisDecisionIn(
+                    session_id="hyp-owner", decision="supported",
+                    evidence="Повторное решение не должно перезаписать первое.",
+                ),
+            )
+        self.assertEqual(duplicate.exception.status_code, 409)
+
+    def test_hypothesis_history_rejects_cross_session_access_and_invalid_decisions(self):
+        cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="hyp-private"))
+        task = next(item for item in cycle["frontier"] if item["dimension"] == "reasoning")
+        engine.record_open_ended_results(
+            cycle["cycle_id"],
+            engine.OpenEndedResultsIn(session_id="hyp-private", results=[{
+                "task_id": task["task_id"], "passed": False, "score": 0.1,
+                "evidence": "Частное наблюдение",
+            }]),
+        )
+        saved = engine.record_open_ended_hypothesis("hyp-private")
+        with self.assertRaises(HTTPException) as private:
+            engine.decide_open_ended_hypothesis(
+                saved["hypothesis_id"],
+                engine.HypothesisDecisionIn(
+                    session_id="another-session", decision="supported",
+                    evidence="Это решение из другой сессии и должно быть запрещено.",
+                ),
+            )
+        self.assertEqual(private.exception.status_code, 404)
+        with self.assertRaises(HTTPException) as invalid:
+            engine.decide_open_ended_hypothesis(
+                saved["hypothesis_id"],
+                engine.HypothesisDecisionIn(
+                    session_id="hyp-private", decision="guess",
+                    evidence="Невалидное значение решения должно быть запрещено.",
+                ),
+            )
+        self.assertEqual(invalid.exception.status_code, 400)
+
+    def test_hypothesis_record_requires_evidence(self):
+        with self.assertRaises(HTTPException) as error:
+            engine.record_open_ended_hypothesis("hyp-empty")
+        self.assertEqual(error.exception.status_code, 409)
 
     def test_diagnostics_detect_repeated_failures_and_score_pass_mismatch(self):
         for index, (passed, score) in enumerate([(False, 0.2), (False, 0.25), (True, 0.3)]):
