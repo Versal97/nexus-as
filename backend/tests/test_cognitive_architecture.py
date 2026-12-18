@@ -1,0 +1,50 @@
+import unittest
+
+from backend.app.cognitive_architecture import CORES, architecture_status, coordinate_task
+
+
+class CognitiveArchitectureTests(unittest.TestCase):
+    def test_registry_contains_exactly_25_unique_domains(self):
+        self.assertEqual(len(CORES), 25)
+        self.assertEqual([core["id"] for core in CORES], list(range(1, 26)))
+        self.assertEqual(len({core["key"] for core in CORES}), 25)
+
+    def test_status_counts_cover_all_domains(self):
+        result = architecture_status()
+        self.assertEqual(result["domain_count"], 25)
+        self.assertEqual(sum(result["status_counts"].values()), 25)
+        self.assertFalse(result["coordination"]["tool_execution"])
+        self.assertEqual(result["coordination"]["provider_calls"], 0)
+
+    def test_router_selects_relevant_domains_and_mandatory_safety(self):
+        result = coordinate_task("Изучи память, знания и разработку кода, найди ошибки и проверь безопасность.")
+        keys = {item["key"] for item in result["selected_cores"]}
+        self.assertIn("memory_knowledge", keys)
+        self.assertIn("software_engineering", keys)
+        self.assertIn("safety", keys)
+        self.assertIn("governance", keys)
+        self.assertLessEqual(len(result["selected_cores"]), 8)
+        self.assertFalse(result["execution_performed"])
+        self.assertEqual(result["provider_calls"], 0)
+
+    def test_unknown_task_falls_back_to_foundation_and_safety(self):
+        result = coordinate_task("qzxv blorp")
+        self.assertEqual(result["selected_cores"][0]["key"], "foundational_intelligence")
+        self.assertIn("safety", {item["key"] for item in result["selected_cores"]})
+
+    def test_router_rejects_empty_non_string_and_oversized_input(self):
+        for value in ("", "  ", None, 4, "x" * 8001):
+            with self.subTest(value_type=type(value).__name__):
+                with self.assertRaises(ValueError):
+                    coordinate_task(value)
+
+    def test_unimplemented_domains_are_not_mislabeled_as_ready(self):
+        result = architecture_status()
+        by_key = {core["key"]: core for core in result["cores"]}
+        self.assertEqual(by_key["mathematics"]["status"], "planned")
+        self.assertEqual(by_key["creativity"]["status"], "planned")
+        self.assertFalse(any(core["independent_model"] for core in result["cores"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
