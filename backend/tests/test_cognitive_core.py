@@ -16,6 +16,7 @@ class CognitiveCoreTests(unittest.TestCase):
             ["perceive", "understand", "anticipate", "act", "empathize"],
         )
         self.assertTrue(status["integrated_into_chat"])
+        self.assertTrue(status["capabilities"]["adaptive_device_speech_control"])
         self.assertFalse(status["limitations"]["consciousness_or_subjective_feelings"])
         self.assertFalse(status["limitations"]["physical_senses_without_connected_tools"])
         self.assertTrue(status["human_approval_required_for_external_or_irreversible_actions"])
