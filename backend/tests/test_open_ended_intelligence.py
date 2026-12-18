@@ -44,6 +44,8 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertNotEqual(
             first["frontier"][0]["dimension"], second["frontier"][0]["dimension"]
         )
+        self.assertEqual(second["frontier_size"], len(engine.DIMENSIONS) + 1)
+        self.assertEqual(second["frontier"][-1]["dimension"], "emergent_gap")
         self.assertFalse(second["code_executed"])
         self.assertFalse(second["production_changed"])
 
