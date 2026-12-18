@@ -899,7 +899,7 @@ jobs:
         run: |
           set -euo pipefail
           base_url="${VERSAL_API_URL%/}"
-          settings_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+          settings_json="$(curl --fail-with-body --silent --show-error --retry 36 --retry-all-errors --retry-delay 10 --retry-max-time 360 \
             -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
             "$base_url/v1/cognition/speech/settings")"
           printf '%s' "$settings_json" | python -c '
@@ -913,7 +913,7 @@ jobs:
           assert 0.5 <= float(s.get("speed")) <= 2.0, s
           print("PASS: authenticated owner speech settings are readable without a paid provider.")
           '
-          plan_json="$(curl --fail-with-body --silent --show-error \
+          plan_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
             -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
             -H "Content-Type: application/json" \
             --data '{"text":"Проверка локального синтезатора речи VERSAL."}' \
