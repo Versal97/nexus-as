@@ -26,7 +26,7 @@ jobs:
           test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
           test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
           response="$(curl --fail-with-body --silent --show-error --retry 2 \
-            -X POST "${VERSAL_API_URL%/}/v1/improvement/cycle" \
+            -X POST "${VERSAL_API_URL%/}/v1/learning/improvement/cycle" \
             -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
             -H "Content-Type: application/json" \
             -H "Accept: application/json" \
