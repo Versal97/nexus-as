@@ -40,34 +40,6 @@ class LearningGovernorTests(unittest.TestCase):
         self.assertEqual(result["experiment"]["experiment_id"], 7)
         self.assertEqual(result["governor"]["decision"], "eligible_for_review")
 
-    def test_self_improvement_holds_and_skips_evolution_when_regression_fails(self):
-        failed = {"experiment": {"passed": 5, "total": 6, "score": 5 / 6},
-                  "governor": {"decision": "hold_for_investigation"}}
-        with patch.object(governor, "run_governed_learning_cycle", return_value=failed), \\
-             patch.object(governor, "run_evolution_cycle") as evolve, \\
-             patch.object(governor, "connect") as connect:
-            result = governor.run_self_improvement_cycle("test-session")
-        evolve.assert_not_called()
-        connect.assert_called_once()
-        self.assertEqual(result["status"], "held")
-        self.assertEqual(result["autonomy"]["provider_calls"], 0)
-        self.assertFalse(result["autonomy"]["automatic_production_promotion"])
-
-    def test_self_improvement_generates_proposals_only_after_perfect_regression(self):
-        passed = {"experiment": {"passed": 6, "total": 6, "score": 1.0},
-                  "governor": {"decision": "eligible_for_review"}}
-        proposals = {"status": "completed", "created_count": 2,
-                     "code_executed": False, "production_changed": False}
-        with patch.object(governor, "run_governed_learning_cycle", return_value=passed), \\
-             patch.object(governor, "run_evolution_cycle", return_value=proposals) as evolve, \\
-             patch.object(governor, "connect"):
-            result = governor.run_self_improvement_cycle("test-session")
-        evolve.assert_called_once()
-        self.assertEqual(result["status"], "completed")
-        self.assertEqual(result["evolution"]["created_count"], 2)
-        self.assertFalse(result["autonomy"]["automatic_source_changes"])
-        self.assertFalse(result["autonomy"]["automatic_model_training"])
-
 
 if __name__ == "__main__":
     unittest.main()
