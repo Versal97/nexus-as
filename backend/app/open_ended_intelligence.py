@@ -98,6 +98,11 @@ class CandidateEvaluationIn(BaseModel):
     holdout_baseline: list[CandidateEvaluationItem] = Field(min_length=4, max_length=32)
     holdout_candidate: list[CandidateEvaluationItem] = Field(min_length=4, max_length=32)
 
+class HypothesisDecisionIn(BaseModel):
+    session_id: str = Field(default="default", min_length=1, max_length=128)
+    decision: str = Field(min_length=1, max_length=32)
+    evidence: str = Field(min_length=12, max_length=1000)
+
 
 def init_open_ended_db():
     with connect() as db:
@@ -130,6 +135,23 @@ def init_open_ended_db():
         db.execute(
             "CREATE INDEX IF NOT EXISTS open_ended_candidate_evaluations_session "
             "ON open_ended_candidate_evaluations(session_id, created_at DESC)"
+        )
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS open_ended_hypothesis_history (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL,
+                dimension TEXT NOT NULL,
+                pattern TEXT NOT NULL,
+                hypothesis_json TEXT NOT NULL,
+                decision TEXT NOT NULL DEFAULT 'pending',
+                decision_evidence TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                decided_at TEXT
+            )
+        """)
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS open_ended_hypotheses_session "
+            "ON open_ended_hypothesis_history(session_id, created_at DESC)"
         )
 
 
@@ -686,6 +708,133 @@ def build_next_open_ended_hypothesis(session_id: str = "default") -> dict:
             "Для её проверки нужны baseline, независимый holdout и человеческая оценка."
         ),
     }
+
+
+def record_open_ended_hypothesis(session_id: str = "default") -> dict:
+    """Persist the current evidence-derived hypothesis for a durable review loop."""
+    init_open_ended_db()
+    hypothesis = build_next_open_ended_hypothesis(session_id)["hypothesis"]
+    if hypothesis is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Недостаточно наблюдений для гипотезы. Сначала соберите benchmark-доказательства.",
+        )
+    hypothesis_id = str(uuid.uuid4())
+    created_at = datetime.now(timezone.utc).isoformat()
+    with connect() as db:
+        db.execute(
+            "INSERT INTO open_ended_hypothesis_history "
+            "(id, session_id, dimension, pattern, hypothesis_json, decision, created_at) "
+            "VALUES (?, ?, ?, ?, ?, 'pending', ?)",
+            (hypothesis_id, session_id, hypothesis["dimension"], hypothesis["pattern"],
+             json.dumps(hypothesis, ensure_ascii=False), created_at),
+        )
+    return {
+        "hypothesis_id": hypothesis_id,
+        "session_id": session_id,
+        "decision": "pending",
+        "created_at": created_at,
+        "hypothesis": hypothesis,
+        "automatic_execution": False,
+        "source_changed": False,
+        "model_weights_changed": False,
+        "production_changed": False,
+    }
+
+
+def list_open_ended_hypotheses(
+    session_id: str = "default", limit: int = 20
+) -> dict:
+    """Return only the requesting session's persistent hypothesis decisions."""
+    init_open_ended_db()
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id, dimension, pattern, hypothesis_json, decision, "
+            "decision_evidence, created_at, decided_at "
+            "FROM open_ended_hypothesis_history WHERE session_id = ? "
+            "ORDER BY created_at DESC, id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+    return {
+        "session_id": session_id,
+        "count": len(rows),
+        "items": [{
+            "hypothesis_id": row["id"],
+            "dimension": row["dimension"],
+            "pattern": row["pattern"],
+            "hypothesis": json.loads(row["hypothesis_json"]),
+            "decision": row["decision"],
+            "decision_evidence": row["decision_evidence"],
+            "created_at": row["created_at"],
+            "decided_at": row["decided_at"],
+        } for row in rows],
+        "automatic_execution": False,
+        "production_changed": False,
+    }
+
+
+def decide_open_ended_hypothesis(
+    hypothesis_id: str, body: HypothesisDecisionIn
+) -> dict:
+    """Record an evidence-backed human decision; never apply a model/code change."""
+    allowed = {"supported", "rejected", "inconclusive"}
+    if body.decision not in allowed:
+        raise HTTPException(
+            status_code=400,
+            detail="decision должен быть supported, rejected или inconclusive.",
+        )
+    init_open_ended_db()
+    decided_at = datetime.now(timezone.utc).isoformat()
+    with connect() as db:
+        row = db.execute(
+            "SELECT dimension, pattern, decision FROM open_ended_hypothesis_history "
+            "WHERE id = ? AND session_id = ?",
+            (hypothesis_id, body.session_id),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(404, "Гипотеза не найдена в этой сессии.")
+        if row["decision"] != "pending":
+            raise HTTPException(409, "Решение по этой гипотезе уже сохранено.")
+        db.execute(
+            "UPDATE open_ended_hypothesis_history SET decision = ?, "
+            "decision_evidence = ?, decided_at = ? WHERE id = ? AND session_id = ?",
+            (body.decision, body.evidence.strip(), decided_at, hypothesis_id, body.session_id),
+        )
+    return {
+        "hypothesis_id": hypothesis_id,
+        "session_id": body.session_id,
+        "dimension": row["dimension"],
+        "pattern": row["pattern"],
+        "decision": body.decision,
+        "decision_evidence": body.evidence.strip(),
+        "decided_at": decided_at,
+        "model_trained": False,
+        "source_changed": False,
+        "production_changed": False,
+        "note": "Сохранён результат проверки; изменение модели требует отдельной контролируемой процедуры.",
+    }
+
+
+@router.post("/hypotheses/record", dependencies=[Depends(auth)])
+def record_open_ended_hypothesis_endpoint(
+    session_id: str = Query(default="default", min_length=1, max_length=128)
+):
+    return record_open_ended_hypothesis(session_id)
+
+
+@router.get("/hypotheses/history", dependencies=[Depends(auth)])
+def open_ended_hypothesis_history(
+    session_id: str = Query(default="default", min_length=1, max_length=128),
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    return list_open_ended_hypotheses(session_id, limit)
+
+
+@router.post("/hypotheses/{hypothesis_id}/decision", dependencies=[Depends(auth)])
+def open_ended_hypothesis_decision(
+    hypothesis_id: str, body: HypothesisDecisionIn
+):
+    return decide_open_ended_hypothesis(hypothesis_id, body)
 
 
 @router.get("/diagnostics", dependencies=[Depends(auth)])
