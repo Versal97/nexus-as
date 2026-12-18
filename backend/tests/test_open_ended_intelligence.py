@@ -26,6 +26,14 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         db.row_factory = sqlite3.Row
         return db
 
+    def test_nested_router_exposes_expected_public_api_paths(self):
+        from backend.app.advanced_intelligence import router as intelligence_router
+        paths = {route.path for route in intelligence_router.routes}
+        self.assertIn("/v1/intelligence/open-ended/status", paths)
+        self.assertIn("/v1/intelligence/open-ended/cycle", paths)
+        self.assertIn("/v1/intelligence/open-ended/cycle/{cycle_id}/results", paths)
+        self.assertIn("/v1/intelligence/open-ended/history", paths)
+
     def test_status_is_honest_about_unproven_unbounded_intelligence(self):
         status = engine.build_open_ended_status("test")
         self.assertIsNone(status["fixed_total_cycle_limit"])
