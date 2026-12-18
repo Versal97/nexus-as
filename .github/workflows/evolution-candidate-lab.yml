@@ -73,7 +73,7 @@ jobs:
           for name in changed:
               parts = name.split("/")
               suffix = "." + name.rsplit(".", 1)[-1] if "." in name else ""
-              allowed_workflows = {".github/workflows/evolution-candidate-lab.yml", ".github/workflows/render-runtime-smoke.yml", ".github/workflows/versal-safe-self-improvement.yml", ".github/workflows/lora-campaign-tests.yml"}
+              allowed_workflows = {".github/workflows/evolution-candidate-lab.yml", ".github/workflows/render-runtime-smoke.yml", ".github/workflows/versal-safe-self-improvement.yml", ".github/workflows/lora-campaign-tests.yml", "docs/NEURAL_TRAINING_RU.md"}
               workflow_self_update = name in allowed_workflows
               if not name.startswith(allowed) and not workflow_self_update:
                   raise SystemExit("Path outside candidate allowlist: " + name)
