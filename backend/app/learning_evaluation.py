@@ -16,6 +16,7 @@ from .config import OPENAI_API_KEY, MODEL
 from .db import connect
 from .security import auth
 from .self_learning import _redact_sensitive_data, ReflectIn, run_learning_experiment
+from .evolution_lab import EvolutionCycleIn, run_evolution_cycle
 
 router = APIRouter(prefix="/v1/learning", tags=["learning-evaluation"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
@@ -51,6 +52,21 @@ def init_learning_audit_db() -> None:
             CREATE INDEX IF NOT EXISTS learning_evaluations_session_id
             ON learning_evaluations(session_id, id)
         """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS self_improvement_cycles (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('completed', 'held')),
+                experiment_json TEXT NOT NULL,
+                governor_json TEXT NOT NULL,
+                evolution_json TEXT NOT NULL DEFAULT '{}',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS self_improvement_session_created "
+            "ON self_improvement_cycles(session_id, created_at)"
+        )
 
 
 def parse_evaluation(raw: str) -> dict[str, Any]:
@@ -274,3 +290,102 @@ def run_governed_learning_cycle(body: EvaluationIn):
     """Run the existing deterministic, provider-free regression suite."""
     experiment = run_learning_experiment(ReflectIn(session_id=body.session_id))
     return {"experiment": experiment, "governor": build_governor_report(experiment)}
+
+
+# Provider-free self-improvement orchestration. These endpoints intentionally
+# share the already-registered learning router to keep application wiring stable.
+def run_self_improvement_cycle(session_id: str) -> dict:
+    """Test first; only a perfect local suite may generate new proposals."""
+    experiment_result = run_governed_learning_cycle(EvaluationIn(session_id=session_id))
+    experiment = experiment_result.get("experiment", {})
+    governor = experiment_result.get("governor", {})
+    status = "completed" if governor.get("decision") == "eligible_for_review" else "held"
+    evolution = {}
+    if status == "completed":
+        evolution = run_evolution_cycle(
+            EvolutionCycleIn(session_id=session_id, trigger_type="manual")
+        )
+    import uuid
+    cycle_id = str(uuid.uuid4())
+    with connect() as db:
+        db.execute(
+            "INSERT INTO self_improvement_cycles "
+            "(id, session_id, status, experiment_json, governor_json, evolution_json) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (cycle_id, session_id, status,
+             json.dumps(experiment, ensure_ascii=False),
+             json.dumps(governor, ensure_ascii=False),
+             json.dumps(evolution, ensure_ascii=False)),
+        )
+    return {
+        "cycle_id": cycle_id, "engine": "versal-safe-self-improvement-v1",
+        "status": status, "experiment": experiment, "governor": governor,
+        "evolution": evolution,
+        "autonomy": {
+            "automatic_diagnostics": True, "automatic_regression_tests": True,
+            "automatic_weakness_detection": status == "completed",
+            "automatic_improvement_proposals": status == "completed",
+            "automatic_source_changes": False, "automatic_code_execution": False,
+            "automatic_model_training": False, "automatic_production_promotion": False,
+            "provider_calls": 0, "paid_services_enabled": False,
+            "human_review_required_for_behavior_changes": True,
+        },
+    }
+
+
+@router.get("/improvement/status", dependencies=[Depends(auth)])
+def self_improvement_status(
+    session_id: str = Query(default="default", min_length=1, max_length=128),
+):
+    with connect() as db:
+        total = db.execute(
+            "SELECT COUNT(*) AS n FROM self_improvement_cycles WHERE session_id=?",
+            (session_id,),
+        ).fetchone()["n"]
+        latest = db.execute(
+            "SELECT id, status, created_at FROM self_improvement_cycles "
+            "WHERE session_id=? ORDER BY created_at DESC LIMIT 1",
+            (session_id,),
+        ).fetchone()
+    return {
+        "engine": "versal-safe-self-improvement-v1", "state": "ready",
+        "cycles_completed_or_held": total,
+        "latest_cycle": dict(latest) if latest else None,
+        "provider_calls": 0, "paid_services_enabled": False,
+        "capabilities": {
+            "deterministic_self_audit": True, "regression_testing": True,
+            "weakness_detection_from_aggregated_scores": True,
+            "improvement_proposal_generation": True, "isolated_candidate_validation": True,
+            "automatic_source_modification": False, "automatic_weight_training": False,
+            "automatic_production_promotion": False, "human_review_for_behavior_changes": True,
+        },
+    }
+
+
+@router.post("/improvement/cycle", dependencies=[Depends(auth)])
+def self_improvement_cycle(body: EvaluationIn):
+    return run_self_improvement_cycle(body.session_id)
+
+
+@router.get("/improvement/history", dependencies=[Depends(auth)])
+def self_improvement_history(
+    session_id: str = Query(default="default", min_length=1, max_length=128),
+    limit: int = Query(default=10, ge=1, le=50),
+):
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id, status, experiment_json, governor_json, evolution_json, created_at "
+            "FROM self_improvement_cycles WHERE session_id=? "
+            "ORDER BY created_at DESC LIMIT ?", (session_id, limit),
+        ).fetchall()
+    items = []
+    for row in rows:
+        item = dict(row)
+        for key in ("experiment", "governor", "evolution"):
+            try:
+                item[key] = json.loads(item.pop(key + "_json"))
+            except (TypeError, ValueError):
+                item[key] = {}
+                item.pop(key + "_json", None)
+        items.append(item)
+    return {"items": items, "count": len(items)}
