@@ -120,6 +120,16 @@ class CapabilityRegistryTests(unittest.TestCase):
         self.assertEqual(coding["verification"]["route_registration"], "passed")
         self.assertIn("не запускает произвольный код", coding["execution"])
 
+    def test_browser_automation_is_truthfully_reported_as_planned(self):
+        snapshot = build_capability_registry([])
+        browser = next(item for item in snapshot["items"] if item["id"] == "browser_automation")
+        self.assertEqual(browser["status"], "planned")
+        self.assertEqual(browser["status_label"], "Только планирование")
+        self.assertEqual(browser["registered_endpoints"], [])
+        self.assertEqual(browser["missing_endpoints"], [])
+        self.assertEqual(browser["verification"]["route_registration"], "not_registered")
+        self.assertIn("не управляет браузером", browser["execution"])
+
     def test_missing_route_downgrades_capability(self):
         snapshot = build_capability_registry([SimpleNamespace(path="/v1/images")])
         images = next(item for item in snapshot["items"] if item["id"] == "images")
