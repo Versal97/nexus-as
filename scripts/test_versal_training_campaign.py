@@ -38,6 +38,15 @@ class CampaignTests(unittest.TestCase):
                 run.assert_not_called()
             self.assertFalse((Path(tmp) / "campaign" / "campaign-state.json").exists())
 
+    def test_dry_run_rejects_unvalidated_dataset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dataset = Path(tmp) / "bad.jsonl"
+            dataset.write_text('{"messages":[]}\\n', encoding="utf-8")
+            args = parse_args(["--dataset", str(dataset), "--base-model", "m",
+                               "--output-root", str(Path(tmp) / "campaign"), "--dry-run"])
+            with self.assertRaises(ValueError):
+                run_campaign(args)
+
     def test_lock_prevents_concurrent_campaigns(self):
         with tempfile.TemporaryDirectory() as tmp:
             dataset = Path(tmp) / "data.jsonl"
