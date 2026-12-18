@@ -6,6 +6,7 @@ This is a structured knowledge graph, not a live physical-world simulator.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from datetime import datetime, timezone
 import uuid
