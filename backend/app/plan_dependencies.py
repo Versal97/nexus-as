@@ -8,6 +8,13 @@ import heapq
 import math
 
 
+def _finite_number(value: int | float) -> bool:
+    try:
+        return math.isfinite(float(value))
+    except (OverflowError, TypeError, ValueError):
+        return False
+
+
 def _normalize_calculation(value: object) -> dict:
     if not isinstance(value, dict):
         raise ValueError("Для математического шага нужен объект calculation.")
@@ -23,19 +30,19 @@ def _normalize_calculation(value: object) -> dict:
             raise ValueError("Имя математической переменной некорректно.")
         if isinstance(number, bool) or not isinstance(number, (int, float)):
             raise ValueError("Значения переменных должны быть числами.")
-        if not math.isfinite(number) or abs(number) > 1e100:
+        if not _finite_number(number) or abs(number) > 1e100:
             raise ValueError("Значения переменных должны быть конечными и ограниченными.")
         clean_variables[name] = number
     expected = value.get("expected")
     if expected is not None:
-        if isinstance(expected, bool) or not isinstance(expected, (int, float)) or not math.isfinite(expected):
+        if isinstance(expected, bool) or not isinstance(expected, (int, float)) or not _finite_number(expected):
             raise ValueError("Ожидаемый результат должен быть конечным числом.")
         if abs(expected) > 1e100:
             raise ValueError("Ожидаемый результат превышает допустимый диапазон.")
     tolerance = value.get("tolerance", 1e-9)
     if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)):
         raise ValueError("Допуск должен быть числом.")
-    if not math.isfinite(tolerance) or tolerance < 0 or tolerance > 1e6:
+    if not _finite_number(tolerance) or tolerance < 0 or tolerance > 1e6:
         raise ValueError("Допуск должен быть от 0 до 1000000.")
     return {
         "expression": expression.strip(),
