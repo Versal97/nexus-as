@@ -337,7 +337,7 @@
     if(!token)throw new Error('Для офлайн-извлечения войди в аккаунт VERSAL.');
     const sessionId=localStorage.getItem('nexus_session_id')||'';
     if(!sessionId)throw new Error('Не найден активный диалог. Обнови страницу и повтори.');
-    const base=getServer().replace(/\\/+$/,'');
+    const base=getServer().replace(/\/+$/,'');
     status('Сохраняю выбранный документ в защищённую библиотеку диалога…');
     const form=new FormData();
     form.append('session_id',sessionId);
