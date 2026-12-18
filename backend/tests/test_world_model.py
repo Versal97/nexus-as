@@ -198,5 +198,50 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 409)
 
 
+    def test_causal_review_summarizes_assessments_without_claiming_proof(self):
+        source = world_model.create_entity(world_model.EntityIn(
+            session_id="session-a", name="Rainfall", entity_type="weather_event",
+        ))
+        target = world_model.create_entity(world_model.EntityIn(
+            session_id="session-a", name="Harvest", entity_type="outcome",
+        ))
+        relation = world_model.create_relation(world_model.RelationIn(
+            session_id="session-a", source_id=source["entity_id"], target_id=target["entity_id"],
+            relation_type="causes", evidence="hypothesis", confidence=0.8,
+        ))
+        world_model.evaluate_causal_hypothesis(relation["relation_id"], world_model.CausalEvaluationIn(
+            session_id="session-a", outcome="supported", study_design="interventional",
+            evidence_summary="Controlled intervention observed higher yield.",
+            confounders_considered=["soil quality"],
+        ))
+        world_model.evaluate_causal_hypothesis(relation["relation_id"], world_model.CausalEvaluationIn(
+            session_id="session-a", outcome="contradicted", study_design="observational",
+            evidence_summary="A separate sample did not reproduce the association.",
+        ))
+        with world_model.connect() as db:
+            review = world_model.build_causal_evidence_review(db, "session-a", "Rainfall", limit=6)
+            other = world_model.build_causal_evidence_review(db, "session-b", "Rainfall", limit=6)
+        self.assertEqual(review["count"], 1)
+        item = review["items"][0]
+        self.assertEqual(item["assessment"], "mixed_assessments")
+        self.assertEqual(item["assessment_counts"]["supported"], 1)
+        self.assertEqual(item["assessment_counts"]["contradicted"], 1)
+        self.assertEqual(item["study_designs"], ["interventional", "observational"])
+        self.assertEqual(item["assessments_with_confounders"], 1)
+        self.assertFalse(item["causation_verified"])
+        self.assertFalse(review["causation_verified"])
+        self.assertEqual(other["count"], 0)
+
+    def test_causal_review_marks_unassessed_hypothesis(self):
+        source = world_model.create_entity(world_model.EntityIn(session_id="a", name="Trigger", entity_type="event"))
+        target = world_model.create_entity(world_model.EntityIn(session_id="a", name="Outcome", entity_type="event"))
+        world_model.create_relation(world_model.RelationIn(
+            session_id="a", source_id=source["entity_id"], target_id=target["entity_id"],
+            relation_type="triggers", evidence="hypothesis", confidence=0.4,
+        ))
+        with world_model.connect() as db:
+            review = world_model.build_causal_evidence_review(db, "a", "", limit=6)
+        self.assertEqual(review["items"][0]["assessment"], "unassessed")
+        self.assertEqual(review["items"][0]["assessment_count"], 0)
 if __name__ == "__main__":
     unittest.main()
