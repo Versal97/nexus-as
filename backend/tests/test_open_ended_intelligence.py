@@ -36,6 +36,7 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertIn("/v1/intelligence/open-ended/progress", paths)
         self.assertIn("/v1/intelligence/open-ended/improvement-plan", paths)
         self.assertIn("/v1/intelligence/open-ended/evaluate-candidate", paths)
+        self.assertIn("/v1/intelligence/open-ended/candidate-evaluations", paths)
         self.assertIn("/v1/intelligence/open-ended/cycle", paths)
         self.assertIn("/v1/intelligence/open-ended/cycle/{cycle_id}/results", paths)
         self.assertIn("/v1/intelligence/open-ended/history", paths)
@@ -174,6 +175,52 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertEqual(report["decision"], "rejected")
         self.assertIn("independent_holdout_gain_below_threshold", report["reason_codes"])
         self.assertIn("holdout_pass_rate_regressed", report["reason_codes"])
+
+    def test_candidate_evaluation_is_persisted_and_session_scoped(self):
+        def items(prefix, scores):
+            return [
+                {"task_id": f"{prefix}-{index}", "passed": score >= 0.5,
+                 "score": score, "evidence": "Проверяемый протокол"}
+                for index, score in enumerate(scores)
+            ]
+
+        report = engine.evaluate_open_ended_candidate(engine.CandidateEvaluationIn(
+            session_id="journal-owner",
+            dimension="reasoning",
+            baseline=items("dev", [0.4, 0.4, 0.4, 0.4]),
+            candidate=items("dev", [0.6, 0.6, 0.6, 0.6]),
+            holdout_baseline=items("hold", [0.4, 0.4, 0.4, 0.4]),
+            holdout_candidate=items("hold", [0.6, 0.6, 0.6, 0.6]),
+        ))
+        self.assertTrue(report["evaluation_id"])
+        self.assertTrue(report["created_at"])
+        history = engine.open_ended_candidate_evaluations("journal-owner", 10)
+        self.assertEqual(history["count"], 1)
+        self.assertEqual(history["items"][0]["evaluation_id"], report["evaluation_id"])
+        self.assertEqual(history["items"][0]["decision"], "eligible_for_human_review")
+        self.assertEqual(engine.open_ended_candidate_evaluations("other-owner", 10)["count"], 0)
+        self.assertFalse(history["automatic_approval"])
+
+    def test_candidate_evaluation_history_obeys_limit(self):
+        def items(prefix, scores):
+            return [
+                {"task_id": f"{prefix}-{index}", "passed": score >= 0.5,
+                 "score": score, "evidence": "Контрольный протокол"}
+                for index, score in enumerate(scores)
+            ]
+
+        for offset in range(3):
+            scores = [0.4 + offset * 0.05] * 4
+            engine.evaluate_open_ended_candidate(engine.CandidateEvaluationIn(
+                session_id="journal-limit",
+                dimension="reasoning",
+                baseline=items(f"dev-{offset}", [0.3] * 4),
+                candidate=items(f"dev-{offset}", scores),
+                holdout_baseline=items(f"hold-{offset}", [0.3] * 4),
+                holdout_candidate=items(f"hold-{offset}", scores),
+            ))
+        history = engine.open_ended_candidate_evaluations("journal-limit", 2)
+        self.assertEqual(history["count"], 2)
 
     def test_candidate_evaluation_rejects_reused_holdout_task_ids(self):
         def items(prefix):

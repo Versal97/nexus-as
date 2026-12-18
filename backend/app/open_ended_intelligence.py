@@ -117,6 +117,20 @@ def init_open_ended_db():
             "CREATE INDEX IF NOT EXISTS open_ended_cycles_session "
             "ON open_ended_intelligence_cycles(session_id, cycle_number)"
         )
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS open_ended_candidate_evaluations (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL,
+                dimension TEXT NOT NULL,
+                decision TEXT NOT NULL,
+                report_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS open_ended_candidate_evaluations_session "
+            "ON open_ended_candidate_evaluations(session_id, created_at DESC)"
+        )
 
 
 def _clean_gap(value: str) -> str:
@@ -469,7 +483,52 @@ def build_candidate_evaluation(body: CandidateEvaluationIn) -> dict:
 
 @router.post("/evaluate-candidate", dependencies=[Depends(auth)])
 def evaluate_open_ended_candidate(body: CandidateEvaluationIn):
-    return build_candidate_evaluation(body)
+    init_open_ended_db()
+    report = build_candidate_evaluation(body)
+    evaluation_id = str(uuid.uuid4())
+    created_at = datetime.now(timezone.utc).isoformat()
+    report["evaluation_id"] = evaluation_id
+    report["created_at"] = created_at
+    with connect() as db:
+        db.execute(
+            "INSERT INTO open_ended_candidate_evaluations "
+            "(id, session_id, dimension, decision, report_json, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (evaluation_id, body.session_id, body.dimension, report["decision"],
+             json.dumps(report, ensure_ascii=False), created_at),
+        )
+    return report
+
+
+@router.get("/candidate-evaluations", dependencies=[Depends(auth)])
+def open_ended_candidate_evaluations(
+    session_id: str = Query(default="default", min_length=1, max_length=128),
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    init_open_ended_db()
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id, dimension, decision, report_json, created_at "
+            "FROM open_ended_candidate_evaluations "
+            "WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+    return {
+        "session_id": session_id,
+        "count": len(rows),
+        "items": [
+            {
+                "evaluation_id": row["id"],
+                "dimension": row["dimension"],
+                "decision": row["decision"],
+                "created_at": row["created_at"],
+                "report": json.loads(row["report_json"]),
+            }
+            for row in rows
+        ],
+        "automatic_approval": False,
+        "note": "Журнал содержит только результаты проверки. Он не применяет изменения и изолирован по session_id.",
+    }
 
 
 @router.get("/progress", dependencies=[Depends(auth)])
