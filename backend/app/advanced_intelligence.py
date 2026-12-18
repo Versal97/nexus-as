@@ -277,3 +277,8 @@ def solver_method():
                         "Не подключает отсутствующие инструменты и не подтверждает сознание или человеческий интеллект.",
                         "Внешние, необратимые и рискованные действия требуют предусмотренного подтверждения."],
     }
+
+
+# Attach the repeatable open-ended growth API to the already-mounted intelligence router.
+from .open_ended_intelligence import router as open_ended_intelligence_router
+router.include_router(open_ended_intelligence_router)
