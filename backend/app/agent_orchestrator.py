@@ -65,6 +65,7 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
                 "status": status,
                 "result": str(row.get("result", ""))[:1200],
             })
+    failed = [item for item in failed if item["step_number"] not in completed]
     return {
         "original_task": str(original_task)[:12000],
         "completed_step_numbers_do_not_repeat": sorted(completed),
