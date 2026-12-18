@@ -104,7 +104,7 @@ def init_open_ended_db():
 
 
 def _clean_gap(value: str) -> str:
-    value = re.sub(r"\\s+", " ", str(value or "")).strip()
+    value = re.sub(r"\s+", " ", str(value or "")).strip()
     return value[:240]
 
 
