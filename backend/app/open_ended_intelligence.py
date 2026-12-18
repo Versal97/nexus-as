@@ -83,6 +83,22 @@ class OpenEndedResultsIn(BaseModel):
     results: list[BenchmarkResultItem] = Field(min_length=1, max_length=MAX_TASKS_PER_CYCLE)
 
 
+class CandidateEvaluationItem(BaseModel):
+    task_id: str = Field(min_length=1, max_length=80)
+    passed: bool
+    score: float = Field(ge=0, le=1)
+    evidence: str = Field(min_length=1, max_length=500)
+
+
+class CandidateEvaluationIn(BaseModel):
+    session_id: str = Field(default="default", min_length=1, max_length=128)
+    dimension: str = Field(min_length=1, max_length=64)
+    baseline: list[CandidateEvaluationItem] = Field(min_length=4, max_length=32)
+    candidate: list[CandidateEvaluationItem] = Field(min_length=4, max_length=32)
+    holdout_baseline: list[CandidateEvaluationItem] = Field(min_length=4, max_length=32)
+    holdout_candidate: list[CandidateEvaluationItem] = Field(min_length=4, max_length=32)
+
+
 def init_open_ended_db():
     with connect() as db:
         db.execute("""
@@ -349,6 +365,111 @@ def open_ended_improvement_plan(
     session_id: str = Query(default="default", min_length=1, max_length=128)
 ):
     return build_open_ended_improvement_plan(session_id)
+
+
+def _evaluation_summary(items: list[CandidateEvaluationItem]) -> dict:
+    scores = [item.score for item in items]
+    return {
+        "count": len(items),
+        "mean_score": round(sum(scores) / len(scores), 4),
+        "pass_rate": round(sum(1 for item in items if item.passed) / len(items), 4),
+        "task_ids": sorted(item.task_id for item in items),
+    }
+
+
+def build_candidate_evaluation(body: CandidateEvaluationIn) -> dict:
+    """Compare a candidate on paired development and untouched holdout evidence."""
+    if body.dimension not in DIMENSIONS:
+        raise HTTPException(status_code=400, detail="Unknown capability dimension")
+
+    groups = {
+        "baseline": body.baseline,
+        "candidate": body.candidate,
+        "holdout_baseline": body.holdout_baseline,
+        "holdout_candidate": body.holdout_candidate,
+    }
+    for name, items in groups.items():
+        ids = [item.task_id for item in items]
+        if len(ids) != len(set(ids)):
+            raise HTTPException(status_code=400, detail=f"Duplicate task_id in {name}")
+        if any(not item.evidence.strip() for item in items):
+            raise HTTPException(status_code=400, detail=f"Evidence is required for every item in {name}")
+
+    baseline_ids = {item.task_id for item in body.baseline}
+    candidate_ids = {item.task_id for item in body.candidate}
+    holdout_baseline_ids = {item.task_id for item in body.holdout_baseline}
+    holdout_candidate_ids = {item.task_id for item in body.holdout_candidate}
+    if baseline_ids != candidate_ids:
+        raise HTTPException(status_code=400, detail="Baseline and candidate must use the same paired task IDs")
+    if holdout_baseline_ids != holdout_candidate_ids:
+        raise HTTPException(status_code=400, detail="Holdout baseline and candidate must use the same paired task IDs")
+    if baseline_ids & holdout_baseline_ids:
+        raise HTTPException(status_code=400, detail="Holdout task IDs must be independent from development task IDs")
+
+    baseline = _evaluation_summary(body.baseline)
+    candidate = _evaluation_summary(body.candidate)
+    holdout_baseline = _evaluation_summary(body.holdout_baseline)
+    holdout_candidate = _evaluation_summary(body.holdout_candidate)
+    development_gain = round(candidate["mean_score"] - baseline["mean_score"], 4)
+    holdout_gain = round(holdout_candidate["mean_score"] - holdout_baseline["mean_score"], 4)
+    holdout_item_deltas = [
+        round(next(item.score for item in body.holdout_candidate if item.task_id == base.task_id) - base.score, 4)
+        for base in body.holdout_baseline
+    ]
+    worst_holdout_delta = min(holdout_item_deltas)
+    reasons = []
+    if development_gain < 0.05:
+        reasons.append("development_gain_below_threshold")
+    if holdout_gain < 0.05:
+        reasons.append("independent_holdout_gain_below_threshold")
+    if holdout_candidate["pass_rate"] < holdout_baseline["pass_rate"]:
+        reasons.append("holdout_pass_rate_regressed")
+    if worst_holdout_delta < -0.10:
+        reasons.append("individual_holdout_regression_exceeded")
+
+    eligible = not reasons
+    return {
+        "session_id": body.session_id,
+        "dimension": body.dimension,
+        "decision": "eligible_for_human_review" if eligible else "rejected",
+        "reason_codes": reasons,
+        "development": {
+            "baseline": baseline,
+            "candidate": candidate,
+            "mean_score_gain": development_gain,
+        },
+        "independent_holdout": {
+            "baseline": holdout_baseline,
+            "candidate": holdout_candidate,
+            "mean_score_gain": holdout_gain,
+            "worst_task_score_delta": worst_holdout_delta,
+        },
+        "acceptance_criteria": {
+            "minimum_items_per_comparison_set": 4,
+            "minimum_development_gain": 0.05,
+            "minimum_independent_holdout_gain": 0.05,
+            "holdout_pass_rate_must_not_regress": True,
+            "maximum_single_holdout_task_regression": 0.10,
+        },
+        "execution": {
+            "candidate_executed": False,
+            "source_changed": False,
+            "model_weights_changed": False,
+            "memory_changed": False,
+            "production_changed": False,
+            "automatic_approval": False,
+            "human_approval_required": True,
+        },
+        "interpretation": (
+            "Результат оценивает только переданные парные задания и доказательства. "
+            "Допуск означает право на человеческое рассмотрение, а не автоматическое принятие или обучение."
+        ),
+    }
+
+
+@router.post("/evaluate-candidate", dependencies=[Depends(auth)])
+def evaluate_open_ended_candidate(body: CandidateEvaluationIn):
+    return build_candidate_evaluation(body)
 
 
 @router.get("/progress", dependencies=[Depends(auth)])
