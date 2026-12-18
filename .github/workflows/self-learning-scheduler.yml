@@ -1,8 +1,6 @@
 name: VERSAL scheduled self-learning
 
 on:
-  schedule:
-    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions:

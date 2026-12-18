@@ -1,0 +1,85 @@
+name: VERSAL free deterministic self-audit
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 */6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: versal-free-deterministic-audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Install local test dependencies
+        run: python -m pip install -r backend/requirements.txt
+
+      - name: Compile backend and tests
+        run: python -m compileall -q backend/app backend/tests
+
+      - name: Run deterministic backend regression suite
+        env:
+          OPENAI_API_KEY: ""
+        run: python -m unittest discover -s backend/tests -v
+
+      - name: Check frontend JavaScript syntax
+        run: |
+          set -euo pipefail
+          for file in web/*.js; do
+            node --check "$file"
+          done
+
+      - name: Verify UI was not modified by this workflow
+        run: git diff --exit-code -- web
+
+      - name: Record free audit boundary
+        run: |
+          python - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          report = {
+              "engine": "VERSAL FREE DETERMINISTIC SELF-AUDIT",
+              "version": "1.0.0",
+              "created_at": datetime.now(timezone.utc).isoformat(),
+              "provider_calls": 0,
+              "paid_api_required": False,
+              "production_database_access": False,
+              "production_changes": False,
+              "automatic_merge": False,
+              "automatic_deployment": False,
+              "scope": ["python_compile", "backend_unit_tests", "frontend_syntax"],
+              "result": "passed"
+          }
+          with open("versal-free-audit.json", "w", encoding="utf-8") as handle:
+              json.dump(report, handle, ensure_ascii=False, indent=2)
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Upload audit report
+        uses: actions/upload-artifact@v5
+        with:
+          name: versal-free-deterministic-audit
+          path: versal-free-audit.json
+          if-no-files-found: error
+          retention-days: 14

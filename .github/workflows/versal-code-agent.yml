@@ -7,8 +7,6 @@ on:
         description: "What should VERSAL improve? Be specific."
         required: false
         type: string
-  schedule:
-    - cron: "0 8 * * 1"
 
 permissions:
   contents: write
