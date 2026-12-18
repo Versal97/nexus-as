@@ -119,7 +119,8 @@ def run_campaign(args: argparse.Namespace) -> int:
                               "will_train": False}, ensure_ascii=False, indent=2))
             return 0
 
-        state.setdefault("campaign_started_epoch", time.time())
+        if not isinstance(state.get("campaign_started_epoch"), (int, float)):
+            state["campaign_started_epoch"] = time.time()
         started = float(state["campaign_started_epoch"])
         state["status"] = "running"
         atomic_write_json(state_path, state)
