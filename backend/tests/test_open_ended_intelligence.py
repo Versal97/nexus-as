@@ -37,6 +37,8 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertIn("/v1/intelligence/open-ended/improvement-plan", paths)
         self.assertIn("/v1/intelligence/open-ended/next-experiment", paths)
         self.assertIn("/v1/intelligence/open-ended/schedule-next-cycle", paths)
+        self.assertIn("/v1/intelligence/open-ended/diagnostics", paths)
+        self.assertIn("/v1/intelligence/open-ended/next-hypothesis", paths)
         self.assertIn("/v1/intelligence/open-ended/evaluate-candidate", paths)
         self.assertIn("/v1/intelligence/open-ended/candidate-evaluations", paths)
         self.assertIn("/v1/intelligence/open-ended/cycle", paths)
@@ -334,6 +336,76 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertEqual(result["score_scope"], "only submitted benchmark items; not a general-intelligence score")
         self.assertFalse(result["automatic_skill_unlock"])
         self.assertFalse(result["automatic_model_training"])
+
+
+    def test_diagnostics_detect_repeated_failures_and_score_pass_mismatch(self):
+        for index, (passed, score) in enumerate([(False, 0.2), (True, 0.3)]):
+            cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="diagnostics-owner"))
+            task = next(item for item in cycle["frontier"] if item["dimension"] == "reasoning")
+            engine.record_open_ended_results(
+                cycle["cycle_id"],
+                engine.OpenEndedResultsIn(session_id="diagnostics-owner", results=[{
+                    "task_id": task["task_id"], "passed": passed, "score": score,
+                    "evidence": f"Повторяемое свидетельство {index}",
+                }]),
+            )
+        report = engine.build_open_ended_diagnostics("diagnostics-owner")
+        reasoning = next(item for item in report["dimensions"] if item["dimension"] == "reasoning")
+        pattern_types = [item["type"] for item in reasoning["patterns"]]
+        self.assertIn("repeated_failures", pattern_types)
+        self.assertIn("pass_score_mismatch", pattern_types)
+        self.assertEqual(report["next_hypothesis"]["dimension"], "reasoning")
+        self.assertEqual(report["next_hypothesis"]["pattern"], "repeated_failures")
+        self.assertFalse(report["next_hypothesis"]["execution"]["production_changed"])
+
+    def test_diagnostics_are_session_isolated_and_empty_data_is_not_a_failure(self):
+        empty = engine.build_open_ended_diagnostics("diagnostics-empty")
+        self.assertIsNone(empty["next_hypothesis"])
+        self.assertEqual(empty["hypothesis_count"], 0)
+        cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="diagnostics-private"))
+        task = next(item for item in cycle["frontier"] if item["dimension"] == "reasoning")
+        engine.record_open_ended_results(
+            cycle["cycle_id"],
+            engine.OpenEndedResultsIn(session_id="diagnostics-private", results=[{
+                "task_id": task["task_id"], "passed": False, "score": 0.1,
+                "evidence": "Только в приватной сессии",
+            }]),
+        )
+        self.assertIsNone(engine.build_open_ended_diagnostics("diagnostics-empty")["next_hypothesis"])
+        private = engine.build_open_ended_diagnostics("diagnostics-private")
+        self.assertEqual(private["dimensions"][0]["observation_count"], 0)
+        reasoning = next(item for item in private["dimensions"] if item["dimension"] == "reasoning")
+        self.assertEqual(reasoning["failure_count"], 1)
+
+    def test_next_hypothesis_is_deterministic_and_does_not_execute(self):
+        cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="hypothesis-deterministic"))
+        task = next(item for item in cycle["frontier"] if item["dimension"] == "reasoning")
+        engine.record_open_ended_results(
+            cycle["cycle_id"],
+            engine.OpenEndedResultsIn(session_id="hypothesis-deterministic", results=[{
+                "task_id": task["task_id"], "passed": False, "score": 0.2,
+                "evidence": "Проверяемое свидетельство",
+            }]),
+        )
+        first = engine.build_next_open_ended_hypothesis("hypothesis-deterministic")
+        second = engine.build_next_open_ended_hypothesis("hypothesis-deterministic")
+        self.assertEqual(first["hypothesis"], second["hypothesis"])
+        self.assertEqual(first["hypothesis"]["pattern"], "low_scores")
+        self.assertFalse(first["automatic_execution"])
+        self.assertFalse(first["production_changed"])
+
+    def test_diagnostics_identify_missing_evidence(self):
+        cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="missing-evidence"))
+        task = next(item for item in cycle["frontier"] if item["dimension"] == "planning")
+        engine.record_open_ended_results(
+            cycle["cycle_id"],
+            engine.OpenEndedResultsIn(session_id="missing-evidence", results=[{
+                "task_id": task["task_id"], "passed": True, "score": 0.8, "evidence": "",
+            }]),
+        )
+        report = engine.build_open_ended_diagnostics("missing-evidence")
+        planning = next(item for item in report["dimensions"] if item["dimension"] == "planning")
+        self.assertEqual(planning["patterns"][0]["type"], "missing_evidence")
 
 
 if __name__ == "__main__":
