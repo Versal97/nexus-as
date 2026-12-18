@@ -208,9 +208,9 @@ CAPABILITY_DEFINITIONS = [
         "id": "self_improvement",
         "name": "Управляемое самосовершенствование VERSAL",
         "status": "available",
-        "source": "backend/app/self_improvement.py",
-        "endpoints": ["/v1/improvement/status", "/v1/improvement/cycle", "/v1/improvement/history"],
-        "tests": ["backend/tests/test_self_improvement.py"],
+        "source": "backend/app/learning_evaluation.py",
+        "endpoints": ["/v1/learning/improvement/status", "/v1/learning/improvement/cycle", "/v1/learning/improvement/history"],
+        "tests": ["backend/tests/test_learning_governor.py"],
         "execution": "Запускает бесплатные детерминированные регрессионные проверки; при полном успехе выявляет слабые места по агрегированным оценкам и создаёт предложения для изолированной проверки.",
         "conditions": [
             "Цикл не вызывает AI-провайдеров и не подключает платные сервисы.",
