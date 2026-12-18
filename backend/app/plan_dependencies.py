@@ -21,11 +21,17 @@ def normalize_plan_steps(raw_steps: object, capabilities: set[str], limit: int =
             continue
         compact_number = len(nodes) + 1
         raw_to_compact[raw_index] = compact_number
+        requested_capability = item.get("capability")
+        capability = (
+            requested_capability
+            if isinstance(requested_capability, str) and requested_capability in capabilities
+            else "conversation"
+        )
         nodes.append({
             "number": compact_number,
             "description": description,
             "deliverable": str(item.get("deliverable", "")).strip()[:300],
-            "capability": item.get("capability") if item.get("capability") in capabilities else "conversation",
+            "capability": capability,
             "requires_confirmation": bool(item.get("requires_confirmation", False)),
             "raw_index": raw_index,
             "raw_dependencies": item.get("depends_on", []),
