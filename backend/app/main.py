@@ -299,7 +299,7 @@ class SpeechIn(BaseModel):
     text: str = Field(min_length=1, max_length=12000)
     voice: Literal["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse"] = "coral"
     instructions: Optional[str] = Field(default=None, max_length=1000)
-    accent_mode: Literal["neutral_ru", "natural"] = "neutral_ru"
+    accent_mode: Literal["multilingual", "neutral_ru", "natural"] = "multilingual"
     engine: Literal["openai", "minimax", "elevenlabs"] = "openai"
     minimax_voice_id: MINIMAX_VOICE_IDS = "Friendly_Person"
     eleven_voice_id: Optional[str] = Field(default=None, max_length=128)
@@ -1268,7 +1268,7 @@ def synthesize_speech(body: SpeechIn):
             model="gpt-4o-mini-tts",
             voice=body.voice,
             input=body.text,
-            instructions=(" ".join(part for part in [body.instructions, ("Произноси текст на естественном нейтральном русском языке: без иностранного или регионального акцента, с нормативными русскими ударениями, чёткой дикцией, спокойной естественной интонацией. Не меняй смысл, не добавляй слова и не растягивай гласные." if body.accent_mode == "neutral_ru" else None)] if part) or None),
+            instructions=(" ".join(part for part in [body.instructions, ("Сохраняй один и тот же узнаваемый женский голос и тембр на всех языках. Определи язык текста и произноси его с естественной фонетикой, ударениями и интонацией этого языка. Для русского используй современное нормативное произношение носителя языка без иностранного или регионального акцента. Не меняй личность голоса между языками, не добавляй и не опускай слова." if body.accent_mode == "multilingual" else ("Произноси текст на естественном нейтральном русском языке: без иностранного или регионального акцента, с нормативными русскими ударениями, чёткой дикцией, спокойной естественной интонацией. Не меняй смысл, не добавляй слова и не растягивай гласные." if body.accent_mode == "neutral_ru" else None))] if part) or None),
             response_format="mp3",
         )
         return Response(content=result.content, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
