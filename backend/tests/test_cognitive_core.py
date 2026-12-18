@@ -154,5 +154,11 @@ class CognitiveCoreTests(unittest.TestCase):
         db.close()
 
 
+    def test_speech_settings_routes_are_registered_on_cognitive_router(self):
+        paths = {route.path for route in cognitive_core.router.routes}
+        self.assertIn("/v1/cognition/speech/settings", paths)
+        self.assertIn("/v1/cognition/speech/plan", paths)
+
+
 if __name__ == "__main__":
     unittest.main()
