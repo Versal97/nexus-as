@@ -83,6 +83,7 @@
           const doc=await getOne(button.dataset.doc);
           if(!doc)return;
           if(button.dataset.op==='preview') await showPreview(doc);
+          if(button.dataset.op==='extract') await extractOfflineDocument(doc);
           if(button.dataset.op==='download') downloadDoc(doc);
           if(button.dataset.op==='delete') {
             if(!window.confirm('Удалить «'+doc.name+'» из локальной библиотеки этого устройства?')) return;
@@ -160,7 +161,8 @@
         const info=document.createElement('span');info.textContent=ext(doc.name).toUpperCase()+' · '+fmtSize(doc.size);
         meta.append(name,info);
         const actions=document.createElement('div');actions.className='vfi-item-actions';
-        [['preview','Просмотр'],['select','В чат'],['download','Скачать'],['delete','Удалить']].forEach(([op,label])=>{
+        const actionsForDoc=[['preview','Просмотр'],['extract','Извлечь текст'],['select','В чат'],['download','Скачать'],['delete','Удалить']];
+        actionsForDoc.forEach(([op,label])=>{
           const b=document.createElement('button');b.type='button';b.dataset.doc=doc.id;b.dataset.op=op;b.textContent=label;actions.append(b);
         });
         item.append(meta,actions);list.append(item);
@@ -317,6 +319,52 @@
     rows.slice(0,501).forEach((values,index)=>{const tr=document.createElement('tr');values.slice(0,30).forEach(value=>{const td=document.createElement(index===0?'th':'td');td.textContent=value;tr.append(td);});table.append(tr);});
     root.append(table);
     const note=document.createElement('p');note.className='vfi-note';note.textContent='Показаны первые 500 строк и до 30 столбцов. Полный файл можно отправить VERSAL для анализа.';root.append(note);
+  }
+  async function extractOfflineDocument(doc){
+    const extension=ext(doc.name);
+    if(extension==='pdf'){
+      status('Офлайн-извлечение PDF пока не поддерживается. Можно отправить PDF в чат для отдельного анализа.');
+      return;
+    }
+    if(!['txt','md','docx','csv','xlsx','pptx','zip'].includes(extension)){
+      status('Этот формат не поддерживается офлайн-извлекателем.');
+      return;
+    }
+    if(typeof getServer!=='function'||typeof getToken!=='function'){
+      throw new Error('Не удалось получить настройки подключения. Обнови страницу и войди в VERSAL.');
+    }
+    const token=getToken();
+    if(!token)throw new Error('Для офлайн-извлечения войди в аккаунт VERSAL.');
+    const sessionId=localStorage.getItem('nexus_session_id')||'';
+    if(!sessionId)throw new Error('Не найден активный диалог. Обнови страницу и повтори.');
+    const base=getServer().replace(/\\/+$/,'');
+    status('Сохраняю выбранный документ в защищённую библиотеку диалога…');
+    const form=new FormData();
+    form.append('session_id',sessionId);
+    form.append('file',doc.blob,doc.name);
+    const upload=await fetch(base+'/v1/files',{method:'POST',headers:{Authorization:'Bearer '+token},body:form,cache:'no-store'});
+    const stored=await upload.json().catch(()=>({}));
+    if(!upload.ok)throw new Error(stored.detail||('Не удалось сохранить файл: HTTP '+upload.status));
+    status('Файл сохранён. Выполняю локальное извлечение текста без AI-провайдера…');
+    const response=await fetch(base+'/v1/files/'+encodeURIComponent(stored.id)+'/extract',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(result.detail||('Ошибка извлечения: HTTP '+response.status));
+    const root=$('#versalFileWorkbench [data-role="preview"]');
+    const title=$('#versalFileWorkbench [data-role="preview-title"]');
+    if(title)title.textContent=doc.name+' — извлечённый текст';
+    if(root){
+      clearPreview();
+      const pre=document.createElement('pre');pre.className='vfi-text';
+      pre.textContent=String(result.text||'').slice(0,100000);
+      root.append(pre);
+      const note=document.createElement('p');note.className='vfi-note';
+      note.textContent='Извлечено символов: '+(result.characters||0)+' · Офлайн-обработка · Запросов к AI-провайдерам: 0 · Содержимое не исполнялось.';
+      root.append(note);
+      if(Array.isArray(result.files)&&result.files.some(item=>item.status==='pdf_text_extraction_not_available')){
+        const warning=document.createElement('p');warning.className='vfi-note';warning.textContent='Некоторые PDF-файлы внутри ZIP пропущены: для них нужен отдельный анализатор.';root.append(warning);
+      }
+    }
+    status('Извлечение завершено. Текст готов к просмотру; AI-провайдер не использовался.');
   }
   function downloadDoc(doc){
     const url=URL.createObjectURL(doc.blob);const a=document.createElement('a');a.href=url;a.download=doc.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
