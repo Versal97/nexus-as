@@ -19,6 +19,7 @@ from .security import auth
 from .living_brain import save_planned_task, save_step_run, update_step_run
 from .db import connect
 from .project_workspaces import ProjectFileCreate, write_project_file, validate_project_python
+from .plan_dependencies import normalize_plan_steps
 
 router = APIRouter(prefix="/v1/agent", tags=["intelligence"])
 _PROCESS_STARTED_MONOTONIC = time.monotonic()
@@ -93,24 +94,11 @@ def validate_plan(data: object) -> dict:
     title = str(data.get("title", "План выполнения задачи")).strip()[:160]
     summary = str(data.get("summary", "")).strip()[:1200]
     raw_steps = data.get("steps", [])
-    if not isinstance(raw_steps, list):
-        raise ValueError("Поле steps должно быть массивом.")
-    steps = []
-    for item in raw_steps[:12]:
-        if not isinstance(item, dict):
-            continue
-        description = str(item.get("description", "")).strip()[:500]
-        if not description:
-            continue
-        steps.append({
-            "number": len(steps) + 1,
-            "description": description,
-            "deliverable": str(item.get("deliverable", "")).strip()[:300],
-            "capability": item.get("capability") if item.get("capability") in {c["id"] for c in CAPABILITIES} else "conversation",
-            "requires_confirmation": bool(item.get("requires_confirmation", False)),
-        })
-    if not steps:
-        raise ValueError("Модель не вернула ни одного проверяемого шага.")
+    steps = normalize_plan_steps(
+        raw_steps,
+        {capability["id"] for capability in CAPABILITIES},
+        limit=12,
+    )
     risks = data.get("risks", [])
     if not isinstance(risks, list):
         risks = []
@@ -189,7 +177,7 @@ def create_plan(body: PlanIn):
             "Для нетривиальной задачи сформируй до 5 качественно разных вариантов решения, включая самый простой и резервный; не создавай искусственные варианты для простой задачи.",
             "Сравни варианты по доказательности, реализуемости, времени, ресурсам, рискам, обратимости и ожидаемому результату; выбери лучший допустимый.",
             "Разбей выбранный подход на 3–8 конкретных шагов, если задача сложная; простую задачу не усложняй.",
-            "Каждый шаг должен иметь проверяемый результат, подходящую capability и понятный deliverable.",
+            "Каждый шаг должен иметь проверяемый результат, подходящую capability и понятный deliverable. Если есть реальные зависимости, укажи depends_on как номера шагов из исходного списка; не создавай циклы.",
             "Если шаг недоступен, предложи безопасную альтернативу и явно укажи, какой инструмент отсутствует; не симулируй выполнение.",
             "Предусмотри критерии проверки результата и диагностический резервный план на случай неудачи.",
             "Не утверждай, что действие уже выполнено.",
@@ -201,7 +189,7 @@ def create_plan(body: PlanIn):
             "title": "string", "summary": "string", "selected_approach": "string",
             "alternatives": [{"name": "string", "pros": ["string"], "cons": ["string"]}],
             "fallback_plan": "string",
-            "steps": [{"description": "string", "deliverable": "string", "capability": "one capability id", "requires_confirmation": "boolean"}],
+            "steps": [{"description": "string", "deliverable": "string", "capability": "one capability id", "requires_confirmation": "boolean", "depends_on": ["1-based raw step numbers"]}],
             "risks": ["string"], "completion_criteria": ["string"]
         }
     }
