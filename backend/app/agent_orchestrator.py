@@ -1,7 +1,8 @@
 """VERSAL INTELLIGENCE 6: safe planning and explicitly selected read-only execution.
 
-Conversational reasoning, read-only web research, and bounded runtime introspection
-are executable. Other capabilities remain planning-only until a real adapter is connected.
+Conversational reasoning, read-only web research, bounded runtime introspection, and
+restricted deterministic calculations are executable. Other capabilities remain
+planning-only until a real adapter is connected.
 """
 import json
 import platform
