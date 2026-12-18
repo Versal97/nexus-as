@@ -230,6 +230,18 @@ function versalSpeechSettingsPayload(){
   emotion:current.emotion||null
  };
 }
+async function buildVersalSpeechPlan(text){
+ if(typeof text!=='string'||!text.trim())throw new Error('Для речевого плана нужен непустой текст.');
+ const {server,token}=voiceConfig();
+ const response=await fetch(server+'/v1/cognition/speech/plan',{
+  method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+  body:JSON.stringify({text:text.trim().slice(0,12000)}),cache:'no-store'
+ });
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+ if(!data.plan||data.plan.engine!=='browser_speech_synthesis'||data.provider_calls!==0)throw new Error('Сервер вернул неподдерживаемый или небезопасный речевой план.');
+ return data;
+}
 async function saveVersalSpeechSettings(){
  const {server,token}=voiceConfig();
  const response=await fetch(server+'/v1/cognition/speech/settings',{
@@ -256,7 +268,7 @@ async function syncVersalSpeechSettings(){
  if(VERSAL_REMOTE_SPEECH_VOICES.has(saved.voice))patch.voice=saved.voice;
  if(['multilingual','neutral_ru','natural'].includes(saved.accent_mode))patch.accent_mode=saved.accent_mode;
  for(const key of ['speed','pitch','intensity','timbre'])if(Number.isFinite(Number(saved[key])))patch[key]=Number(saved[key]);
- if(saved.emotion===null||['happy','sad','angry','fearful','disgusted','surprised','neutral'].includes(saved.emotion))patch.emotion=saved.emotion||'';
+ if(saved.emotion===null||[...(voiceEmotion?.options||[])].some(option=>option.value===saved.emotion))patch.emotion=saved.emotion||'';
  const snapshot=setVersalVoiceKernelSettings(patch);
  updateVoiceSettingsLabels(false);
  storageSet(voiceAccentKey,patch.accent_mode||'multilingual');
@@ -269,6 +281,7 @@ window.VERSALVoiceKernel=Object.freeze({
  setSettings:setVersalVoiceKernelSettings,
  saveSettings:saveVersalSpeechSettings,
  syncSettings:syncVersalSpeechSettings,
+ buildPlan:buildVersalSpeechPlan,
  setSettingsAndSave:async patch=>{const local=setVersalVoiceKernelSettings(patch);const saved=await saveVersalSpeechSettings();return {local,saved};},
  getStatus:()=>({engine:voiceEngineSelect?.value||'browser',cloud_tts_enabled:false,paid_api_required:false,voice_session_active:voiceSessionActive,settings_sync_available:true})
 });
