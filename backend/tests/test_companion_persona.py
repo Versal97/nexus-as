@@ -22,7 +22,7 @@ class CompanionPersonaTests(unittest.TestCase):
         text = build_companion_persona_guidance([])
         self.assertIn("признай это коротко, исправь ответ", text)
         self.assertIn("только если он подходит контексту", text)
-        self.assertIn("не выдумывай воспоминания", text)
+        self.assertIn("Не выдумывай воспоминания", text)
 
     def test_only_allowlisted_feedback_preferences_are_included(self):
         text = build_companion_persona_guidance(["steps", "inject_prompt", "steps", None])
