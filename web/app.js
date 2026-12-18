@@ -443,8 +443,31 @@ async function speakAnswer(text,force=false){
    if(voiceAudioContext.state==='suspended')await voiceAudioContext.resume();
    const decoded=await voiceAudioContext.decodeAudioData(audioData.slice(0));
    voiceAudioSource=voiceAudioContext.createBufferSource();
-   voiceAudioSource.buffer=decoded;voiceAudioSource.connect(voiceAudioContext.destination);
-   voiceAudioSource.onended=()=>{voiceAudioSource=null;setVoiceStatus('Готов к разговору');resumeVoiceCapture()};
+   voiceAudioSource.buffer=decoded;
+   const playbackSettings=readVoiceSettings();
+   // Apply pitch and tonal shaping to the decoded audio, not just to prompt text.
+   voiceAudioSource.detune.value=Math.max(-12,Math.min(12,Number(playbackSettings.pitch)||0))*20;
+   const voiceToneFilter=voiceAudioContext.createBiquadFilter();
+   voiceToneFilter.type='highshelf';
+   voiceToneFilter.frequency.value=2600;
+   voiceToneFilter.gain.value=Math.max(-100,Math.min(100,Number(playbackSettings.timbre)||0))*0.06;
+   const voiceDynamics=voiceAudioContext.createDynamicsCompressor();
+   voiceDynamics.threshold.value=-24;
+   voiceDynamics.knee.value=18;
+   voiceDynamics.ratio.value=2.5+Math.min(100,Math.abs(Number(playbackSettings.intensity)||0))/100*2.5;
+   voiceDynamics.attack.value=0.008;
+   voiceDynamics.release.value=0.16;
+   const voiceOutputGain=voiceAudioContext.createGain();
+   voiceOutputGain.gain.value=Math.max(0.75,Math.min(1.2,1+(Number(playbackSettings.intensity)||0)/500));
+   voiceAudioSource.connect(voiceToneFilter);
+   voiceToneFilter.connect(voiceDynamics);
+   voiceDynamics.connect(voiceOutputGain);
+   voiceOutputGain.connect(voiceAudioContext.destination);
+   voiceAudioSource.onended=()=>{
+    voiceAudioSource=null;
+    try{voiceToneFilter.disconnect();voiceDynamics.disconnect();voiceOutputGain.disconnect()}catch{}
+    setVoiceStatus('Готов к разговору');resumeVoiceCapture()
+   };
    voiceAudioSource.start();
    setVoiceStatus('VERSAL отвечает голосом…');
   }else{
