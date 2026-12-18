@@ -125,6 +125,7 @@ def build_speech_control_plan(
     speed: float = 0.95,
     pitch: int = -2,
     intensity: int = -8,
+    timbre: int = 0,
     emotion: str | None = None,
 ) -> dict:
     """Create a deterministic, provider-free speech plan for the device's native TTS."""
@@ -187,6 +188,8 @@ def build_speech_control_plan(
         "rate": round(rate, 3),
         "pitch": round(pitch_value, 3),
         "volume": round(volume, 3),
+        "timbre_requested": max(-100, min(100, int(timbre))),
+        "timbre_effect_supported": False,
         "voice_preference": voice_preference,
         "delivery": delivery,
         "provider_calls": 0,
