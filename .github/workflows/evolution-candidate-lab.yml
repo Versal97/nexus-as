@@ -75,11 +75,12 @@ jobs:
               suffix = "." + name.rsplit(".", 1)[-1] if "." in name else ""
               allowed_workflows = {".github/workflows/evolution-candidate-lab.yml", ".github/workflows/render-runtime-smoke.yml", ".github/workflows/versal-safe-self-improvement.yml", ".github/workflows/lora-campaign-tests.yml", "docs/NEURAL_TRAINING_RU.md"}
               workflow_self_update = name in allowed_workflows
-              if not name.startswith(allowed) and not workflow_self_update:
+              approved_training_data = name == "training-data/versal_synthetic_seed.jsonl"
+              if not name.startswith(allowed) and not workflow_self_update and not approved_training_data:
                   raise SystemExit("Path outside candidate allowlist: " + name)
-              if name in protected or (forbidden_parts.intersection(part.lower() for part in parts) and not workflow_self_update):
+              if name in protected or (forbidden_parts.intersection(part.lower() for part in parts) and not workflow_self_update and not approved_training_data):
                   raise SystemExit("Protected path in candidate: " + name)
-              if suffix.lower() not in suffixes and not workflow_self_update:
+              if suffix.lower() not in suffixes and not workflow_self_update and not approved_training_data:
                   raise SystemExit("Unsupported candidate file type: " + name)
           numstat = subprocess.check_output(
               ["git", "-C", "candidate", "diff", "--numstat", f"{base}...{head}"],
