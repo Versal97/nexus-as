@@ -70,7 +70,7 @@ def normalize_plan_steps(raw_steps: object, capabilities: set[str], limit: int =
             raise ValueError(f"Описание шага {raw_index} должно быть строкой.")
         description = raw_description.strip()[:500]
         if not description:
-            raise ValueError(f"Описание шага {raw_index} не может быть пустым.")
+            raise ValueError(f"Описание шага {raw_index} не может быть пустым: отсутствующий шаг нельзя использовать в зависимостях.")
         compact_number = len(nodes) + 1
         raw_to_compact[raw_index] = compact_number
         requested_capability = item.get("capability")
