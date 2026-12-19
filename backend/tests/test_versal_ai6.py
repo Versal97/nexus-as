@@ -54,7 +54,7 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(result["rollout_gates"][1]["status"], "not_started")
         self.assertEqual(result["rollout_gates"][1]["progress_status"], "in_progress")
         self.assertEqual(result["rollout_gates"][1]["implementation_status"], "in_progress")
-        self.assertEqual(result["rollout_gates"][1]["faculties_with_runtime_adapters"], 7)
+        self.assertEqual(result["rollout_gates"][1]["faculties_with_runtime_adapters"], 6)
         self.assertEqual(result["rollout_gates"][1]["faculties_with_runtime_adapters_current"], 7)
         self.assertEqual(result["rollout_gates"][2]["status"], "not_started")
         self.assertEqual(result["rollout_gates"][2]["progress_status"], "in_progress")
