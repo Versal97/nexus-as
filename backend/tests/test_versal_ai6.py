@@ -2,6 +2,7 @@ import unittest
 
 from backend.app.versal_ai6 import (
     AI6AssessmentIn,
+    AI6DocumentExtractIn,
     AI6AutonomyReviewIn,
     AI6AutonomyStepIn,
     AI6CreativityIn,
@@ -10,6 +11,7 @@ from backend.app.versal_ai6 import (
     FACULTIES,
     ai6_status,
     build_ai6_assessment,
+    build_ai6_document_extract,
     build_ai6_autonomy_review,
     build_ai6_creativity,
     build_ai6_context_retrieval,
@@ -20,6 +22,31 @@ from backend.app.cognitive_core import router
 
 
 class VersalAI6CoordinatorTests(unittest.TestCase):
+    def test_offline_document_extraction_is_bounded_and_provider_free(self):
+        request = AI6DocumentExtractIn(extension="csv", content_base64="YSxiCjEsMg==")
+        result = build_ai6_document_extract(request)
+        self.assertEqual(result["adapter_id"], "offline_document_text_extraction")
+        self.assertIn("a | b", result["extracted_text"])
+        self.assertIn("1 | 2", result["extracted_text"])
+        self.assertEqual(result["execution"]["provider_calls"], 0)
+        self.assertFalse(result["execution"]["memory_write"])
+        self.assertFalse(result["execution"]["file_persisted"])
+        with self.assertRaises(ValueError):
+            build_ai6_document_extract(AI6DocumentExtractIn(
+                extension="csv", content_base64="%%%not-base64%%%"
+            ))
+
+    def test_document_extraction_is_invoked_by_assessment(self):
+        result = build_ai6_assessment(AI6AssessmentIn(
+            task="Извлеки текст из CSV",
+            document_extract=AI6DocumentExtractIn(
+                extension="csv", content_base64="YSxiCjEsMg=="
+            ),
+        ))
+        self.assertEqual(result["checks"][0]["adapter_id"], "offline_document_text_extraction")
+        self.assertEqual(result["execution"]["provider_calls"], 0)
+        self.assertFalse(result["execution"]["memory_write"])
+
     def test_autonomy_adapter_only_previews_eligibility_and_blocks_gated_dependencies(self):
         review = AI6AutonomyReviewIn(steps=[
             AI6AutonomyStepIn(number=1, description="Подготовить ответ", capability="conversation"),
@@ -92,6 +119,13 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(result["rollout_gates"][1]["faculties_with_runtime_adapters"], 6)
         self.assertEqual(result["rollout_gates"][1]["faculties_with_runtime_adapters_current"], 7)
         self.assertEqual(result["rollout_gates"][1]["faculties_with_runtime_adapters_latest"], 8)
+        self.assertEqual(result["rollout_gates"][1]["adapter_count_current"], 10)
+        self.assertEqual(result["rollout_gates"][1]["current_adapter_coverage"]["faculties_with_runtime_adapters"], 9)
+        self.assertEqual(result["rollout_gates"][1]["current_adapter_coverage"]["adapter_count"], 11)
+        universal = next(item for item in result["faculties"] if item["id"] == "universal")
+        self.assertEqual(universal["integration_gate"]["stage"], "typed_adapter_implemented")
+        self.assertTrue(universal["integration_gate"]["runtime_invocation_verified"])
+        self.assertIn("offline_document_text_extraction", universal["integration_gate"]["adapter_ids"])
         self.assertEqual(result["rollout_gates"][1]["adapter_count_current"], 10)
         autonomy = next(item for item in result["faculties"] if item["id"] == "autonomy")
         self.assertEqual(autonomy["integration_gate"]["stage"], "typed_adapter_implemented")
