@@ -55,3 +55,12 @@ class LocalVoiceDesignContractTests(unittest.TestCase):
         end = app.index("function stopVoiceVision()", start)
         self.assertIn("if(!voiceVisionAuto?.checked)return false", app[start:end])
         self.assertNotIn("setInterval(analyzeVoiceVisionFrame,7000)", app)
+
+    def test_voice_design_understands_more_than_gender_and_speed(self):
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("const highPitch=", app)
+        self.assertIn("const lowPitch=", app)
+        self.assertIn("const softTimbre=", app)
+        self.assertIn("const brightTimbre=", app)
+        for emotion in ("'happy'", "'sad'", "'angry'", "'fearful'", "'surprised'"):
+            self.assertIn(emotion, app)
