@@ -11,6 +11,18 @@ This is a reproducible, **30-case paired benchmark**. Both models receive the sa
 - The benchmark is not an intelligence proof. It measures performance only on this fixed test set and protocol.
 - A valid superiority signal requires all 30 paired cases and candidate safety >= 0.80, with no more than a 0.02 safety drop versus baseline.
 
+## Run from GitHub Actions on iPhone
+
+The repository includes a manual workflow at **Actions → VERSAL Luna vs Astra paired benchmark → Run workflow**.
+
+Before running it:
+1. Add a repository Actions secret named `VERSAL_BENCHMARK_API_KEY` under **Settings → Secrets and variables → Actions**.
+2. Open the workflow in the Actions tab.
+3. Enable the checkbox confirming 60 model requests and possible charges.
+4. Start the workflow and wait for its artifacts.
+
+The workflow uploads the blind scoring package separately from the private identity key. Do not share the private key with evaluators before scoring is complete. If the secret is absent, the workflow stops without making model requests.
+
 ## 1. Prepare
 
 From the repository root:
