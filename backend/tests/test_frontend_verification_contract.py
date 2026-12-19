@@ -221,7 +221,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("data.meta_observer", app)
         self.assertIn("собственный текст ответа прочитан", app)
         self.assertIn("Факты и источники этим проходом не подтверждаются", app)
-        self.assertIn("Глубокая самопроверка ответа", page)
+        self.assertIn("Глубокая самопроверка ответа", app)
         self.assertNotIn("attachAnswerFeedback", app)
         self.assertNotIn("answer-feedback", app)
         self.assertNotIn("v1/feedback", app)
