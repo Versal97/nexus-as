@@ -666,4 +666,9 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
 <script type="module" src="versal-avatar-3d-v90.js?v=43"></script>
 <script src="consciousness.js?v=7"></script>
 <script src="file-intelligence.js?v=6"></script>
+
+<!-- Independent paperclip menu controller -->
+<script>
+(()=>{const wrap=document.querySelector('.attach-menu-wrap'),toggle=document.getElementById('attachMenuToggle'),menu=document.getElementById('attachMenu');if(!wrap||!toggle||!menu)return;const close=()=>{menu.hidden=true;toggle.setAttribute('aria-expanded','false')};toggle.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();const open=menu.hidden;menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open))});menu.addEventListener('click',event=>{if(event.target.closest('button'))close()});document.addEventListener('click',event=>{if(!wrap.contains(event.target))close()});document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!menu.hidden){close();toggle.focus()}})})();
+</script>
 </body></html>
