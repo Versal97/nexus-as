@@ -69,6 +69,7 @@ def build_companion_context(
     message: str,
     *,
     max_chars: int = 7000,
+    record_memory_access: bool = True,
 ) -> str:
     """Return relevant task progress and world facts for one verified session.
 
@@ -370,7 +371,8 @@ def build_companion_context(
                 entity_ids=audit_entity_ids,
             )
             payload["long_term_memories"] = retrieve_session_memories(
-                db, session_id, message, limit=6, max_chars=2400
+                db, session_id, message, limit=6, max_chars=2400,
+                record_access=record_memory_access,
             )
     except Exception:
         # A context subsystem outage must never break ordinary chat.

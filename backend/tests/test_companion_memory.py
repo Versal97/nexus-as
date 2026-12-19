@@ -43,6 +43,21 @@ class CompanionMemoryRetrievalTests(unittest.TestCase):
         self.assertEqual(row["access_count"], 1)
         self.assertTrue(row["last_accessed_at"])
 
+    def test_read_only_retrieval_does_not_update_access_metadata(self):
+        self.add("readonly", "s1", "VERSAL long-term memory context")
+        items = retrieve_session_memories(
+            self.db,
+            "s1",
+            "VERSAL memory context",
+            record_access=False,
+        )
+        self.assertEqual([item["id"] for item in items], ["readonly"])
+        row = self.db.execute(
+            "SELECT access_count,last_accessed_at FROM hypermemory_records WHERE id='readonly'"
+        ).fetchone()
+        self.assertEqual(row["access_count"], 0)
+        self.assertIsNone(row["last_accessed_at"])
+
     def test_never_crosses_session_boundaries(self):
         self.add("private", "s2", "VERSAL memory architecture")
         self.assertEqual(retrieve_session_memories(self.db, "s1", "VERSAL memory"), [])

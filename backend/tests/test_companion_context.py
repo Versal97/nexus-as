@@ -290,6 +290,24 @@ class CompanionContextTests(unittest.TestCase):
         self.assertNotIn("Чужая оценка", result)
         self.assertIn("not causal proof", result)
 
+    def test_context_can_retrieve_long_term_memory_without_access_metadata_writes(self):
+        with patch.object(
+            companion_context,
+            "retrieve_session_memories",
+            return_value=[],
+        ) as retrieve:
+            companion_context.build_companion_context(
+                "session-a",
+                "VERSAL memory project",
+                record_memory_access=False,
+            )
+        self.assertEqual(retrieve.call_args.args[1:3], ("session-a", "VERSAL memory project"))
+        self.assertEqual(retrieve.call_args.kwargs, {
+            "limit": 6,
+            "max_chars": 2400,
+            "record_access": False,
+        })
+
     def test_unrelated_records_are_not_injected(self):
         with sqlite3.connect(self.path) as db:
             db.execute(
