@@ -730,7 +730,7 @@ voiceMic?.addEventListener('click',async(event)=>{
 
 function parseVoiceCreationCommand(raw){
  const text=String(raw||'').trim();
- const match=text.match(/^(?:версал[, ]*)?(?:создай|сделай|придумай)\s+(?:мне\s+)?(?:уникальный\s+|новый\s+)?голос(?:\s+[«"']([^»"']+)[»"'])?\s*[:—-]\s*(.+)$/i);
+ const match=text.match(/^(?:версал[, ]*)?(?:создай|сделай|придумай)\s+(?:мне\s+)?(?:уникальный\s+|новый\s+)?голос(?:\s+[«"']([^»"']+)[»"'])?(?:\s*[:—-]\s*|\s+)(.+)$/i);
  if(!match)return null;
  return {name:(match[1]||('Голос VERSAL '+(customVoiceProfiles.length+1))).trim(),concept:match[2].trim()};
 }
