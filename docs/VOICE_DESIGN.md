@@ -1,36 +1,43 @@
-# VERSAL AI — original MiniMax voice design
+# VERSAL AI — voice architecture and cost controls
 
-VERSAL supports original, text-described MiniMax voices without cloning a real person's voice sample.
+VERSAL supports two distinct voice paths. They must not be confused:
 
-## Server setup
+## Free local voice path
 
-The production Render service needs these environment variables:
+- Uses voices installed by iOS/Safari through the browser speech synthesis API.
+- Lets the user select an available device voice and save local voice profiles.
+- Voice descriptions can adjust supported local profile traits such as pitch, rate, timbre and expressive style.
+- The profile is a set of playback preferences; it does not train a new neural voice or create a unique voice model.
+- Availability and voice quality depend on the iPhone, iOS version, browser and installed system voices.
+- This path does not require a paid cloud TTS request.
 
-- `FAL_KEY`: a Fal API key. Add it privately in Render Dashboard → the `nexus-ai-api` service → Environment. Never paste the key into chat, GitHub source, or a frontend setting.
-- `VERSAL_MINIMAX_TTS_ENABLED=true`: explicit operator opt-in for MiniMax paid voice design and speech. Leave it unset or `false` to keep MiniMax disabled.
-- Other paid engines have separate opt-ins: `VERSAL_OPENAI_TTS_ENABLED=true` and `VERSAL_ELEVENLABS_TTS_ENABLED=true`. Do not set these unless you intend to enable those providers. Enabling MiniMax alone does not enable them.
+## Paid cloud voice path — deliberately disabled by default
 
-The current production service does not have `FAL_KEY` or `VERSAL_MINIMAX_TTS_ENABLED` configured (verified by listing variable names only). Therefore the new MiniMax controls remain unavailable until the owner adds the key and enables the feature flag. This is intentional; deployment does not silently enable paid speech.
+MiniMax Voice Design can create an original synthetic voice from a text description, without cloning a real person's voice sample. It is a paid provider feature.
 
-After configuring both variables, Render deploys the service. Check the authenticated `GET /v1/audio/providers` response: `cloud_tts_enabled` and `providers.minimax` must both be `true`; the OpenAI and ElevenLabs flags remain independently controlled.
+Production safeguards:
+- The Render service has the `FAL_KEY` variable configured, but presence alone does not prove that the key is valid or funded.
+- `VERSAL_MINIMAX_TTS_ENABLED` is explicitly set to `false` in production.
+- OpenAI and ElevenLabs TTS have separate feature flags and are not enabled by this setting.
+- The frontend requires a separate per-session cloud billing consent before a paid cloud action.
+- No preview is generated automatically on page load.
 
-## Creating a custom voice
+Do not turn on the MiniMax feature flag or initiate a paid preview unless the account owner explicitly asks to resume paid voice generation.
 
-1. Open VERSAL AI → Voice settings.
-2. Select **MiniMax · авторский нейроголос**.
-3. Enable the separate per-session cloud billing consent.
-4. Enter a voice name and a description of an original synthetic voice.
-5. Create the preview, listen to it, and explicitly save the one you want.
-6. Select the saved profile; subsequent MiniMax speech requests use its persisted `custom_voice_id`.
+## If paid voice generation is explicitly re-enabled later
 
-MiniMax Voice Design's published schema states a preview charge of **$30 per 1 million characters**. The amount depends on the preview text length. The application does not create a preview automatically on page load.
+1. Set `VERSAL_MINIMAX_TTS_ENABLED=true` privately in Render.
+2. Deploy and check the authenticated `GET /v1/audio/providers` response.
+3. Confirm only the intended provider is available.
+4. Create one short preview after the user checks the per-session consent.
+5. The user listens and explicitly saves the preview. Saving is a separate authenticated action.
 
-The API limits each account to 30 saved profiles, keeps unsaved previews for 24 hours, limits pending MiniMax previews, validates provider-returned audio URLs, and only saves a voice after an explicit user action. Voice IDs are scoped to the authenticated VERSAL account.
+The implementation includes account-scoped voice IDs, one-time preview claiming, preview expiry and count limits, HTTPS provider audio URL validation, and a maximum of 30 saved profiles per account.
 
 ## Endpoints
 
 - `POST /v1/audio/voices/minimax/design`: create a paid preview.
 - `POST /v1/audio/voices/minimax/save`: persist the selected preview's custom voice ID.
-- `POST /v1/audio/speech`: synthesize later speech using the saved MiniMax ID.
+- `POST /v1/audio/speech`: synthesize later speech using a saved provider voice ID.
 
-All routes require VERSAL authentication and the cloud feature flag.
+All routes require VERSAL authentication and the matching provider feature flag. A configured key is not proof of provider connectivity, successful billing, or a successful generation.
