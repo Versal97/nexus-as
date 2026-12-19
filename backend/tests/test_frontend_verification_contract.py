@@ -350,7 +350,7 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("window.setTimeout", app)
         self.assertIn("app.js?v=165", page)
         self.assertIn("'./app.js?v=165'", worker)
-        self.assertIn("nexus-pwa-v226", worker)
+        self.assertIn("nexus-pwa-v227", worker)
 
 
     def test_free_iphone_speech_chunker_preserves_unicode_and_sentence_text(self):
