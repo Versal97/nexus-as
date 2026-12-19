@@ -1,5 +1,9 @@
+import os
 import sqlite3
+import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from unittest.mock import patch
 
 from backend.app import file_library
@@ -31,6 +35,48 @@ class FileLibraryTests(unittest.TestCase):
         row = self.db.execute("SELECT filename, content FROM file_library").fetchone()
         self.assertEqual(row["filename"], "docs/report.txt")
         self.assertEqual(row["content"], b"VERSAL")
+
+    def test_concurrent_uploads_cannot_exceed_session_quota(self):
+        # Use independent SQLite connections to reproduce concurrent web requests.
+        self.connect_patch.stop()
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "quota.sqlite3")
+
+            def connect_file():
+                db = sqlite3.connect(path, timeout=10)
+                db.row_factory = sqlite3.Row
+                db.execute("PRAGMA busy_timeout = 10000")
+                return db
+
+            with patch.object(file_library, "connect", side_effect=connect_file):
+                file_library.init_file_library_db()
+                barrier = Barrier(2)
+
+                def upload(filename):
+                    barrier.wait()
+                    try:
+                        return file_library.save_file_record(
+                            {"user_id": "quota-owner"}, "quota-session",
+                            filename, b"123456",
+                        )
+                    except HTTPException as exc:
+                        return exc.status_code
+
+                with patch.object(file_library, "MAX_SESSION_BYTES", 10):
+                    with ThreadPoolExecutor(max_workers=2) as executor:
+                        results = list(executor.map(upload, ["first.txt", "second.txt"]))
+
+                self.assertEqual(sum(isinstance(item, dict) for item in results), 1)
+                self.assertEqual(results.count(413), 1)
+                with connect_file() as db:
+                    usage = db.execute(
+                        "SELECT COALESCE(SUM(file_size), 0) FROM file_library "
+                        "WHERE owner_id=? AND session_id=?",
+                        ("quota-owner", "quota-session"),
+                    ).fetchone()[0]
+                self.assertLessEqual(usage, 10)
+        # Restore the in-memory connection patch for tearDown.
+        self.connect_patch.start()
 
     def test_files_are_isolated_by_owner(self):
         saved = file_library.save_file_record({"user_id": "owner-a"}, "session-1", "a.txt", b"private")
