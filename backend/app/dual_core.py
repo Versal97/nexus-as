@@ -17,11 +17,11 @@ _ENGINEERING_MARKERS = (
 _DEEP_REASONING_MARKERS = (
     "докажи", "доказательств", "гипотез", "теорем", "бесконеч",
     "сверхинтеллект", "самосовершенств", "саморазвити", "сделай умнее",
-    "умнее астры", "лучше астры", "сравни модел", "сравнение моделей",
+    "умнее астры", "умнее astra", "лучше астры", "лучше astra", "сделай versal умнее astra", "сравни модел", "сравнение моделей",
     "найди противореч", "проведи аудит", "оцени риски", "исследуй",
     "спроектируй", "разработай стратег", "найди оптимальн",
     "prove ", "proof ", "hypothesis", "theorem", "self-improv",
-    "make it smarter", "outperform", "benchmark", "compare models",
+    "make it smarter", "smarter than astra", "better than astra", "outperform", "benchmark", "compare models",
     "security audit", "architecture review",
 )
 
