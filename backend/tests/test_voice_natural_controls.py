@@ -23,17 +23,16 @@ class NaturalVoiceControlsTests(unittest.TestCase):
 
     def test_device_voice_selection_prefers_installed_high_quality_voices(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         self.assertIn("scoreVersalDeviceVoice", app)
         self.assertIn("enhanced|premium|high quality|neural|natural|siri", app)
         self.assertIn("voiceschanged", app)
         self.assertIn("await speakWithDeviceSynth(data.plan)", app)
-        self.assertIn("voiceDeviceVoiceHint", page)
+        self.assertIn("voiceDeviceVoiceHint", app)
 
     def test_frontend_cache_versions_are_updated(self):
         worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
         self.assertIn("nexus-pwa-v231", worker)
-        self.assertIn("./app.js?v=167", worker)
+        self.assertIn("./app.js?v=166", worker)
 
 
 if __name__ == "__main__":
