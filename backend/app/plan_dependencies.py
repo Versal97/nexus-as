@@ -77,12 +77,15 @@ def normalize_plan_steps(raw_steps: object, capabilities: set[str], limit: int =
             calculation = _normalize_calculation(calculation)
         elif calculation is not None:
             raise ValueError("Поле calculation разрешено только для математического шага.")
+        requires_confirmation = item.get("requires_confirmation", False)
+        if not isinstance(requires_confirmation, bool):
+            raise ValueError("requires_confirmation должен быть логическим значением true или false.")
         nodes.append({
             "number": compact_number,
             "description": description,
             "deliverable": str(item.get("deliverable", "")).strip()[:300],
             "capability": capability,
-            "requires_confirmation": bool(item.get("requires_confirmation", False)),
+            "requires_confirmation": requires_confirmation,
             "calculation": calculation,
             "raw_index": raw_index,
             "raw_dependencies": item.get("depends_on", []),
