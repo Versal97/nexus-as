@@ -72,12 +72,19 @@ def coordinate_task(task: str) -> dict:
     """Select a small set of relevant domains without calling providers or executing tools."""
     if not isinstance(task, str) or not task.strip() or len(task) > MAX_TASK_CHARS:
         raise ValueError("task_must_be_nonempty_string_within_limit")
-    normalized = task.casefold()
+    # Normalize common Russian orthographic variants and whitespace before
+    # matching. Keep substring stems because the registry intentionally stores
+    # Russian word stems (e.g. "разработ", "провер").
+    normalized = " ".join(task.casefold().replace("ё", "е").split())
     ranked = []
     for core in CORES:
-        hits = [term for term in core["keywords"] if term in normalized]
+        hits = sorted({term for term in core["keywords"]
+                       if term.casefold().replace("ё", "е") in normalized})
         if hits:
-            ranked.append((len(hits), core["id"], core, hits))
+            # Longer phrases carry more information than short generic stems.
+            # The score is a routing heuristic, never a confidence probability.
+            score = sum(1 + min(len(term), 20) / 20 for term in hits)
+            ranked.append((score, core["id"], core, hits))
     ranked.sort(key=lambda item: (-item[0], item[1]))
     # Reserve two slots for mandatory safety and governance review lenses.
     # This guarantees both are present even when a task matches many domains.
@@ -91,8 +98,15 @@ def coordinate_task(task: str) -> dict:
             selected.append((0, core["id"], core, []))
     return {
         "engine": "VERSAL 25-DOMAIN COORDINATOR",
-        "mode": "deterministic_keyword_routing",
+        "mode": "weighted_deterministic_keyword_routing",
         "task_length": len(task),
+        "routing_diagnostics": {
+            "candidate_core_count": len(ranked),
+            "selected_core_count": len(selected),
+            "unmatched_task": not bool(ranked),
+            "ranking_rule": "distinct keyword hits with a small specificity weight; ties use stable core ID",
+            "score_is_probability": False,
+        },
         "selected_cores": [
             {"id": core["id"], "key": core["key"], "name": core["name"],
              "status": core["status"], "matched_terms": hits}
@@ -104,6 +118,7 @@ def coordinate_task(task: str) -> dict:
         "provider_calls": 0,
         "memory_written": False,
         "next_stage": "Connect selected domains to typed interfaces and independently verified outputs.",
+        "routing_is_execution": False,
         "limitations": [
             "Маршрут указывает рекомендуемые направления анализа, но не запускает их модули.",
             "Совпадение ключевых слов не гарантирует, что выбраны все релевантные направления.",
