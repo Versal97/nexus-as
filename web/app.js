@@ -192,22 +192,28 @@ function renderCustomVoiceProfiles(){
 }
 function designLocalVoice(name,concept){
  const words=String(concept||'').toLowerCase().replace(/ё/g,'е');
- const feminine=/(женск|женствен|мягк|нежн|светл|воздушн|ласк|мелодич)/.test(words);
- const masculine=/(мужск|низк|глубок|бас|баритон|грубоват|солидн)/.test(words);
- const calm=/(спокой|медлен|расслаб|умиротвор|мягк|нежн)/.test(words);
- const energetic=/(энергич|бодр|быстр|динамич|ярк|радост|весел)/.test(words);
- const pitch=feminine&&!masculine?4:(masculine?-5:0);
- const speed=calm?0.86:(energetic?1.14:1.0);
- const intensity=energetic?18:(calm?-10:0);
- const timbre=feminine&&!masculine?18:(masculine?-18:0);
- const emotion=/(радост|весел|счастлив)/.test(words)?'happy':(calm?'neutral':'');
+ const feminine=/(женск|женствен|девуш|девоч|сопрано)/.test(words);
+ const masculine=/(мужск|мужчин|мужской|бас|баритон)/.test(words);
+ const calm=/(спокой|медлен|расслаб|умиротвор|нетороп|тих)/.test(words);
+ const energetic=/(энергич|бодр|быстр|динамич|ярк|радост|весел|мощн)/.test(words);
+ const highPitch=/(высок|звонк|тонк|сопрано|светл)/.test(words);
+ const lowPitch=/(низк|глубок|бас|баритон)/.test(words);
+ const softTimbre=/(мягк|нежн|шепот|тих|бархат|тепл|ласк)/.test(words);
+ const brightTimbre=/(ярк|звонк|резк|металлич)/.test(words);
+ const slow=/(медлен|нетороп|растянут|спокой|умиротвор)/.test(words);
+ const fast=/(быстр|динамич|тороплив)/.test(words);
+ const pitch=highPitch?6:(lowPitch?-6:(feminine&&!masculine?3:(masculine?-3:0)));
+ const speed=slow?0.82:(fast?1.22:(calm?0.9:(energetic?1.12:1.0)));
+ const intensity=/(громк|мощн|уверен|энергич|бодр)/.test(words)?22:(softTimbre?-22:(calm?-12:0));
+ const timbre=brightTimbre?28:(softTimbre?-20:(feminine&&!masculine?12:(masculine?-12:0)));
+ const emotion=/(радост|весел|счастлив|восторжен)/.test(words)?'happy':/(груст|печаль|тоск)/.test(words)?'sad':/(сердит|зл|гнев)/.test(words)?'angry':/(тревож|испуган|страш)/.test(words)?'fearful':/(удивлен|изумлен)/.test(words)?'surprised':(calm?'neutral':'');
  const base_voice=feminine&&!masculine?'shimmer':(masculine?'onyx':'coral');
  const chosenDevice=selectedDeviceVoice(),installedVoices=('speechSynthesis' in window)?window.speechSynthesis.getVoices():[];
  const languageVoices=installedVoices.filter(item=>(item.lang||'').toLowerCase().startsWith('ru'));
  const voiceHints=feminine?['samantha','karen','milena','yuna','female','woman']:masculine?['daniel','alex','fred','male','man']:[];
  const automaticDevice=languageVoices.find(item=>voiceHints.some(hint=>(item.name||'').toLowerCase().includes(hint)))||languageVoices[0]||installedVoices[0]||null;
  const deviceVoice=chosenDevice?installedVoices.find(item=>item.name===chosenDevice.name&&item.lang===chosenDevice.lang):automaticDevice;
- const delivery=calm?'спокойная, плавная, с мягкими паузами':energetic?'энергичная, живая, с выразительной динамикой':'естественная, уверенная, с чёткой дикцией';
+ const delivery=[calm?'спокойная и плавная':null,energetic?'энергичная и выразительная':null,highPitch?'более высокая высота':null,lowPitch?'более низкая высота':null,softTimbre?'мягкий бархатный тембр':null,brightTimbre?'яркий звонкий тембр':null,emotion?('эмоциональная окраска '+emotion):null].filter(Boolean).join(', ')||'естественная и уверенная';
  const instructions='Авторский профиль VERSAL: '+String(concept).trim().slice(0,700)+'. Манера речи: '+delivery+'. Сохраняй постоянную индивидуальность профиля, произноси имена и числа чётко, делай естественные паузы. Не копируй голос реального человека.';
  return {id:'local-'+(globalThis.crypto?.randomUUID?.()||(''+Date.now()+'-'+Math.random().toString(36).slice(2,9))),name:String(name).trim(),concept:String(concept).trim(),instructions,base_voice,speed,pitch,timbre,intensity,emotion,device_voice_name:deviceVoice?.name||'',device_voice_lang:deviceVoice?.lang||'',engine:'browser',local_only:true,created_at:Date.now()};
 }
