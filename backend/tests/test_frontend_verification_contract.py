@@ -348,8 +348,8 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("естественные фразы", app)
         self.assertIn("getVersalSpeechPauseMs", app)
         self.assertIn("window.setTimeout", app)
-        self.assertIn("app.js?v=164", page)
-        self.assertIn("'./app.js?v=164'", worker)
+        self.assertIn("app.js?v=165", page)
+        self.assertIn("'./app.js?v=165'", worker)
         self.assertIn("nexus-pwa-v226", worker)
 
 
