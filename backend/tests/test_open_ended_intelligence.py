@@ -71,6 +71,39 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertFalse(second["code_executed"])
         self.assertFalse(second["production_changed"])
 
+    def test_concurrent_cycle_creation_allocates_unique_sequential_numbers(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        count = 8
+        barrier = Barrier(count)
+
+        def create(index):
+            barrier.wait()
+            return engine.create_open_ended_cycle(
+                engine.OpenEndedCycleIn(
+                    session_id="parallel-cycle-owner",
+                    objective=f"Параллельная цель {index}",
+                )
+            )
+
+        with ThreadPoolExecutor(max_workers=count) as executor:
+            cycles = list(executor.map(create, range(count)))
+
+        numbers = sorted(item["cycle_number"] for item in cycles)
+        self.assertEqual(numbers, list(range(1, count + 1)))
+        with self.connect() as db:
+            persisted = db.execute(
+                "SELECT COUNT(*), COUNT(DISTINCT cycle_number), "
+                "MIN(cycle_number), MAX(cycle_number) "
+                "FROM open_ended_intelligence_cycles WHERE session_id = ?",
+                ("parallel-cycle-owner",),
+            ).fetchone()
+        self.assertEqual(persisted[0], count)
+        self.assertEqual(persisted[1], count)
+        self.assertEqual(persisted[2], 1)
+        self.assertEqual(persisted[3], count)
+
     def test_progress_report_tracks_measured_improvement_and_session_isolation(self):
         scores = [0.2, 0.35, 0.7, 0.85]
         for score in scores:
