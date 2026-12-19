@@ -29,7 +29,7 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertFalse(first["execution"]["model_weights_changed"])
         self.assertFalse(first["execution"]["memory_write"])
         self.assertFalse(first["execution"]["production_changes"])
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError):
             AI6CreativityIn(count=21, seed=41)
 
     def test_creativity_adapter_is_invoked_by_assessment(self):
