@@ -706,15 +706,38 @@ async function startVoiceCapture(){
  voiceMic?.classList.add('listening');
  setVoiceStatus(voiceVisionStream?'Слушаю… Камера передаёт кадры нейросети.':'Слушаю… Голос активен, камера не подключена.');
 }
+function splitVersalSpeechText(text,maxLength=220){
+ const normalized=String(text||'').replace(/\\s+/g,' ').trim();
+ if(!normalized)return [];
+ const sentences=normalized.match(/[^.!?。！？…]+[.!?。！？…]+|[^.!?。！？…]+$/gu)||[normalized];
+ const chunks=[];let current='';
+ for(const sentence of sentences){
+  const clean=sentence.trim();if(!clean)continue;
+  if(clean.length<=maxLength){
+   if(current&&current.length+1+clean.length<=maxLength)current+=' '+clean;
+   else{if(current)chunks.push(current);current=clean;}
+   continue;
+  }
+  if(current){chunks.push(current);current='';}
+  let piece='';
+  for(const word of clean.split(/\\s+/)){
+   if(word.length>maxLength){
+    if(piece){chunks.push(piece);piece='';}
+    for(let offset=0;offset<word.length;offset+=maxLength)chunks.push(word.slice(offset,offset+maxLength));
+   }else if(piece&&piece.length+1+word.length>maxLength){chunks.push(piece);piece=word;}
+   else piece=piece?piece+' '+word:word;
+  }
+  if(piece)current=piece;
+ }
+ if(current)chunks.push(current);
+ return chunks;
+}
 function speakWithDeviceSynth(plan){
  if(!('speechSynthesis' in window)||typeof window.SpeechSynthesisUtterance!=='function')throw new Error('В этом браузере нет встроенного синтезатора речи. Попробуй обновить Safari или включить системный голос iOS.');
  const synth=window.speechSynthesis;
- window.speechSynthesis.cancel();
- const utterance=new SpeechSynthesisUtterance(plan.text);
- utterance.lang=plan.language||'ru-RU';
- utterance.rate=plan.rate;
- utterance.pitch=plan.pitch;
- utterance.volume=plan.volume;
+ const sequence=(Number(window.__versalSpeechSequence)||0)+1;
+ window.__versalSpeechSequence=sequence;
+ synth.cancel();
  const available=synth.getVoices();
  const language=(plan.language||'ru-RU').toLowerCase();
  const matching=available.filter(item=>(item.lang||'').toLowerCase()===language);
@@ -727,20 +750,38 @@ function speakWithDeviceSynth(plan){
  const requestedDeviceLang=String(currentProfile?.device_voice_lang||selectedDeviceVoice()?.lang||'').toLowerCase();
  const selected=(requestedDeviceVoice?sameLanguage.find(item=>(item.name||'').toLowerCase()===requestedDeviceVoice&&(!requestedDeviceLang||(item.lang||'').toLowerCase()===requestedDeviceLang)):null)
   ||sameLanguage.find(item=>preferred.some(name=>(item.name||'').toLowerCase().includes(name)))||sameLanguage[0];
- if(selected)utterance.voice=selected;
- voiceBrowserUtterance=utterance;
- utterance.onend=()=>{
-  if(voiceBrowserUtterance===utterance)voiceBrowserUtterance=null;
-  setVoiceStatus('Готов к разговору');resumeVoiceCapture();
+ const chunks=splitVersalSpeechText(plan.text);
+ if(!chunks.length)return;
+ let index=0;
+ const speakNext=()=>{
+  if(sequence!==window.__versalSpeechSequence)return;
+  if(index>=chunks.length){
+   voiceBrowserUtterance=null;
+   setVoiceStatus('Готов к разговору');resumeVoiceCapture();return;
+  }
+  const utterance=new SpeechSynthesisUtterance(chunks[index]);
+  utterance.lang=plan.language||'ru-RU';
+  utterance.rate=plan.rate;
+  utterance.pitch=plan.pitch;
+  utterance.volume=plan.volume;
+  if(selected)utterance.voice=selected;
+  voiceBrowserUtterance=utterance;
+  utterance.onend=()=>{
+   if(sequence!==window.__versalSpeechSequence)return;
+   index++;speakNext();
+  };
+  utterance.onerror=(event)=>{
+   if(sequence!==window.__versalSpeechSequence)return;
+   voiceBrowserUtterance=null;
+   if(event.error!=='canceled'&&event.error!=='interrupted')setVoiceStatus('Системный синтезатор iPhone не смог произнести фрагмент речи.');
+   else setVoiceStatus('Готов к разговору');
+   resumeVoiceCapture();
+  };
+  synth.speak(utterance);
+  if(synth.paused)synth.resume();
  };
- utterance.onerror=(event)=>{
-  if(voiceBrowserUtterance===utterance)voiceBrowserUtterance=null;
-  if(event.error!=='canceled'&&event.error!=='interrupted')setVoiceStatus('Системный синтезатор iPhone не смог произнести текст.');
-  resumeVoiceCapture();
- };
- window.speechSynthesis.speak(utterance);
- if(synth.paused)synth.resume();
- setVoiceStatus('VERSAL отвечает голосом · синтез iPhone');
+ speakNext();
+ setVoiceStatus('VERSAL отвечает голосом · естественные фразы · синтез iPhone');
 }
 async function speakAnswer(text,force=false){
  if((!force&&!voiceAutoSpeak?.checked&&!voiceSessionActive)||!text.trim())return;
