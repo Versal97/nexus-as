@@ -231,8 +231,8 @@ REASONING_METHODS = [
 
 def list_intelligence_variants(offset: int = 0, limit: int = 50):
     """Return a stable page of 25 x 40 domain/method combinations."""
-    if offset < 0 or offset >= 1000 or limit < 1 or limit > 100:
-        raise HTTPException(status_code=422, detail="offset должен быть 0..999, limit — 1..100.")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0 or offset >= 1000 or isinstance(limit, bool) or not isinstance(limit, int) or limit < 1 or limit > 1000:
+        raise HTTPException(status_code=422, detail="offset должен быть 0..999, limit — 1..1000.")
     variants = []
     for core in CORES:
         for method_id, method_name, method_goal in REASONING_METHODS:
@@ -292,10 +292,10 @@ MILLION_IDEA_TOTAL = len(CORES) * len(IDEA_VALIDATION_LENSES) * len(REASONING_ME
 
 def list_million_ideas(offset: int = 0, limit: int = 50):
     """Return a stable page from a lazy, deterministic million-combination catalog."""
-    if offset < 0 or offset >= MILLION_IDEA_TOTAL or limit < 1 or limit > 100:
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0 or offset >= MILLION_IDEA_TOTAL or isinstance(limit, bool) or not isinstance(limit, int) or limit < 1 or limit > 1000:
         raise HTTPException(
             status_code=422,
-            detail=f"offset должен быть 0..{MILLION_IDEA_TOTAL - 1}, limit — 1..100.",
+            detail=f"offset должен быть 0..{MILLION_IDEA_TOTAL - 1}, limit — 1..1000.",
         )
 
     items = []
