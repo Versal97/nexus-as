@@ -585,3 +585,10 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 .temporal-memory-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0;font-size:.86rem}.temporal-memory-actions span{opacity:.8}.temporal-fact-list{display:grid;gap:9px}
 .temporal-fact-card{padding:12px;border:1px solid var(--border,#343044);border-radius:13px;background:rgba(127,110,160,.08);overflow-wrap:anywhere}.temporal-fact-card strong{display:block;margin-bottom:4px}.temporal-fact-card small{display:block;opacity:.72;margin-top:5px}.temporal-fact-card .fact-conflict{color:#f0b65b;font-weight:700}.temporal-fact-resolution{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}.temporal-fact-resolution select{flex:1;min-width:130px;padding:9px;border-radius:9px;background:var(--input,#211e2b);color:inherit;border:1px solid var(--border,#343044)}.temporal-memory-history{margin-top:14px}.temporal-memory-history summary{cursor:pointer;padding:8px}.temporal-memory-history p{font-size:.82rem;opacity:.75;overflow-wrap:anywhere}
 @media(max-width:480px){.temporal-memory-panel{padding:12px}.temporal-fact-dates{grid-template-columns:1fr}.temporal-memory-actions{align-items:flex-start;flex-direction:column}}
+
+/* VERSAL intelligence actions live inside the Tools sheet, not the message composer */
+.versal-intelligence-tools{margin:12px 0 16px;padding:12px;border:1px solid rgba(112,191,255,.2);border-radius:14px;background:rgba(35,52,83,.24)}
+.versal-intelligence-tools h3{margin:0 0 5px;font-size:14px;color:var(--text)}
+.versal-intelligence-tools p{margin:0 0 10px;font-size:11px;line-height:1.45;color:var(--muted)}
+.versal-intelligence-buttons{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.versal-intelligence-buttons .cognitive-council-button{width:44px;height:44px}
