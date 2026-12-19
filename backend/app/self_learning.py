@@ -626,6 +626,8 @@ def list_learning_versions(
 def promote_learning_version(version_id: int, body: ProposalActionIn):
     """Manually promote a fully evaluated candidate; retain the previous version for rollback."""
     with connect() as db:
+        # Serialize the candidate check and active-version swap as one transition.
+        db.execute("BEGIN IMMEDIATE")
         row = db.execute(
             "SELECT v.*, p.status AS proposal_status FROM learning_versions v "
             "JOIN learning_proposals p ON p.id = v.proposal_id "
@@ -658,6 +660,9 @@ def promote_learning_version(version_id: int, body: ProposalActionIn):
 def rollback_learning_version(body: ProposalActionIn):
     """Restore the most recently archived version for this session."""
     with connect() as db:
+        # Serialize selection and restoration so concurrent rollbacks cannot
+        # act on the same stale archived-version snapshot.
+        db.execute("BEGIN IMMEDIATE")
         previous = db.execute(
             "SELECT id FROM learning_versions WHERE session_id = ? AND status = 'archived' "
             "ORDER BY id DESC LIMIT 1", (body.session_id,)
