@@ -58,17 +58,23 @@ async function loadHardwareModules(){
  try{
   const data=await requestApi('/v1/device-fabric/modules');
   const section=el('section','device-hardware-catalog');
-  section.append(el('h3','','Аппаратные модули VERSAL · '+data.count));
+  Object.assign(section.style,{marginTop:'18px',paddingTop:'14px',borderTop:'1px solid rgba(145,173,220,.2)'});
+  const heading=el('h3','','Аппаратные модули VERSAL · '+data.count);
+  Object.assign(heading.style,{margin:'0 0 7px',fontSize:'16px'});
+  section.append(heading);
   section.append(el('p','device-meta',data.note));
   const grid=el('div','device-hardware-grid');
+  Object.assign(grid.style,{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:'9px',marginTop:'10px'});
   for(const item of data.items){
    const card=el('article','device-hardware-card');
-   card.append(el('strong','',item.name));
-   card.append(el('p','',item.purpose));
-   card.append(el('small','', 'Интерфейсы: '+item.transports.join(' · ')));
-   card.append(el('small','device-meta','iPhone: '+item.iphone.replaceAll('_',' ')));
+   Object.assign(card.style,{minWidth:'0',padding:'11px',border:'1px solid rgba(115,183,255,.18)',borderRadius:'12px',background:'rgba(12,21,38,.68)'});
+   const title=el('strong','',item.name);Object.assign(title.style,{display:'block',fontSize:'13px'});card.append(title);
+   const purpose=el('p','',item.purpose);Object.assign(purpose.style,{margin:'6px 0',fontSize:'12px',lineHeight:'1.4'});card.append(purpose);
+   const transports=el('small','', 'Интерфейсы: '+item.transports.join(' · '));Object.assign(transports.style,{display:'block',marginTop:'5px',color:'rgba(220,232,255,.7)',fontSize:'10px',overflowWrap:'anywhere'});card.append(transports);
+   const support=el('small','device-meta','iPhone: '+item.iphone.replaceAll('_',' '));Object.assign(support.style,{display:'block',marginTop:'5px',fontSize:'10px',overflowWrap:'anywhere'});card.append(support);
    grid.append(card);
   }
+  if(window.matchMedia('(max-width:390px)').matches)grid.style.gridTemplateColumns='1fr';
   section.append(grid);root.append(section);
  }catch(error){
   root.append(el('p','device-meta','Каталог аппаратных модулей пока недоступен: '+(error.message||'ошибка сервера')));
