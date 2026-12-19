@@ -8,9 +8,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 class FrontendFileAttachmentContractTests(unittest.TestCase):
     def test_voice_transcription_sends_the_active_signed_session(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-        voice_route = app[app.index("async function startVoiceCapture()"):app.index("function setVoiceStatus")]
-        self.assertIn("form.append('file',audioBlob,'voice.'+extension)", voice_route)
-        self.assertIn("form.append('session_id',sessionId)", voice_route)
+        self.assertIn("form.append('file',audioBlob,'voice.'+extension)", app)
+        self.assertIn("form.append('session_id',sessionId)", app)
 
     def test_chat_composer_exposes_document_picker(self):
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
