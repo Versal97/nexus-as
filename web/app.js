@@ -374,7 +374,7 @@ window.VERSALVoiceKernel=Object.freeze({
  syncSettings:syncVersalSpeechSettings,
  buildPlan:buildVersalSpeechPlan,
  setSettingsAndSave:async patch=>{const local=setVersalVoiceKernelSettings(patch);const saved=await saveVersalSpeechSettings();return {local,saved};},
- getStatus:()=>({engine:voiceEngineSelect?.value||'browser',cloud_tts_enabled:false,paid_api_required:false,voice_session_active:voiceSessionActive,settings_sync_available:true})
+ getStatus:()=>({engine:voiceEngineSelect?.value||'browser',cloud_tts_enabled:voiceCloudTtsEnabled,paid_api_required:(voiceEngineSelect?.value||'browser')!=='browser',voice_session_active:voiceSessionActive,settings_sync_available:true})
 });
 function applyVersalRussianTimbre(){
  if(voiceSelect){voiceSelect.value='shimmer';storageSet(voiceChoiceKey,'shimmer');}
@@ -426,6 +426,7 @@ try{
 });
 updateVoiceSettingsLabels(false);
 if(!storageGet(voiceAdvancedKey)&&voiceTimbreProfile?.value==='versal_ru_base')applyVersalRussianTimbre();
+let voiceCloudTtsEnabled=false;
 async function refreshAudioProviders(){
  try{
   const {server,token}=voiceConfig();
@@ -433,6 +434,7 @@ async function refreshAudioProviders(){
   if(!response.ok)throw new Error('HTTP '+response.status);
   const data=await response.json();
   const available=data.providers||{};
+  voiceCloudTtsEnabled=data.cloud_tts_enabled===true&&Object.entries(available).some(([provider,enabled])=>provider!=='browser'&&enabled===true);
   const options={openai:voiceEngineSelect?.querySelector('option[value="openai"]'),minimax:voiceEngineSelect?.querySelector('option[value="minimax"]'),elevenlabs:voiceEngineSelect?.querySelector('option[value="elevenlabs"]')};
   for(const [provider,option] of Object.entries(options))if(option)option.disabled=!(data.cloud_tts_enabled===true&&available[provider]===true);
   if(voiceEngineSelect?.selectedOptions?.[0]?.disabled)voiceEngineSelect.value='browser';
