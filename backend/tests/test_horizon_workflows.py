@@ -27,10 +27,10 @@ class HorizonWorkflowTests(unittest.TestCase):
             );
             CREATE TABLE knowledge_research (id INTEGER PRIMARY KEY, session_id TEXT, status TEXT);
             CREATE TABLE mind_forge_items (id INTEGER PRIMARY KEY, session_id TEXT, status TEXT, critique_json TEXT);
-            CREATE TABLE evolution_experiments (id TEXT PRIMARY KEY, status TEXT, evidence TEXT, metric_value TEXT);
+            CREATE TABLE evolution_experiments (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL DEFAULT 'legacy', status TEXT, evidence TEXT, metric_value TEXT);
             INSERT INTO knowledge_research(id,session_id,status) VALUES (10,'session-a','pending');
             INSERT INTO mind_forge_items(id,session_id,status,critique_json) VALUES (20,'session-a','pending',NULL);
-            INSERT INTO evolution_experiments(id,status,evidence,metric_value) VALUES ('exp-a','validated','CI evidence','0.92');
+            INSERT INTO evolution_experiments(id,owner_id,status,evidence,metric_value) VALUES ('exp-a','user:user-a','validated','CI evidence','0.92');
         """)
         self.patch_connect = patch("backend.app.horizon_workflows.connect", return_value=self.db)
         self.patch_connect.start()
@@ -44,11 +44,11 @@ class HorizonWorkflowTests(unittest.TestCase):
         ))
         self.workflow_id = self.workflow["workflow_id"]
 
-    def checkpoint(self, stage, artifact_id="", decision=None, note="Проверено по сохранённым данным"):
+    def checkpoint(self, stage, artifact_id="", decision=None, note="Проверено по сохранённым данным", principal=None):
         return checkpoint_workflow(self.workflow_id, WorkflowCheckpointIn(
             session_id="session-a", stage=stage, artifact_id=artifact_id,
             decision=decision, note=note,
-        ))
+        ), principal=principal)
 
     def test_create_persists_plan_and_does_not_execute_providers(self):
         self.assertEqual(self.workflow["current_stage"], 1)
@@ -109,6 +109,26 @@ class HorizonWorkflowTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as error:
             self.checkpoint(6, "exp-a")
         self.assertEqual(error.exception.status_code, 422)
+
+    def test_experiment_checkpoint_cannot_use_another_accounts_artifact(self):
+        self.db.execute(
+            "INSERT INTO evolution_experiments(id,owner_id,status,evidence,metric_value) "
+            "VALUES ('exp-b','user:user-b','validated','Private CI evidence','0.99')"
+        )
+        self.db.commit()
+        self.checkpoint(2, "10")
+        self.db.execute("UPDATE knowledge_research SET status='approved' WHERE id=10")
+        self.db.commit()
+        self.checkpoint(3, "10")
+        self.checkpoint(4, "20")
+        self.db.execute("UPDATE mind_forge_items SET critique_json='{}' WHERE id=20")
+        self.db.commit()
+        self.checkpoint(5, "20")
+        with self.assertRaises(HTTPException) as error:
+            self.checkpoint(6, "exp-b", principal={"type": "user", "user_id": "user-a"})
+        self.assertEqual(error.exception.status_code, 422)
+        accepted = self.checkpoint(6, "exp-a", principal={"type": "user", "user_id": "user-a"})
+        self.assertEqual(accepted["completed_stage"], 6)
 
     def test_workflow_is_session_scoped(self):
         with self.assertRaises(HTTPException) as error:
