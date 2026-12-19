@@ -787,6 +787,9 @@ def decide_open_ended_hypothesis(
     init_open_ended_db()
     decided_at = datetime.now(timezone.utc).isoformat()
     with connect() as db:
+        # Make human decisions immutable under concurrency: lock before reading
+        # and condition the final update on the pending state.
+        db.execute("BEGIN IMMEDIATE")
         row = db.execute(
             "SELECT dimension, pattern, decision FROM open_ended_hypothesis_history "
             "WHERE id = ? AND session_id = ?",
@@ -811,11 +814,14 @@ def decide_open_ended_hypothesis(
                 raise HTTPException(409, "Гипотеза не подтверждена: последняя оценка candidate отклонена.")
         if body.decision == "rejected" and linked is not None and linked["decision"] != "rejected":
             raise HTTPException(409, "Для отклонения гипотезы последняя оценка должна быть отклонена.")
-        db.execute(
+        updated = db.execute(
             "UPDATE open_ended_hypothesis_history SET decision = ?, "
-            "decision_evidence = ?, decided_at = ? WHERE id = ? AND session_id = ?",
+            "decision_evidence = ?, decided_at = ? "
+            "WHERE id = ? AND session_id = ? AND decision = 'pending'",
             (body.decision, body.evidence.strip(), decided_at, hypothesis_id, body.session_id),
         )
+        if updated.rowcount != 1:
+            raise HTTPException(409, "Решение по этой гипотезе уже сохранено.")
     return {
         "hypothesis_id": hypothesis_id,
         "session_id": body.session_id,
