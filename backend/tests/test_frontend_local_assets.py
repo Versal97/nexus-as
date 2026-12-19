@@ -47,7 +47,7 @@ class FrontendLocalAssetTests(unittest.TestCase):
 
     def test_service_worker_precache_entries_exist(self):
         source = (WEB / "sw.js").read_text(encoding="utf-8")
-        match = re.search(r"const\\s+FILES\\s*=\\s*\\[(.*?)\\];", source, re.S)
+        match = re.search(r"const\s+FILES\s*=\s*\[(.*?)\];", source, re.S)
         self.assertIsNotNone(match, "Service worker FILES array was not found")
         entries = re.findall(r"""['"]([^'"]+)['"]""", match.group(1))
         self.assertTrue(entries, "Service worker precache list must not be empty")
