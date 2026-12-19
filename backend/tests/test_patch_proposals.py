@@ -179,23 +179,23 @@ class PatchProposalTests(unittest.TestCase):
         self.assertFalse(result["execution"])
 
     def test_candidate_experiment_holds_excessive_line_growth(self):
-        candidate = "value = 1\\n" + ("extra = 2\\n" * 201)
-        result = proposals.assess_patch_candidate("python", "value = 1\\n", candidate)
+        candidate = "value = 1\n" + ("extra = 2\n" * 201)
+        result = proposals.assess_patch_candidate("python", "value = 1\n", candidate)
         self.assertEqual(result["status"], "held")
         self.assertFalse(result["checks"]["change_budget_within_limits"])
         self.assertIn({"metric": "lines", "increase": 201, "limit": 200}, result["budget_violations"])
         self.assertFalse(result["execution"])
 
     def test_candidate_experiment_holds_excessive_ast_growth_on_one_line(self):
-        candidate = "value = 1\\n" + ";".join(f"v{i} = {i}" for i in range(600)) + "\\n"
-        result = proposals.assess_patch_candidate("python", "value = 1\\n", candidate)
+        candidate = "value = 1\n" + ";".join(f"v{i} = {i}" for i in range(600)) + "\n"
+        result = proposals.assess_patch_candidate("python", "value = 1\n", candidate)
         self.assertEqual(result["status"], "held")
         self.assertIn("ast_nodes", [item["metric"] for item in result["budget_violations"]])
         self.assertFalse(result["execution"])
 
     def test_candidate_experiment_holds_excessive_new_functions(self):
-        candidate = "value = 1\\n" + "".join(f"def added_{i}():\\n    return {i}\\n" for i in range(26))
-        result = proposals.assess_patch_candidate("python", "value = 1\\n", candidate)
+        candidate = "value = 1\n" + "".join(f"def added_{i}():\n    return {i}\n" for i in range(26))
+        result = proposals.assess_patch_candidate("python", "value = 1\n", candidate)
         self.assertEqual(result["status"], "held")
         self.assertIn("functions", [item["metric"] for item in result["budget_violations"]])
         self.assertFalse(result["execution"])
