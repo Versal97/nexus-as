@@ -167,7 +167,7 @@ class DeterministicMathExecutionTests(unittest.TestCase):
         })
         self.assertEqual(matched["status"], "failed")
         self.assertEqual(mismatched["status"], "failed")
-        self.assertIn("логический результат", matched["result"]["error"])
+        self.assertIn("логический результат", matched["result"]["error"].lower())
 
     def test_unsafe_expression_is_rejected_without_provider_call(self):
         result, update = self._execute({
