@@ -8,18 +8,19 @@ This is a separate training worker. It supports a no-GPU-cost CPU LoRA mode and 
 2. Require the data owner's consent and provenance declaration.
 3. Review each example; only approved examples are exportable.
 4. Export JSONL from `GET /v1/training-data/export?session_id=...`.
-5. Copy the export to a dedicated NVIDIA CUDA machine.
+5. Keep the approved export on the computer where you will run training.
 6. Install the CPU dependencies from `backend/training/requirements-cpu.txt` on an ordinary computer, or the optional GPU dependencies from `backend/training/requirements-training.txt` on a compatible NVIDIA machine.
 7. Run the trainer with an openly available instruct model that has a Hugging Face chat template.
 8. Evaluate the adapter on a separate, untouched holdout set before any serving rollout.
 
 ```bash
-python -m pip install -r backend/training/requirements-training.txt
+python -m pip install -r backend/training/requirements-cpu.txt
 python backend/training/lora_trainer.py \
   --data versal-approved-training.jsonl \
-  --base-model Qwen/Qwen2.5-1.5B-Instruct \
+  --base-model Qwen/Qwen2.5-0.5B-Instruct \
+  --device cpu \
   --output ./versal-lora-run \
-  --epochs 3 \
+  --epochs 1 \
   --confirm-training
 ```
 
