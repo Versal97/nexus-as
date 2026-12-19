@@ -2,6 +2,8 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from pydantic import ValidationError
 from pathlib import Path
 from unittest.mock import patch
@@ -67,6 +69,36 @@ class DeviceRegistryTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as error:
             self._claim(pairing["pairing_code"])
         self.assertEqual(error.exception.status_code, 410)
+
+    def test_concurrent_pairing_claims_consume_code_exactly_once(self):
+        pairing = registry.create_pairing(registry.PairingCreateIn(), self.owner)
+        barrier = Barrier(2)
+
+        def claim(_):
+            barrier.wait()
+            try:
+                return self._claim(pairing["pairing_code"])
+            except HTTPException as exc:
+                return exc.status_code
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(claim, range(2)))
+
+        successful = [item for item in results if isinstance(item, dict)]
+        rejected = [item for item in results if item == 410]
+        self.assertEqual(len(successful), 1)
+        self.assertEqual(len(rejected), 1)
+        with self.connect_test() as db:
+            devices = db.execute(
+                "SELECT COUNT(*) FROM versal_devices WHERE owner_id = ?",
+                (self.owner["user_id"],),
+            ).fetchone()[0]
+            consumed = db.execute(
+                "SELECT consumed_at FROM versal_device_pairings WHERE id = ?",
+                (pairing["pairing_id"],),
+            ).fetchone()["consumed_at"]
+        self.assertEqual(devices, 1)
+        self.assertIsNotNone(consumed)
 
     def test_device_isolation_and_revocation(self):
         pairing = registry.create_pairing(registry.PairingCreateIn(), self.owner)
