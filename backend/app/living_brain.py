@@ -5,6 +5,7 @@ execute tools or claim autonomous work has happened.
 """
 import json
 import uuid
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
@@ -48,7 +49,53 @@ def init_brain_db():
             "CREATE INDEX IF NOT EXISTS agent_step_runs_task "
             "ON agent_step_runs(task_id, step_number, created_at)"
         )
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS agent_task_execution_claims (
+                task_id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL,
+                claimed_at TEXT NOT NULL,
+                lease_expires_at TEXT NOT NULL
+            )
+        """)
 
+
+
+def claim_task_execution(task_id: str, session_id: str, lease_seconds: int = 1800) -> bool:
+    """Atomically claim a planned task so concurrent requests cannot execute it twice."""
+    now = datetime.now(timezone.utc)
+    claimed_at = now.isoformat()
+    lease_expires_at = (now + timedelta(seconds=lease_seconds)).isoformat()
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        task = db.execute(
+            "SELECT status FROM agent_tasks WHERE id = ? AND session_id = ?",
+            (task_id, session_id),
+        ).fetchone()
+        if task is None or task["status"] != "planned":
+            return False
+        cursor = db.execute(
+            """
+            INSERT INTO agent_task_execution_claims
+                (task_id, session_id, claimed_at, lease_expires_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(task_id) DO UPDATE SET
+                session_id = excluded.session_id,
+                claimed_at = excluded.claimed_at,
+                lease_expires_at = excluded.lease_expires_at
+            WHERE agent_task_execution_claims.lease_expires_at < excluded.claimed_at
+            """,
+            (task_id, session_id, claimed_at, lease_expires_at),
+        )
+        return cursor.rowcount == 1
+
+
+def release_task_execution_claim(task_id: str, session_id: str) -> None:
+    """Release a claim when execution exits without closing the task ledger."""
+    with connect() as db:
+        db.execute(
+            "DELETE FROM agent_task_execution_claims WHERE task_id = ? AND session_id = ?",
+            (task_id, session_id),
+        )
 
 def save_planned_task(session_id: str, task: str, plan: dict) -> str:
     task_id = str(uuid.uuid4())
