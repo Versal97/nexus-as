@@ -793,7 +793,8 @@ function scoreVersalDeviceVoice(item,preferred=[]){
  if(item.default)score+=8;
  return score;
 }
-async function speakWithDeviceSynth(plan){
+function speakWithDeviceSynth(plan){return speakWithDeviceSynthAsync(plan);}
+async function speakWithDeviceSynthAsync(plan){
  if(!('speechSynthesis' in window)||typeof window.SpeechSynthesisUtterance!=='function')throw new Error('В этом браузере нет встроенного синтезатора речи. Попробуй обновить Safari или включить системный голос iOS.');
  const synth=window.speechSynthesis;
  const sequence=(Number(window.__versalSpeechSequence)||0)+1;
