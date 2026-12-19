@@ -38,6 +38,8 @@ on:
       - "backend/tests/test_agent_execution.py"
       - "backend/tests/test_agent_orchestrator.py"
       - "backend/app/cognitive_core.py"
+      - "backend/app/versal_ai6.py"
+      - "backend/tests/test_versal_ai6.py"
       - "backend/app/companion_cycle.py"
       - "backend/app/companion_context.py"
       - "backend/app/epistemic_audit.py"
