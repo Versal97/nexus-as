@@ -1256,6 +1256,7 @@ jobs:
           import json, sys
           p = json.load(sys.stdin)
           assert p.get("faculty_count") == 10, p
+          assert p.get("rollout_gates", [])[1].get("faculties_with_runtime_adapters_current") == 7, p
           faculties = {item["id"]: item for item in p.get("faculties", [])}
           expected = {
               "neural_reasoning": "deterministic_reasoning",
@@ -1263,19 +1264,22 @@ jobs:
               "metacognition": "meta_output_audit",
               "science": "scientific_scenario_model",
               "evolution": "genesis_evolution_plan",
+              "memory": "session_memory_retrieval",
+              "creativity": "creative_exploration_batch",
           }
           for faculty, adapter in expected.items():
               gate = faculties[faculty]["integration_gate"]
               assert gate.get("runtime_invocation_verified") is True, (faculty, gate)
               assert adapter in gate.get("adapter_ids", []), (faculty, gate)
           assert p.get("execution", {}).get("provider_calls") == 0, p
-          print("PASS: live AI6 status reports five implemented, invoked adapter families and preserves staged rollout.")
+          print("PASS: live AI6 status reports seven implemented, invoked adapter families and preserves staged rollout.")
           '
           assessment_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --retry-max-time 120 \
             -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Content-Type: application/json" \
             --data-binary @- "$base_url/v1/cognition/ai6/assess" <<'JSON'
           {
             "task": "Проведи комплексную инженерную проверку и безопасное планирование.",
+            "creativity": {"count": 4, "seed": 23},
             "calculations": {
               "variables": {"x": 2},
               "expressions": [{"expression": "x * 3", "expected": 6}]
@@ -1322,6 +1326,7 @@ jobs:
               "scientific_scenario_model",
               "epistemic_integrity_audit",
               "genesis_evolution_plan",
+              "creative_exploration_batch",
           }
           assert expected <= adapters, (expected, adapters, p)
           execution = p.get("execution") or {}
@@ -1330,5 +1335,5 @@ jobs:
           assert execution.get("memory_write") is False, execution
           assert execution.get("code_execution") is False, execution
           assert execution.get("production_changes") is False, execution
-          print("PASS: live AI6 assessment executed all six adapter families without provider calls or side effects.")
+          print("PASS: live AI6 assessment executed seven adapter families without provider calls or side effects.")
           '
