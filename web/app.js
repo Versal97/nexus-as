@@ -530,7 +530,7 @@ voicePreviewButton?.addEventListener('click',()=>{
 voiceCreateButton?.addEventListener('click',async()=>{
  const name=(voiceCreateName?.value||'').trim();
  const concept=(voiceCreateConcept?.value||'').trim();
- const minConceptLength=readVoiceSettings().engine==='elevenlabs'?20:8;
+ const minConceptLength=['elevenlabs','minimax'].includes(readVoiceSettings().engine)?20:8;
  if(name.length<1||concept.length<minConceptLength){if(voiceCreateStatus)voiceCreateStatus.textContent='Укажи название и описание голоса минимум в '+minConceptLength+' символов.';return;}
  try{
   voiceCreateButton.disabled=true;
@@ -751,7 +751,7 @@ async function speakAnswer(text,force=false){
   const profile=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;
   const settings=readVoiceSettings();
   if(settings.engine!=='browser'&&!voiceCloudConsent?.checked)throw new Error('Облачный синтез может расходовать баланс. Отметь отдельное согласие на облачную озвучку в настройках голоса.');
-  const speechPayload={text:text.trim(),voice:profile?.base_voice||selected,engine:profile?.engine||settings.engine,minimax_voice_id:profile?.minimax_voice_id||settings.minimax_voice_id,eleven_voice_id:profile?.eleven_voice_id||undefined,...settings};
+  const speechPayload={text:text.trim(),voice:profile?.base_voice||selected,...settings,engine:profile?.engine||settings.engine,minimax_voice_id:profile?.minimax_voice_id||settings.minimax_voice_id,eleven_voice_id:profile?.eleven_voice_id||undefined};
   if(settings.engine==='browser'){
    const response=await fetch(server+'/v1/audio/speech/control',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(speechPayload)});
    const data=await response.json().catch(()=>({}));
