@@ -128,14 +128,14 @@ class GlobalEvolutionTests(unittest.TestCase):
     def test_missing_model_returns_503(self):
         with patch.object(engine, "client", None):
             with self.assertRaises(HTTPException) as error:
-                engine.global_strategy(engine.GlobalStrategyIn())
+                engine.global_strategy(engine.GlobalStrategyIn(), {"type": "service"})
         self.assertEqual(error.exception.status_code, 503)
 
     def test_invalid_model_output_is_rejected(self):
         fake_client = SimpleNamespace(responses=SimpleNamespace(create=lambda **kwargs: SimpleNamespace(output_text='{"title":"x"}')))
         with patch.object(engine, "client", fake_client):
             with self.assertRaises(HTTPException) as error:
-                engine.global_strategy(engine.GlobalStrategyIn())
+                engine.global_strategy(engine.GlobalStrategyIn(), {"type": "service"})
         self.assertEqual(error.exception.status_code, 502)
 
 
