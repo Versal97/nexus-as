@@ -31,3 +31,27 @@ class LocalVoiceDesignContractTests(unittest.TestCase):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
         self.assertIn("(?:\\s*[:—-]\\s*|\\s+)", app)
         self.assertIn("parseVoiceCreationCommand", app)
+
+    def test_device_voice_selection_and_explicit_camera_controls(self):
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+        self.assertIn("function refreshDeviceVoiceOptions()", app)
+        self.assertIn("device_voice_name:deviceVoice?.name||''", app)
+        self.assertIn("requestedDeviceLang", app)
+        self.assertIn('id="voiceDeviceSelect"', page)
+        self.assertIn('id="voiceVisionAuto"', page)
+        self.assertIn('id="voiceVisionSnapshot"', page)
+        self.assertIn("voiceVisionAuto.checked=storageGet(voiceVisionAutoKey)==='true'", app)
+        self.assertIn("setInterval(analyzeVoiceVisionFrame,20000)", app)
+        self.assertIn("if(!voiceVisionAuto?.checked)return false", app)
+        self.assertIn("Date.now()-voiceVisionLastAt<5*60*1000", app)
+        self.assertIn("app.js?v=159", page)
+        self.assertIn("nexus-pwa-v221", worker)
+
+    def test_camera_is_not_started_automatically_without_opt_in(self):
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        start = app.index("async function startVoiceVision()")
+        end = app.index("function stopVoiceVision()", start)
+        self.assertIn("if(!voiceVisionAuto?.checked)return false", app[start:end])
+        self.assertNotIn("setInterval(analyzeVoiceVisionFrame,7000)", app)
