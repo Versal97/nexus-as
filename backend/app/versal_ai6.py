@@ -151,7 +151,7 @@ def ai6_status() -> dict:
         "faculties": faculties,
         "rollout_gates": [
             {"stage": 0, "name": "inventory", "status": "active", "exit_criteria": "Existing modules and domain maturity are reported without claiming runtime integration."},
-            {"stage": 1, "name": "typed_adapters", "status": "in_progress", "implemented": ["deterministic_reasoning"], "exit_criteria": "Each selected faculty has a narrow typed adapter to its existing module; no duplicate subsystem is created."},
+            {"stage": 1, "name": "typed_adapters", "status": "not_started", "implementation_status": "in_progress", "implemented": ["deterministic_reasoning"], "exit_criteria": "Each selected faculty has a narrow typed adapter to its existing module; no duplicate subsystem is created."},
             {"stage": 2, "name": "isolated_validation", "status": "not_started", "exit_criteria": "Contract, regression, safety, and quality tests pass in an isolated candidate environment."},
             {"stage": 3, "name": "controlled_activation", "status": "not_started", "exit_criteria": "Only reviewed adapters are activated; production changes remain separately authorized and reversible."},
         ],
