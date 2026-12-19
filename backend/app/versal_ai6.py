@@ -21,6 +21,7 @@ from .scientific_lab import (
     _evaluate_outputs,
     _sensitivity,
 )
+from .epistemic_audit import build_epistemic_summary
 
 MAX_TASK_CHARS = 8000
 
@@ -52,7 +53,7 @@ FACULTIES = [
         "id": "metacognition",
         "name": "Метаразум и самопроверка",
         "domains": ["metacognition", "safety", "governance"],
-        "modules": ["meta_observer", "answer_verification", "knowledge_auditor", "meta_architecture"],
+        "modules": ["meta_observer", "answer_verification", "knowledge_auditor", "meta_architecture", "epistemic_audit"],
         "purpose": "Проверка структуры ответа, рисков, неопределённости и необходимости подтверждения.",
     },
     {
@@ -134,7 +135,7 @@ def _faculty_status(faculty: dict) -> dict:
             "module_files_found": bool(available_modules),
             "all_referenced_modules_found": len(available_modules) == len(faculty["modules"]),
             "runtime_invocation_verified": faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science"},
-            "adapter_ids": (["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else ["dependency_plan_validation"] if faculty["id"] == "strategic" else ["meta_output_audit"] if faculty["id"] == "metacognition" else ["scientific_scenario_model"] if faculty["id"] == "science" else []),
+            "adapter_ids": (["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else ["dependency_plan_validation"] if faculty["id"] == "strategic" else ["meta_output_audit", "epistemic_integrity_audit"] if faculty["id"] == "metacognition" else ["scientific_scenario_model"] if faculty["id"] == "science" else []),
             "promotion_requirements": [
                 "typed_adapter_contract",
                 "isolated_contract_tests",
@@ -161,7 +162,7 @@ def ai6_status() -> dict:
         "faculties": faculties,
         "rollout_gates": [
             {"stage": 0, "name": "inventory", "status": "active", "exit_criteria": "Existing modules and domain maturity are reported without claiming runtime integration."},
-            {"stage": 1, "name": "typed_adapters", "status": "not_started", "implementation_status": "in_progress", "implemented": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model"], "exit_criteria": "Each selected faculty has a narrow typed adapter to its existing module; no duplicate subsystem is created."},
+            {"stage": 1, "name": "typed_adapters", "status": "not_started", "implementation_status": "in_progress", "implemented": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit"], "exit_criteria": "Each selected faculty has a narrow typed adapter to its existing module; no duplicate subsystem is created."},
             {"stage": 2, "name": "isolated_validation", "status": "not_started", "exit_criteria": "Contract, regression, safety, and quality tests pass in an isolated candidate environment."},
             {"stage": 3, "name": "controlled_activation", "status": "not_started", "exit_criteria": "Only reviewed adapters are activated; production changes remain separately authorized and reversible."},
         ],
@@ -259,6 +260,34 @@ class AI6ScientificModelIn(BaseModel):
     actuals: dict[str, float] = Field(default_factory=dict, max_length=12)
 
 
+class AI6EvidenceRecord(BaseModel):
+    evidence: Literal["observed", "source_supported", "hypothesis", "assumption", "unknown"] = "unknown"
+
+
+class AI6RelationRecord(BaseModel):
+    source_id: str = Field(default="", max_length=128)
+    target_id: str = Field(default="", max_length=128)
+    relation_type: str = Field(default="", max_length=40)
+    evidence: Literal["observed", "source_supported", "hypothesis", "assumption", "unknown"] = "unknown"
+    confidence: float = 0.5
+
+
+class AI6TemporalFactRecord(BaseModel):
+    fact_key: str = Field(default="", max_length=128)
+    fact_value: str = Field(default="", max_length=240)
+    status: Literal["active", "confirmed", "conflict", "archived", "unknown"] = "unknown"
+    valid_from: str | None = Field(default=None, max_length=64)
+    valid_to: str | None = Field(default=None, max_length=64)
+    evidence: Literal["observed", "source_supported", "hypothesis", "assumption", "unknown"] = "unknown"
+
+
+class AI6EpistemicAuditIn(BaseModel):
+    observations: list[AI6EvidenceRecord] = Field(default_factory=list, max_length=500)
+    relations: list[AI6RelationRecord] = Field(default_factory=list, max_length=1000)
+    facts: list[AI6TemporalFactRecord] = Field(default_factory=list, max_length=500)
+    entity_ids: list[str] = Field(default_factory=list, max_length=500)
+
+
 class AI6AssessmentIn(AI6PlanIn):
     """Typed request for deterministic checks delegated to existing reasoning modules."""
 
@@ -268,11 +297,12 @@ class AI6AssessmentIn(AI6PlanIn):
     meta_reviews: list[AI6MetaReviewItem] | None = Field(default=None, max_length=6)
     review_stakes: Literal["low", "normal", "high", "critical"] = "normal"
     scientific_model: AI6ScientificModelIn | None = None
+    epistemic_audit: AI6EpistemicAuditIn | None = None
 
 
 def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
     """Invoke existing bounded math/logic engines through typed, side-effect-free adapters."""
-    if body.calculations is None and body.logic is None and body.dependency_steps is None and body.meta_reviews is None and body.scientific_model is None:
+    if body.calculations is None and body.logic is None and body.dependency_steps is None and body.meta_reviews is None and body.scientific_model is None and body.epistemic_audit is None:
         raise ValueError("at_least_one_reasoning_check_required")
 
     checks = []
@@ -380,6 +410,21 @@ def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
                     "persisted": False,
                 },
             })
+
+    if body.epistemic_audit is not None:
+        audit = body.epistemic_audit.model_dump()
+        audit["entity_ids"] = set(audit["entity_ids"])
+        checks.append({
+            "adapter_id": "epistemic_integrity_audit",
+            "module": "epistemic_audit.build_epistemic_summary",
+            "status": "completed",
+            "result": build_epistemic_summary(
+                observations=[item.model_dump() for item in body.epistemic_audit.observations],
+                relations=[item.model_dump() for item in body.epistemic_audit.relations],
+                facts=[item.model_dump() for item in body.epistemic_audit.facts],
+                entity_ids=audit["entity_ids"],
+            ),
+        })
 
     return {
         "engine": "VERSAL AI 6 REASONING ASSESSMENT",
