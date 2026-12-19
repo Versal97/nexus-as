@@ -1101,3 +1101,35 @@ jobs:
           test "$bounds_code" = "422" || { echo "Expected offset bound 422, got $bounds_code"; exit 1; }
           echo "PASS: out-of-range pagination is rejected."
 
+      - name: Verify live VERSAL Luna plus Astra dual-core review
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          base_url="${VERSAL_API_URL%/}"
+          response="$(curl --fail-with-body --silent --show-error --max-time 240 \
+            -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Content-Type: application/json" -H "Accept: text/event-stream" \
+            --data '{"message":"Проведи короткую проверку связи двух интеллектуальных ядер. Назови три конкретных критерия качества ответа.","session_id":"versal-runtime-smoke-dual-core","model":"gpt-6-luna","reasoning_effort":"high","stakes":"high","memory":[]}' \
+            "$base_url/v1/chat")"
+          printf '%s' "$response" | python -c '
+          import json, sys
+          events = []
+          for line in sys.stdin:
+              if not line.startswith("data: "):
+                  continue
+              raw = line[6:].strip()
+              try:
+                  events.append(json.loads(raw))
+              except json.JSONDecodeError:
+                  continue
+          reviews = [e.get("dual_model_review") for e in events if isinstance(e, dict) and e.get("dual_model_review")]
+          assert reviews, "No dual_model_review event returned"
+          assert reviews[-1].get("model") == "gpt-6.3-astra", reviews
+          assert reviews[-1].get("status") == "completed", reviews
+          print("PASS: live GPT-6 Luna primary response received an independent GPT-6.3 Astra expert review.")
+          '
