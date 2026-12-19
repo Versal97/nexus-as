@@ -399,6 +399,20 @@ class IdentitySecurityTests(unittest.TestCase):
             security.login_account(next_body, request)
         self.assertEqual(getattr(raised.exception, "status_code", None), 429)
 
+    def test_login_lockout_duration_starts_at_last_allowed_attempt(self):
+        keys = security._login_rate_keys("late-window@example.com", "192.0.2.245")
+        start = 1_800_100_000
+        for _ in range(security.LOGIN_FAILURE_LIMIT - 1):
+            self.assertEqual(security._reserve_login_attempts(keys, start), 0)
+        final_attempt = start + security.LOGIN_FAILURE_WINDOW_SECONDS - 60
+        self.assertEqual(security._reserve_login_attempts(keys, final_attempt), 0)
+        still_blocked_at_window_end = start + security.LOGIN_FAILURE_WINDOW_SECONDS + 1
+        blocked_until = security._reserve_login_attempts(keys, still_blocked_at_window_end)
+        self.assertEqual(
+            blocked_until,
+            final_attempt + security.LOGIN_BLOCK_SECONDS,
+        )
+
     def test_account_lockout_expires_and_failure_window_restarts(self):
         body = security.AccountCredentials(
             email="window@example.com",
