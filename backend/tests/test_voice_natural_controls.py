@@ -10,7 +10,8 @@ class NaturalVoiceControlsTests(unittest.TestCase):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
         self.assertIn("const liveSettings=readVoiceSettings()", app)
         self.assertIn("speedMultiplier", app)
-        self.assertIn("Math.pow(2,pitchSemitones/12)", app)
+        self.assertIn("plannedPitch", app)
+        self.assertIn("backend already incorporates the user's settings", app)
         self.assertIn("utterance.volume=Math.max(.2", app)
 
     def test_voice_settings_can_be_saved_and_reset_from_the_ui(self):
