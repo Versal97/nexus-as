@@ -126,7 +126,7 @@ def _faculty_status(faculty: dict) -> dict:
             "stage": "typed_adapter_implemented" if faculty["id"] in {"neural_reasoning", "strategic", "metacognition"} else "inventory_only",
             "module_files_found": bool(available_modules),
             "all_referenced_modules_found": len(available_modules) == len(faculty["modules"]),
-            "runtime_invocation_verified": faculty["id"] in {"neural_reasoning", "strategic"},
+            "runtime_invocation_verified": faculty["id"] in {"neural_reasoning", "strategic", "metacognition"},
             "adapter_ids": (["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else ["dependency_plan_validation"] if faculty["id"] == "strategic" else ["meta_output_audit"] if faculty["id"] == "metacognition" else []),
             "promotion_requirements": [
                 "typed_adapter_contract",
