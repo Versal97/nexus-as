@@ -720,7 +720,7 @@ function splitVersalSpeechText(text,maxLength=220){
   }
   if(current){chunks.push(current);current='';}
   let piece='';
-  for(const word of clean.split(/\\s+/)){
+  for(const word of clean.split(/\s+/)){
    if(word.length>maxLength){
     if(piece){chunks.push(piece);piece='';}
     for(let offset=0;offset<word.length;offset+=maxLength)chunks.push(word.slice(offset,offset+maxLength));
