@@ -9,7 +9,7 @@ import operator
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StrictFloat, field_validator
 
 from .security import auth
 
@@ -37,12 +37,19 @@ COMPARE = {
 
 class ExpressionIn(BaseModel):
     expression: str = Field(min_length=1, max_length=500)
-    expected: float | None = None
-    tolerance: float = Field(default=1e-9, ge=0, le=1e6)
+    expected: StrictFloat | None = None
+    tolerance: StrictFloat = Field(default=1e-9, ge=0, le=1e6)
+
+    @field_validator("expected", "tolerance")
+    @classmethod
+    def validate_finite_comparison_values(cls, value):
+        if value is not None and (not math.isfinite(value) or abs(value) > MAX_ABS_VALUE):
+            raise ValueError("Ожидаемое значение и допуск должны быть конечными и ограниченными.")
+        return value
 
 
 class CalculateIn(BaseModel):
-    variables: dict[str, float] = Field(default_factory=dict, max_length=30)
+    variables: dict[str, StrictFloat] = Field(default_factory=dict, max_length=30)
     expressions: list[ExpressionIn] = Field(min_length=1, max_length=20)
 
     @field_validator("variables")
@@ -106,8 +113,14 @@ def evaluate_expression(expression: str, variables: dict[str, float]):
                 raise ValueError("Тип сравнения не поддерживается.")
             return operation(visit(node.left), visit(node.comparators[0]))
         if isinstance(node, ast.BoolOp) and isinstance(node.op, (ast.And, ast.Or)):
-            values = [visit(item) for item in node.values]
-            return all(values) if isinstance(node.op, ast.And) else any(values)
+            is_and = isinstance(node.op, ast.And)
+            for item in node.values:
+                value = visit(item)
+                if is_and and not value:
+                    return False
+                if not is_and and value:
+                    return True
+            return is_and
         raise ValueError("Выражение содержит неподдерживаемую или небезопасную конструкцию.")
 
     try:
@@ -141,9 +154,8 @@ def calculate(body: CalculateIn):
             matches = None
             if item.expected is not None:
                 if isinstance(value, bool):
-                    matches = value == bool(item.expected)
-                else:
-                    matches = abs(value - item.expected) <= item.tolerance
+                    raise ValueError("Ожидаемое числовое значение нельзя сравнивать с логическим результатом.")
+                matches = abs(value - item.expected) <= item.tolerance
             results.append({"expression": item.expression, "status": "calculated",
                             "value": value, "expected": item.expected,
                             "tolerance": item.tolerance, "expected_match": matches})
