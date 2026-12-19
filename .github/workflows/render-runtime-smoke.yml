@@ -201,11 +201,15 @@ jobs:
               assert method in paths.get(path, {}), (path, method)
           print("PASS: live idea-to-skill preparation, evidence evaluation and skill inventory routes are deployed.")
           '
-          next_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
-            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
-            -H "Accept: application/json" \
-            "$base_url/v1/intelligence/idea-learning/next?session_id=versal-runtime-smoke-million-skill")"
-          printf '%s' "$next_json" | python -c '
+          next_json=""
+          for attempt in $(seq 1 36); do
+            http_code="$(curl --silent --show-error -o /tmp/versal-million-idea-next.json -w "%{http_code}" \
+              -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+              -H "Accept: application/json" \
+              "$base_url/v1/intelligence/idea-learning/next?session_id=versal-runtime-smoke-million-skill" || true)"
+            if [ "$http_code" = "200" ]; then
+              candidate="$(cat /tmp/versal-million-idea-next.json)"
+              if printf '%s' "$candidate" | python -c '
           import json, sys
           p = json.load(sys.stdin)
           assert p.get("complete") is False, p
@@ -213,8 +217,18 @@ jobs:
           assert idea.get("id") == "idea-0000000", idea
           assert p.get("total") == 1_000_000, p
           assert p.get("suggested_dimension"), p
-          print("PASS: live skill learner selects a deterministic first idea and exposes a bounded human-reviewed training path.")
-          '
+          ' >/dev/null 2>&1; then
+                next_json="$candidate"
+                break
+              fi
+              echo "Waiting for a valid million-idea response (attempt $attempt/36)."
+            else
+              echo "Waiting for Render to return a healthy idea-skill response (attempt $attempt/36; HTTP $http_code)."
+            fi
+            sleep 5
+          done
+          test -n "$next_json" || { echo "The million-idea route did not return a valid response after six minutes."; cat /tmp/versal-million-idea-next.json 2>/dev/null || true; exit 1; }
+          echo "PASS: live skill learner selects a deterministic first idea and exposes a bounded human-reviewed training path."
 
       - name: Check authenticated Cognitive Horizons 18-37 API
         env:
