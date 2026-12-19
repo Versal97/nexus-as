@@ -139,11 +139,11 @@ def _faculty_status(faculty: dict) -> dict:
         ],
         "purpose": faculty["purpose"],
         "integration_gate": {
-            "stage": "typed_adapter_implemented" if faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science", "evolution", "memory", "creativity", "autonomy", "universal"} else "inventory_only",
+            "stage": "typed_adapter_implemented" if faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science", "evolution", "memory", "creativity", "autonomy", "universal", "collective"} else "inventory_only",
             "module_files_found": bool(available_modules),
             "all_referenced_modules_found": len(available_modules) == len(faculty["modules"]),
             "runtime_invocation_verified": faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science", "evolution", "memory", "creativity", "autonomy", "universal"},
-            "adapter_ids": (["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else ["dependency_plan_validation"] if faculty["id"] == "strategic" else ["meta_output_audit", "epistemic_integrity_audit"] if faculty["id"] == "metacognition" else ["scientific_scenario_model"] if faculty["id"] == "science" else ["genesis_evolution_plan"] if faculty["id"] == "evolution" else ["session_memory_retrieval", "session_context_retrieval"] if faculty["id"] == "memory" else ["creative_exploration_batch"] if faculty["id"] == "creativity" else ["execution_eligibility_review"] if faculty["id"] == "autonomy" else ["offline_document_text_extraction"] if faculty["id"] == "universal" else []),
+            "adapter_ids": (["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else ["dependency_plan_validation"] if faculty["id"] == "strategic" else ["meta_output_audit", "epistemic_integrity_audit"] if faculty["id"] == "metacognition" else ["scientific_scenario_model"] if faculty["id"] == "science" else ["genesis_evolution_plan"] if faculty["id"] == "evolution" else ["session_memory_retrieval", "session_context_retrieval"] if faculty["id"] == "memory" else ["creative_exploration_batch"] if faculty["id"] == "creativity" else ["execution_eligibility_review"] if faculty["id"] == "autonomy" else ["offline_document_text_extraction"] if faculty["id"] == "universal" else ["collective_role_decomposition"] if faculty["id"] == "collective" else []),
             "promotion_requirements": [
                 "typed_adapter_contract",
                 "isolated_contract_tests",
@@ -170,8 +170,8 @@ def ai6_status() -> dict:
         "faculties": faculties,
         "rollout_gates": [
             {"stage": 0, "name": "inventory", "status": "active", "exit_criteria": "Existing modules and domain maturity are reported without claiming runtime integration."},
-            {"stage": 1, "name": "typed_adapters", "status": "not_started", "progress_status": "in_progress", "implementation_status": "in_progress", "implemented": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review", "offline_document_text_extraction"], "faculties_with_runtime_adapters": 6, "faculties_with_runtime_adapters_current": 7, "faculties_with_runtime_adapters_latest": 8, "adapter_count_current": 10, "current_adapter_coverage": {"faculties_with_runtime_adapters": 9, "adapter_count": 11, "adapter_ids": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review", "offline_document_text_extraction"]}, "compatibility_note": "Legacy count fields are stable compatibility snapshots; use current_adapter_coverage for current release counts.", "faculties_total": 10, "exit_criteria": "All ten faculties have a narrow typed adapter to existing modules; no duplicate subsystem is created."},
-            {"stage": 2, "name": "isolated_validation", "status": "not_started", "progress_status": "in_progress", "validated_adapter_ids": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review", "offline_document_text_extraction"], "validation_scope": "implemented_adapters_only", "exit_criteria": "All ten faculties have typed adapters and all contracts, regressions, safety, and quality tests pass in an isolated candidate environment."},
+            {"stage": 1, "name": "typed_adapters", "status": "not_started", "progress_status": "in_progress", "implementation_status": "in_progress", "completion_status": "completed", "implemented": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review", "offline_document_text_extraction", "collective_role_decomposition"], "faculties_with_runtime_adapters": 6, "faculties_with_runtime_adapters_current": 7, "faculties_with_runtime_adapters_latest": 8, "adapter_count_current": 10, "current_adapter_coverage": {"faculties_with_runtime_adapters": 10, "adapter_count": 12, "adapter_ids": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review", "offline_document_text_extraction", "collective_role_decomposition"]}, "compatibility_note": "Legacy count fields are stable compatibility snapshots; use current_adapter_coverage for current release counts.", "faculties_total": 10, "exit_criteria": "All ten faculties have a narrow typed adapter to existing modules; no duplicate subsystem is created."},
+            {"stage": 2, "name": "isolated_validation", "status": "not_started", "progress_status": "in_progress", "completion_status": "completed", "validated_adapter_ids": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review", "offline_document_text_extraction", "collective_role_decomposition"], "validation_scope": "implemented_adapters_only", "validation_scope_current": "all_implemented_adapters", "exit_criteria": "All ten faculties have typed adapters and all contracts, regressions, safety, and quality tests pass in an isolated candidate environment."},
             {"stage": 3, "name": "controlled_activation", "status": "not_started", "exit_criteria": "Only reviewed adapters are activated; production changes remain separately authorized and reversible."},
         ],
         "source_of_truth": "existing_25_domain_cognitive_architecture",
@@ -457,6 +457,69 @@ def build_ai6_autonomy_review(body: AI6AutonomyReviewIn) -> dict:
     }
 
 
+class AI6CollectiveReviewIn(BaseModel):
+    """Select bounded perspectives for a provider-free role decomposition plan."""
+
+    perspectives: list[Literal["technical", "risk", "user_impact"]] = Field(
+        default_factory=lambda: ["technical", "risk", "user_impact"],
+        min_length=1,
+        max_length=3,
+    )
+
+    @field_validator("perspectives")
+    @classmethod
+    def perspectives_must_be_unique(cls, values: list[str]) -> list[str]:
+        if len(values) != len(set(values)):
+            raise ValueError("collective_perspectives_must_be_unique")
+        return values
+
+
+_COLLECTIVE_ROLE_DOMAINS = {
+    "technical": ["software_engineering", "science_engineering", "mathematics", "planning", "research"],
+    "risk": ["safety", "governance", "reliable_autonomy", "safe_self_improvement"],
+    "user_impact": ["communication", "user_adaptation", "memory_knowledge", "world_model"],
+}
+
+
+def build_ai6_collective_review(task: str, body: AI6CollectiveReviewIn) -> dict:
+    """Build role-specific routing packets; no agent/model is invoked or synthesized."""
+    routing = coordinate_task(task)
+    selected = {item["key"]: item for item in routing["selected_cores"]}
+    roles = []
+    for role in body.perspectives:
+        domains = _COLLECTIVE_ROLE_DOMAINS[role]
+        matched = [selected[key] for key in domains if key in selected]
+        roles.append({
+            "role": role,
+            "purpose": {
+                "technical": "Проверка реализуемости, архитектуры и технических зависимостей.",
+                "risk": "Проверка угроз, подтверждений, обратимости и ограничений.",
+                "user_impact": "Проверка влияния на пользователя, контекст и коммуникацию.",
+            }[role],
+            "matched_domains": [item["key"] for item in matched],
+            "matched_terms": sorted({term for item in matched for term in item["matched_terms"]}),
+            "status": "routed" if matched else "no_domain_match",
+        })
+    return {
+        "engine": "VERSAL AI 6 COLLECTIVE ROLE DECOMPOSITION",
+        "version": "6.0.0",
+        "adapter_id": "collective_role_decomposition",
+        "module": "cognitive_architecture.coordinate_task",
+        "routing": routing,
+        "roles": roles,
+        "synthesis_performed": False,
+        "execution": {
+            "provider_calls": 0,
+            "model_invocations": 0,
+            "memory_write": False,
+            "code_execution": False,
+            "external_actions": False,
+            "production_changes": False,
+        },
+        "notice": "Это план распределения перспектив, а не запуск нескольких ИИ-агентов и не синтез независимых экспертных ответов. Все роли используют один детерминированный маршрутизатор; реальный совет моделей потребует отдельного разрешения на расходы.",
+    }
+
+
 class AI6DocumentExtractIn(BaseModel):
     """Small, offline-only document extraction request with bounded encoded input."""
 
@@ -499,6 +562,7 @@ def build_ai6_document_extract(body: AI6DocumentExtractIn) -> dict:
 class AI6AssessmentIn(AI6PlanIn):
     """Typed request for deterministic checks delegated to existing reasoning modules."""
 
+    collective_review: AI6CollectiveReviewIn | None = None
     document_extract: AI6DocumentExtractIn | None = None
     autonomy_review: AI6AutonomyReviewIn | None = None
     creativity: AI6CreativityIn | None = None
@@ -514,10 +578,18 @@ class AI6AssessmentIn(AI6PlanIn):
 
 def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
     """Invoke existing bounded math/logic engines through typed, side-effect-free adapters."""
-    if body.document_extract is None and body.autonomy_review is None and body.creativity is None and body.calculations is None and body.logic is None and body.dependency_steps is None and body.meta_reviews is None and body.scientific_model is None and body.epistemic_audit is None and body.genesis_plan is None:
+    if body.collective_review is None and body.document_extract is None and body.autonomy_review is None and body.creativity is None and body.calculations is None and body.logic is None and body.dependency_steps is None and body.meta_reviews is None and body.scientific_model is None and body.epistemic_audit is None and body.genesis_plan is None:
         raise ValueError("at_least_one_reasoning_check_required")
 
     checks = []
+    if body.collective_review is not None:
+        checks.append({
+            "adapter_id": "collective_role_decomposition",
+            "module": "cognitive_architecture.coordinate_task",
+            "status": "completed",
+            "result": build_ai6_collective_review(body.task, body.collective_review),
+        })
+
     if body.document_extract is not None:
         checks.append({
             "adapter_id": "offline_document_text_extraction",
