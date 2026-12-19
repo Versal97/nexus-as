@@ -30,7 +30,13 @@ const chatStakesSelect=$('#chatStakesSelect'),chatStakesKey='versal_chat_stakes_
 if(chatStakesSelect){const savedStakes=storageGet(chatStakesKey);if(['low','normal','high','critical'].includes(savedStakes))chatStakesSelect.value=savedStakes;}
 chatStakesSelect?.addEventListener('change',()=>storageSet(chatStakesKey,chatStakesSelect.value));
 const voiceMic=$('#voiceMic'), voiceStatus=$('#voiceStatus'), voiceSelect=$('#voiceSelect'), voiceAutoSpeak=$('#voiceAutoSpeak');
-const voiceDeviceSelect=$('#voiceDeviceSelect'),voiceVisionAuto=$('#voiceVisionAuto'),voiceVisionSnapshot=$('#voiceVisionSnapshot'),voiceVisionStatus=$('#voiceVisionStatus'),voiceCloudConsent=$('#voiceCloudConsent');
+const voiceDeviceSelect=$('#voiceDeviceSelect');
+if(voiceDeviceSelect&&!document.getElementById('voiceDeviceVoiceHint')){
+ const hint=document.createElement('small');hint.id='voiceDeviceVoiceHint';
+ hint.textContent='VERSAL выбирает доступный голос русского языка и отдаёт приоритет Enhanced / Premium, если такие голоса установлены в iOS.';
+ voiceDeviceSelect.insertAdjacentElement('afterend',hint);
+}
+const voiceVisionAuto=$('#voiceVisionAuto'),voiceVisionSnapshot=$('#voiceVisionSnapshot'),voiceVisionStatus=$('#voiceVisionStatus'),voiceCloudConsent=$('#voiceCloudConsent');
 const voiceAutoKey='versal_voice_auto', voiceChoiceKey='versal_voice_choice',voiceDeviceChoiceKey='versal_device_voice_choice',voiceVisionAutoKey='versal_voice_vision_auto';
 function selectedDeviceVoice(){
  const raw=voiceDeviceSelect?.value||'auto';if(raw==='auto')return null;
