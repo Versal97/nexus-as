@@ -2208,8 +2208,8 @@ let photoPreviewUrl='';
 
 // VERSAL VISION: foreground iPhone camera snapshots, explicitly started by the user.
 const visionPanel=$('#visionPanel'), visionVideo=$('#visionVideo'), visionToggle=$('#visionToggle');
-const visionStart=$('#visionStart'), visionStop=$('#visionStop'), visionStatus=$('#visionStatus'), visionResult=$('#visionResult');
-let visionStream=null, visionBusy=false, visionLastSpoken='';
+const visionStart=$('#visionStart'), visionStop=$('#visionStop'), visionAnalyze=$('#visionAnalyze'), visionStatus=$('#visionStatus'), visionResult=$('#visionResult');
+let visionStream=null, visionBusy=false, visionLastSpoken='', visionAnalyzeFrame=null;
 function setVisionStatus(message){if(visionStatus)visionStatus.textContent=message;}
 function stopVision(){
  if(visionStream){visionStream.getTracks().forEach(track=>track.stop());visionStream=null;}
@@ -2217,6 +2217,8 @@ function stopVision(){
  visionBusy=false;
  if(visionStart)visionStart.disabled=false;
  if(visionStop)visionStop.disabled=true;
+ if(visionAnalyze)visionAnalyze.disabled=true;
+ visionAnalyzeFrame=null;
  if(visionToggle)visionToggle.setAttribute('aria-pressed','false');
  setVisionStatus('Камера выключена.');
 }
@@ -2228,6 +2230,7 @@ function showVisionPanel(show){
 }
 visionToggle?.addEventListener('click',()=>showVisionPanel(visionPanel.hidden));
 visionStop?.addEventListener('click',stopVision);
+visionAnalyze?.addEventListener('click',()=>{if(visionAnalyzeFrame&&!visionBusy)visionAnalyzeFrame();});
 visionStart?.addEventListener('click',async()=>{
  if(!navigator.mediaDevices?.getUserMedia){setVisionStatus('Камера недоступна. Открой VERSAL в Safari по HTTPS и разреши доступ к камере.');return;}
  try{
@@ -2237,8 +2240,9 @@ visionStart?.addEventListener('click',async()=>{
   visionVideo.srcObject=visionStream;
   await visionVideo.play();
   visionStop.disabled=false;
+  if(visionAnalyze)visionAnalyze.disabled=false;
   visionToggle.setAttribute('aria-pressed','true');
-  setVisionStatus('Камера активна. Один кадр отправляется на анализ при включении; повторный анализ — после остановки и нового запуска. Запросы к модели могут расходовать API-квоту.');
+  setVisionStatus('Камера активна. Анализ выключен до твоего нажатия «Анализировать кадр». Каждый запрос к модели может расходовать API-квоту.');
   const analyzeFrame=async()=>{
    if(visionBusy||!visionStream||document.hidden||visionVideo.readyState<2)return;
    const {server,token}=config();
@@ -2265,7 +2269,7 @@ visionStart?.addEventListener('click',async()=>{
     setVisionStatus('Проверяю соединение. Камера остаётся включённой.');
    }finally{visionBusy=false;}
   };
-  await analyzeFrame();
+  visionAnalyzeFrame=analyzeFrame;
  }catch(error){
   stopVision();
   setVisionStatus(error.name==='NotAllowedError'?'Нет разрешения на камеру. Разреши доступ в настройках Safari.':'Не удалось запустить камеру: '+(error.message||'ошибка'));
