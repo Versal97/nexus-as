@@ -807,14 +807,14 @@ function speakWithDeviceSynth(plan){
   }
   const utterance=new SpeechSynthesisUtterance(chunks[index]);
   const liveSettings=readVoiceSettings();
-  const speedMultiplier=Math.max(.5,Math.min(2,Number(liveSettings.speed)||1));
-  const pitchSemitones=Math.max(-12,Math.min(12,Number(liveSettings.pitch)||0));
-  const intensity=Math.max(-100,Math.min(100,Number(liveSettings.intensity)||0));
+  const plannedRate=plan.rate!==null&&plan.rate!==undefined&&Number.isFinite(Number(plan.rate))?Number(plan.rate):Number(liveSettings.speed)||1;
+  const plannedPitch=plan.pitch!==null&&plan.pitch!==undefined&&Number.isFinite(Number(plan.pitch))?Number(plan.pitch):Math.max(.5,Math.min(2,1+(Number(liveSettings.pitch)||0)/24));
+  const plannedVolume=plan.volume!==null&&plan.volume!==undefined&&Number.isFinite(Number(plan.volume))?Number(plan.volume):Math.max(0,Math.min(1,.82+(Number(liveSettings.intensity)||0)/500));
   utterance.lang=plan.language||'ru-RU';
-  // Keep the speech planner's prosody, then apply the user's local controls.
-  utterance.rate=Math.max(.5,Math.min(2,(Number(plan.rate)||1)*speedMultiplier));
-  utterance.pitch=Math.max(.1,Math.min(2,(Number(plan.pitch)||1)*Math.pow(2,pitchSemitones/12)));
-  utterance.volume=Math.max(.2,Math.min(1,(Number(plan.volume)||1)*(1+intensity/300)));
+  // The backend already incorporates the user's settings and emotional prosody; do not apply them twice.
+  utterance.rate=Math.max(.5,Math.min(2,plannedRate));
+  utterance.pitch=Math.max(.1,Math.min(2,plannedPitch));
+  utterance.volume=Math.max(0,Math.min(1,plannedVolume));
   if(selected)utterance.voice=selected;
   voiceBrowserUtterance=utterance;
   utterance.onend=()=>{
