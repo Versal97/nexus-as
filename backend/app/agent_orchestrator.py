@@ -17,7 +17,10 @@ from pydantic import BaseModel, Field
 from .config import OPENAI_API_KEY, MODEL
 from .db import using_turso
 from .security import auth
-from .living_brain import (save_planned_task, save_step_run, update_step_run,\n                           claim_step_execution, release_step_execution_claim)
+from .living_brain import (
+    save_planned_task, save_step_run, update_step_run,
+    claim_step_execution, release_step_execution_claim,
+)
 from .db import connect
 from .project_workspaces import ProjectFileCreate, write_project_file, validate_project_python
 from .plan_dependencies import normalize_plan_steps
