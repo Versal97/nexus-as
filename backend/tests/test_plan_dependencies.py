@@ -79,6 +79,19 @@ class PlanDependencyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "превышает безопасный предел"):
             normalize_plan_steps(steps, CAPABILITIES, limit=2)
 
+    def test_oversized_description_is_rejected_instead_of_truncated(self):
+        with self.assertRaisesRegex(ValueError, "превышает предел в 500"):
+            normalize_plan_steps([{"description": "x" * 501}], CAPABILITIES)
+
+    def test_invalid_or_oversized_deliverable_is_rejected(self):
+        for deliverable in ({"unexpected": "object"}, "x" * 301):
+            with self.subTest(deliverable_type=type(deliverable).__name__):
+                with self.assertRaises(ValueError):
+                    normalize_plan_steps(
+                        [{"description": "Valid step", "deliverable": deliverable}],
+                        CAPABILITIES,
+                    )
+
     def test_untrusted_non_string_capability_falls_back_safely(self):
         steps = normalize_plan_steps([
             {"description": "Safe fallback", "capability": ["admin"]},
