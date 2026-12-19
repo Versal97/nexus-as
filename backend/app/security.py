@@ -308,14 +308,18 @@ async def _request_session_ids(request: Request) -> list[str]:
 
     session_ids: list[str] = []
     if query_required:
-        session_ids.extend(
+        query_values = [
             value for value in request.query_params.getlist("session_id")
             if isinstance(value, str) and value
-        )
+        ]
+        if not query_values:
+            return []
+        session_ids.extend(query_values)
     if path_required:
         value = request.path_params.get("session_id")
-        if isinstance(value, str) and value:
-            session_ids.append(value)
+        if not isinstance(value, str) or not value:
+            return []
+        session_ids.append(value)
     if body_required:
         if request.method not in {"POST", "PUT", "PATCH"}:
             return []
@@ -326,8 +330,9 @@ async def _request_session_ids(request: Request) -> list[str]:
         if not isinstance(body, dict):
             return []
         value = body.get("session_id")
-        if isinstance(value, str) and value:
-            session_ids.append(value)
+        if not isinstance(value, str) or not value:
+            return []
+        session_ids.append(value)
     return session_ids
 
 
