@@ -136,25 +136,73 @@ function unlockVoiceAudio(){
 }
 voiceSelect?.addEventListener('change',()=>{storageSet(voiceChoiceKey,voiceSelect.value);const profile=voiceSelect.value.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===voiceSelect.value):null;if(profile)applyVoiceProfile(profile);else if(voiceEngineSelect){voiceEngineSelect.value='browser';updateVoiceSettingsLabels()}});
 
-let customVoiceProfiles=[];
+const localVoiceProfilesKey='versal_custom_voice_profiles_v1';
+function readLocalVoiceProfiles(){
+ try{const value=JSON.parse(storageGet(localVoiceProfilesKey)||'[]');return Array.isArray(value)?value.filter(item=>item&&item.local_only===true&&typeof item.id==='string'&&typeof item.name==='string').slice(0,30):[];}
+ catch{return [];}
+}
+function persistLocalVoiceProfiles(items){
+ const safe=items.slice(0,30);
+ storageSet(localVoiceProfilesKey,JSON.stringify(safe));
+ return safe;
+}
+function renderCustomVoiceProfiles(){
+ if(!voiceSelect)return;
+ for(const option of [...voiceSelect.options])if(option.dataset.customVoice==='true')option.remove();
+ for(const profile of customVoiceProfiles){
+  const option=new Option('✦ '+profile.name,'custom:'+profile.id);
+  option.dataset.customVoice='true';voiceSelect.add(option);
+ }
+ const saved=storageGet(voiceChoiceKey)||'shimmer';
+ if([...voiceSelect.options].some(option=>option.value===saved))voiceSelect.value=saved;
+ const selectedProfile=customVoiceProfiles.find(item=>'custom:'+item.id===voiceSelect.value);
+ if(selectedProfile)applyVoiceProfile(selectedProfile);
+}
+function designLocalVoice(name,concept){
+ const words=String(concept||'').toLowerCase().replace(/ё/g,'е');
+ const feminine=/(женск|женствен|мягк|нежн|светл|воздушн|ласк|мелодич)/.test(words);
+ const masculine=/(мужск|низк|глубок|бас|баритон|грубоват|солидн)/.test(words);
+ const calm=/(спокой|медлен|расслаб|умиротвор|мягк|нежн)/.test(words);
+ const energetic=/(энергич|бодр|быстр|динамич|ярк|радост|весел)/.test(words);
+ const pitch=feminine&&!masculine?4:(masculine?-5:0);
+ const speed=calm?0.86:(energetic?1.14:1.0);
+ const intensity=energetic?18:(calm?-10:0);
+ const timbre=feminine&&!masculine?18:(masculine?-18:0);
+ const emotion=/(радост|весел|счастлив)/.test(words)?'happy':(calm?'neutral':'');
+ const base_voice=feminine&&!masculine?'shimmer':(masculine?'onyx':'coral');
+ const instructions='Авторский профиль VERSAL: '+String(concept).trim().slice(0,700)+'. Используй '+(calm?'спокойную, плавную подачу':(energetic?'энергичную, живую подачу':'естественную выразительную подачу'))+', чёткую дикцию и естественные паузы. Не копируй голос реального человека.';
+ return {id:'local-'+(globalThis.crypto?.randomUUID?.()||(''+Date.now()+'-'+Math.random().toString(36).slice(2,9))),name:String(name).trim(),concept:String(concept).trim(),instructions,base_voice,speed,pitch,timbre,intensity,emotion,engine:'browser',local_only:true,created_at:Date.now()};
+}
+function saveLocalVoiceProfile(name,concept){
+ if(!name||name.length>48||!concept||concept.length<8||concept.length>1200)throw new Error('Проверь название и описание голоса.');
+ const local=readLocalVoiceProfiles();
+ if(local.length>=30)throw new Error('На этом iPhone уже сохранено 30 собственных профилей. Удали ненужный профиль перед созданием нового.');
+ if(local.some(item=>item.name.toLocaleLowerCase()===name.trim().toLocaleLowerCase()))throw new Error('Профиль с таким названием уже есть на этом iPhone.');
+ const profile=designLocalVoice(name,concept);
+ persistLocalVoiceProfiles([profile,...local]);
+ customVoiceProfiles=[profile,...customVoiceProfiles.filter(item=>item.id!==profile.id)];
+ renderCustomVoiceProfiles();
+ if(voiceSelect)voiceSelect.value='custom:'+profile.id;
+ storageSet(voiceChoiceKey,'custom:'+profile.id);
+ applyVoiceProfile(profile);
+ return profile;
+}
+let customVoiceProfiles=readLocalVoiceProfiles();
+renderCustomVoiceProfiles();
 async function refreshCustomVoiceProfiles(){
+ const local=readLocalVoiceProfiles();
  try{
   const {server,token}=voiceConfig();
   const response=await fetch(server+'/v1/audio/voices',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
   if(!response.ok)throw new Error('HTTP '+response.status);
   const data=await response.json();
-  customVoiceProfiles=Array.isArray(data.items)?data.items:[];
-  for(const option of [...voiceSelect.options])if(option.dataset.customVoice==='true')option.remove();
-  for(const profile of customVoiceProfiles){
-   const option=new Option('✦ '+profile.name,'custom:'+profile.id);
-   option.dataset.customVoice='true';voiceSelect.add(option);
-  }
-  const saved=storageGet(voiceChoiceKey)||'shimmer';
-  if([...voiceSelect.options].some(option=>option.value===saved))voiceSelect.value=saved;
-  const selectedProfile=customVoiceProfiles.find(item=>'custom:'+item.id===voiceSelect.value);
-  if(selectedProfile)applyVoiceProfile(selectedProfile);
-  else if(voiceEngineSelect?.value==='elevenlabs'){voiceEngineSelect.value='openai';updateVoiceSettingsLabels(false);}
- }catch(error){console.info('Список собственных голосов пока недоступен:',error.message||error)}
+  const remote=Array.isArray(data.items)?data.items:[];
+  customVoiceProfiles=[...local,...remote.filter(item=>!local.some(saved=>saved.id===item.id))];
+ }catch(error){
+  customVoiceProfiles=local;
+  console.info('Облачные профили недоступны; локальные голоса сохранены:',error.message||error);
+ }
+ renderCustomVoiceProfiles();
 }
 refreshCustomVoiceProfiles();
 const voiceCreateButton=$('#voiceCreateButton');
@@ -406,9 +454,17 @@ voiceCreateButton?.addEventListener('click',async()=>{
  const minConceptLength=readVoiceSettings().engine==='elevenlabs'?20:8;
  if(name.length<1||concept.length<minConceptLength){if(voiceCreateStatus)voiceCreateStatus.textContent='Укажи название и описание голоса минимум в '+minConceptLength+' символов.';return;}
  try{
-  const {server,token}=voiceConfig();
   voiceCreateButton.disabled=true;
-  if(readVoiceSettings().engine==='browser')throw new Error('Создание нового облачного голоса требует платного сервиса. В бесплатном режиме выбери системный голос iPhone.');
+  if(readVoiceSettings().engine==='browser'){
+   if(voiceCreateStatus)voiceCreateStatus.textContent='VERSAL проектирует локальный голосовой профиль…';
+   const profile=saveLocalVoiceProfile(name,concept);
+   if(voiceCreateStatus)voiceCreateStatus.textContent='Профиль «'+profile.name+'» создан и сохранён на этом iPhone. Он использует системный голос iOS и твои настройки темпа, высоты и подачи.';
+   if(voiceCreateName)voiceCreateName.value='';
+   if(voiceCreateConcept)voiceCreateConcept.value='';
+   speakAnswer('Здравствуйте! Я голосовой профиль '+profile.name+'. '+profile.concept,true).catch(()=>{});
+   return;
+  }
+  const {server,token}=voiceConfig();
   if(readVoiceSettings().engine==='elevenlabs'){
    await designElevenLabsVoice(server,token,name,concept);
    return;
@@ -568,7 +624,11 @@ function speakWithDeviceSynth(plan){
  const sameLanguage=matching.length?matching:available.filter(item=>(item.lang||'').toLowerCase().startsWith(language.split('-')[0]));
  const preferred=plan.voice_preference==='feminine'?['samantha','karen','moira','tessa','victoria','milena','yuna','female']:
   (plan.voice_preference==='masculine'?['daniel','alex','fred','lee','tom','male']:[]);
- const selected=sameLanguage.find(item=>preferred.some(name=>(item.name||'').toLowerCase().includes(name)))||sameLanguage[0];
+ const currentChoice=voiceSelect?.value||'';
+ const currentProfile=currentChoice.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===currentChoice):null;
+ const requestedDeviceVoice=String(currentProfile?.device_voice_name||'').toLowerCase();
+ const selected=(requestedDeviceVoice?sameLanguage.find(item=>(item.name||'').toLowerCase()===requestedDeviceVoice):null)
+  ||sameLanguage.find(item=>preferred.some(name=>(item.name||'').toLowerCase().includes(name)))||sameLanguage[0];
  if(selected)utterance.voice=selected;
  voiceBrowserUtterance=utterance;
  utterance.onend=()=>{
@@ -675,8 +735,8 @@ function parseVoiceCreationCommand(raw){
  return {name:(match[1]||('Голос VERSAL '+(customVoiceProfiles.length+1))).trim(),concept:match[2].trim()};
 }
 async function createVoiceFromChat(command){
+ if(readVoiceSettings().engine==='browser')return saveLocalVoiceProfile(command.name,command.concept);
  const {server,token}=voiceConfig();
- if(readVoiceSettings().engine==='browser')throw new Error('В бесплатном режиме доступны системные голоса iPhone. Создание нового облачного голоса требует платного сервиса и отключено.');
  if(readVoiceSettings().engine==='elevenlabs')return designElevenLabsVoice(server,token,command.name,command.concept);
  const selected=voiceSelect?.value||'coral';
  const current=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;
@@ -1394,7 +1454,7 @@ async function send(){
   if(voiceCreation){
     input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
     const notice=bubble('Создаю оригинальный голос «'+voiceCreation.name+'»…','assistant');
-    try{const profile=await createVoiceFromChat(voiceCreation);notice.textContent=profile.pending?'Варианты нового голоса готовы. Прослушай их в настройках голоса и сохрани понравившийся.':'Голос «'+profile.name+'» создан и сохранён. Я уже выбрал его для озвучивания ответов.';}
+    try{const profile=await createVoiceFromChat(voiceCreation);notice.textContent=profile.pending?'Варианты нового голоса готовы. Прослушай их в настройках голоса и сохрани понравившийся.':(profile.local_only?'Профиль «'+profile.name+'» создан на этом iPhone. Он использует выбранный системный голос iOS с индивидуальными параметрами речи.':'Голос «'+profile.name+'» создан и сохранён. Я уже выбрал его для озвучивания ответов.');}
     catch(error){notice.textContent='Не удалось создать голос: '+(error.message||'ошибка сервера');}
     return;
   }
