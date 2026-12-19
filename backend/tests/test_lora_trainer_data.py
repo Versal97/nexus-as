@@ -41,6 +41,7 @@ class LoraTrainerDataTests(unittest.TestCase):
             {"role": "assistant", "content": "Здравствуйте"},
         ]} for _ in range(9)] + [{"messages": [
             {"role": "user", "content": "Вопрос"},
+            {"role": "user", "content": "Уточнение"},
         ]}])
         try:
             with self.assertRaisesRegex(ValueError, "final message"):
