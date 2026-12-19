@@ -22,6 +22,7 @@ from .scientific_lab import (
     _sensitivity,
 )
 from .epistemic_audit import build_epistemic_summary
+from .genesis_engine import GenesisPlanIn, build_genesis_plan
 
 MAX_TASK_CHARS = 8000
 
@@ -88,7 +89,7 @@ FACULTIES = [
         "id": "evolution",
         "name": "Контролируемое самоулучшение",
         "domains": ["safe_self_improvement", "learning"],
-        "modules": ["patch_proposals", "github_patch_publish", "million_idea_learning", "evolution_lab_v4", "ci_evidence"],
+        "modules": ["patch_proposals", "github_patch_publish", "million_idea_learning", "evolution_lab_v4", "ci_evidence", "genesis_engine"],
         "purpose": "Предложения изменений, изолированные тесты, доказательства, одобрение и откат.",
     },
     {
@@ -131,11 +132,11 @@ def _faculty_status(faculty: dict) -> dict:
         ],
         "purpose": faculty["purpose"],
         "integration_gate": {
-            "stage": "typed_adapter_implemented" if faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science"} else "inventory_only",
+            "stage": "typed_adapter_implemented" if faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science", "evolution"} else "inventory_only",
             "module_files_found": bool(available_modules),
             "all_referenced_modules_found": len(available_modules) == len(faculty["modules"]),
-            "runtime_invocation_verified": faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science"},
-            "adapter_ids": (["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else ["dependency_plan_validation"] if faculty["id"] == "strategic" else ["meta_output_audit", "epistemic_integrity_audit"] if faculty["id"] == "metacognition" else ["scientific_scenario_model"] if faculty["id"] == "science" else []),
+            "runtime_invocation_verified": faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science", "evolution"},
+            "adapter_ids": (["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else ["dependency_plan_validation"] if faculty["id"] == "strategic" else ["meta_output_audit", "epistemic_integrity_audit"] if faculty["id"] == "metacognition" else ["scientific_scenario_model"] if faculty["id"] == "science" else ["genesis_evolution_plan"] if faculty["id"] == "evolution" else []),
             "promotion_requirements": [
                 "typed_adapter_contract",
                 "isolated_contract_tests",
@@ -162,7 +163,7 @@ def ai6_status() -> dict:
         "faculties": faculties,
         "rollout_gates": [
             {"stage": 0, "name": "inventory", "status": "active", "exit_criteria": "Existing modules and domain maturity are reported without claiming runtime integration."},
-            {"stage": 1, "name": "typed_adapters", "status": "not_started", "implementation_status": "in_progress", "implemented": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit"], "exit_criteria": "Each selected faculty has a narrow typed adapter to its existing module; no duplicate subsystem is created."},
+            {"stage": 1, "name": "typed_adapters", "status": "not_started", "implementation_status": "in_progress", "implemented": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan"], "exit_criteria": "Each selected faculty has a narrow typed adapter to its existing module; no duplicate subsystem is created."},
             {"stage": 2, "name": "isolated_validation", "status": "not_started", "exit_criteria": "Contract, regression, safety, and quality tests pass in an isolated candidate environment."},
             {"stage": 3, "name": "controlled_activation", "status": "not_started", "exit_criteria": "Only reviewed adapters are activated; production changes remain separately authorized and reversible."},
         ],
@@ -288,6 +289,19 @@ class AI6EpistemicAuditIn(BaseModel):
     entity_ids: list[str] = Field(default_factory=list, max_length=500)
 
 
+class AI6GenesisOptionsIn(BaseModel):
+    objectives: list[str] = Field(default_factory=list, max_length=12)
+    constraints: list[str] = Field(default_factory=list, max_length=12)
+    risk_level: Literal["low", "normal", "high", "critical"] = "normal"
+
+    @field_validator("objectives", "constraints")
+    @classmethod
+    def bound_plan_text(cls, values: list[str]) -> list[str]:
+        if any(not item.strip() or len(item) > 500 for item in values):
+            raise ValueError("genesis_plan_items_must_be_nonblank_and_at_most_500_chars")
+        return [item.strip() for item in values]
+
+
 class AI6AssessmentIn(AI6PlanIn):
     """Typed request for deterministic checks delegated to existing reasoning modules."""
 
@@ -298,11 +312,12 @@ class AI6AssessmentIn(AI6PlanIn):
     review_stakes: Literal["low", "normal", "high", "critical"] = "normal"
     scientific_model: AI6ScientificModelIn | None = None
     epistemic_audit: AI6EpistemicAuditIn | None = None
+    genesis_plan: AI6GenesisOptionsIn | None = None
 
 
 def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
     """Invoke existing bounded math/logic engines through typed, side-effect-free adapters."""
-    if body.calculations is None and body.logic is None and body.dependency_steps is None and body.meta_reviews is None and body.scientific_model is None and body.epistemic_audit is None:
+    if body.calculations is None and body.logic is None and body.dependency_steps is None and body.meta_reviews is None and body.scientific_model is None and body.epistemic_audit is None and body.genesis_plan is None:
         raise ValueError("at_least_one_reasoning_check_required")
 
     checks = []
@@ -424,6 +439,17 @@ def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
                 facts=[item.model_dump() for item in body.epistemic_audit.facts],
                 entity_ids=audit["entity_ids"],
             ),
+        })
+
+    if body.genesis_plan is not None:
+        result = build_genesis_plan(
+            GenesisPlanIn(task=body.task, **body.genesis_plan.model_dump())
+        )
+        checks.append({
+            "adapter_id": "genesis_evolution_plan",
+            "module": "genesis_engine.build_genesis_plan",
+            "status": "completed",
+            "result": result,
         })
 
     return {
