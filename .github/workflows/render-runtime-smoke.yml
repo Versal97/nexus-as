@@ -77,6 +77,12 @@ on:
       - "backend/tests/test_scientific_lab.py"
       - ".github/workflows/render-runtime-smoke.yml"
   workflow_dispatch:
+    inputs:
+      run_paid_dual_core:
+        description: "Run one live Luna plus Astra provider integration check"
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -101,6 +107,7 @@ jobs:
           test "$status" = "401" || { echo "Expected unauthenticated task execution to return 401; got $status"; cat /tmp/versal-execute-auth.json; exit 1; }
           echo "PASS: task execution endpoint enforces authentication."
       - name: Verify live VERSAL Luna plus Astra dual-core review
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_paid_dual_core }}
         env:
           VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
           VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
