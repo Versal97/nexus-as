@@ -216,11 +216,13 @@ def build_live_self_awareness_report(state: dict, counts: dict) -> dict:
     )
     has_persistent_records = any(value > 0 for value in safe_counts.values())
     relationships_integrity = (
-        safe_counts["orphan_forecast_evaluations"] == 0
+        has_persistent_records
+        and safe_counts["orphan_forecast_evaluations"] == 0
         and safe_counts["orphan_goal_history_entries"] == 0
     )
     schema_integrity = (
-        safe_counts["invalid_experience_event_types"] == 0
+        has_persistent_records
+        and safe_counts["invalid_experience_event_types"] == 0
         and safe_counts["invalid_goal_states"] == 0
     )
     count_integrity = (
