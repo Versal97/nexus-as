@@ -12,7 +12,9 @@ from .universal_task_executor import (
 )
 from .project_workspaces import ProjectCreate, create_project
 from .security import auth
-from .living_brain import update_step_run
+from .living_brain import (
+    claim_task_execution, release_task_execution_claim, update_step_run,
+)
 
 router = APIRouter(prefix="/v1/agent", tags=["intelligence"])
 
@@ -221,6 +223,8 @@ def execute_plan(body: ExecutePlanIn):
         raise HTTPException(404, "Задача не найдена в этой сессии.")
     if row["status"] != "planned":
         raise HTTPException(409, "Эта задача уже закрыта.")
+    if not claim_task_execution(body.task_id, body.session_id):
+        raise HTTPException(409, "Выполнение этой задачи уже запущено или занято другим запросом.")
     try:
         plan = json.loads(row["plan_json"])
     except (TypeError, ValueError) as exc:
@@ -228,6 +232,7 @@ def execute_plan(body: ExecutePlanIn):
     steps = plan.get("steps", []) if isinstance(plan, dict) else []
     ready, results = select_executable_steps(steps)
     if not ready:
+        release_task_execution_claim(body.task_id, body.session_id)
         return {
             "task_id": body.task_id, "status": "partially_blocked",
             "executed": 0, "results": results,
