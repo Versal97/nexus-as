@@ -81,6 +81,8 @@ def main() -> None:
     parser.add_argument("--epochs", type=float, default=3.0)
     parser.add_argument("--max-length", type=int, default=2048)
     parser.add_argument("--minimum-examples", type=int, default=10)
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto",
+                        help="Use CPU for a no-GPU-cost run, or CUDA when a free GPU is available")
     parser.add_argument("--confirm-training", action="store_true",
                         help="Explicitly confirm GPU use and any provider/hardware costs")
     args = parser.parse_args()
@@ -90,10 +92,11 @@ def main() -> None:
         parser.error("epochs must be 0..10 and max-length must be 128..8192")
 
     import torch
-    if not torch.cuda.is_available():
-        raise SystemExit("CUDA GPU not detected. Run this trainer on an NVIDIA GPU machine.")
+    use_cuda = torch.cuda.is_available() and args.device != "cpu"
+    if args.device == "cuda" and not torch.cuda.is_available():
+        raise SystemExit("CUDA was requested but no NVIDIA GPU is available.")
     from datasets import Dataset
-    from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+    from peft import LoraConfig, get_peft_model
     from transformers import (
         AutoModelForCausalLM,
         AutoTokenizer,
@@ -112,18 +115,23 @@ def main() -> None:
     examples = build_assistant_turns(records, tokenizer, args.max_length)
     dataset = Dataset.from_list(examples)
 
-    quantization = BitsAndBytesConfig(
-        load_in_4bit=True,
-        bnb_4bit_quant_type="nf4",
-        bnb_4bit_compute_dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16,
-        bnb_4bit_use_double_quant=True,
-    )
-    model = AutoModelForCausalLM.from_pretrained(
-        args.base_model,
-        quantization_config=quantization,
-        device_map="auto",
-    )
-    model = prepare_model_for_kbit_training(model)
+    if use_cuda:
+        from transformers import BitsAndBytesConfig
+        from peft import prepare_model_for_kbit_training
+        quantization = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_compute_dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16,
+            bnb_4bit_use_double_quant=True,
+        )
+        model = AutoModelForCausalLM.from_pretrained(
+            args.base_model,
+            quantization_config=quantization,
+            device_map="auto",
+        )
+        model = prepare_model_for_kbit_training(model)
+    else:
+        model = AutoModelForCausalLM.from_pretrained(args.base_model, torch_dtype=torch.float32)
     model.config.use_cache = False
     model = get_peft_model(
         model,
@@ -165,8 +173,8 @@ def main() -> None:
         save_strategy="epoch",
         save_total_limit=2,
         gradient_checkpointing=True,
-        fp16=not torch.cuda.is_bf16_supported(),
-        bf16=torch.cuda.is_bf16_supported(),
+        fp16=use_cuda and not torch.cuda.is_bf16_supported(),
+        bf16=use_cuda and torch.cuda.is_bf16_supported(),
         report_to="none",
         remove_unused_columns=False,
     )
@@ -181,7 +189,8 @@ def main() -> None:
     tokenizer.save_pretrained(output / "adapter")
     manifest = {
         "base_model": args.base_model,
-        "method": "QLoRA",
+        "method": "QLoRA" if use_cuda else "LoRA-CPU",
+        "device": "cuda" if use_cuda else "cpu",
         "adapter": "LoRA",
         "training_examples": len(records),
         "assistant_turns": len(examples),
