@@ -945,21 +945,21 @@ async def chat(request: Request, principal: dict = Depends(auth)):
                         ),
                         input=[
                             {"role": "user", "content":
-                                "ЗАДАЧА ПОЛЬЗОВАТЕЛЯ:\\n" + body.message[:12000]
-                                + "\\n\\nОТВЕТ VERSAL LUNA:\\n" + answer[:18000]
+                                "ЗАДАЧА ПОЛЬЗОВАТЕЛЯ:\n" + body.message[:12000]
+                                + "\n\nОТВЕТ VERSAL LUNA:\n" + answer[:18000]
                             }
                         ],
                         store=False,
                     )
                     expert_note = (getattr(expert, "output_text", None) or "").strip()
                     if expert_note:
-                        section = "\\n\\nПроверка второго ядра — Astra:\\n" + expert_note[:5000]
+                        section = "\n\nПроверка второго ядра — Astra:\n" + expert_note[:5000]
                         answer += section
-                        yield "data: " + json.dumps({"delta": section}, ensure_ascii=False) + "\\n\\n"
-                        yield "data: " + json.dumps({"dual_model_review": {"model": ASTRA_MODEL, "status": "completed"}}, ensure_ascii=False) + "\\n\\n"
+                        yield "data: " + json.dumps({"delta": section}, ensure_ascii=False) + "\n\n"
+                        yield "data: " + json.dumps({"dual_model_review": {"model": ASTRA_MODEL, "status": "completed"}}, ensure_ascii=False) + "\n\n"
                 except Exception as exc:
                     logger.warning("VERSAL Astra expert review unavailable: %s", type(exc).__name__)
-                    yield "data: " + json.dumps({"dual_model_review": {"model": ASTRA_MODEL, "status": "unavailable"}}, ensure_ascii=False) + "\\n\\n"
+                    yield "data: " + json.dumps({"dual_model_review": {"model": ASTRA_MODEL, "status": "unavailable"}}, ensure_ascii=False) + "\n\n"
             observer_note = ""
             try:
                 observer_report = audit_chat_answer(body.message, answer, body.stakes)
