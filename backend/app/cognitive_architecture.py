@@ -79,13 +79,14 @@ def coordinate_task(task: str) -> dict:
         if hits:
             ranked.append((len(hits), core["id"], core, hits))
     ranked.sort(key=lambda item: (-item[0], item[1]))
-    selected = ranked[:MAX_SELECTED_CORES]
+    # Reserve two slots for mandatory safety and governance review lenses.
+    # This guarantees both are present even when a task matches many domains.
+    selected = ranked[:MAX_SELECTED_CORES - 2]
     if not selected:
         selected = [(0, 1, CORES[0], [])]
-    # Safety and governance are always included as review lenses.
     selected_ids = {item[2]["id"] for item in selected}
     for required_id in (17, 18):
-        if required_id not in selected_ids and len(selected) < MAX_SELECTED_CORES:
+        if required_id not in selected_ids:
             core = CORES[required_id - 1]
             selected.append((0, core["id"], core, []))
     return {
