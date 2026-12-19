@@ -415,6 +415,23 @@ console.log(JSON.stringify({
 
 
 
+
+    def test_open_ended_runtime_smoke_retries_gateway_errors_without_duplicate_cycles(self):
+        workflow = (ROOT / ".github" / "workflows" / "render-runtime-smoke.yml").read_text(encoding="utf-8")
+        start = workflow.index("      - name: Verify open-ended intelligence growth runtime")
+        end = workflow.index("      - name: Verify million-idea forge runtime", start)
+        section = workflow[start:end]
+        self.assertIn("GITHUB_RUN_ID: ${{ github.run_id }}", section)
+        self.assertIn("GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}", section)
+        self.assertIn('session_id="versal-runtime-smoke-open-ended-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"', section)
+        self.assertIn("for attempt in $(seq 1 36)", section)
+        self.assertIn('if [ "$history_state" = "empty" ]; then', section)
+        self.assertIn('if [ "$history_state" = "exists" ]; then', section)
+        self.assertIn("avoiding a duplicate POST after a lost gateway response", section)
+        self.assertIn('if [ "$http_code" = "200" ]; then', section)
+        self.assertIn("p.get(\"frontier_size\") == 7", section)
+        self.assertIn("p.get(\"production_changed\") is False", section)
+
     def test_render_idea_skill_smoke_retries_transient_gateway_responses(self):
         workflow = (ROOT / ".github" / "workflows" / "render-runtime-smoke.yml").read_text(encoding="utf-8")
         start = workflow.index('          next_json=""')
