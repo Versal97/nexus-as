@@ -74,6 +74,7 @@ def claim_step_execution(
     *,
     now: int | None = None,
     lease_seconds: int = 1800,
+    connect_factory=None,
 ) -> str | None:
     """Atomically claim one task step; return a fencing token or None if busy."""
     import time
@@ -81,29 +82,28 @@ def claim_step_execution(
     current = int(time.time()) if now is None else int(now)
     lease = max(60, min(int(lease_seconds), 7200))
     token = uuid.uuid4().hex
-    with connect() as db:
+    connector = connect_factory or connect
+    with connector() as db:
         db.execute("BEGIN IMMEDIATE")
         task = db.execute(
-            "SELECT status FROM agent_tasks WHERE id = ? AND session_id = ?",
-            (task_id, session_id),
+            "SELECT status, EXISTS(SELECT 1 FROM agent_step_runs "
+            "WHERE task_id = ? AND session_id = ? AND step_number = ? "
+            "AND status = 'completed') AS has_completed "
+            "FROM agent_tasks WHERE id = ? AND session_id = ?",
+            (task_id, session_id, step_number, task_id, session_id),
         ).fetchone()
         if task is None:
             raise HTTPException(404, "Задача не найдена в этой сессии.")
         if task["status"] != "planned":
             raise HTTPException(409, "Эта задача уже закрыта.")
-        completed = db.execute(
-            "SELECT 1 FROM agent_step_runs WHERE task_id = ? AND session_id = ? "
-            "AND step_number = ? AND status = 'completed' LIMIT 1",
-            (task_id, session_id, step_number),
-        ).fetchone()
-        if completed:
+        if "has_completed" in task.keys() and task["has_completed"]:
             raise HTTPException(409, "Этот шаг уже успешно выполнен.")
         existing = db.execute(
             "SELECT claim_token, lease_expires_at FROM agent_step_execution_claims "
             "WHERE task_id = ? AND step_number = ?",
             (task_id, step_number),
         ).fetchone()
-        if existing and int(existing["lease_expires_at"]) > current:
+        if existing and "lease_expires_at" in existing.keys() and int(existing["lease_expires_at"]) > current:
             return None
         db.execute(
             "INSERT INTO agent_step_execution_claims "
@@ -118,10 +118,12 @@ def claim_step_execution(
 
 
 def release_step_execution_claim(
-    task_id: str, session_id: str, step_number: int, claim_token: str
+    task_id: str, session_id: str, step_number: int, claim_token: str,
+    connect_factory=None,
 ) -> None:
     """Release only the exact claim generation; stale workers cannot release a newer claim."""
-    with connect() as db:
+    connector = connect_factory or connect
+    with connector() as db:
         db.execute(
             "DELETE FROM agent_step_execution_claims "
             "WHERE task_id = ? AND session_id = ? AND step_number = ? AND claim_token = ?",
