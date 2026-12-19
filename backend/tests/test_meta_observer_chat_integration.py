@@ -30,6 +30,13 @@ class MetaObserverChatIntegrationTests(unittest.TestCase):
         self.assertTrue(report["input_truncated"])
         self.assertEqual(report["signals"][0]["word_count"], 1)
 
+    def test_observer_audits_answer_after_optional_second_pass(self):
+        main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
+        verify_pos = main.index("            if body.verify_answer:")
+        audit_pos = main.index("observer_report = audit_chat_answer(body.message, answer, body.stakes)")
+        self.assertLess(verify_pos, audit_pos)
+        self.assertIn('answer += "\\n\\n" + note', main[verify_pos:audit_pos])
+
     def test_main_chat_and_iphone_ui_are_wired_to_observer(self):
         main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
