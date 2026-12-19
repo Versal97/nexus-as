@@ -227,7 +227,7 @@ jobs:
             fi
             sleep 5
           done
-          test -n "$next_json" || { echo "The million-idea route did not return a valid response after six minutes."; cat /tmp/versal-million-idea-next.json 2>/dev/null || true; exit 1; }
+          test -n "$next_json" || { echo "The million-idea route did not return a valid response after three minutes."; cat /tmp/versal-million-idea-next.json 2>/dev/null || true; exit 1; }
           echo "PASS: live skill learner selects a deterministic first idea and exposes a bounded human-reviewed training path."
 
       - name: Check authenticated Cognitive Horizons 18-37 API
