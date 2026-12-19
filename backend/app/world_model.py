@@ -141,7 +141,9 @@ def _entity_exists(db, session_id: str, entity_id: str) -> bool:
 
 
 @router.get("/status", dependencies=[Depends(auth)])
-def world_model_status():
+def world_model_status(
+    session_id: str = Query(min_length=1, max_length=128),
+):
     with connect() as db:
         counts = {}
         for table, key in (
@@ -152,7 +154,10 @@ def world_model_status():
             ("world_fact_history", "fact_history_entries"),
         ):
             try:
-                counts[key] = int(db.execute(f"SELECT COUNT(*) AS n FROM {table}").fetchone()["n"])
+                counts[key] = int(db.execute(
+                    f"SELECT COUNT(*) AS n FROM {table} WHERE session_id = ?",
+                    (session_id,),
+                ).fetchone()["n"])
             except Exception:
                 counts[key] = None
     return {
@@ -160,6 +165,7 @@ def world_model_status():
         "version": "1.0.0",
         "state": "available",
         "storage": "session_scoped",
+        "session_id": session_id,
         "counts": counts,
         "capabilities": ["entities", "directed_relations", "evidence_labels", "confidence_scores", "timestamped_observations", "temporal_fact_intervals", "overlap_conflict_detection", "append_only_fact_history", "human_reviewed_resolution"],
         "limitations": [
