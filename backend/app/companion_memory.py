@@ -11,7 +11,7 @@ _WORDS = re.compile(r"[a-zа-яё0-9]{2,}", re.IGNORECASE)
 
 
 def retrieve_session_memories(db, session_id: str, query: str, *, limit: int = 6,
-                              max_chars: int = 2400) -> list[dict[str, Any]]:
+                              max_chars: int = 2400, record_access: bool = True) -> list[dict[str, Any]]:
     """Rank relevant active memories inside one already-authorized session."""
     if not isinstance(session_id, str) or not session_id or len(session_id) > 128:
         return []
@@ -95,7 +95,7 @@ def retrieve_session_memories(db, session_id: str, query: str, *, limit: int = 6
             continue
         selected.append(item)
         used += cost
-    if selected:
+    if selected and record_access:
         timestamp = now.isoformat()
         try:
             db.executemany(
