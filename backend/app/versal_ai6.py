@@ -4,6 +4,8 @@ This module is an orchestration inventory and explainable planning layer. It
 reuses the 25-domain registry and existing application modules; it does not
 instantiate duplicate models, execute tools, call providers, or mutate memory.
 """
+import base64
+import binascii
 from pathlib import Path
 from typing import Literal
 
@@ -27,6 +29,7 @@ from .hypermemory import HyperMemorySearchIn, retrieve_memories
 from .companion_context import build_companion_context
 from .million_idea_experiments import plan_experiment_batch
 from .agent_execution import select_executable_steps
+from .document_extractors import extract_docx_text, extract_tabular_or_presentation_text
 
 MAX_TASK_CHARS = 8000
 
@@ -136,11 +139,11 @@ def _faculty_status(faculty: dict) -> dict:
         ],
         "purpose": faculty["purpose"],
         "integration_gate": {
-            "stage": "typed_adapter_implemented" if faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science", "evolution", "memory", "creativity", "autonomy"} else "inventory_only",
+            "stage": "typed_adapter_implemented" if faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science", "evolution", "memory", "creativity", "autonomy", "universal"} else "inventory_only",
             "module_files_found": bool(available_modules),
             "all_referenced_modules_found": len(available_modules) == len(faculty["modules"]),
             "runtime_invocation_verified": faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science", "evolution", "memory", "creativity", "autonomy"},
-            "adapter_ids": (["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else ["dependency_plan_validation"] if faculty["id"] == "strategic" else ["meta_output_audit", "epistemic_integrity_audit"] if faculty["id"] == "metacognition" else ["scientific_scenario_model"] if faculty["id"] == "science" else ["genesis_evolution_plan"] if faculty["id"] == "evolution" else ["session_memory_retrieval", "session_context_retrieval"] if faculty["id"] == "memory" else ["creative_exploration_batch"] if faculty["id"] == "creativity" else ["execution_eligibility_review"] if faculty["id"] == "autonomy" else []),
+            "adapter_ids": (["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else ["dependency_plan_validation"] if faculty["id"] == "strategic" else ["meta_output_audit", "epistemic_integrity_audit"] if faculty["id"] == "metacognition" else ["scientific_scenario_model"] if faculty["id"] == "science" else ["genesis_evolution_plan"] if faculty["id"] == "evolution" else ["session_memory_retrieval", "session_context_retrieval"] if faculty["id"] == "memory" else ["creative_exploration_batch"] if faculty["id"] == "creativity" else ["execution_eligibility_review"] if faculty["id"] == "autonomy" else ["offline_document_text_extraction"] if faculty["id"] == "universal" else []),
             "promotion_requirements": [
                 "typed_adapter_contract",
                 "isolated_contract_tests",
@@ -167,8 +170,8 @@ def ai6_status() -> dict:
         "faculties": faculties,
         "rollout_gates": [
             {"stage": 0, "name": "inventory", "status": "active", "exit_criteria": "Existing modules and domain maturity are reported without claiming runtime integration."},
-            {"stage": 1, "name": "typed_adapters", "status": "not_started", "progress_status": "in_progress", "implementation_status": "in_progress", "implemented": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review"], "faculties_with_runtime_adapters": 6, "faculties_with_runtime_adapters_current": 7, "faculties_with_runtime_adapters_latest": 8, "adapter_count_current": 10, "compatibility_note": "Legacy count fields are retained as stable compatibility snapshots; use faculties_with_runtime_adapters_latest for the current release.", "faculties_total": 10, "exit_criteria": "All ten faculties have a narrow typed adapter to existing modules; no duplicate subsystem is created."},
-            {"stage": 2, "name": "isolated_validation", "status": "not_started", "progress_status": "in_progress", "validated_adapter_ids": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review"], "validation_scope": "implemented_adapters_only", "exit_criteria": "All ten faculties have typed adapters and all contracts, regressions, safety, and quality tests pass in an isolated candidate environment."},
+            {"stage": 1, "name": "typed_adapters", "status": "not_started", "progress_status": "in_progress", "implementation_status": "in_progress", "implemented": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review", "offline_document_text_extraction"], "faculties_with_runtime_adapters": 6, "faculties_with_runtime_adapters_current": 7, "faculties_with_runtime_adapters_latest": 9, "adapter_count_current": 11, "compatibility_note": "Legacy count fields are retained as stable compatibility snapshots; use faculties_with_runtime_adapters_latest for the current release.", "faculties_total": 10, "exit_criteria": "All ten faculties have a narrow typed adapter to existing modules; no duplicate subsystem is created."},
+            {"stage": 2, "name": "isolated_validation", "status": "not_started", "progress_status": "in_progress", "validated_adapter_ids": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review", "offline_document_text_extraction"], "validation_scope": "implemented_adapters_only", "exit_criteria": "All ten faculties have typed adapters and all contracts, regressions, safety, and quality tests pass in an isolated candidate environment."},
             {"stage": 3, "name": "controlled_activation", "status": "not_started", "exit_criteria": "Only reviewed adapters are activated; production changes remain separately authorized and reversible."},
         ],
         "source_of_truth": "existing_25_domain_cognitive_architecture",
@@ -454,9 +457,49 @@ def build_ai6_autonomy_review(body: AI6AutonomyReviewIn) -> dict:
     }
 
 
+class AI6DocumentExtractIn(BaseModel):
+    """Small, offline-only document extraction request with bounded encoded input."""
+
+    extension: Literal["csv", "xlsx", "pptx", "docx"]
+    content_base64: str = Field(min_length=1, max_length=2_000_000)
+
+
+def build_ai6_document_extract(body: AI6DocumentExtractIn) -> dict:
+    """Extract text from supported office formats in memory without persistence or providers."""
+    try:
+        content = base64.b64decode(body.content_base64, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError("invalid_base64_document") from exc
+    if not content:
+        raise ValueError("empty_document")
+    if body.extension == "docx":
+        extracted = extract_docx_text(content)
+    else:
+        extracted = extract_tabular_or_presentation_text(body.extension, content)
+    return {
+        "engine": "VERSAL AI 6 OFFLINE DOCUMENT EXTRACTION",
+        "version": "6.0.0",
+        "adapter_id": "offline_document_text_extraction",
+        "module": "document_extractors",
+        "extension": body.extension,
+        "extracted_text": extracted,
+        "extracted_chars": len(extracted),
+        "execution": {
+            "provider_calls": 0,
+            "memory_write": False,
+            "file_persisted": False,
+            "code_execution": False,
+            "external_actions": False,
+            "production_changes": False,
+        },
+        "notice": "Текст извлечён локальными ограниченными парсерами из CSV/XLSX/PPTX/DOCX; PDF, изображения и распознавание текста этим адаптером не поддерживаются.",
+    }
+
+
 class AI6AssessmentIn(AI6PlanIn):
     """Typed request for deterministic checks delegated to existing reasoning modules."""
 
+    document_extract: AI6DocumentExtractIn | None = None
     autonomy_review: AI6AutonomyReviewIn | None = None
     creativity: AI6CreativityIn | None = None
     calculations: CalculateIn | None = None
@@ -471,10 +514,18 @@ class AI6AssessmentIn(AI6PlanIn):
 
 def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
     """Invoke existing bounded math/logic engines through typed, side-effect-free adapters."""
-    if body.autonomy_review is None and body.creativity is None and body.calculations is None and body.logic is None and body.dependency_steps is None and body.meta_reviews is None and body.scientific_model is None and body.epistemic_audit is None and body.genesis_plan is None:
+    if body.document_extract is None and body.autonomy_review is None and body.creativity is None and body.calculations is None and body.logic is None and body.dependency_steps is None and body.meta_reviews is None and body.scientific_model is None and body.epistemic_audit is None and body.genesis_plan is None:
         raise ValueError("at_least_one_reasoning_check_required")
 
     checks = []
+    if body.document_extract is not None:
+        checks.append({
+            "adapter_id": "offline_document_text_extraction",
+            "module": "document_extractors",
+            "status": "completed",
+            "result": build_ai6_document_extract(body.document_extract),
+        })
+
     if body.autonomy_review is not None:
         checks.append({
             "adapter_id": "execution_eligibility_review",
