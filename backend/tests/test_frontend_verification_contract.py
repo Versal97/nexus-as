@@ -1,3 +1,6 @@
+import json
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -331,9 +334,63 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("utterance.onend", app)
         self.assertIn("speakNext()", app)
         self.assertIn("естественные фразы", app)
-        self.assertIn("app.js?v=162", page)
-        self.assertIn("'./app.js?v=162'", worker)
-        self.assertIn("nexus-pwa-v224", worker)
+        self.assertIn("app.js?v=163", page)
+        self.assertIn("'./app.js?v=163'", worker)
+        self.assertIn("nexus-pwa-v225", worker)
+
+
+    def test_free_iphone_speech_chunker_preserves_unicode_and_sentence_text(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node.js is not installed in this test environment")
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        start = app.index("function splitVersalLongSpeechToken(")
+        end = app.index("\\nfunction speakWithDeviceSynth(", start)
+        splitter = app[start:end]
+        script = splitter + r"""
+const basic = splitVersalSpeechText("  Привет!\\n\\nКак дела? Всё хорошо.  ");
+const longText = "слово ".repeat(90).trim();
+const longChunks = splitVersalSpeechText(longText, 32);
+const emoji = "👩🏽‍🚀".repeat(90);
+const emojiChunks = splitVersalSpeechText(emoji, 32);
+function validSurrogates(value) {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code >= 0xD800 && code <= 0xDBFF) {
+      const next = value.charCodeAt(i + 1);
+      if (!(next >= 0xDC00 && next <= 0xDFFF)) return false;
+      i++;
+    } else if (code >= 0xDC00 && code <= 0xDFFF) return false;
+  }
+  return true;
+}
+console.log(JSON.stringify({
+  basic,
+  longChunks,
+  longRejoined: longChunks.join(" "),
+  longNormalized: longText,
+  emojiChunks,
+  emojiRejoined: emojiChunks.join(""),
+  emoji,
+  allEmojiChunksValid: emojiChunks.every(validSurrogates),
+  allEmojiChunksBounded: emojiChunks.every(chunk => chunk.length <= 32)
+}));
+"""
+        result = subprocess.run(
+            [node, "-e", script],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["basic"], ["Привет! Как дела? Всё хорошо."])
+        self.assertEqual(payload["longRejoined"], payload["longNormalized"])
+        self.assertTrue(all(len(chunk) <= 32 for chunk in payload["longChunks"]))
+        self.assertEqual(payload["emojiRejoined"], payload["emoji"])
+        self.assertTrue(payload["allEmojiChunksValid"])
+        self.assertTrue(payload["allEmojiChunksBounded"])
+
 
 
 if __name__ == "__main__":
