@@ -691,7 +691,7 @@ async function createVoiceFromChat(command){
 }
 
 const modelKey='nexus_model', reasoningKey='nexus_reasoning';
-modelSelect.value=storageGet(modelKey)||'gpt-6.3-astra';
+modelSelect.value=storageGet(modelKey)||'gpt-6-luna';
 if(!modelSelect.value)modelSelect.value='gpt-6.2-sol';
 reasoningSelect.value=storageGet(reasoningKey)||'xhigh';
 if(!reasoningSelect.value)reasoningSelect.value='xhigh';
