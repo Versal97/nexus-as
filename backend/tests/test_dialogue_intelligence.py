@@ -50,6 +50,25 @@ class DialogueIntelligenceTests(unittest.TestCase):
         selected = augment_history_with_semantic_context(history, "Давай.")
         self.assertEqual(selected, history)
 
+
+    def test_semantic_retrieval_never_adds_an_orphan_assistant_answer(self):
+        history = [
+            {"role": "user", "content": "Расскажи о VERSAL AI памяти и логике."},
+            {"role": "assistant", "content": "У VERSAL есть отдельный контур памяти и логики."},
+        ] + [
+            {"role": "user", "content": f"Несвязанный разговор номер {i}."}
+            for i in range(8)
+        ]
+        selected = augment_history_with_semantic_context(
+            history, "Продолжим работу с памятью VERSAL AI.", max_messages=2
+        )
+        contents = [item["content"] for item in selected]
+        answer = "У VERSAL есть отдельный контур памяти и логики."
+        if answer in contents:
+            self.assertIn("Расскажи о VERSAL AI памяти и логике.", contents)
+        positions = [history.index(item) for item in selected]
+        self.assertEqual(positions, sorted(positions))
+
     def test_guidance_detects_language_and_short_follow_up(self):
         guidance = build_dialogue_guidance("Давай.", [
             {"role": "user", "content": "Улучши VERSAL AI."}
