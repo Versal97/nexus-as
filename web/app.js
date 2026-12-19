@@ -2076,11 +2076,7 @@ function clearAttachedPhoto(){
  const status=$('#attachedPhotoStatus');if(status)status.textContent='';
 }
 $('#attachPhoto')?.addEventListener('click',()=>imageInput.click());
-const attachMenuToggle=$('#attachMenuToggle'),attachMenu=$('#attachMenu');
-attachMenuToggle?.addEventListener('click',()=>{const opening=attachMenu?.hidden!==false;if(attachMenu)attachMenu.hidden=!opening;attachMenuToggle.setAttribute('aria-expanded',String(opening));});
-attachMenu?.addEventListener('click',event=>{if(event.target.closest('button')&&event.target.closest('button')!==attachMenuToggle){attachMenu.hidden=true;attachMenuToggle?.setAttribute('aria-expanded','false');}});
-document.addEventListener('click',event=>{if(attachMenu&&!event.target.closest('.attach-menu-wrap')){attachMenu.hidden=true;attachMenuToggle?.setAttribute('aria-expanded','false');}});
-document.addEventListener('keydown',event=>{if(event.key==='Escape'&&attachMenu&&!attachMenu.hidden){attachMenu.hidden=true;attachMenuToggle?.setAttribute('aria-expanded','false');attachMenuToggle?.focus();}});
+// Paperclip menu behavior is initialized independently in index.html.
 $('#removePhoto')?.addEventListener('click',()=>{clearAttachedPhoto();});
 imageInput.addEventListener('change',()=>{
  const file=imageInput.files?.[0];
