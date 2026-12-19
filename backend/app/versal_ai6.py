@@ -184,21 +184,20 @@ def ai6_status() -> dict:
         "all_faculties_covered": len(verified_faculties) == len(faculties),
         "basis": "current_per_faculty_runtime_adapter_declarations",
     }
-    validated_ids = sorted(set(
-        next(
-            gate.get("validated_adapter_ids", [])
-            for gate in [
-                {"validated_adapter_ids": [
-                    "deterministic_reasoning", "dependency_plan_validation",
-                    "meta_output_audit", "scientific_scenario_model",
-                    "epistemic_integrity_audit", "genesis_evolution_plan",
-                    "session_memory_retrieval", "session_context_retrieval",
-                    "creative_exploration_batch", "execution_eligibility_review",
-                    "offline_document_text_extraction", "collective_role_decomposition",
-                ]}
-            ]
-        )
-    ))
+    validated_ids = sorted({
+        "deterministic_reasoning",
+        "dependency_plan_validation",
+        "meta_output_audit",
+        "scientific_scenario_model",
+        "epistemic_integrity_audit",
+        "genesis_evolution_plan",
+        "session_memory_retrieval",
+        "session_context_retrieval",
+        "creative_exploration_batch",
+        "execution_eligibility_review",
+        "offline_document_text_extraction",
+        "collective_role_decomposition",
+    })
     adapter_ids_match = set(validated_ids) == set(verified_adapter_ids)
     typed_adapters_complete = (
         canonical_adapter_coverage["all_faculties_covered"]
