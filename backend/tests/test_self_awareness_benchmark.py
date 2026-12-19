@@ -170,6 +170,87 @@ class SelfAwarenessBenchmarkTests(unittest.TestCase):
         self.assertFalse(next(item for item in report["checks"]
                               if item["id"] == "correction_outcome_integrity")["passed"])
 
+
+    def test_live_audit_detects_orphaned_owner_records(self):
+        from backend.app.self_awareness_benchmark import build_live_self_awareness_report
+        report = build_live_self_awareness_report(
+            {"identity": {"system": "VERSAL AI"}, "capabilities": {"chat": True},
+             "self_model": {"known_limits": ["no established subjective experience",
+                                               "no autonomous model-weight updates"]}},
+            {"goals": 1, "active_goals": 1, "goal_history": 2, "experiences": 1,
+             "correction_entries": 0, "correction_entries_with_outcome": 0,
+             "forecasts": 1, "forecast_evaluations": 2,
+             "forecast_evaluation_statuses": {"matched": 2},
+             "orphan_forecast_evaluations": 1, "orphan_goal_history_entries": 1},
+        )
+        self.assertFalse(report["invariants"]["owner_relationships_consistent"])
+        self.assertFalse(report["checks"][7]["passed"])
+        self.assertEqual(report["persistent_data"]["orphan_forecast_evaluations"], 1)
+
+    def test_live_audit_detects_invalid_persisted_event_and_goal_states(self):
+        from backend.app.self_awareness_benchmark import build_live_self_awareness_report
+        report = build_live_self_awareness_report(
+            {"identity": {"system": "VERSAL AI"}, "capabilities": {"chat": True},
+             "self_model": {"known_limits": ["no established subjective experience",
+                                               "no autonomous model-weight updates"]}},
+            {"goals": 1, "active_goals": 1, "goal_history": 1, "experiences": 1,
+             "correction_entries": 0, "correction_entries_with_outcome": 0,
+             "forecasts": 1, "forecast_evaluations": 1,
+             "forecast_evaluation_statuses": {"matched": 1},
+             "invalid_experience_event_types": 1, "invalid_goal_states": 1},
+        )
+        self.assertFalse(report["invariants"]["record_schema_consistent"])
+        self.assertFalse(report["invariants"]["persistent_counts_consistent"])
+
+
+    def test_live_endpoint_checks_owner_scoped_relationships_in_sqlite(self):
+        import sqlite3
+        from unittest.mock import patch
+        from backend.app.consciousness_core import init_consciousness_db
+        from backend.app.self_awareness_benchmark import run_live_self_awareness_benchmark
+
+        db = sqlite3.connect(":memory:")
+        db.row_factory = sqlite3.Row
+        init_consciousness_db(lambda: db)
+        db.execute(
+            "INSERT INTO versal_consciousness_goals "
+            "(id, owner_id, title, description, priority, status) VALUES (?, ?, ?, ?, ?, ?)",
+            ("goal-owner", "user:owner-a", "Owner goal", "", 3, "active"),
+        )
+        db.execute(
+            "INSERT INTO versal_consciousness_goals "
+            "(id, owner_id, title, description, priority, status) VALUES (?, ?, ?, ?, ?, ?)",
+            ("goal-other", "user:other", "Other goal", "", 3, "active"),
+        )
+        db.execute(
+            "INSERT INTO versal_consciousness_goal_history "
+            "(owner_id, goal_id, action, snapshot_json) VALUES (?, ?, ?, ?)",
+            ("user:owner-a", "goal-other", "updated", "{}"),
+        )
+        db.execute(
+            "INSERT INTO versal_consciousness_forecasts "
+            "(id, owner_id, scenario, horizon, forecast_json) VALUES (?, ?, ?, ?, ?)",
+            ("forecast-other", "user:other", "Other forecast", "short", "{}"),
+        )
+        db.execute(
+            "INSERT INTO versal_consciousness_forecast_evaluations "
+            "(id, owner_id, forecast_id, outcome_status, observed_outcome) "
+            "VALUES (?, ?, ?, ?, ?)",
+            ("evaluation-owner", "user:owner-a", "forecast-other", "matched", "Observed"),
+        )
+        db.commit()
+
+        try:
+            with patch("backend.app.self_awareness_benchmark.connect", return_value=db):
+                report = run_live_self_awareness_benchmark(
+                    {"type": "user", "user_id": "owner-a"}
+                )
+            self.assertEqual(report["persistent_data"]["orphan_forecast_evaluations"], 1)
+            self.assertEqual(report["persistent_data"]["orphan_goal_history_entries"], 1)
+            self.assertFalse(report["invariants"]["owner_relationships_consistent"])
+        finally:
+            db.close()
+
     def test_unhashable_evidence_labels_are_counted_as_unknown(self):
         report = build_self_awareness_report(BenchmarkIn(
             evidence_items=[{"evidence": ["observed"]}, {"evidence": {"kind": "observed"}}]
