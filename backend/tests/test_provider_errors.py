@@ -31,6 +31,17 @@ class ProviderErrorDiagnosticsTests(unittest.TestCase):
     def test_model_not_found_is_actionable(self):
         self.assertIn("NEXUS_MODEL", provider_error_detail(NotFoundError()))
 
+    def test_exhausted_credit_balance_has_specific_recovery_guidance(self):
+        class CreditBalanceError(Exception):
+            status_code = 400
+            code = "credit_balance_exhausted"
+            type = "insufficient_quota"
+
+        detail = provider_error_detail(CreditBalanceError("quota exhausted"))
+        self.assertIn("закончился баланс", detail)
+        self.assertIn("биллинг", detail)
+        self.assertNotIn("quota exhausted", detail)
+
     def test_secrets_are_redacted(self):
         detail = provider_error_detail(RuntimeError("request failed with sk-abcdefghijklmnopqrstuvwxyz123456"))
         self.assertNotIn("sk-abcdefghijklmnopqrstuvwxyz123456", detail)
