@@ -27,6 +27,7 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(meta["integration_gate"]["stage"], "typed_adapter_implemented")
         self.assertTrue(meta["integration_gate"]["runtime_invocation_verified"])
         self.assertIn("meta_output_audit", meta["integration_gate"]["adapter_ids"])
+        self.assertIn("epistemic_integrity_audit", meta["integration_gate"]["adapter_ids"])
         science = next(item for item in result["faculties"] if item["id"] == "science")
         self.assertEqual(science["integration_gate"]["stage"], "typed_adapter_implemented")
         self.assertTrue(science["integration_gate"]["runtime_invocation_verified"])
@@ -226,6 +227,45 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(check["module"], "scientific_lab._evaluate_outputs")
         self.assertFalse(result["execution"]["code_execution"])
         self.assertFalse(result["execution"]["external_actions"])
+
+    def test_epistemic_adapter_detects_causal_cycles_and_orphan_relations(self):
+        body = AI6AssessmentIn(
+            task="Проверь структуру причинно-следственной модели.",
+            epistemic_audit={
+                "relations": [
+                    {"source_id": "a", "target_id": "b", "relation_type": "causes", "evidence": "hypothesis", "confidence": 0.6},
+                    {"source_id": "b", "target_id": "a", "relation_type": "triggers", "evidence": "assumption", "confidence": 0.3},
+                    {"source_id": "a", "target_id": "missing", "relation_type": "precedes", "evidence": "observed", "confidence": 0.8},
+                ],
+                "entity_ids": ["a", "b"],
+            },
+        )
+        result = build_ai6_assessment(body)
+        check = next(item for item in result["checks"] if item["adapter_id"] == "epistemic_integrity_audit")
+        audit = check["result"]
+        self.assertEqual(check["module"], "epistemic_audit.build_epistemic_summary")
+        self.assertGreaterEqual(audit["structural_diagnostics"]["declared_cycle_count"], 1)
+        self.assertEqual(audit["structural_diagnostics"]["orphan_relations"], 1)
+        self.assertFalse(audit["epistemic_policy"]["claims_independently_verified"])
+        self.assertFalse(audit["epistemic_policy"]["causation_inferred"])
+        self.assertEqual(result["execution"]["provider_calls"], 0)
+        self.assertFalse(result["execution"]["memory_write"])
+
+    def test_epistemic_adapter_detects_overlapping_temporal_conflicts(self):
+        body = AI6AssessmentIn(
+            task="Проверь противоречия временных фактов.",
+            epistemic_audit={
+                "facts": [
+                    {"fact_key": "city", "fact_value": "Stockholm", "status": "active", "valid_from": "2026-01-01T00:00:00+00:00", "evidence": "observed"},
+                    {"fact_key": "city", "fact_value": "Gothenburg", "status": "active", "valid_from": "2026-02-01T00:00:00+00:00", "evidence": "hypothesis"},
+                ],
+            },
+        )
+        result = build_ai6_assessment(body)
+        audit = next(item for item in result["checks"] if item["adapter_id"] == "epistemic_integrity_audit")["result"]
+        self.assertEqual(audit["temporal_conflicts"], [
+            {"fact_key": "city", "competing_values": ["Stockholm", "Gothenburg"]}
+        ])
 
     def test_authenticated_api_routes_are_registered(self):
         paths = {route.path for route in router.routes}
