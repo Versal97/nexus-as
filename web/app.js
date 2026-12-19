@@ -1503,9 +1503,9 @@ async function send(){
                   if(result.project?.id)lines.push('Рабочее пространство проекта: '+result.project.id);
                   lines.push('Итог: выполнено '+(result.executed||0)+', ошибок '+(result.failed||0)+', заблокировано '+(result.blocked||0)+'.');
                   output.textContent=lines.join('\\n\\n');
-                  // Offer one explicit recovery cycle after a failed execution.
+                  // Offer one explicit recovery cycle after failures or blocked steps.
                   // Recovery only creates a new plan; the user must press Execute.
-                  if((result.failed||0)>0 && !planData.plan?.recovery_of){
+                  if(((result.failed||0)>0 || (result.blocked||0)>0) && !planData.plan?.recovery_of){
                     const recover=document.createElement('button');
                     recover.type='button';
                     recover.className='send';
