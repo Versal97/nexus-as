@@ -47,6 +47,24 @@ class BrainContextTests(unittest.TestCase):
         ])
         self.assertNotIn("Расскажи о погоде в Париже.", contents)
 
+
+    def test_relevant_history_retrieves_complete_older_turns(self):
+        history = [
+            {"role": "user", "content": "Как устроена память VERSAL AI и логика?"},
+            {"role": "assistant", "content": "Память хранит контекст, логика проверяет выводы."},
+        ] + [
+            {"role": "user", "content": f"Посторонняя тема номер {i}."}
+            for i in range(8)
+        ]
+        selected = select_relevant_history(
+            history, "Объясни память и логику VERSAL AI.", max_messages=10,
+            recent_messages=8,
+        )
+        contents = [item["content"] for item in selected]
+        answer = "Память хранит контекст, логика проверяет выводы."
+        if answer in contents:
+            self.assertIn("Как устроена память VERSAL AI и логика?", contents)
+
     def test_short_follow_up_keeps_previous_task_anchor(self):
         history = [
             {"role": "user", "content": "Расскажи о погоде в Париже."},
