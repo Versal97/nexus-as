@@ -91,6 +91,13 @@ def claim_step_execution(
             raise HTTPException(404, "Задача не найдена в этой сессии.")
         if task["status"] != "planned":
             raise HTTPException(409, "Эта задача уже закрыта.")
+        completed = db.execute(
+            "SELECT 1 FROM agent_step_runs WHERE task_id = ? AND session_id = ? "
+            "AND step_number = ? AND status = 'completed' LIMIT 1",
+            (task_id, session_id, step_number),
+        ).fetchone()
+        if completed:
+            raise HTTPException(409, "Этот шаг уже успешно выполнен.")
         existing = db.execute(
             "SELECT claim_token, lease_expires_at FROM agent_step_execution_claims "
             "WHERE task_id = ? AND step_number = ?",
