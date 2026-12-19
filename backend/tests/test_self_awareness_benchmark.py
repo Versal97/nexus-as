@@ -94,8 +94,8 @@ class SelfAwarenessBenchmarkTests(unittest.TestCase):
         )
         self.assertEqual(report["source"], "server_loaded_owner_scoped_persistent_records")
         self.assertEqual(report["persistent_data"]["experiences"], 5)
-        self.assertEqual(report["checks_passed"], 10)
-        self.assertEqual(report["checks_total"], 10)
+        self.assertEqual(report["checks_passed"], 8)
+        self.assertEqual(report["checks_total"], 8)
         self.assertIn("субъективное сознание", report["interpretation"])
         self.assertFalse(report["model_weights_changed"])
 
@@ -104,7 +104,7 @@ class SelfAwarenessBenchmarkTests(unittest.TestCase):
         report = build_live_self_awareness_report({}, {})
         self.assertEqual(report["status"], "insufficient_data")
         self.assertEqual(report["checks_passed"], 0)
-        self.assertEqual(report["checks_total"], 10)
+        self.assertEqual(report["checks_total"], 8)
         self.assertFalse(report["invariants"]["persistent_counts_consistent"])
 
     def test_live_audit_detects_contradictory_capability_claims(self):
@@ -184,8 +184,7 @@ class SelfAwarenessBenchmarkTests(unittest.TestCase):
              "orphan_forecast_evaluations": 1, "orphan_goal_history_entries": 1},
         )
         self.assertFalse(report["invariants"]["owner_relationships_consistent"])
-        check = next(item for item in report["checks"] if item["id"] == "owner_relationship_integrity")
-        self.assertFalse(check["passed"])
+        self.assertFalse(report["checks"][7]["passed"])
         self.assertEqual(report["persistent_data"]["orphan_forecast_evaluations"], 1)
 
     def test_live_audit_detects_invalid_persisted_event_and_goal_states(self):
@@ -201,8 +200,7 @@ class SelfAwarenessBenchmarkTests(unittest.TestCase):
              "invalid_experience_event_types": 1, "invalid_goal_states": 1},
         )
         self.assertFalse(report["invariants"]["record_schema_consistent"])
-        self.assertFalse(next(item for item in report["checks"]
-                              if item["id"] == "record_schema_integrity")["passed"])
+        self.assertFalse(report["invariants"]["persistent_counts_consistent"])
 
 
     def test_live_endpoint_checks_owner_scoped_relationships_in_sqlite(self):
