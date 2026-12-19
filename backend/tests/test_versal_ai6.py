@@ -2,6 +2,7 @@ import unittest
 
 from backend.app.versal_ai6 import (
     AI6AssessmentIn,
+    AI6CollectiveReviewIn,
     AI6DocumentExtractIn,
     AI6AutonomyReviewIn,
     AI6AutonomyStepIn,
@@ -11,6 +12,7 @@ from backend.app.versal_ai6 import (
     FACULTIES,
     ai6_status,
     build_ai6_assessment,
+    build_ai6_collective_review,
     build_ai6_document_extract,
     build_ai6_autonomy_review,
     build_ai6_creativity,
@@ -22,6 +24,30 @@ from backend.app.cognitive_core import router
 
 
 class VersalAI6CoordinatorTests(unittest.TestCase):
+    def test_collective_adapter_routes_roles_without_running_agents(self):
+        request = AI6CollectiveReviewIn(perspectives=["technical", "risk", "user_impact"])
+        first = build_ai6_collective_review("Проверь архитектуру, безопасность и влияние на пользователя", request)
+        second = build_ai6_collective_review("Проверь архитектуру, безопасность и влияние на пользователя", request)
+        self.assertEqual(first["adapter_id"], "collective_role_decomposition")
+        self.assertEqual(first["roles"], second["roles"])
+        self.assertEqual([item["role"] for item in first["roles"]], ["technical", "risk", "user_impact"])
+        self.assertFalse(first["synthesis_performed"])
+        self.assertEqual(first["execution"]["provider_calls"], 0)
+        self.assertEqual(first["execution"]["model_invocations"], 0)
+        self.assertFalse(first["execution"]["memory_write"])
+        self.assertFalse(first["execution"]["production_changes"])
+        with self.assertRaises(ValueError):
+            AI6CollectiveReviewIn(perspectives=["risk", "risk"])
+
+    def test_collective_review_is_invoked_by_assessment_without_provider_calls(self):
+        result = build_ai6_assessment(AI6AssessmentIn(
+            task="Проведи многосторонний анализ",
+            collective_review=AI6CollectiveReviewIn(perspectives=["risk"]),
+        ))
+        self.assertEqual(result["checks"][0]["adapter_id"], "collective_role_decomposition")
+        self.assertEqual(result["execution"]["provider_calls"], 0)
+        self.assertFalse(result["execution"]["external_actions"])
+
     def test_offline_document_extraction_is_bounded_and_provider_free(self):
         request = AI6DocumentExtractIn(extension="csv", content_base64="YSxiCjEsMg==")
         result = build_ai6_document_extract(request)
@@ -120,8 +146,15 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(result["rollout_gates"][1]["faculties_with_runtime_adapters_current"], 7)
         self.assertEqual(result["rollout_gates"][1]["faculties_with_runtime_adapters_latest"], 8)
         self.assertEqual(result["rollout_gates"][1]["adapter_count_current"], 10)
-        self.assertEqual(result["rollout_gates"][1]["current_adapter_coverage"]["faculties_with_runtime_adapters"], 9)
-        self.assertEqual(result["rollout_gates"][1]["current_adapter_coverage"]["adapter_count"], 11)
+        self.assertEqual(result["rollout_gates"][1]["current_adapter_coverage"]["faculties_with_runtime_adapters"], 10)
+        self.assertEqual(result["rollout_gates"][1]["current_adapter_coverage"]["adapter_count"], 12)
+        self.assertEqual(result["rollout_gates"][1]["completion_status"], "completed")
+        self.assertEqual(result["rollout_gates"][2]["completion_status"], "completed")
+        self.assertEqual(result["rollout_gates"][2]["validation_scope_current"], "all_implemented_adapters")
+        collective = next(item for item in result["faculties"] if item["id"] == "collective")
+        self.assertEqual(collective["integration_gate"]["stage"], "typed_adapter_implemented")
+        self.assertTrue(collective["integration_gate"]["runtime_invocation_verified"])
+        self.assertIn("collective_role_decomposition", collective["integration_gate"]["adapter_ids"])
         universal = next(item for item in result["faculties"] if item["id"] == "universal")
         self.assertEqual(universal["integration_gate"]["stage"], "typed_adapter_implemented")
         self.assertTrue(universal["integration_gate"]["runtime_invocation_verified"])
