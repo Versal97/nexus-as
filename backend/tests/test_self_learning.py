@@ -299,6 +299,39 @@ class SelfLearningTests(unittest.TestCase):
         self.assertEqual(candidate["status"], "candidate")
         self.assertFalse(candidate["production_changed"])
         self.assertIsNone(learning.get_active_learning_instruction("session-a"))
+        with self.assertRaises(HTTPException) as duplicate:
+            learning.create_learning_version_candidate(proposal_id, body)
+        self.assertEqual(duplicate.exception.status_code, 409)
+
+    def test_concurrent_candidate_creation_is_single_winner(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        proposal_id = self.add_proposal()
+        body = learning.ProposalActionIn(session_id="session-a")
+        learning.approve_proposal(proposal_id, body)
+        barrier = Barrier(2)
+
+        def create():
+            barrier.wait()
+            try:
+                return learning.create_learning_version_candidate(proposal_id, body)
+            except HTTPException as exc:
+                return exc.status_code
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(lambda _: create(), range(2)))
+
+        successful = [item for item in results if isinstance(item, dict)]
+        self.assertEqual(len(successful), 1)
+        self.assertEqual(results.count(409), 1)
+        with self.connect() as db:
+            count = db.execute(
+                "SELECT COUNT(*) FROM learning_versions "
+                "WHERE session_id = ? AND proposal_id = ? AND status = 'candidate'",
+                ("session-a", proposal_id),
+            ).fetchone()[0]
+        self.assertEqual(count, 1)
 
     def test_promote_and_rollback_are_session_scoped(self):
         body = learning.ProposalActionIn(session_id="session-a")
