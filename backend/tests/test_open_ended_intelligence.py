@@ -2,6 +2,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from fastapi import HTTPException
@@ -70,6 +71,16 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertEqual(second["frontier"][-1]["dimension"], "emergent_gap")
         self.assertFalse(second["code_executed"])
         self.assertFalse(second["production_changed"])
+
+    def test_concurrent_cycle_creation_assigns_unique_sequential_numbers(self):
+        def create_one(_):
+            return engine.create_open_ended_cycle(
+                engine.OpenEndedCycleIn(session_id="concurrent-cycle-owner")
+            )["cycle_number"]
+
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            numbers = list(executor.map(create_one, range(8)))
+        self.assertEqual(sorted(numbers), list(range(1, 9)))
 
     def test_progress_report_tracks_measured_improvement_and_session_isolation(self):
         scores = [0.2, 0.35, 0.7, 0.85]
