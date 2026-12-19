@@ -184,6 +184,50 @@ def ai6_status() -> dict:
         "all_faculties_covered": len(verified_faculties) == len(faculties),
         "basis": "current_per_faculty_runtime_adapter_declarations",
     }
+    validated_ids = sorted({
+        "deterministic_reasoning",
+        "dependency_plan_validation",
+        "meta_output_audit",
+        "scientific_scenario_model",
+        "epistemic_integrity_audit",
+        "genesis_evolution_plan",
+        "session_memory_retrieval",
+        "session_context_retrieval",
+        "creative_exploration_batch",
+        "execution_eligibility_review",
+        "offline_document_text_extraction",
+        "collective_role_decomposition",
+    })
+    adapter_ids_match = set(validated_ids) == set(verified_adapter_ids)
+    typed_adapters_complete = (
+        canonical_adapter_coverage["all_faculties_covered"]
+        and canonical_adapter_coverage["adapter_count"] == len(verified_adapter_ids)
+        and bool(verified_adapter_ids)
+    )
+    canonical_rollout = {
+        "mode": "staged",
+        "stages": [
+            {"stage": 0, "name": "inventory", "status": "active"},
+            {
+                "stage": 1, "name": "typed_adapters",
+                "status": "completed" if typed_adapters_complete else "in_progress",
+                "implemented_adapter_ids": verified_adapter_ids,
+            },
+            {
+                "stage": 2, "name": "isolated_validation",
+                "status": "completed" if typed_adapters_complete and adapter_ids_match else "in_progress",
+                "validated_adapter_ids": validated_ids,
+                "all_implemented_adapters_validated": typed_adapters_complete and adapter_ids_match,
+                "validation_scope": "all_implemented_adapters",
+            },
+            {
+                "stage": 3, "name": "controlled_activation",
+                "status": "not_started",
+                "requires_explicit_approval": True,
+            },
+        ],
+        "source": "canonical_adapter_coverage_and_validation_registry",
+    }
     return {
         "engine": "VERSAL AI 6 STAGED COORDINATOR",
         "version": "6.0.0",
@@ -191,11 +235,12 @@ def ai6_status() -> dict:
         "faculty_count": len(faculties),
         "faculty_maturity_counts": counts,
         "canonical_adapter_coverage": canonical_adapter_coverage,
+        "canonical_rollout": canonical_rollout,
         "faculties": faculties,
         "rollout_gates": [
             {"stage": 0, "name": "inventory", "status": "active", "exit_criteria": "Existing modules and domain maturity are reported without claiming runtime integration."},
             {"stage": 1, "name": "typed_adapters", "status": "not_started", "progress_status": "in_progress", "implementation_status": "in_progress", "completion_status": "completed", "implemented": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review", "offline_document_text_extraction", "collective_role_decomposition"], "faculties_with_runtime_adapters": 6, "faculties_with_runtime_adapters_current": 7, "faculties_with_runtime_adapters_latest": 8, "adapter_count_current": 10, "current_adapter_coverage": {"faculties_with_runtime_adapters": 9, "adapter_count": 11, "adapter_ids": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review", "offline_document_text_extraction"]}, "latest_adapter_coverage": {"faculties_with_runtime_adapters": 10, "adapter_count": 12, "adapter_ids": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review", "offline_document_text_extraction", "collective_role_decomposition"]}, "compatibility_note": "Legacy count fields and current_adapter_coverage are stable compatibility snapshots; use latest_adapter_coverage for current release counts.", "faculties_total": 10, "exit_criteria": "All ten faculties have a narrow typed adapter to existing modules; no duplicate subsystem is created."},
-            {"stage": 2, "name": "isolated_validation", "status": "not_started", "progress_status": "in_progress", "completion_status": "completed", "validated_adapter_ids": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review", "offline_document_text_extraction", "collective_role_decomposition"], "validation_scope": "implemented_adapters_only", "validation_scope_current": "all_implemented_adapters", "exit_criteria": "All ten faculties have typed adapters and all contracts, regressions, safety, and quality tests pass in an isolated candidate environment."},
+            {"stage": 2, "name": "isolated_validation", "status": "not_started", "progress_status": "in_progress", "completion_status": "completed", "validated_adapter_ids": validated_ids, "validation_scope": "implemented_adapters_only", "validation_scope_current": "all_implemented_adapters", "exit_criteria": "All ten faculties have typed adapters and all contracts, regressions, safety, and quality tests pass in an isolated candidate environment."},
             {"stage": 3, "name": "controlled_activation", "status": "not_started", "exit_criteria": "Only reviewed adapters are activated; production changes remain separately authorized and reversible."},
         ],
         "source_of_truth": "existing_25_domain_cognitive_architecture",
