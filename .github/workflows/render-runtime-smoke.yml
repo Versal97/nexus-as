@@ -1256,8 +1256,8 @@ jobs:
           import json, sys
           p = json.load(sys.stdin)
           assert p.get("faculty_count") == 10, p
-          assert p.get("rollout_gates", [])[1].get("faculties_with_runtime_adapters_latest") == 8, p
-          assert p.get("rollout_gates", [])[1].get("adapter_count_current") == 10, p
+          assert p.get("rollout_gates", [])[1].get("faculties_with_runtime_adapters_latest") == 9, p
+          assert p.get("rollout_gates", [])[1].get("adapter_count_current") == 11, p
           faculties = {item["id"]: item for item in p.get("faculties", [])}
           expected = {
               "neural_reasoning": "deterministic_reasoning",
@@ -1268,19 +1268,21 @@ jobs:
               "memory": "session_memory_retrieval",
               "creativity": "creative_exploration_batch",
               "autonomy": "execution_eligibility_review",
+              "universal": "offline_document_text_extraction",
           }
           for faculty, adapter in expected.items():
               gate = faculties[faculty]["integration_gate"]
               assert gate.get("runtime_invocation_verified") is True, (faculty, gate)
               assert adapter in gate.get("adapter_ids", []), (faculty, gate)
           assert p.get("execution", {}).get("provider_calls") == 0, p
-          print("PASS: live AI6 status reports seven implemented, invoked adapter families and preserves staged rollout.")
+          print("PASS: live AI6 status reports nine implemented, invoked adapter families and preserves staged rollout.")
           '
           assessment_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --retry-max-time 120 \
             -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Content-Type: application/json" \
             --data-binary @- "$base_url/v1/cognition/ai6/assess" <<'JSON'
           {
             "task": "Проведи комплексную инженерную проверку и безопасное планирование.",
+            "document_extract": {"extension": "csv", "content_base64": "YSxiCjEsMg=="},
             "autonomy_review": {"steps": [
               {"number": 1, "description": "Подготовить безопасный ответ", "capability": "conversation"},
               {"number": 2, "description": "Изменить production", "capability": "coding", "requires_confirmation": true},
@@ -1335,6 +1337,7 @@ jobs:
               "genesis_evolution_plan",
               "creative_exploration_batch",
               "execution_eligibility_review",
+              "offline_document_text_extraction",
           }
           assert expected <= adapters, (expected, adapters, p)
           execution = p.get("execution") or {}
@@ -1343,5 +1346,5 @@ jobs:
           assert execution.get("memory_write") is False, execution
           assert execution.get("code_execution") is False, execution
           assert execution.get("production_changes") is False, execution
-          print("PASS: live AI6 assessment executed eight adapter families without provider calls or side effects.")
+          print("PASS: live AI6 assessment executed nine adapter families without provider calls or side effects.")
           '
