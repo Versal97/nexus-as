@@ -103,7 +103,7 @@ def validate_proposed_source(language: str, source: str) -> dict:
                 "reason": "Для JavaScript/TypeScript требуется изолированная проверка в CI; серверный валидатор не исполняет код.",
             }
         return {"status": "manual_ci_required", "checks": [], "execution": False}
-    except (SyntaxError, ValueError, TypeError) as exc:
+    except (SyntaxError, ValueError, TypeError, RecursionError) as exc:
         return {
             "status": "failed",
             "checks": [language + "_syntax"],
@@ -148,12 +148,32 @@ def validate_patch_proposal(
 
 
 
+MAX_PATCH_AST_NODES = 5000
+MAX_PATCH_AST_DEPTH = 100
+
+
+def _bounded_ast_nodes(tree: ast.AST) -> list:
+    """Walk an AST with explicit complexity limits to avoid pathological inputs."""
+    nodes = []
+    stack = [(tree, 0)]
+    while stack:
+        node, depth = stack.pop()
+        if depth > MAX_PATCH_AST_DEPTH:
+            raise ValueError("AST depth exceeds the static analysis limit.")
+        nodes.append(node)
+        if len(nodes) > MAX_PATCH_AST_NODES:
+            raise ValueError("AST node count exceeds the static analysis limit.")
+        stack.extend((child, depth + 1) for child in ast.iter_child_nodes(node))
+    return nodes
+
+
 def _source_metrics(language: str, source: str) -> dict:
     if language == "python":
         tree = ast.parse(source, filename="<versal-experiment>", mode="exec")
+        nodes = _bounded_ast_nodes(tree)
         aliases = {}
         imported_modules = set()
-        for node in ast.walk(tree):
+        for node in nodes:
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     local_name = alias.asname or alias.name.split(".")[0]
@@ -194,9 +214,9 @@ def _source_metrics(language: str, source: str) -> dict:
                     calls.add("dynamic_lookup." + key_node.value)
         calls = sorted(calls)
         imports = sorted(imported_modules)
-        return {"lines": len(source.splitlines()), "ast_nodes": sum(1 for _ in ast.walk(tree)),
-                "functions": sum(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) for n in ast.walk(tree)),
-                "classes": sum(isinstance(n, ast.ClassDef) for n in ast.walk(tree)),
+        return {"lines": len(source.splitlines()), "ast_nodes": len(nodes),
+                "functions": sum(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) for n in nodes),
+                "classes": sum(isinstance(n, ast.ClassDef) for n in nodes),
                 "imports": imports, "calls": calls}
     if language == "json":
         parsed = json.loads(source)
@@ -211,13 +231,13 @@ def assess_patch_candidate(language: str, original_source: str, proposed_source:
     try:
         baseline = _source_metrics(language, original_source)
         checks["baseline_syntax_valid"] = True
-    except (SyntaxError, ValueError, TypeError) as exc:
+    except (SyntaxError, ValueError, TypeError, RecursionError) as exc:
         checks["baseline_syntax_valid"] = False
         checks["baseline_error"] = str(exc)[:300]
     try:
         candidate = _source_metrics(language, proposed_source)
         checks["candidate_syntax_valid"] = True
-    except (SyntaxError, ValueError, TypeError) as exc:
+    except (SyntaxError, ValueError, TypeError, RecursionError) as exc:
         checks["candidate_syntax_valid"] = False
         checks["candidate_error"] = str(exc)[:300]
     forbidden_call_names = {"eval", "exec", "compile", "__import__", "system", "popen", "fork"}
