@@ -128,6 +128,9 @@ def claim_pairing(body: PairingClaimIn) -> dict:
     now = int(time.time())
     device_id = uuid.uuid4().hex
     with connect() as db:
+        # Acquire the write lock before reading the one-time code. Otherwise
+        # concurrent claims can both observe it as unused before either update.
+        db.execute("BEGIN IMMEDIATE")
         pairing = db.execute(
             "SELECT id, owner_id FROM versal_device_pairings "
             "WHERE code_hash = ? AND consumed_at IS NULL AND expires_at > ?",
