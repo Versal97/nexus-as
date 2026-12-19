@@ -142,16 +142,28 @@ def select_relevant_history(
     for index, message in enumerate(normalized[:recent_start]):
         overlap = len(_tokens(message["content"]) & query_tokens)
         if overlap:
+            # Retrieve complete user/assistant turns. An isolated old assistant
+            # answer lacks the question that gives it meaning and can mislead
+            # the next response.
+            turn_start = index - 1 if message["role"] == "assistant" and index > 0 and normalized[index - 1]["role"] == "user" else index
+            turn_indices = [turn_start]
+            if normalized[turn_start]["role"] == "user" and turn_start + 1 < len(normalized) and normalized[turn_start + 1]["role"] == "assistant":
+                turn_indices.append(turn_start + 1)
             # Small recency tie-breaker; relevance remains the dominant signal.
             score = overlap * 10 + index / max(1, len(normalized))
-            candidates.append((score, index))
+            candidates.append((score, turn_start, turn_indices))
 
-    for _, index in sorted(candidates, reverse=True):
-        if len(chosen) >= message_limit:
-            break
-        cost = len(normalized[index]["content"]) + 16
+    seen_turns = set()
+    for _, index, turn_indices in sorted(candidates, reverse=True):
+        if index in seen_turns:
+            continue
+        seen_turns.add(index)
+        additions = [item for item in turn_indices if item not in chosen]
+        cost = sum(len(normalized[item]["content"]) + 16 for item in additions)
+        if len(chosen) + len(additions) > message_limit:
+            continue
         if used + cost <= char_limit:
-            chosen.append(index)
+            chosen.extend(additions)
             used += cost
 
     return [normalized[index] for index in sorted(chosen)]
