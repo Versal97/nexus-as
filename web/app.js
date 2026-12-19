@@ -707,7 +707,7 @@ async function startVoiceCapture(){
  setVoiceStatus(voiceVisionStream?'Слушаю… Камера передаёт кадры нейросети.':'Слушаю… Голос активен, камера не подключена.');
 }
 function splitVersalSpeechText(text,maxLength=220){
- const normalized=String(text||'').replace(/\\s+/g,' ').trim();
+ const normalized=String(text||'').replace(/\s+/g,' ').trim();
  if(!normalized)return [];
  const sentences=normalized.match(/[^.!?。！？…]+[.!?。！？…]+|[^.!?。！？…]+$/gu)||[normalized];
  const chunks=[];let current='';
