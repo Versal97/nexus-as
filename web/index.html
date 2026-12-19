@@ -446,6 +446,7 @@ profit = price * units - cost</textarea><small>По одной формуле в
 <button id="voiceMic" class="voice-mic nav-voice-mic" type="button" aria-label="Начать голосовой режим" title="Голосовой режим">🎙</button>
 </nav></main>
 <script>
+document.getElementById('closeTools')?.addEventListener('click',()=>{document.getElementById('toolsPanel').hidden=true;document.querySelector('[data-nav="tools"]')?.setAttribute('aria-expanded','false');});
 document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(button=>button.addEventListener('click',()=>{
  const nav=button.dataset.nav;
  document.querySelectorAll('.versal-bottom-nav [data-nav]').forEach(item=>item.classList.toggle('nav-active',item===button));
