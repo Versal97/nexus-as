@@ -12,6 +12,7 @@ on:
       - "backend/tests/test_open_ended_intelligence.py"
       - "backend/tests/test_capability_registry.py"
       - "backend/app/config.py"
+      - "render.yaml"
       - "backend/app/security.py"
       - "backend/app/profile_intelligence.py"
       - "backend/app/evolution_lab.py"
