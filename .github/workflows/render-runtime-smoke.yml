@@ -39,6 +39,10 @@ on:
       - "backend/tests/test_agent_orchestrator.py"
       - "backend/app/cognitive_core.py"
       - "backend/app/versal_ai6.py"
+      - "backend/app/plan_dependencies.py"
+      - "backend/app/reasoning_lab.py"
+      - "backend/app/formal_logic.py"
+      - "backend/app/genesis_engine.py"
       - "backend/tests/test_versal_ai6.py"
       - "backend/app/companion_cycle.py"
       - "backend/app/companion_context.py"
@@ -1235,3 +1239,96 @@ jobs:
           test "$bounds_code" = "422" || { echo "Expected offset bound 422, got $bounds_code"; exit 1; }
           echo "PASS: out-of-range pagination is rejected."
 
+      - name: Verify live VERSAL AI 6 typed reasoning and planning adapters
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          base_url="${VERSAL_API_URL%/}"
+          unauth_code="$(curl --silent --show-error -o /tmp/versal-ai6-unauth.json -w "%{http_code}" "$base_url/v1/cognition/ai6/status" || true)"
+          test "$unauth_code" = "401" || { echo "Expected AI6 status to require authentication; got $unauth_code"; exit 1; }
+          status_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --retry-max-time 120 -H "Authorization: Bearer ${VERSAL_API_TOKEN}" "$base_url/v1/cognition/ai6/status")"
+          printf '%s' "$status_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          assert p.get("faculty_count") == 10, p
+          faculties = {item["id"]: item for item in p.get("faculties", [])}
+          expected = {
+              "neural_reasoning": "deterministic_reasoning",
+              "strategic": "dependency_plan_validation",
+              "metacognition": "meta_output_audit",
+              "science": "scientific_scenario_model",
+              "evolution": "genesis_evolution_plan",
+          }
+          for faculty, adapter in expected.items():
+              gate = faculties[faculty]["integration_gate"]
+              assert gate.get("runtime_invocation_verified") is True, (faculty, gate)
+              assert adapter in gate.get("adapter_ids", []), (faculty, gate)
+          assert p.get("execution", {}).get("provider_calls") == 0, p
+          print("PASS: live AI6 status reports five implemented, invoked adapter families and preserves staged rollout.")
+          '
+          assessment_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --retry-max-time 120 \
+            -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Content-Type: application/json" \
+            --data-binary @- "$base_url/v1/cognition/ai6/assess" <<'JSON'
+          {
+            "task": "Проведи комплексную инженерную проверку и безопасное планирование.",
+            "calculations": {
+              "variables": {"x": 2},
+              "expressions": [{"expression": "x * 3", "expected": 6}]
+            },
+            "logic": {"premises": ["A"], "conclusion": "B"},
+            "dependency_steps": [
+              {"description": "Подготовить анализ"},
+              {"description": "Проверить результат", "depends_on": [1]}
+            ],
+            "meta_reviews": [
+              {"provider": "local-smoke", "status": "completed", "answer": "Возможно, результат требует проверки по первичным источникам."}
+            ],
+            "review_stakes": "high",
+            "scientific_model": {
+              "variables": {"price": 10, "units": 5},
+              "outputs": {"revenue": "price * units"},
+              "scenarios": [{"name": "price_up", "overrides": {"price": 12}}],
+              "actuals": {"revenue": 48}
+            },
+            "epistemic_audit": {
+              "relations": [
+                {"source_id": "a", "target_id": "b", "relation_type": "causes", "evidence": "hypothesis", "confidence": 0.6},
+                {"source_id": "b", "target_id": "a", "relation_type": "triggers", "evidence": "assumption", "confidence": 0.3}
+              ],
+              "entity_ids": ["a", "b"]
+            },
+            "genesis_plan": {
+              "objectives": ["Повысить качество логической проверки"],
+              "constraints": ["Не использовать платные API", "Не менять production автоматически"],
+              "risk_level": "critical"
+            }
+          }
+          JSON
+          )"
+          printf '%s' "$assessment_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          checks = p.get("checks") or []
+          adapters = {item.get("adapter_id") for item in checks if item.get("status") == "completed"}
+          expected = {
+              "deterministic_reasoning",
+              "dependency_plan_validation",
+              "meta_output_audit",
+              "scientific_scenario_model",
+              "epistemic_integrity_audit",
+              "genesis_evolution_plan",
+          }
+          assert expected <= adapters, (expected, adapters, p)
+          execution = p.get("execution") or {}
+          assert execution.get("provider_calls") == 0, execution
+          assert execution.get("external_actions") is False, execution
+          assert execution.get("memory_write") is False, execution
+          assert execution.get("code_execution") is False, execution
+          assert execution.get("production_changes") is False, execution
+          print("PASS: live AI6 assessment executed all six adapter families without provider calls or side effects.")
+          '
