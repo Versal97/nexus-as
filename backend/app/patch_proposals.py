@@ -119,7 +119,7 @@ def validate_patch_proposal(
 ):
     with connect() as db:
         row = db.execute(
-            "SELECT language, proposed_source, proposed_sha256, status "
+            "SELECT language, original_source, proposed_source, proposed_sha256, status "
             "FROM code_patch_proposals WHERE id = ? AND session_id = ?",
             (proposal_id, session_id),
         ).fetchone()
@@ -130,7 +130,9 @@ def validate_patch_proposal(
         actual_hash = hashlib.sha256(row["proposed_source"].encode("utf-8")).hexdigest()
         if actual_hash != row["proposed_sha256"]:
             raise HTTPException(409, "Контрольная сумма предлагаемого кода не совпадает.")
-        report = validate_proposed_source(row["language"], row["proposed_source"])
+        report = assess_patch_candidate(row["language"], row["original_source"], row["proposed_source"])
+        if report["status"] == "eligible_for_review":
+            report["status"] = "passed"
         db.execute(
             "UPDATE code_patch_proposals SET validation_status = ?, validation_report = ? "
             "WHERE id = ? AND session_id = ? AND status = 'pending'",
