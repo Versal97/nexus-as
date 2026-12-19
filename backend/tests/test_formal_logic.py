@@ -32,7 +32,7 @@ class FormalLogicTests(unittest.TestCase):
 
     def test_atom_limit(self):
         premises = [" and ".join(f"P{i}" for i in range(13))]
-        with self.assertRaisesRegex(ValueError, "слишком много"):
+        with self.assertRaisesRegex(ValueError, "[Сс]лишком много"):
             check_entailment(premises, "P0")
 
 
