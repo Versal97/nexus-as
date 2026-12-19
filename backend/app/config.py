@@ -6,7 +6,10 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 FAL_KEY = os.getenv("FAL_KEY", "").strip()
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "").strip()
 API_TOKEN = os.getenv("NEXUS_API_TOKEN", "").strip()
-MODEL = os.getenv("NEXUS_MODEL", "gpt-6.3-astra").strip()
+MODEL = os.getenv("NEXUS_MODEL", "gpt-6-luna").strip()
+# Keep Astra disabled in this VERSAL build; an old Render env value must not re-enable it.
+if MODEL == "gpt-6.3-astra":
+    MODEL = "gpt-6-luna"
 DB_PATH = os.getenv("NEXUS_DB_PATH", "./nexus_memory.sqlite3")
 TURSO_DATABASE_URL = os.getenv("TURSO_DATABASE_URL", "").strip()
 TURSO_AUTH_TOKEN = os.getenv("TURSO_AUTH_TOKEN", "").strip()
