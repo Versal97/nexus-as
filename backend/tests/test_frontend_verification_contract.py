@@ -334,9 +334,11 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("utterance.onend", app)
         self.assertIn("speakNext()", app)
         self.assertIn("естественные фразы", app)
-        self.assertIn("app.js?v=163", page)
-        self.assertIn("'./app.js?v=163'", worker)
-        self.assertIn("nexus-pwa-v225", worker)
+        self.assertIn("getVersalSpeechPauseMs", app)
+        self.assertIn("window.setTimeout", app)
+        self.assertIn("app.js?v=164", page)
+        self.assertIn("'./app.js?v=164'", worker)
+        self.assertIn("nexus-pwa-v226", worker)
 
 
     def test_free_iphone_speech_chunker_preserves_unicode_and_sentence_text(self):
@@ -373,7 +375,10 @@ console.log(JSON.stringify({
   emojiRejoined: emojiChunks.join(""),
   emoji,
   allEmojiChunksValid: emojiChunks.every(validSurrogates),
-  allEmojiChunksBounded: emojiChunks.every(chunk => chunk.length <= 32)
+  allEmojiChunksBounded: emojiChunks.every(chunk => chunk.length <= 32),
+  sentencePause: getVersalSpeechPauseMs("Готово!"),
+  commaPause: getVersalSpeechPauseMs("Да,"),
+  neutralPause: getVersalSpeechPauseMs("дальше")
 }));
 """
         result = subprocess.run(
@@ -390,6 +395,9 @@ console.log(JSON.stringify({
         self.assertEqual(payload["emojiRejoined"], payload["emoji"])
         self.assertTrue(payload["allEmojiChunksValid"])
         self.assertTrue(payload["allEmojiChunksBounded"])
+        self.assertEqual(payload["sentencePause"], 180)
+        self.assertEqual(payload["commaPause"], 90)
+        self.assertEqual(payload["neutralPause"], 35)
 
 
 
