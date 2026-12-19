@@ -34,16 +34,37 @@ def init_global_evolution_db():
         db.execute("""
             CREATE TABLE IF NOT EXISTS global_evolution_assessments (
                 id TEXT PRIMARY KEY,
+                owner_id TEXT NOT NULL DEFAULT 'legacy',
                 model TEXT NOT NULL,
                 focus TEXT NOT NULL,
                 report_json TEXT NOT NULL,
                 created_at TEXT NOT NULL
             )
         """)
+        columns = {
+            row["name"] for row in db.execute("PRAGMA table_info(global_evolution_assessments)")
+        }
+        if "owner_id" not in columns:
+            # Old reports have no reliable account attribution.
+            db.execute(
+                "ALTER TABLE global_evolution_assessments "
+                "ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'legacy'"
+            )
         db.execute(
-            "CREATE INDEX IF NOT EXISTS global_evolution_assessments_created "
-            "ON global_evolution_assessments(created_at)"
+            "CREATE INDEX IF NOT EXISTS global_evolution_assessments_owner_created "
+            "ON global_evolution_assessments(owner_id, created_at)"
         )
+
+
+def _owner_id(principal: dict) -> str:
+    if principal.get("type") == "user":
+        user_id = principal.get("user_id")
+        if not isinstance(user_id, str) or not user_id:
+            raise HTTPException(403, "Не удалось определить владельца аккаунта.")
+        return "user:" + user_id
+    if principal.get("type") == "service":
+        return "service"
+    raise HTTPException(403, "Недопустимый тип авторизации.")
 
 
 def _validate_report(data):
@@ -78,8 +99,8 @@ def _validate_report(data):
     return {"title": title, "summary": summary, "priorities": priorities}
 
 
-@router.post("/strategy", dependencies=[Depends(auth)])
-def global_strategy(body: GlobalStrategyIn):
+@router.post("/strategy")
+def global_strategy(body: GlobalStrategyIn, principal: dict = Depends(auth)):
     """Generate a global roadmap from capability metadata, without private user data."""
     if client is None:
         raise HTTPException(503, "Модельный API не настроен на сервере.")
@@ -130,9 +151,12 @@ def global_strategy(body: GlobalStrategyIn):
     created_at = datetime.now(timezone.utc).isoformat()
     with connect() as db:
         db.execute(
-            "INSERT INTO global_evolution_assessments(id, model, focus, report_json, created_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (assessment_id, MODEL, body.focus, json.dumps(report, ensure_ascii=False), created_at),
+            "INSERT INTO global_evolution_assessments(id, owner_id, model, focus, report_json, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                assessment_id, _owner_id(principal), MODEL, body.focus,
+                json.dumps(report, ensure_ascii=False), created_at,
+            ),
         )
     return {
         "assessment_id": assessment_id,
@@ -148,15 +172,24 @@ def global_strategy(body: GlobalStrategyIn):
     }
 
 
-@router.get("/strategy/history", dependencies=[Depends(auth)])
-def global_strategy_history(limit: int = 10):
+@router.get("/strategy/history")
+def global_strategy_history(limit: int = 10, principal: dict = Depends(auth)):
     limit = max(1, min(int(limit), 50))
+    owner_id = _owner_id(principal)
     with connect() as db:
-        rows = db.execute(
-            "SELECT id, model, focus, report_json, created_at "
-            "FROM global_evolution_assessments ORDER BY created_at DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
+        if principal.get("type") == "service":
+            rows = db.execute(
+                "SELECT id, model, focus, report_json, created_at "
+                "FROM global_evolution_assessments ORDER BY created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT id, model, focus, report_json, created_at "
+                "FROM global_evolution_assessments WHERE owner_id=? "
+                "ORDER BY created_at DESC LIMIT ?",
+                (owner_id, limit),
+            ).fetchall()
     items = []
     for row in rows:
         item = dict(row)
