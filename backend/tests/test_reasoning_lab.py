@@ -18,8 +18,8 @@ class MathematicalReasoningTests(unittest.TestCase):
         }))
 
     def test_boolean_operators_short_circuit(self):
-        self.assertFalse(evaluate_expression("False and (1 / 0 > 0)", {}))
-        self.assertTrue(evaluate_expression("True or (1 / 0 > 0)", {}))
+        self.assertFalse(evaluate_expression("(1 > 2) and (1 / 0 > 0)", {}))
+        self.assertTrue(evaluate_expression("(1 > 0) or (1 / 0 > 0)", {}))
 
     def test_boolean_expected_values_are_not_coerced_to_numbers(self):
         with self.assertRaises(ValueError):
