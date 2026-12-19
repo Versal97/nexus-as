@@ -395,11 +395,15 @@ def _execute_step_claimed(body: ExecuteStepIn):
             "WHERE id = ? AND session_id = ?",
             (body.task_id, body.session_id),
         ).fetchone()
-        completed_rows = db.execute(
+        completed_cursor = db.execute(
             "SELECT DISTINCT step_number FROM agent_step_runs "
             "WHERE task_id = ? AND session_id = ? AND status = 'completed'",
             (body.task_id, body.session_id),
-        ).fetchall()
+        )
+        completed_rows = (
+            completed_cursor.fetchall()
+            if hasattr(completed_cursor, "fetchall") else []
+        )
     completed_step_numbers = {
         int(row["step_number"]) for row in completed_rows
         if isinstance(row["step_number"], int)
