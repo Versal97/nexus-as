@@ -163,9 +163,9 @@ class PatchProposalTests(unittest.TestCase):
         self.assertIn("dynamic_lookup.eval", result["detected_forbidden_calls"])
 
     def test_candidate_experiment_holds_python_ast_depth_bomb(self):
-        nested_source = "value = " + "[" * 110 + "0" + "]" * 110 + "\\n"
+        nested_source = "value = " + "[" * 110 + "0" + "]" * 110 + "\n"
         result = proposals.assess_patch_candidate(
-            "python", "value = 1\\n", nested_source
+            "python", "value = 1\n", nested_source
         )
         self.assertEqual(result["status"], "held")
         self.assertFalse(result["checks"]["candidate_syntax_valid"])
