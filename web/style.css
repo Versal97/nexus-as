@@ -614,3 +614,6 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 .voice-dock-options .voice-choice{display:flex;flex-direction:column;gap:5px;min-width:0}
 .voice-dock-options .voice-choice select{width:100%;min-width:0}
 @media(max-width:520px){.voice-vision-controls{grid-template-columns:1fr}.voice-vision-controls small{grid-column:1}}
+
+.voice-cloud-consent{display:flex!important;flex-direction:row!important;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.035);font-size:11px!important;line-height:1.4}
+.voice-cloud-consent input{flex:0 0 auto;margin-top:2px}
