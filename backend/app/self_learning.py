@@ -716,6 +716,9 @@ def list_proposals(
 def approve_proposal(proposal_id: int, body: ProposalActionIn):
     """Approve a proposal only within its originating session."""
     with connect() as db:
+        # Acquire the SQLite write lock before reading status. This makes the
+        # status transition and memory insert one serialized review operation.
+        db.execute("BEGIN IMMEDIATE")
         row = db.execute(
             "SELECT content FROM learning_proposals "
             "WHERE id = ? AND session_id = ? AND status = 'pending'",
@@ -744,6 +747,9 @@ def approve_proposal(proposal_id: int, body: ProposalActionIn):
 def reject_proposal(proposal_id: int, body: ProposalActionIn):
     """Reject a proposal only within its originating session."""
     with connect() as db:
+        # Serialize review decisions so concurrent requests return a stable
+        # already-reviewed response instead of a deferred-lock upgrade error.
+        db.execute("BEGIN IMMEDIATE")
         updated = db.execute(
             "UPDATE learning_proposals SET status = 'rejected', review_note = ?, "
             "reviewed_at = CURRENT_TIMESTAMP "
