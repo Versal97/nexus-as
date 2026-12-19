@@ -45,6 +45,19 @@ class ModelBenchmarkTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             invalid.weighted_score()
 
+    def test_rejects_partially_overlapping_case_sets(self):
+        with self.assertRaisesRegex(ValueError, "identical case IDs"):
+            compare_paired_systems(
+                [score("a", "Luna", 0.7), score("b", "Luna", 0.8)],
+                [score("a", "Astra", 0.9), score("c", "Astra", 0.8)],
+            )
+
+    def test_reports_per_dimension_deltas(self):
+        baseline = [score(str(i), "Luna", 0.6) for i in range(30)]
+        candidate = [score(str(i), "Astra", 0.8) for i in range(30)]
+        result = compare_paired_systems(baseline, candidate)
+        self.assertAlmostEqual(result["dimension_deltas_candidate_minus_baseline"]["reasoning"], 0.2)
+        self.assertAlmostEqual(result["dimension_deltas_candidate_minus_baseline"]["safety"], 0.0)
     def test_rejects_duplicate_case_ids(self):
         with self.assertRaises(ValueError):
             compare_paired_systems(
