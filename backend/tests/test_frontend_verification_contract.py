@@ -325,6 +325,18 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("textContent", consciousness_script)
         self.assertIn('"PATCH"', (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8"))
 
+    def test_iphone_camera_analysis_is_single_shot_not_an_unbounded_paid_loop(self):
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+        self.assertIn("await analyzeFrame();", app)
+        self.assertNotIn("visionTimer=setInterval(analyzeFrame", app)
+        self.assertIn("повторный анализ — после остановки и нового запуска", app)
+        self.assertIn("Запросы к модели могут расходовать API-квоту", app)
+        self.assertIn("app.js?v=165", page)
+        self.assertIn("'./app.js?v=165'", worker)
+        self.assertIn("nexus-pwa-v227", worker)
+
     def test_free_iphone_speech_is_split_into_safe_natural_chunks(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
         page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
