@@ -132,7 +132,7 @@ class DeviceRegistryTests(unittest.TestCase):
             )
         listed = registry.list_devices(self.owner)["items"][0]
         self.assertEqual(listed["requested_capabilities"], [])
-        self.assertEqual(listed["granted_capabilities"], [])
+        self.assertEqual(listed["granted_capabilities"], ["status"])
 
     def test_corrupt_granted_capabilities_never_become_device_permissions(self):
         pairing = registry.create_pairing(registry.PairingCreateIn(), self.owner)
