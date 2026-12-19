@@ -56,7 +56,7 @@ def store_memory(body: HyperMemoryIn):
                    (record_id, body.session_id, content, body.memory_type, json.dumps(tags, ensure_ascii=False), body.confidence, body.importance, body.source, created))
     return {"id": record_id, "saved": True, "session_id": body.session_id, "memory_type": body.memory_type}
 
-def retrieve_memories(body: HyperMemorySearchIn):
+def retrieve_memories(body: HyperMemorySearchIn, *, record_access: bool = True):
     query_tokens, query = _tokens(body.query), body.query.strip().casefold()
     with connect() as db:
         rows = db.execute("SELECT id,content,memory_type,tags_json,confidence,importance,source,access_count,created_at,last_accessed_at FROM hypermemory_records WHERE session_id=? AND status='active' ORDER BY created_at DESC LIMIT 500", (body.session_id,)).fetchall()
@@ -77,7 +77,7 @@ def retrieve_memories(body: HyperMemorySearchIn):
             if len(selected)>=body.limit: break
             if used+cost>body.max_chars: continue
             item["relevance_score"]=round(score,3); selected.append(item); used+=cost
-        if selected:
+        if selected and record_access:
             at=now.isoformat()
             db.executemany("UPDATE hypermemory_records SET access_count=access_count+1,last_accessed_at=? WHERE id=? AND session_id=? AND status='active'",
                            [(at,item["id"],body.session_id) for item in selected])

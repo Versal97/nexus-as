@@ -11,7 +11,15 @@ from pydantic import BaseModel, Field
 
 from .db import connect
 from .security import auth
-from .versal_ai6 import AI6AssessmentIn, AI6PlanIn, ai6_status, build_ai6_assessment, build_ai6_plan
+from .versal_ai6 import (
+    AI6AssessmentIn,
+    AI6MemoryQueryIn,
+    AI6PlanIn,
+    ai6_status,
+    build_ai6_assessment,
+    build_ai6_memory_retrieval,
+    build_ai6_plan,
+)
 
 router = APIRouter(prefix="/v1/cognition", tags=["cognitive-core"])
 
@@ -352,3 +360,9 @@ def assess_ai6_reasoning(body: AI6AssessmentIn):
         return build_ai6_assessment(body)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/ai6/memory/retrieve", dependencies=[Depends(auth)])
+def retrieve_ai6_session_memory(body: AI6MemoryQueryIn):
+    """Retrieve session-scoped memory without changing records or access analytics."""
+    return build_ai6_memory_retrieval(body)
