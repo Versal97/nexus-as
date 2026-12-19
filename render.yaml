@@ -12,7 +12,7 @@ services:
       - key: NEXUS_API_TOKEN
         generateValue: true
       - key: NEXUS_MODEL
-        value: gpt-6.3-astra
+        value: gpt-6-luna
       - key: NEXUS_ALLOWED_ORIGINS
         value: "https://versal97.github.io,https://nexus-ai-iphone.onrender.com"
   - type: web
