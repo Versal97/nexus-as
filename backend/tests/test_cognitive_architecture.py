@@ -27,6 +27,15 @@ class CognitiveArchitectureTests(unittest.TestCase):
         self.assertFalse(result["execution_performed"])
         self.assertEqual(result["provider_calls"], 0)
 
+    def test_safety_and_governance_are_reserved_when_many_domains_match(self):
+        task = " ".join(term for core in CORES for term in core["keywords"])
+        result = coordinate_task(task)
+        keys = {item["key"] for item in result["selected_cores"]}
+        self.assertIn("safety", keys)
+        self.assertIn("governance", keys)
+        self.assertLessEqual(len(result["selected_cores"]), 8)
+        self.assertEqual(len(result["selected_cores"]), 8)
+
     def test_unknown_task_falls_back_to_foundation_and_safety(self):
         result = coordinate_task("qzxv blorp")
         self.assertEqual(result["selected_cores"][0]["key"], "foundational_intelligence")
