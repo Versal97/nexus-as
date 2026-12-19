@@ -28,6 +28,7 @@ jobs:
       - name: Check Python syntax
         run: |
           python -m compileall -q backend/app backend/tests
+          python -m py_compile backend/benchmarks/run_paired.py backend/benchmarks/evaluate_blind_scores.py
           python -m py_compile scripts/versal_code_agent.py scripts/versal_train_lora.py scripts/versal_training_data.py scripts/versal_device_bridge.py scripts/versal_local_companion.py
       - name: Test unified ecosystem status
         run: python -m unittest backend.tests.test_ecosystem_hub -v
