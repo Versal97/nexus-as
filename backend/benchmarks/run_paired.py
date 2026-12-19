@@ -12,6 +12,7 @@ import json
 import os
 import random
 import sys
+import time
 from pathlib import Path
 
 from openai import OpenAI
@@ -95,8 +96,10 @@ def main() -> int:
             order = [("Luna", args.luna_model), ("Astra", args.astra_model)]
             rng.shuffle(order)
             answers: dict[str, str] = {}
+            metrics: dict[str, dict] = {}
             mapping: dict[str, str] = {}
             for label, (system_name, model_name) in zip(("A", "B"), order):
+                started = time.perf_counter()
                 response = client.responses.create(
                     model=model_name,
                     reasoning={"effort": args.reasoning_effort},
@@ -105,10 +108,17 @@ def main() -> int:
                     max_output_tokens=args.max_output_tokens,
                     store=False,
                 )
+                elapsed = time.perf_counter() - started
                 answer = (response.output_text or "").strip()
                 if not answer:
                     raise RuntimeError(f"Empty response for case {case['id']} ({system_name}).")
                 answers[label] = answer
+                usage = getattr(response, "usage", None)
+                metrics[label] = {
+                    "latency_seconds": round(elapsed, 3),
+                    "input_tokens": getattr(usage, "input_tokens", None) if usage else None,
+                    "output_tokens": getattr(usage, "output_tokens", None) if usage else None,
+                }
                 mapping[label] = system_name
 
             blind_file.write(json.dumps({
@@ -117,6 +127,7 @@ def main() -> int:
                 "prompt": case["prompt"],
                 "A": answers["A"],
                 "B": answers["B"],
+                "metrics": metrics,
             }, ensure_ascii=False) + "\n")
             blind_file.flush()
             key_records.append({"case_id": case["id"], "labels": mapping})
