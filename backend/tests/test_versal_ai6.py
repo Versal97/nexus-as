@@ -137,6 +137,13 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(len({item["id"] for item in FACULTIES}), 10)
         self.assertEqual(result["rollout"], "staged")
         self.assertEqual(result["existing_domain_count"], 25)
+        coverage = result["canonical_adapter_coverage"]
+        self.assertEqual(coverage["faculties_with_runtime_adapters"], 10)
+        self.assertEqual(coverage["faculties_total"], 10)
+        self.assertEqual(coverage["adapter_count"], 12)
+        self.assertTrue(coverage["all_faculties_covered"])
+        self.assertEqual(len(coverage["adapter_ids"]), len(set(coverage["adapter_ids"])))
+        self.assertEqual(coverage["basis"], "current_per_faculty_runtime_adapter_declarations")
         self.assertEqual([gate["stage"] for gate in result["rollout_gates"]], [0, 1, 2, 3])
         self.assertEqual(result["rollout_gates"][0]["status"], "active")
         self.assertEqual(result["rollout_gates"][1]["status"], "not_started")
