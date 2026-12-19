@@ -85,6 +85,17 @@ class CompanionMemoryRetrievalTests(unittest.TestCase):
         self.assertEqual(len(retrieve_session_memories(self.db, "s1", "VERSAL memory")), 1)
 
 
+    def test_nested_non_string_tags_do_not_crash_retrieval(self):
+        self.add(
+            "nested-tags",
+            "s1",
+            "VERSAL memory architecture",
+            tags='[{"nested": true}, ["not", "a", "tag"], "reasoning", "", 7]',
+        )
+        items = retrieve_session_memories(self.db, "s1", "VERSAL memory")
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["tags"], ["reasoning"])
+
     def test_valid_non_list_tags_and_malformed_numeric_metadata_are_safe(self):
         self.add("bad-metadata", "s1", "VERSAL memory")
         self.db.execute(
