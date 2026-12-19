@@ -397,8 +397,8 @@ function updateVoiceSettingsLabels(save=true){
 }
 function applyVoiceProfile(profile){
  if(!profile)return;
- if(voiceEngineSelect)voiceEngineSelect.value='browser';
- if(voiceMiniMaxVoice)voiceMiniMaxVoice.value=profile.minimax_voice_id||'Friendly_Person';
+ if(voiceEngineSelect)voiceEngineSelect.value=profile.engine||'browser';
+ if(voiceMiniMaxVoice&&[...voiceMiniMaxVoice.options].some(option=>option.value===(profile.minimax_voice_id||'Friendly_Person')))voiceMiniMaxVoice.value=profile.minimax_voice_id||'Friendly_Person';
  if(voiceTimbre)voiceTimbre.value=String(profile.timbre??0);
  if(voicePitch)voicePitch.value=String(profile.pitch??0);
  if(voiceIntensity)voiceIntensity.value=String(profile.intensity??0);
@@ -444,6 +444,38 @@ async function refreshAudioProviders(){
 }
 refreshAudioProviders();
 const voicePreviewButton=$('#voicePreviewButton');
+async function designMiniMaxVoice(server,token,name,description){
+ const previewsNode=$('#voiceDesignPreviews');
+ if(voiceCreateStatus)voiceCreateStatus.textContent='MiniMax создаёт оригинальный нейросетевой голос и его образец…';
+ if(previewsNode)previewsNode.replaceChildren();
+ const response=await fetch(server+'/v1/audio/voices/minimax/design',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({voice_description:description,preview_text:'Здравствуйте! Я новый голос Версала. Я могу спокойно и понятно разговаривать с тобой, отвечать на вопросы и помогать в повседневных задачах. Я внимательно слушаю, объясняю сложные темы простыми словами и стараюсь быть полезным в каждом разговоре.'})});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+ if(!data.preview_id||!data.audio_url)throw new Error('MiniMax не вернул полноценный предпросмотр голоса.');
+ if(previewsNode){
+  const card=document.createElement('div');card.className='voice-design-option';
+  const heading=document.createElement('b');heading.textContent='Оригинальный голос MiniMax';card.append(heading);
+  const audio=document.createElement('audio');audio.controls=true;audio.preload='none';audio.src=data.audio_url;audio.setAttribute('aria-label','Прослушать образец нового голоса');card.append(audio);
+  const save=document.createElement('button');save.type='button';save.textContent='Сохранить этот нейроголос';card.append(save);
+  save.addEventListener('click',async()=>{
+   save.disabled=true;
+   try{
+    const saved=await fetch(server+'/v1/audio/voices/minimax/save',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({preview_id:data.preview_id,voice_name:name})});
+    const result=await saved.json().catch(()=>({}));
+    if(!saved.ok)throw new Error(result.detail||('HTTP '+saved.status));
+    customVoiceProfiles.unshift(result);
+    const option=new Option('✦ '+result.name,'custom:'+result.id);option.dataset.customVoice='true';voiceSelect?.add(option);
+    if(voiceSelect)voiceSelect.value=option.value;
+    storageSet(voiceChoiceKey,option.value);applyVoiceProfile(result);
+    if(voiceCreateStatus)voiceCreateStatus.textContent='Готово: «'+result.name+'» сохранён как оригинальный нейроголос MiniMax. Теперь он доступен в голосовых ответах.';
+    save.textContent='Голос сохранён';
+   }catch(error){save.disabled=false;if(voiceCreateStatus)voiceCreateStatus.textContent=error.message||'Не удалось сохранить голос.';}
+  });
+  previewsNode.append(card);
+ }
+ if(voiceCreateStatus)voiceCreateStatus.textContent='Образец готов. Прослушай его и нажми «Сохранить этот нейроголос». Оплата за предпросмотр зависит от длины текста.';
+ return {name,pending:true,preview_id:data.preview_id};
+}
 async function designElevenLabsVoice(server,token,name,description){
  const previewsNode=$('#voiceDesignPreviews');
  if(voiceCreateStatus)voiceCreateStatus.textContent='ElevenLabs создаёт варианты нового голоса…';
@@ -491,6 +523,7 @@ voicePreviewButton?.addEventListener('click',()=>{
  const selected=voiceSelect?.value||'coral';
  const profile=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;
  if(readVoiceSettings().engine==='elevenlabs'&&!profile?.eleven_voice_id){if(voiceCreateStatus)voiceCreateStatus.textContent='Сначала создай голос ElevenLabs и сохрани понравившийся вариант.';return;}
+ if(profile?.engine==='minimax'&&!profile?.minimax_voice_id){if(voiceCreateStatus)voiceCreateStatus.textContent='У выбранного голоса отсутствует MiniMax voice ID.';return;}
  unlockVoiceAudio();
  speakAnswer('Здравствуйте! Это голос, который выбран сейчас в VERSAL AI. Я могу отвечать тебе этим голосом в голосовом режиме.',true);
 });
@@ -514,6 +547,10 @@ voiceCreateButton?.addEventListener('click',async()=>{
   const {server,token}=voiceConfig();
   if(readVoiceSettings().engine==='elevenlabs'){
    await designElevenLabsVoice(server,token,name,concept);
+   return;
+  }
+  if(readVoiceSettings().engine==='minimax'){
+   await designMiniMaxVoice(server,token,name,concept);
    return;
   }
   if(voiceCreateStatus)voiceCreateStatus.textContent='VERSAL проектирует оригинальную манеру речи…';
@@ -714,7 +751,7 @@ async function speakAnswer(text,force=false){
   const profile=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;
   const settings=readVoiceSettings();
   if(settings.engine!=='browser'&&!voiceCloudConsent?.checked)throw new Error('Облачный синтез может расходовать баланс. Отметь отдельное согласие на облачную озвучку в настройках голоса.');
-  const speechPayload={text:text.trim(),voice:profile?.base_voice||selected,eleven_voice_id:profile?.eleven_voice_id||undefined,...settings};
+  const speechPayload={text:text.trim(),voice:profile?.base_voice||selected,engine:profile?.engine||settings.engine,minimax_voice_id:profile?.minimax_voice_id||settings.minimax_voice_id,eleven_voice_id:profile?.eleven_voice_id||undefined,...settings};
   if(settings.engine==='browser'){
    const response=await fetch(server+'/v1/audio/speech/control',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(speechPayload)});
    const data=await response.json().catch(()=>({}));
@@ -801,6 +838,7 @@ async function createVoiceFromChat(command){
  if(!voiceCloudConsent?.checked)throw new Error('Создание нейросетевого голоса может расходовать баланс. Сначала включи согласие на облачный синтез в настройках голоса.');
  const {server,token}=voiceConfig();
  if(readVoiceSettings().engine==='elevenlabs')return designElevenLabsVoice(server,token,command.name,command.concept);
+ if(readVoiceSettings().engine==='minimax')return designMiniMaxVoice(server,token,command.name,command.concept);
  const selected=voiceSelect?.value||'coral';
  const current=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;
  const response=await fetch(server+'/v1/audio/voices',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({name:command.name,concept:command.concept,base_voice:current?.base_voice||selected,...readVoiceSettings()})});
