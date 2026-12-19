@@ -1,6 +1,7 @@
 import io
 import zipfile
 import unittest
+from unittest.mock import patch
 
 from backend.app.document_extractors import extract_tabular_or_presentation_text, extract_zip_members
 
@@ -96,7 +97,7 @@ class DocumentExtractorTests(unittest.TestCase):
         nested_one = make_archive({"payload.bin": "a" * 60})
         nested_two = make_archive({"payload.bin": "b" * 60})
         outer = make_archive({"one.docx": nested_one, "two.xlsx": nested_two})
-        with unittest.mock.patch.object(
+        with patch.object(
             extractors, "MAX_NESTED_ARCHIVE_EXPANDED_BYTES", 100
         ):
             with self.assertRaisesRegex(ValueError, "вложенных офисных архивов"):
