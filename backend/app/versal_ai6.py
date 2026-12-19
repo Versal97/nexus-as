@@ -142,7 +142,7 @@ def _faculty_status(faculty: dict) -> dict:
             "stage": "typed_adapter_implemented" if faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science", "evolution", "memory", "creativity", "autonomy", "universal"} else "inventory_only",
             "module_files_found": bool(available_modules),
             "all_referenced_modules_found": len(available_modules) == len(faculty["modules"]),
-            "runtime_invocation_verified": faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science", "evolution", "memory", "creativity", "autonomy"},
+            "runtime_invocation_verified": faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science", "evolution", "memory", "creativity", "autonomy", "universal"},
             "adapter_ids": (["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else ["dependency_plan_validation"] if faculty["id"] == "strategic" else ["meta_output_audit", "epistemic_integrity_audit"] if faculty["id"] == "metacognition" else ["scientific_scenario_model"] if faculty["id"] == "science" else ["genesis_evolution_plan"] if faculty["id"] == "evolution" else ["session_memory_retrieval", "session_context_retrieval"] if faculty["id"] == "memory" else ["creative_exploration_batch"] if faculty["id"] == "creativity" else ["execution_eligibility_review"] if faculty["id"] == "autonomy" else ["offline_document_text_extraction"] if faculty["id"] == "universal" else []),
             "promotion_requirements": [
                 "typed_adapter_contract",
