@@ -20,6 +20,47 @@ class HyperMemoryTests(unittest.TestCase):
         hypermemory.store_memory(hypermemory.HyperMemoryIn(session_id="private-a",content="Секретный проект VERSAL"))
         result=hypermemory.retrieve_memories(hypermemory.HyperMemorySearchIn(session_id="private-b",query="VERSAL"))
         self.assertEqual(result["count"],0)
+    def test_corrupt_valid_json_tags_and_numeric_metadata_are_normalized(self):
+        saved = hypermemory.store_memory(
+            hypermemory.HyperMemoryIn(session_id="s1", content="VERSAL memory integrity")
+        )
+        db = sqlite3.connect(self.path)
+        try:
+            db.execute(
+                "UPDATE hypermemory_records SET tags_json=?, confidence=?, importance=? WHERE id=?",
+                ('[{"nested":true}, ["bad"], "Reasoning"]', "NaN", "not-a-number", saved["id"]),
+            )
+            db.commit()
+        finally:
+            db.close()
+        result = hypermemory.retrieve_memories(
+            hypermemory.HyperMemorySearchIn(session_id="s1", query="VERSAL memory")
+        )
+        self.assertEqual(result["count"], 1)
+        item = result["items"][0]
+        self.assertEqual(item["tags"], ["reasoning"])
+        self.assertEqual(item["confidence"], 0.0)
+        self.assertEqual(item["importance"], 1)
+
+    def test_non_list_valid_json_tags_do_not_break_retrieval(self):
+        saved = hypermemory.store_memory(
+            hypermemory.HyperMemoryIn(session_id="s1", content="VERSAL memory integrity")
+        )
+        db = sqlite3.connect(self.path)
+        try:
+            db.execute(
+                "UPDATE hypermemory_records SET tags_json=? WHERE id=?",
+                ('{"unexpected":"object"}', saved["id"]),
+            )
+            db.commit()
+        finally:
+            db.close()
+        result = hypermemory.retrieve_memories(
+            hypermemory.HyperMemorySearchIn(session_id="s1", query="VERSAL memory")
+        )
+        self.assertEqual(result["count"], 1)
+        self.assertEqual(result["items"][0]["tags"], [])
+
     def test_retrieval_updates_access_metadata(self):
         saved=hypermemory.store_memory(hypermemory.HyperMemoryIn(session_id="s1",content="Предпочтение: русский язык"))
         hypermemory.retrieve_memories(hypermemory.HyperMemorySearchIn(session_id="s1",query="русский язык"))

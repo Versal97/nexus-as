@@ -1,6 +1,6 @@
 """VERSAL HyperMemory v1: explainable, session-scoped memory retrieval."""
 from __future__ import annotations
-import json, re, uuid
+import json, math, re, uuid
 from datetime import datetime, timezone
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -42,8 +42,30 @@ def _tokens(value):
 
 def _decode(row):
     item = dict(row)
-    try: item["tags"] = json.loads(item.pop("tags_json"))
-    except (TypeError, ValueError): item["tags"] = []; item.pop("tags_json", None)
+    raw_tags = item.pop("tags_json", None)
+    try:
+        decoded_tags = json.loads(raw_tags or "[]")
+    except (TypeError, ValueError):
+        decoded_tags = []
+    if not isinstance(decoded_tags, list):
+        decoded_tags = []
+    item["tags"] = [
+        tag.strip().casefold()[:40]
+        for tag in decoded_tags
+        if isinstance(tag, str) and tag.strip()
+    ][:12]
+    try:
+        confidence = float(item.get("confidence", 0.0) or 0.0)
+        if not math.isfinite(confidence):
+            confidence = 0.0
+        item["confidence"] = max(0.0, min(1.0, confidence))
+    except (TypeError, ValueError, OverflowError):
+        item["confidence"] = 0.0
+    try:
+        item["importance"] = max(1, min(5, int(item.get("importance", 1) or 1)))
+    except (TypeError, ValueError, OverflowError):
+        item["importance"] = 1
+    item["content"] = str(item.get("content") or "")[:4000]
     return item
 
 def store_memory(body: HyperMemoryIn):
