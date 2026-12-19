@@ -48,7 +48,7 @@ async function requestApi(path,options={}){
 function setStatus(target,message,isError=false){
  if(!target)return;target.textContent=message;target.classList.toggle('device-error',!!isError);
 }
-async function loadFabricStatus(){
+async function loadHardwareModules(){\n const target=root;\n try{\n  const data=await requestApi('/v1/device-fabric/modules');\n  const section=el('section','device-hardware-catalog');\n  section.append(el('h3','','Аппаратные модули VERSAL · '+data.count));\n  section.append(el('p','device-meta',data.note));\n  const grid=el('div','device-hardware-grid');\n  for(const item of data.items){\n   const card=el('article','device-hardware-card');\n   card.append(el('strong','',item.name));\n   card.append(el('p','',item.purpose));\n   card.append(el('small','', 'Интерфейсы: '+item.transports.join(' · ')));\n   card.append(el('small','device-meta','iPhone: '+item.iphone.replaceAll('_',' ')));\n   grid.append(card);\n  }\n  section.append(grid);target.append(section);\n }catch(error){\n  const section=el('p','device-meta','Каталог аппаратных модулей пока недоступен: '+(error.message||'ошибка сервера'));\n  target.append(section);\n }\n}\nasync function loadFabricStatus(){
  const target=byId('deviceFabricStatus');
  try{
   const data=await requestApi('/v1/device-fabric/status');
@@ -104,6 +104,6 @@ const trigger=byId('openDeviceSupport');
 trigger?.addEventListener('click',()=>{
  const section=byId('deviceCompatibility');if(!section)return;
  section.hidden=!section.hidden;trigger.setAttribute('aria-expanded',String(!section.hidden));
- if(!section.hidden){renderChecks();loadFabricStatus();}
+ if(!section.hidden){renderChecks();loadFabricStatus();loadHardwareModules();}
 });
 })();
