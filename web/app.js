@@ -50,7 +50,16 @@ function refreshDeviceVoiceOptions(){
 }
 refreshDeviceVoiceOptions();
 if('speechSynthesis' in window)window.speechSynthesis.addEventListener?.('voiceschanged',refreshDeviceVoiceOptions);
-voiceDeviceSelect?.addEventListener('change',()=>storageSet(voiceDeviceChoiceKey,voiceDeviceSelect.value||'auto'));
+voiceDeviceSelect?.addEventListener('change',()=>{
+ const value=voiceDeviceSelect.value||'auto';storageSet(voiceDeviceChoiceKey,value);
+ const selected=voiceSelect?.value||'';
+ const profile=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;
+ if(profile?.local_only){
+  const device=value==='auto'?null:selectedDeviceVoice();
+  profile.device_voice_name=device?.name||'';profile.device_voice_lang=device?.lang||'';
+  persistLocalVoiceProfiles(customVoiceProfiles.filter(item=>item.local_only));
+ }
+});
 let voiceSessionActive=false, voiceRecorder=null, voiceStream=null, voiceChunks=[], voiceAudio=null, voiceBusy=false, voiceAudioContext=null, voiceAudioSource=null, voiceBrowserUtterance=null;
 let voiceSessionId=0,voiceTranscribeController=null;
 let voiceMonitorTimer=null, voiceAnalyser=null, voiceAnalyserSource=null, voiceAnalyserData=null, voiceSpeechDetectedAt=0, voiceLastSoundAt=0, voiceStarting=false;
@@ -389,7 +398,7 @@ function applyVoiceProfile(profile){
  if(voiceIntensity)voiceIntensity.value=String(profile.intensity??0);
  if(voiceSpeed)voiceSpeed.value=String(profile.speed??1);
  if(voiceEmotion)voiceEmotion.value=profile.emotion||'';
- if(voiceDeviceSelect&&profile.device_voice_name){const deviceValue=profile.device_voice_name+'|||'+(profile.device_voice_lang||'ru-RU');if([...voiceDeviceSelect.options].some(option=>option.value===deviceValue))voiceDeviceSelect.value=deviceValue;}
+ if(voiceDeviceSelect&&profile.device_voice_name){const deviceValue=profile.device_voice_name+'|||'+(profile.device_voice_lang||'ru-RU');storageSet(voiceDeviceChoiceKey,deviceValue);if([...voiceDeviceSelect.options].some(option=>option.value===deviceValue))voiceDeviceSelect.value=deviceValue;}
  updateVoiceSettingsLabels(false);
 }
 refreshCustomVoiceProfiles();
