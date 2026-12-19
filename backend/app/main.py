@@ -350,7 +350,7 @@ class SpeechControlIn(BaseModel):
     timbre: int = Field(default=0, ge=-100, le=100)
     emotion: Optional[VOICE_EMOTIONS] = None
 
-CLOUD_TTS_ENABLED = False
+CLOUD_TTS_ENABLED = os.getenv("VERSAL_CLOUD_TTS_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def require_cloud_tts_disabled():
@@ -1118,8 +1118,18 @@ def transcribe_audio(
 
 @app.get("/v1/audio/providers", dependencies=[Depends(auth)])
 def audio_provider_status():
-    return {"providers": {"browser": True, "openai": False, "minimax": False, "elevenlabs": False},
-            "cloud_tts_enabled": False, "provider_calls": 0}
+    # Report availability without exposing whether individual secrets are present.
+    # Cloud synthesis is disabled unless an operator explicitly enables the feature flag.
+    return {
+        "providers": {
+            "browser": True,
+            "openai": bool(CLOUD_TTS_ENABLED and client),
+            "minimax": bool(CLOUD_TTS_ENABLED and FAL_KEY),
+            "elevenlabs": bool(CLOUD_TTS_ENABLED and ELEVENLABS_API_KEY),
+        },
+        "cloud_tts_enabled": bool(CLOUD_TTS_ENABLED),
+        "provider_calls": 0,
+    }
 
 
 @app.post("/v1/audio/speech/control", dependencies=[Depends(auth)])
