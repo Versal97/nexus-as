@@ -28,6 +28,36 @@ class HyperMemoryTests(unittest.TestCase):
         finally: db.close()
         self.assertEqual(row[0],1); self.assertIsNotNone(row[1])
 
+
+    def test_corrupt_persisted_metadata_does_not_crash_retrieval(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO hypermemory_records "
+                "(id,session_id,content,memory_type,tags_json,confidence,importance,source,created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?)",
+                ("corrupt-1", "s1", "VERSAL corrupted metadata", "fact",
+                 '{"unexpected":"object"}', "not-a-number", "invalid", "user_supplied",
+                 "not-a-date"),
+            )
+            db.execute(
+                "INSERT INTO hypermemory_records "
+                "(id,session_id,content,memory_type,tags_json,confidence,importance,source,created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?)",
+                ("corrupt-2", "s1", "VERSAL invalid tag array", "fact",
+                 '42', 9.5, 99, "user_supplied", "not-a-date"),
+            )
+        result = hypermemory.retrieve_memories(
+            hypermemory.HyperMemorySearchIn(session_id="s1", query="VERSAL")
+        )
+        self.assertEqual(result["count"], 2)
+        by_id = {item["id"]: item for item in result["items"]}
+        self.assertEqual(by_id["corrupt-1"]["tags"], [])
+        self.assertEqual(by_id["corrupt-1"]["confidence"], 0.0)
+        self.assertEqual(by_id["corrupt-1"]["importance"], 1)
+        self.assertEqual(by_id["corrupt-2"]["tags"], [])
+        self.assertEqual(by_id["corrupt-2"]["confidence"], 1.0)
+        self.assertEqual(by_id["corrupt-2"]["importance"], 5)
+
     def test_read_only_retrieval_does_not_update_access_analytics(self):
         saved = hypermemory.store_memory(
             hypermemory.HyperMemoryIn(session_id="s1", content="VERSAL project for iPhone")
