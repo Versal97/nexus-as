@@ -1,0 +1,61 @@
+name: VERSAL Luna vs Astra paired benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_provider_spend:
+        description: "I approve 60 model API requests (30 prompts × Luna and Astra) and possible API charges."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  paired-benchmark:
+    if: ${{ inputs.confirm_provider_spend == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install benchmark dependency
+        run: pip install -r backend/requirements.txt
+
+      - name: Run 30-case blinded paired benchmark
+        env:
+          VERSAL_BENCHMARK_API_KEY: ${{ secrets.VERSAL_BENCHMARK_API_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_BENCHMARK_API_KEY" || {
+            echo "Missing repository secret VERSAL_BENCHMARK_API_KEY. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          }
+          python backend/benchmarks/run_paired.py \
+            --confirm-provider-spend \
+            --api-key-env VERSAL_BENCHMARK_API_KEY \
+            --max-cases 30 \
+            --output-dir versal-benchmark-results
+
+      - name: Upload blind scoring package
+        uses: actions/upload-artifact@v4
+        with:
+          name: versal-blind-scoring-package
+          path: |
+            versal-benchmark-results/blind_results.jsonl
+            versal-benchmark-results/score_template.csv
+          retention-days: 7
+
+      - name: Upload private unblinding key
+        uses: actions/upload-artifact@v4
+        with:
+          name: versal-private-unblinding-key
+          path: versal-benchmark-results/blind_key.json
+          retention-days: 7
