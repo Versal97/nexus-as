@@ -188,7 +188,6 @@ function saveLocalVoiceProfile(name,concept){
  return profile;
 }
 let customVoiceProfiles=readLocalVoiceProfiles();
-renderCustomVoiceProfiles();
 async function refreshCustomVoiceProfiles(){
  const local=readLocalVoiceProfiles();
  try{
