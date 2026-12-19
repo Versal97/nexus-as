@@ -103,6 +103,32 @@ class MillionIdeaSkillLearningTests(unittest.TestCase):
         self.assertFalse(result["active_in_chat"])
         self.assertIsNone(learning.get_active_learning_instruction("session-a"))
 
+    def test_repeated_prepare_is_idempotent_and_creates_one_proposal(self):
+        request = idea_learning.PrepareIdeaSkillIn(
+            session_id="session-retry",
+            idea_id="idea-0000000",
+            dimension="reasoning",
+        )
+        first = idea_learning.prepare_idea_skill(request)
+        second = idea_learning.prepare_idea_skill(request)
+
+        self.assertTrue(first["created"])
+        self.assertFalse(second["created"])
+        self.assertEqual(second["status"], "already_prepared")
+        self.assertEqual(first["proposal_id"], second["proposal_id"])
+        with self.connect() as db:
+            proposal_count = db.execute(
+                "SELECT COUNT(*) FROM learning_proposals WHERE session_id = ?",
+                ("session-retry",),
+            ).fetchone()[0]
+            link_count = db.execute(
+                "SELECT COUNT(*) FROM million_idea_skill_links "
+                "WHERE session_id = ? AND idea_id = ?",
+                ("session-retry", "idea-0000000"),
+            ).fetchone()[0]
+        self.assertEqual(proposal_count, 1)
+        self.assertEqual(link_count, 1)
+
     def test_only_approved_proposal_can_be_evaluated(self):
         prepared = idea_learning.prepare_idea_skill(
             idea_learning.PrepareIdeaSkillIn(
