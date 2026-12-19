@@ -40,6 +40,7 @@ class GitHubPatchPublishTests(unittest.TestCase):
             "proposed_sha256": hashlib.sha256(b"new = 2\n").hexdigest(),
             "proposed_source": "new = 2\n",
             "status": "approved",
+            "validation_status": "passed",
             "application_branch": "",
             "application_pr_url": "",
         }
@@ -69,6 +70,22 @@ class GitHubPatchPublishTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 409)
         self.assertEqual(request.call_count, 1)
         self.assertFalse(db.updates)
+
+
+    def test_unvalidated_patch_is_blocked_before_github_calls(self):
+        row = self.make_row()
+        row["validation_status"] = "unvalidated"
+        db = FakeDB(row)
+        with patch.object(publisher, "VERSAL_GITHUB_TOKEN", "test-token"), \
+             patch.object(publisher, "VERSAL_GITHUB_REPOSITORY", "Versal97/nexus-as"), \
+             patch.object(publisher, "connect", return_value=db), \
+             patch.object(publisher, "github_request") as request:
+            with self.assertRaises(HTTPException) as error:
+                publisher.apply_approved_patch(
+                    row["id"], publisher.ApplyPatchIn(session_id="session-a", confirm=True)
+                )
+        self.assertEqual(error.exception.status_code, 409)
+        request.assert_not_called()
 
     def test_publishes_only_to_new_branch_and_draft_pr(self):
         row = self.make_row()
