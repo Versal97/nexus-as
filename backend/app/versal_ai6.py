@@ -9,6 +9,8 @@ from pathlib import Path
 from pydantic import BaseModel, Field, field_validator
 
 from .cognitive_architecture import CORES, architecture_status, coordinate_task
+from .formal_logic import LogicCheckIn, check_entailment
+from .reasoning_lab import CalculateIn, calculate
 
 MAX_TASK_CHARS = 8000
 
@@ -118,10 +120,11 @@ def _faculty_status(faculty: dict) -> dict:
         ],
         "purpose": faculty["purpose"],
         "integration_gate": {
-            "stage": "inventory_only",
+            "stage": "typed_adapter_implemented" if faculty["id"] == "neural_reasoning" else "inventory_only",
             "module_files_found": bool(available_modules),
             "all_referenced_modules_found": len(available_modules) == len(faculty["modules"]),
-            "runtime_invocation_verified": False,
+            "runtime_invocation_verified": faculty["id"] == "neural_reasoning",
+            "adapter_ids": ["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else [],
             "promotion_requirements": [
                 "typed_adapter_contract",
                 "isolated_contract_tests",
@@ -148,7 +151,7 @@ def ai6_status() -> dict:
         "faculties": faculties,
         "rollout_gates": [
             {"stage": 0, "name": "inventory", "status": "active", "exit_criteria": "Existing modules and domain maturity are reported without claiming runtime integration."},
-            {"stage": 1, "name": "typed_adapters", "status": "not_started", "exit_criteria": "Each selected faculty has a narrow typed adapter to its existing module; no duplicate subsystem is created."},
+            {"stage": 1, "name": "typed_adapters", "status": "not_started", "implementation_status": "in_progress", "implemented": ["deterministic_reasoning"], "exit_criteria": "Each selected faculty has a narrow typed adapter to its existing module; no duplicate subsystem is created."},
             {"stage": 2, "name": "isolated_validation", "status": "not_started", "exit_criteria": "Contract, regression, safety, and quality tests pass in an isolated candidate environment."},
             {"stage": 3, "name": "controlled_activation", "status": "not_started", "exit_criteria": "Only reviewed adapters are activated; production changes remain separately authorized and reversible."},
         ],
@@ -230,3 +233,59 @@ def build_ai6_plan(task: str) -> dict:
         "notice": "Это план маршрутизации. Для фактического выполнения используются существующие API и проверки; сам план ничего не запускает.",
     }
 
+
+
+class AI6AssessmentIn(AI6PlanIn):
+    """Typed request for deterministic checks delegated to existing reasoning modules."""
+
+    calculations: CalculateIn | None = None
+    logic: LogicCheckIn | None = None
+
+
+def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
+    """Invoke existing bounded math/logic engines through typed, side-effect-free adapters."""
+    if body.calculations is None and body.logic is None:
+        raise ValueError("at_least_one_reasoning_check_required")
+
+    checks = []
+    if body.calculations is not None:
+        checks.append({
+            "adapter_id": "deterministic_reasoning",
+            "module": "reasoning_lab.calculate",
+            "status": "completed",
+            "result": calculate(body.calculations),
+        })
+
+    if body.logic is not None:
+        try:
+            result = check_entailment(body.logic.premises, body.logic.conclusion)
+        except (ValueError, ArithmeticError, OverflowError, TypeError) as exc:
+            checks.append({
+                "adapter_id": "deterministic_reasoning",
+                "module": "formal_logic.check_entailment",
+                "status": "rejected",
+                "error": str(exc)[:300],
+            })
+        else:
+            checks.append({
+                "adapter_id": "deterministic_reasoning",
+                "module": "formal_logic.check_entailment",
+                "status": "completed",
+                "result": result,
+            })
+
+    return {
+        "engine": "VERSAL AI 6 REASONING ASSESSMENT",
+        "version": "6.0.0",
+        "task_plan": build_ai6_plan(body.task),
+        "checks": checks,
+        "execution": {
+            "typed_adapters_invoked": len(checks),
+            "provider_calls": 0,
+            "external_actions": False,
+            "memory_write": False,
+            "code_execution": False,
+            "production_changes": False,
+        },
+        "notice": "Проверки выполняются существующими ограниченными математическим и логическим модулями; формальная проверка не подтверждает истинность исходных фактов.",
+    }

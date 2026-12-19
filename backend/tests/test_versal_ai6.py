@@ -1,6 +1,6 @@
 import unittest
 
-from backend.app.versal_ai6 import FACULTIES, ai6_status, build_ai6_plan
+from backend.app.versal_ai6 import (AI6AssessmentIn, FACULTIES, ai6_status, build_ai6_assessment, build_ai6_plan)
 from backend.app.cognitive_core import router
 
 
@@ -13,7 +13,12 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(result["existing_domain_count"], 25)
         self.assertEqual([gate["stage"] for gate in result["rollout_gates"]], [0, 1, 2, 3])
         self.assertEqual(result["rollout_gates"][0]["status"], "active")
-        self.assertTrue(all(gate["status"] == "not_started" for gate in result["rollout_gates"][1:]))
+        self.assertEqual(result["rollout_gates"][1]["status"], "not_started")
+        self.assertEqual(result["rollout_gates"][1]["implementation_status"], "in_progress")
+        self.assertTrue(all(gate["status"] == "not_started" for gate in result["rollout_gates"][2:]))
+        neural = next(item for item in result["faculties"] if item["id"] == "neural_reasoning")
+        self.assertEqual(neural["integration_gate"]["stage"], "typed_adapter_implemented")
+        self.assertTrue(neural["integration_gate"]["runtime_invocation_verified"])
 
     def test_faculties_reuse_existing_modules_without_claiming_independent_models(self):
         result = ai6_status()
@@ -55,10 +60,53 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
                 with self.assertRaises(ValidationError):
                     AI6PlanIn(task=value)
 
+    def test_typed_reasoning_adapter_invokes_existing_math_and_logic_modules(self):
+        from backend.app.formal_logic import LogicCheckIn
+        from backend.app.reasoning_lab import CalculateIn, ExpressionIn
+
+        body = AI6AssessmentIn(
+            task="Проверь вычисление и логический вывод.",
+            calculations=CalculateIn(
+                variables={"x": 2.0},
+                expressions=[ExpressionIn(expression="x * 3", expected=6.0)],
+            ),
+            logic=LogicCheckIn(
+                premises=["A", "implies(A, B)"],
+                conclusion="B",
+            ),
+        )
+        result = build_ai6_assessment(body)
+        self.assertEqual(result["execution"]["typed_adapters_invoked"], 2)
+        self.assertEqual(result["execution"]["provider_calls"], 0)
+        self.assertEqual(result["checks"][0]["module"], "reasoning_lab.calculate")
+        self.assertEqual(result["checks"][0]["result"]["results"][0]["status"], "calculated")
+        self.assertTrue(result["checks"][0]["result"]["results"][0]["expected_match"])
+        self.assertEqual(result["checks"][1]["module"], "formal_logic.check_entailment")
+        self.assertEqual(result["checks"][1]["result"]["verdict"], "entailed")
+        self.assertFalse(result["execution"]["external_actions"])
+
+    def test_typed_reasoning_adapter_returns_counterexample_for_invalid_inference(self):
+        from backend.app.formal_logic import LogicCheckIn
+
+        body = AI6AssessmentIn(
+            task="Проверь логический вывод.",
+            logic=LogicCheckIn(premises=["A"], conclusion="B"),
+        )
+        result = build_ai6_assessment(body)
+        logic = result["checks"][0]["result"]
+        self.assertEqual(logic["verdict"], "not_entailed")
+        self.assertEqual(logic["counterexample"], {"A": True, "B": False})
+
+    def test_typed_reasoning_adapter_requires_at_least_one_check(self):
+        body = AI6AssessmentIn(task="Проверь аргумент.")
+        with self.assertRaisesRegex(ValueError, "at_least_one_reasoning_check_required"):
+            build_ai6_assessment(body)
+
     def test_authenticated_api_routes_are_registered(self):
         paths = {route.path for route in router.routes}
         self.assertIn("/v1/cognition/ai6/status", paths)
         self.assertIn("/v1/cognition/ai6/plan", paths)
+        self.assertIn("/v1/cognition/ai6/assess", paths)
 
 
 if __name__ == "__main__":
