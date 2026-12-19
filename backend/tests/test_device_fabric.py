@@ -1,6 +1,6 @@
 import unittest
 
-from backend.app.device_fabric import DevicePlanIn, build_device_plan, PLATFORMS
+from backend.app.device_fabric import (\n    DevicePlanIn, build_device_plan, PLATFORMS, HARDWARE_MODULES, list_hardware_modules,\n)
 
 
 class DeviceFabricTests(unittest.TestCase):
@@ -11,7 +11,7 @@ class DeviceFabricTests(unittest.TestCase):
         self.assertIn("webos", ids)
         self.assertIn("tizen", ids)
 
-    def test_desktop_uses_signed_companion_and_is_plan_only(self):
+    def test_hardware_catalog_has_15_unique_reference_modules(self):\n        ids = [item["id"] for item in HARDWARE_MODULES]\n        self.assertEqual(len(ids), 15)\n        self.assertEqual(len(ids), len(set(ids)))\n        self.assertEqual(list_hardware_modules()["count"], 15)\n        self.assertTrue(all(item["maturity"] in {"reference_design", "planning_only"} for item in HARDWARE_MODULES))\n\n    def test_extended_transport_names_are_accepted(self):\n        for connection in ("usb_c", "ble", "uart", "jtag_swd", "can", "nfc", "gpio", "spi_i2c"):\n            plan = build_device_plan(DevicePlanIn(platform="linux", connection=connection))\n            self.assertEqual(plan["device"]["connection"], connection)\n            self.assertTrue(plan["safety"]["plan_only"])\n\n    def test_desktop_uses_signed_companion_and_is_plan_only(self):
         result = build_device_plan(DevicePlanIn(
             platform="windows", device_type="laptop", connection="usb"
         ))
