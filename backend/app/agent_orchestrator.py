@@ -391,6 +391,15 @@ def _execute_step_claimed(body: ExecuteStepIn):
             "WHERE id = ? AND session_id = ?",
             (body.task_id, body.session_id),
         ).fetchone()
+        completed_rows = db.execute(
+            "SELECT DISTINCT step_number FROM agent_step_runs "
+            "WHERE task_id = ? AND session_id = ? AND status = 'completed'",
+            (body.task_id, body.session_id),
+        ).fetchall()
+    completed_step_numbers = {
+        int(row["step_number"]) for row in completed_rows
+        if isinstance(row["step_number"], int)
+    }
     if not task_row:
         raise HTTPException(404, "Задача не найдена в этой сессии.")
     if task_row["status"] != "planned":
@@ -406,6 +415,19 @@ def _execute_step_claimed(body: ExecuteStepIn):
     )
     if not step:
         raise HTTPException(404, "Шаг не найден в сохранённом плане.")
+    dependencies = step.get("depends_on", [])
+    if isinstance(dependencies, list):
+        unmet = [
+            dependency for dependency in dependencies
+            if isinstance(dependency, int) and not isinstance(dependency, bool)
+            and dependency not in completed_step_numbers
+        ]
+        if unmet:
+            raise HTTPException(
+                409,
+                "Сначала выполни необходимые шаги: "
+                + ", ".join(str(number) for number in unmet),
+            )
     block_reason = execution_block_reason(step)
     if block_reason:
         raise HTTPException(409, block_reason + " Шаг оставлен в плане без имитации выполнения.")
