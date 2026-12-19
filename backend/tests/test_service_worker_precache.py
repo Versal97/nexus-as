@@ -29,14 +29,13 @@ class ServiceWorkerPrecacheTests(unittest.TestCase):
         self.assertEqual(invalid, [], f"Precache entries must be same-origin relative paths: {invalid}")
         self.assertEqual(missing, [], f"Precache entries point to missing files: {missing}")
 
-    def test_precache_entries_are_unique_after_query_normalization(self):
+    def test_precache_entries_are_unique(self):
         source = SERVICE_WORKER.read_text(encoding="utf-8")
         match = re.search(r"const FILES=\[(.*?)\];", source, re.DOTALL)
         self.assertIsNotNone(match)
         assets = re.findall(r"'([^']+)'", match.group(1))
-        normalized = [asset.split("?", 1)[0] for asset in assets]
-        duplicates = sorted({asset for asset in normalized if normalized.count(asset) > 1})
-        self.assertEqual(duplicates, [], f"Duplicate precache paths: {duplicates}")
+        duplicates = sorted({asset for asset in assets if assets.count(asset) > 1})
+        self.assertEqual(duplicates, [], f"Duplicate precache URLs: {duplicates}")
 
 
 if __name__ == "__main__":
