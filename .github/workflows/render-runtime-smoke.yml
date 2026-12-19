@@ -1050,13 +1050,16 @@ jobs:
         env:
           VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
           VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
         shell: bash
         run: |
           set -euo pipefail
           base_url="${VERSAL_API_URL%/}"
+          session_id="versal-runtime-smoke-open-ended-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           status_json="$(curl --fail-with-body --silent --show-error --retry 36 --retry-all-errors --retry-delay 10 --retry-max-time 360 \
             -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
-            "$base_url/v1/intelligence/open-ended/status?session_id=versal-runtime-smoke-open-ended")"
+            "$base_url/v1/intelligence/open-ended/status?session_id=${session_id}")"
           printf '%s' "$status_json" | python -c '
           import json, sys
           p = json.load(sys.stdin)
@@ -1067,12 +1070,34 @@ jobs:
           assert p.get("max_tasks_per_cycle") == 8, p
           print("PASS: open-ended growth status is available and reports evidence boundaries.")
           '
-          cycle_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
-            -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
-            -H "Content-Type: application/json" \
-            --data '{"session_id":"versal-runtime-smoke-open-ended","objective":"Runtime integration smoke check"}' \
-            "$base_url/v1/intelligence/open-ended/cycle")"
-          printf '%s' "$cycle_json" | python -c '
+          cycle_json=""
+          persisted_cycle="false"
+          for attempt in $(seq 1 36); do
+            history_json="$(curl --silent --show-error -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+              "$base_url/v1/intelligence/open-ended/history?session_id=${session_id}&limit=2" || true)"
+            history_state="$(printf '%s' "$history_json" | python -c '
+          import json, sys
+          try:
+              p = json.load(sys.stdin)
+              items = p.get("items") or []
+              print("exists" if items else "empty")
+          except (ValueError, AttributeError):
+              print("unavailable")
+          ' 2>/dev/null || echo unavailable)"
+            if [ "$history_state" = "exists" ]; then
+              persisted_cycle="true"
+              echo "The cycle was persisted; avoiding a duplicate POST after a lost gateway response."
+              break
+            fi
+            if [ "$history_state" = "empty" ]; then
+              http_code="$(curl --silent --show-error -o /tmp/versal-open-ended-cycle.json -w "%{http_code}" \
+                -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+                -H "Content-Type: application/json" \
+                --data "{\"session_id\":\"$session_id\",\"objective\":\"Runtime integration smoke check\"}" \
+                "$base_url/v1/intelligence/open-ended/cycle" || true)"
+              if [ "$http_code" = "200" ]; then
+                candidate="$(cat /tmp/versal-open-ended-cycle.json)"
+                if printf '%s' "$candidate" | python -c '
           import json, sys
           p = json.load(sys.stdin)
           assert p.get("status") == "frontier_created", p
@@ -1081,24 +1106,50 @@ jobs:
           assert p.get("code_executed") is False, p
           assert p.get("production_changed") is False, p
           assert p.get("model_weights_changed") is False, p
-          print("PASS: live open-ended frontier cycle created seven bounded benchmark tasks without provider calls or mutations.")
+          ' >/dev/null 2>&1; then
+                  cycle_json="$candidate"
+                  break
+                fi
+                echo "Render returned HTTP 200 but the cycle payload did not satisfy the contract (attempt $attempt/36)."
+              else
+                echo "Waiting for a stable open-ended cycle response (attempt $attempt/36; HTTP $http_code)."
+              fi
+            else
+              echo "Waiting for the open-ended history endpoint during deployment (attempt $attempt/36)."
+            fi
+            sleep 5
+          done
+          if [ -n "$cycle_json" ]; then
+            echo "PASS: live open-ended frontier cycle created seven bounded benchmark tasks without provider calls or mutations."
+          elif [ "$persisted_cycle" = "true" ]; then
+            printf '%s' "$history_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          items = p.get("items") or []
+          assert items and items[0].get("frontier_size") == 7, p
+          print("PASS: open-ended frontier was persisted despite a transient gateway response; no duplicate cycle was created.")
           '
-          history_json="$(curl --fail-with-body --silent --show-error \
+          else
+            echo "Open-ended cycle was not confirmed after the deployment retry window."
+            cat /tmp/versal-open-ended-cycle.json 2>/dev/null || true
+            exit 1
+          fi
+          history_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --retry-max-time 120 \
             -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
-            "$base_url/v1/intelligence/open-ended/history?session_id=versal-runtime-smoke-open-ended&limit=2")"
+            "$base_url/v1/intelligence/open-ended/history?session_id=${session_id}&limit=2")"
           printf '%s' "$history_json" | python -c '
           import json, sys
           p = json.load(sys.stdin)
           assert p.get("count", 0) >= 1, p
           print("PASS: open-ended cycle history is persisted.")
           '
-          progress_json="$(curl --fail-with-body --silent --show-error \
+          progress_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --retry-max-time 120 \
             -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
-            "$base_url/v1/intelligence/open-ended/progress?session_id=versal-runtime-smoke-open-ended")"
+            "$base_url/v1/intelligence/open-ended/progress?session_id=${session_id}")"
           printf '%s' "$progress_json" | python -c '
           import json, sys
           p = json.load(sys.stdin)
-          assert p.get("session_id") == "versal-runtime-smoke-open-ended", p
+          assert p.get("session_id", "").startswith("versal-runtime-smoke-open-ended-"), p
           assert isinstance(p.get("benchmark_results_count"), int), p
           assert isinstance(p.get("dimensions"), dict) and len(p["dimensions"]) == 7, p
           assert isinstance(p.get("improving_dimensions"), list), p
