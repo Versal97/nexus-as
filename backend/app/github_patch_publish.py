@@ -67,6 +67,8 @@ def apply_approved_patch(proposal_id: str, body: ApplyPatchIn):
         raise HTTPException(404, "Заявка не найдена.")
     if row["status"] != "approved":
         raise HTTPException(409, "Сначала необходимо отдельно одобрить заявку.")
+    if row["validation_status"] != "passed":
+        raise HTTPException(409, "Перед публикацией требуется успешная статическая проверка заявки.")
     if row["application_pr_url"]:
         return {
             "status": "already_published",
