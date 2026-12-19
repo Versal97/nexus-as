@@ -304,6 +304,7 @@ function setVersalVoiceKernelSettings(patch={}){
  }
  updateVoiceSettingsLabels();
  const snapshot={...readVoiceSettings(),voice:voiceSelect?.value||'shimmer',available_device_voices:listVersalDeviceVoices().length};
+ if(voiceEngineStatus)voiceEngineStatus.textContent='Настройки управляют системной речью iPhone. Реальный тембр и естественность зависят от выбранного голоса iOS; тембр и эмоции браузерного движка ограничены.';
  window.dispatchEvent(new CustomEvent('versal:voice-settings-changed',{detail:snapshot}));
  return snapshot;
 }
@@ -426,6 +427,24 @@ try{
 });
 updateVoiceSettingsLabels(false);
 if(!storageGet(voiceAdvancedKey)&&voiceTimbreProfile?.value==='versal_ru_base')applyVersalRussianTimbre();
+const voiceSaveSettingsButton=$('#voiceSaveSettingsButton');
+voiceSaveSettingsButton?.addEventListener('click',async()=>{
+ voiceSaveSettingsButton.disabled=true;
+ if(voiceEngineStatus)voiceEngineStatus.textContent='Сохраняю настройки голоса в аккаунте VERSAL…';
+ try{
+  const result=await saveVersalSpeechSettings();
+  if(voiceEngineStatus)voiceEngineStatus.textContent=result.saved===false?'Настройки остались на этом iPhone. Сервер не подтвердил сохранение.':'Настройки голоса сохранены в аккаунте VERSAL.';
+ }catch(error){
+  if(voiceEngineStatus)voiceEngineStatus.textContent='Локально настройки сохранены. Синхронизация не удалась: '+(error.message||'ошибка сети');
+ }finally{voiceSaveSettingsButton.disabled=false;}
+});
+const voiceResetSettingsButton=$('#voiceResetSettingsButton');
+voiceResetSettingsButton?.addEventListener('click',async()=>{
+ applyVersalRussianTimbre();
+ if(voiceEngineStatus)voiceEngineStatus.textContent='Вернул базовый естественный профиль VERSAL. Сохраняю…';
+ try{await saveVersalSpeechSettings();if(voiceEngineStatus)voiceEngineStatus.textContent='Базовый профиль VERSAL сохранён.';}
+ catch(error){if(voiceEngineStatus)voiceEngineStatus.textContent='Базовый профиль установлен на этом iPhone; синхронизация не удалась: '+(error.message||'ошибка сети');}
+});
 let voiceCloudTtsEnabled=false;
 async function refreshAudioProviders(){
  try{
@@ -778,10 +797,15 @@ function speakWithDeviceSynth(plan){
    setVoiceStatus('Готов к разговору');resumeVoiceCapture();return;
   }
   const utterance=new SpeechSynthesisUtterance(chunks[index]);
+  const liveSettings=readVoiceSettings();
+  const speedMultiplier=Math.max(.5,Math.min(2,Number(liveSettings.speed)||1));
+  const pitchSemitones=Math.max(-12,Math.min(12,Number(liveSettings.pitch)||0));
+  const intensity=Math.max(-100,Math.min(100,Number(liveSettings.intensity)||0));
   utterance.lang=plan.language||'ru-RU';
-  utterance.rate=plan.rate;
-  utterance.pitch=plan.pitch;
-  utterance.volume=plan.volume;
+  // Keep the speech planner's prosody, then apply the user's local controls.
+  utterance.rate=Math.max(.5,Math.min(2,(Number(plan.rate)||1)*speedMultiplier));
+  utterance.pitch=Math.max(.1,Math.min(2,(Number(plan.pitch)||1)*Math.pow(2,pitchSemitones/12)));
+  utterance.volume=Math.max(.2,Math.min(1,(Number(plan.volume)||1)*(1+intensity/300)));
   if(selected)utterance.voice=selected;
   voiceBrowserUtterance=utterance;
   utterance.onend=()=>{
