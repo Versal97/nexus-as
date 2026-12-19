@@ -350,12 +350,25 @@ class SpeechControlIn(BaseModel):
     timbre: int = Field(default=0, ge=-100, le=100)
     emotion: Optional[VOICE_EMOTIONS] = None
 
-CLOUD_TTS_ENABLED = os.getenv("VERSAL_CLOUD_TTS_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+def _env_enabled(name: str) -> bool:
+    return os.getenv(name, "false").strip().lower() in {"1", "true", "yes", "on"}
 
 
-def require_cloud_tts_disabled():
-    if not CLOUD_TTS_ENABLED:
-        raise HTTPException(403, "Облачный синтез речи отключён. Используй бесплатный синтезатор iPhone через /v1/audio/speech/control.")
+# Each paid provider is opt-in independently; enabling MiniMax never enables OpenAI or ElevenLabs.
+OPENAI_TTS_ENABLED = _env_enabled("VERSAL_OPENAI_TTS_ENABLED")
+MINIMAX_TTS_ENABLED = _env_enabled("VERSAL_MINIMAX_TTS_ENABLED")
+ELEVENLABS_TTS_ENABLED = _env_enabled("VERSAL_ELEVENLABS_TTS_ENABLED")
+CLOUD_TTS_ENABLED = OPENAI_TTS_ENABLED or MINIMAX_TTS_ENABLED or ELEVENLABS_TTS_ENABLED
+
+
+def require_cloud_tts_disabled(provider: str = "openai"):
+    enabled = {
+        "openai": OPENAI_TTS_ENABLED,
+        "minimax": MINIMAX_TTS_ENABLED,
+        "elevenlabs": ELEVENLABS_TTS_ENABLED,
+    }.get(provider)
+    if enabled is not True:
+        raise HTTPException(403, "Облачный синтез речи этого провайдера отключён. Используй бесплатный синтезатор iPhone или отдельно включи провайдера в настройках сервера.")
 
 
 def _voice_owner_id(principal: dict) -> str:
@@ -427,7 +440,7 @@ def list_voice_profiles(principal: dict = Depends(auth)):
 @app.post("/v1/audio/voices", dependencies=[Depends(auth)])
 def create_voice_profile(body: VoiceProfileIn, principal: dict = Depends(auth)):
     owner_id = _voice_owner_id(principal)
-    require_cloud_tts_disabled()
+    require_cloud_tts_disabled("openai")
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     try:
@@ -1123,9 +1136,9 @@ def audio_provider_status():
     return {
         "providers": {
             "browser": True,
-            "openai": bool(CLOUD_TTS_ENABLED and client),
-            "minimax": bool(CLOUD_TTS_ENABLED and FAL_KEY),
-            "elevenlabs": bool(CLOUD_TTS_ENABLED and ELEVENLABS_API_KEY),
+            "openai": bool(OPENAI_TTS_ENABLED and client),
+            "minimax": bool(MINIMAX_TTS_ENABLED and FAL_KEY),
+            "elevenlabs": bool(ELEVENLABS_TTS_ENABLED and ELEVENLABS_API_KEY),
         },
         "cloud_tts_enabled": bool(CLOUD_TTS_ENABLED),
         "provider_calls": 0,
@@ -1174,7 +1187,7 @@ def _elevenlabs_request(path: str, payload: dict) -> dict:
 @app.post("/v1/audio/voices/design", dependencies=[Depends(auth)])
 def design_voice(body: VoiceDesignIn, principal: dict = Depends(auth)):
     owner_id = _voice_owner_id(principal)
-    require_cloud_tts_disabled()
+    require_cloud_tts_disabled("elevenlabs")
     result = _elevenlabs_request("/v1/text-to-voice/design", {
         "voice_description": body.voice_description,
         "model_id": "eleven_multilingual_ttv_v2",
@@ -1227,7 +1240,7 @@ def design_voice(body: VoiceDesignIn, principal: dict = Depends(auth)):
 @app.post("/v1/audio/voices/save", dependencies=[Depends(auth)])
 def save_designed_voice(body: VoiceDesignSaveIn, principal: dict = Depends(auth)):
     owner_id = _voice_owner_id(principal)
-    require_cloud_tts_disabled()
+    require_cloud_tts_disabled("elevenlabs")
     now = int(time.time())
     with connect() as db:
         count = db.execute(
@@ -1299,7 +1312,7 @@ def save_designed_voice(body: VoiceDesignSaveIn, principal: dict = Depends(auth)
 def design_minimax_voice(body: VoiceDesignIn, principal: dict = Depends(auth)):
     """Create an original MiniMax voice preview and retain its provider voice ID for explicit saving."""
     owner_id = _voice_owner_id(principal)
-    require_cloud_tts_disabled()
+    require_cloud_tts_disabled("minimax")
     if not FAL_KEY:
         raise HTTPException(503, "MiniMax Voice Design не подключён: на сервере отсутствует FAL_KEY")
     now = int(time.time())
@@ -1369,7 +1382,7 @@ def design_minimax_voice(body: VoiceDesignIn, principal: dict = Depends(auth)):
 def save_minimax_voice(body: VoiceDesignSaveIn, principal: dict = Depends(auth)):
     """Persist the custom MiniMax voice ID only after the user explicitly saves its preview."""
     owner_id = _voice_owner_id(principal)
-    require_cloud_tts_disabled()
+    require_cloud_tts_disabled("minimax")
     now = int(time.time())
     profile_id = uuid.uuid4().hex
     try:
@@ -1504,7 +1517,7 @@ def _synthesize_minimax_speech(body: SpeechIn) -> Response:
 
 @app.post("/v1/audio/speech", dependencies=[Depends(auth)])
 def synthesize_speech(body: SpeechIn):
-    require_cloud_tts_disabled()
+    require_cloud_tts_disabled(body.engine)
     if body.engine == "minimax":
         return _synthesize_minimax_speech(body)
     if body.engine == "elevenlabs":
