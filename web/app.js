@@ -256,6 +256,15 @@ const voiceEngineSelect=$('#voiceEngineSelect');
 const voiceMiniMaxVoice=$('#voiceMiniMaxVoice');
 const voiceTimbre=$('#voiceTimbre'),voicePitch=$('#voicePitch'),voiceIntensity=$('#voiceIntensity'),voiceSpeed=$('#voiceSpeed'),voiceEmotion=$('#voiceEmotion');
 const voiceEngineStatus=$('#voiceEngineStatus');
+if(voiceEngineStatus&&!document.getElementById('voiceSaveSettingsButton')){
+ const actions=document.createElement('div');actions.className='voice-settings-actions';
+ const save=document.createElement('button');save.id='voiceSaveSettingsButton';save.type='button';save.className='secondary';save.textContent='Сохранить настройки в аккаунте VERSAL';
+ const reset=document.createElement('button');reset.id='voiceResetSettingsButton';reset.type='button';reset.className='secondary';reset.textContent='Вернуть естественный профиль VERSAL';
+ actions.append(save,reset);voiceEngineStatus.insertAdjacentElement('afterend',actions);
+ const note=document.createElement('small');note.className='voice-platform-note';
+ note.textContent='iPhone: Настройки → Универсальный доступ → Устный контент → Голоса. Загрузи улучшенный русский голос и выбери его выше. Голос ChatGPT и закрытые внутренние настройки OpenAI недоступны сторонним приложениям.';
+ actions.insertAdjacentElement('afterend',note);
+}
 const voiceAccentMode=$('#voiceAccentMode');
 const voiceTimbreProfile=$('#voiceTimbreProfile');
 const voiceTimbreProfileKey='versal_voice_timbre_profile_v1';
