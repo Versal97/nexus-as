@@ -2209,10 +2209,9 @@ let photoPreviewUrl='';
 // VERSAL VISION: foreground iPhone camera snapshots, explicitly started by the user.
 const visionPanel=$('#visionPanel'), visionVideo=$('#visionVideo'), visionToggle=$('#visionToggle');
 const visionStart=$('#visionStart'), visionStop=$('#visionStop'), visionStatus=$('#visionStatus'), visionResult=$('#visionResult');
-let visionStream=null, visionTimer=null, visionBusy=false, visionLastSpoken='';
+let visionStream=null, visionBusy=false, visionLastSpoken='';
 function setVisionStatus(message){if(visionStatus)visionStatus.textContent=message;}
 function stopVision(){
- if(visionTimer){clearInterval(visionTimer);visionTimer=null;}
  if(visionStream){visionStream.getTracks().forEach(track=>track.stop());visionStream=null;}
  if(visionVideo)visionVideo.srcObject=null;
  visionBusy=false;
@@ -2239,7 +2238,7 @@ visionStart?.addEventListener('click',async()=>{
   await visionVideo.play();
   visionStop.disabled=false;
   visionToggle.setAttribute('aria-pressed','true');
-  setVisionStatus('Камера активна. Анализирую новый кадр примерно раз в 7 секунд.');
+  setVisionStatus('Камера активна. Один кадр отправляется на анализ при включении; повторный анализ — после остановки и нового запуска. Запросы к модели могут расходовать API-квоту.');
   const analyzeFrame=async()=>{
    if(visionBusy||!visionStream||document.hidden||visionVideo.readyState<2)return;
    const {server,token}=config();
@@ -2267,7 +2266,6 @@ visionStart?.addEventListener('click',async()=>{
    }finally{visionBusy=false;}
   };
   await analyzeFrame();
-  visionTimer=setInterval(analyzeFrame,7000);
  }catch(error){
   stopVision();
   setVisionStatus(error.name==='NotAllowedError'?'Нет разрешения на камеру. Разреши доступ в настройках Safari.':'Не удалось запустить камеру: '+(error.message||'ошибка'));
