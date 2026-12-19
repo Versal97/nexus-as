@@ -23,6 +23,10 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(strategic["integration_gate"]["stage"], "typed_adapter_implemented")
         self.assertTrue(strategic["integration_gate"]["runtime_invocation_verified"])
         self.assertIn("dependency_plan_validation", strategic["integration_gate"]["adapter_ids"])
+        meta = next(item for item in result["faculties"] if item["id"] == "metacognition")
+        self.assertEqual(meta["integration_gate"]["stage"], "typed_adapter_implemented")
+        self.assertTrue(meta["integration_gate"]["runtime_invocation_verified"])
+        self.assertIn("meta_output_audit", meta["integration_gate"]["adapter_ids"])
 
     def test_faculties_reuse_existing_modules_without_claiming_independent_models(self):
         result = ai6_status()
@@ -138,6 +142,48 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(check["status"], "rejected")
         self.assertIn("цикл", check["error"])
         self.assertFalse(result["execution"]["external_actions"])
+
+    def test_meta_observer_adapter_audits_without_provider_calls(self):
+        body = AI6AssessmentIn(
+            task="Проверь качество ответа и необходимость дополнительной проверки.",
+            meta_reviews=[
+                {
+                    "provider": "local",
+                    "status": "completed",
+                    "answer": "Это короткий ответ без проверяемых источников.",
+                },
+                {"provider": "remote", "status": "failed", "answer": ""},
+            ],
+            review_stakes="high",
+        )
+        result = build_ai6_assessment(body)
+        check = next(item for item in result["checks"] if item["adapter_id"] == "meta_output_audit")
+        audit = check["result"]
+        self.assertEqual(check["module"], "omni_intelligence.observe_outputs")
+        self.assertEqual(audit["review_priority"], "high")
+        self.assertIn("provider_failures", audit["flags"])
+        self.assertIn("human_review_required_by_risk_level", audit["flags"])
+        self.assertEqual(audit["signals"][0]["source_verification"], "not_performed")
+        self.assertEqual(result["execution"]["provider_calls"], 0)
+        self.assertFalse(result["execution"]["external_actions"])
+        self.assertFalse(result["execution"]["memory_write"])
+
+    def test_meta_observer_adapter_rejects_unbounded_or_invalid_review_input(self):
+        from pydantic import ValidationError
+
+        with self.assertRaises(ValidationError):
+            AI6AssessmentIn(
+                task="Проверь ответ.",
+                meta_reviews=[{"provider": "local", "status": "unknown", "answer": "x"}],
+            )
+        with self.assertRaises(ValidationError):
+            AI6AssessmentIn(
+                task="Проверь ответ.",
+                meta_reviews=[
+                    {"provider": "local", "status": "completed", "answer": "x"}
+                    for _ in range(7)
+                ],
+            )
 
     def test_authenticated_api_routes_are_registered(self):
         paths = {route.path for route in router.routes}
