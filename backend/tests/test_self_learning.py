@@ -77,6 +77,62 @@ class SelfLearningTests(unittest.TestCase):
             learning.approve_proposal(proposal_id, body)
         self.assertEqual(raised.exception.status_code, 404)
 
+    def test_concurrent_approval_is_serialized_and_creates_one_memory(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        proposal_id = self.add_proposal()
+        body = learning.ProposalActionIn(session_id="session-a")
+        barrier = Barrier(2)
+
+        def approve():
+            barrier.wait()
+            try:
+                return learning.approve_proposal(proposal_id, body)["approved"]
+            except HTTPException as exc:
+                return exc.status_code
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(lambda _: approve(), range(2)))
+
+        self.assertEqual(results.count(True), 1)
+        self.assertEqual(results.count(404), 1)
+        with self.connect() as db:
+            status = db.execute(
+                "SELECT status FROM learning_proposals WHERE id = ?", (proposal_id,)
+            ).fetchone()["status"]
+            memories = db.execute(
+                "SELECT COUNT(*) FROM memories WHERE session_id = ?", ("session-a",)
+            ).fetchone()[0]
+        self.assertEqual(status, "approved")
+        self.assertEqual(memories, 1)
+
+    def test_concurrent_rejection_is_serialized(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        proposal_id = self.add_proposal()
+        body = learning.ProposalActionIn(session_id="session-a")
+        barrier = Barrier(2)
+
+        def reject():
+            barrier.wait()
+            try:
+                return learning.reject_proposal(proposal_id, body)["rejected"]
+            except HTTPException as exc:
+                return exc.status_code
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(lambda _: reject(), range(2)))
+
+        self.assertEqual(results.count(True), 1)
+        self.assertEqual(results.count(404), 1)
+        with self.connect() as db:
+            status = db.execute(
+                "SELECT status FROM learning_proposals WHERE id = ?", (proposal_id,)
+            ).fetchone()["status"]
+        self.assertEqual(status, "rejected")
+
     def test_reject_is_session_scoped(self):
         proposal_id = self.add_proposal()
         result = learning.reject_proposal(
