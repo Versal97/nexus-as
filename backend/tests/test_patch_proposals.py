@@ -98,6 +98,42 @@ class PatchProposalTests(unittest.TestCase):
         self.assertEqual(result["status"], "manual_ci_required")
         self.assertFalse(result["execution"])
 
+
+    def test_candidate_experiment_compares_source_without_execution(self):
+        baseline = "def value():\n    return 1\n"
+        candidate = "def value():\n    return 2\n\ndef added():\n    return True\n"
+        result = proposals.assess_patch_candidate("python", baseline, candidate)
+        self.assertEqual(result["status"], "eligible_for_review")
+        self.assertEqual(result["metrics_delta"]["functions"], 1)
+        self.assertFalse(result["execution"])
+        self.assertEqual(result["provider_calls"], 0)
+
+    def test_candidate_experiment_holds_dynamic_execution(self):
+        baseline = "value = 1\n"
+        candidate = "result = eval('1 + 1')\n"
+        result = proposals.assess_patch_candidate("python", baseline, candidate)
+        self.assertEqual(result["status"], "held")
+        self.assertFalse(result["checks"]["no_dynamic_code_execution_primitives"])
+        self.assertEqual(result["detected_forbidden_calls"], ["eval"])
+
+    def test_candidate_experiment_holds_high_risk_import(self):
+        result = proposals.assess_patch_candidate(
+            "python", "value = 1\n", "import subprocess\n"
+        )
+        self.assertEqual(result["status"], "held")
+        self.assertEqual(result["detected_high_risk_imports"], ["subprocess"])
+
+    def test_candidate_experiment_rejects_invalid_json_and_keeps_nonexecution(self):
+        result = proposals.assess_patch_candidate("json", '{"a": 1}', '{"a": }')
+        self.assertEqual(result["status"], "held")
+        self.assertFalse(result["checks"]["candidate_syntax_valid"])
+        self.assertFalse(result["execution"])
+
+    def test_candidate_experiment_requires_manual_ci_for_javascript(self):
+        result = proposals.assess_patch_candidate("javascript", "const a = 1;", "const a = 2;")
+        self.assertEqual(result["status"], "manual_ci_required")
+        self.assertFalse(result["execution"])
+
     def test_rejects_noop(self):
         with self.assertRaises(ValueError):
             proposals.validate_patch_input(self.make_body(proposed_source="value = 1\n"))
