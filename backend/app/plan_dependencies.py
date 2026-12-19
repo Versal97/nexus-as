@@ -55,15 +55,22 @@ def _normalize_calculation(value: object) -> dict:
 def normalize_plan_steps(raw_steps: object, capabilities: set[str], limit: int = 12) -> list[dict]:
     if not isinstance(raw_steps, list):
         raise ValueError("Поле steps должно быть массивом.")
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise ValueError("Лимит шагов должен быть положительным целым числом.")
+    if len(raw_steps) > limit:
+        raise ValueError(f"Количество шагов превышает безопасный предел ({limit}).")
 
     nodes = []
     raw_to_compact = {}
-    for raw_index, item in enumerate(raw_steps[:limit], start=1):
+    for raw_index, item in enumerate(raw_steps, start=1):
         if not isinstance(item, dict):
-            continue
-        description = str(item.get("description", "")).strip()[:500]
+            raise ValueError(f"Шаг {raw_index} должен быть объектом.")
+        raw_description = item.get("description", "")
+        if not isinstance(raw_description, str):
+            raise ValueError(f"Описание шага {raw_index} должно быть строкой.")
+        description = raw_description.strip()[:500]
         if not description:
-            continue
+            raise ValueError(f"Описание шага {raw_index} не может быть пустым.")
         compact_number = len(nodes) + 1
         raw_to_compact[raw_index] = compact_number
         requested_capability = item.get("capability")
