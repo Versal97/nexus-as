@@ -160,6 +160,37 @@ class MillionIdeaSkillLearningTests(unittest.TestCase):
         self.assertTrue(promoted["promoted"])
         self.assertIsNotNone(learning.get_active_learning_instruction("session-a"))
 
+    def test_concurrent_candidate_created_after_initial_check_is_rejected(self):
+        prepared = self.prepare_and_approve()
+
+        def competing_evaluation(_body):
+            # Simulate another request committing a candidate after this
+            # request's initial read but before its final write transaction.
+            with self.connect() as db:
+                db.execute(
+                    "INSERT INTO learning_versions "
+                    "(session_id, proposal_id, content, status, evaluation_json) "
+                    "VALUES (?, ?, ?, 'candidate', '{}')",
+                    ("session-a", prepared["proposal_id"], "existing candidate"),
+                )
+            return {"decision": "eligible_for_human_review"}
+
+        with patch.object(
+            idea_learning, "build_candidate_evaluation", side_effect=competing_evaluation
+        ):
+            with self.assertRaises(HTTPException) as raised:
+                idea_learning.evaluate_idea_skill(
+                    self.make_evaluation(proposal_id=prepared["proposal_id"])
+                )
+        self.assertEqual(raised.exception.status_code, 409)
+        with self.connect() as db:
+            candidates = db.execute(
+                "SELECT COUNT(*) FROM learning_versions "
+                "WHERE session_id = ? AND proposal_id = ? AND status = 'candidate'",
+                ("session-a", prepared["proposal_id"]),
+            ).fetchone()[0]
+        self.assertEqual(candidates, 1)
+
     def test_candidate_without_holdout_gain_is_rejected(self):
         prepared = self.prepare_and_approve()
         result = idea_learning.evaluate_idea_skill(
