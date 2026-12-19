@@ -14,6 +14,13 @@ from .formal_logic import LogicCheckIn, check_entailment
 from .reasoning_lab import CalculateIn, calculate
 from .plan_dependencies import normalize_plan_steps
 from .omni_intelligence import observe_outputs
+from .scientific_lab import (
+    ScenarioIn,
+    SimulationIn,
+    _error_metrics,
+    _evaluate_outputs,
+    _sensitivity,
+)
 
 MAX_TASK_CHARS = 8000
 
@@ -123,11 +130,11 @@ def _faculty_status(faculty: dict) -> dict:
         ],
         "purpose": faculty["purpose"],
         "integration_gate": {
-            "stage": "typed_adapter_implemented" if faculty["id"] in {"neural_reasoning", "strategic", "metacognition"} else "inventory_only",
+            "stage": "typed_adapter_implemented" if faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science"} else "inventory_only",
             "module_files_found": bool(available_modules),
             "all_referenced_modules_found": len(available_modules) == len(faculty["modules"]),
-            "runtime_invocation_verified": faculty["id"] in {"neural_reasoning", "strategic", "metacognition"},
-            "adapter_ids": (["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else ["dependency_plan_validation"] if faculty["id"] == "strategic" else ["meta_output_audit"] if faculty["id"] == "metacognition" else []),
+            "runtime_invocation_verified": faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science"},
+            "adapter_ids": (["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else ["dependency_plan_validation"] if faculty["id"] == "strategic" else ["meta_output_audit"] if faculty["id"] == "metacognition" else ["scientific_scenario_model"] if faculty["id"] == "science" else []),
             "promotion_requirements": [
                 "typed_adapter_contract",
                 "isolated_contract_tests",
@@ -154,7 +161,7 @@ def ai6_status() -> dict:
         "faculties": faculties,
         "rollout_gates": [
             {"stage": 0, "name": "inventory", "status": "active", "exit_criteria": "Existing modules and domain maturity are reported without claiming runtime integration."},
-            {"stage": 1, "name": "typed_adapters", "status": "not_started", "implementation_status": "in_progress", "implemented": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit"], "exit_criteria": "Each selected faculty has a narrow typed adapter to its existing module; no duplicate subsystem is created."},
+            {"stage": 1, "name": "typed_adapters", "status": "not_started", "implementation_status": "in_progress", "implemented": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model"], "exit_criteria": "Each selected faculty has a narrow typed adapter to its existing module; no duplicate subsystem is created."},
             {"stage": 2, "name": "isolated_validation", "status": "not_started", "exit_criteria": "Contract, regression, safety, and quality tests pass in an isolated candidate environment."},
             {"stage": 3, "name": "controlled_activation", "status": "not_started", "exit_criteria": "Only reviewed adapters are activated; production changes remain separately authorized and reversible."},
         ],
@@ -244,6 +251,14 @@ class AI6MetaReviewItem(BaseModel):
     answer: str = Field(default="", max_length=12000)
 
 
+class AI6ScientificModelIn(BaseModel):
+    variables: dict[str, float] = Field(min_length=1, max_length=30)
+    outputs: dict[str, str] = Field(min_length=1, max_length=12)
+    scenarios: list[ScenarioIn] = Field(default_factory=list, max_length=10)
+    sensitivity_pct: float = Field(default=0.1, gt=0, le=0.5)
+    actuals: dict[str, float] = Field(default_factory=dict, max_length=12)
+
+
 class AI6AssessmentIn(AI6PlanIn):
     """Typed request for deterministic checks delegated to existing reasoning modules."""
 
@@ -252,11 +267,12 @@ class AI6AssessmentIn(AI6PlanIn):
     dependency_steps: list[dict] | None = Field(default=None, max_length=12)
     meta_reviews: list[AI6MetaReviewItem] | None = Field(default=None, max_length=6)
     review_stakes: Literal["low", "normal", "high", "critical"] = "normal"
+    scientific_model: AI6ScientificModelIn | None = None
 
 
 def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
     """Invoke existing bounded math/logic engines through typed, side-effect-free adapters."""
-    if body.calculations is None and body.logic is None and body.dependency_steps is None and body.meta_reviews is None:
+    if body.calculations is None and body.logic is None and body.dependency_steps is None and body.meta_reviews is None and body.scientific_model is None:
         raise ValueError("at_least_one_reasoning_check_required")
 
     checks = []
@@ -319,6 +335,51 @@ def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
             "status": "completed",
             "result": result,
         })
+
+    if body.scientific_model is not None:
+        try:
+            model = SimulationIn(**body.scientific_model.model_dump())
+            baseline = _evaluate_outputs(model.outputs, model.variables)
+        except (ValueError, ArithmeticError, OverflowError, TypeError) as exc:
+            checks.append({
+                "adapter_id": "scientific_scenario_model",
+                "module": "scientific_lab._evaluate_outputs",
+                "status": "rejected",
+                "error": str(exc)[:300],
+            })
+        else:
+            scenarios = []
+            for scenario in model.scenarios:
+                values = dict(model.variables)
+                values.update(scenario.overrides)
+                try:
+                    predictions = _evaluate_outputs(model.outputs, values)
+                    scenarios.append({
+                        "name": scenario.name,
+                        "status": "calculated",
+                        "predictions": predictions,
+                    })
+                except (ValueError, ArithmeticError, OverflowError, TypeError) as exc:
+                    scenarios.append({
+                        "name": scenario.name,
+                        "status": "rejected",
+                        "error": str(exc)[:200],
+                    })
+            checks.append({
+                "adapter_id": "scientific_scenario_model",
+                "module": "scientific_lab._evaluate_outputs",
+                "status": "completed",
+                "result": {
+                    "baseline": baseline,
+                    "scenarios": scenarios,
+                    "sensitivity": _sensitivity(
+                        model.outputs, model.variables, baseline, model.sensitivity_pct
+                    ),
+                    "fit_metrics": _error_metrics(baseline, model.actuals),
+                    "deterministic": True,
+                    "persisted": False,
+                },
+            })
 
     return {
         "engine": "VERSAL AI 6 REASONING ASSESSMENT",

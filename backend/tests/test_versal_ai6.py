@@ -27,6 +27,10 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(meta["integration_gate"]["stage"], "typed_adapter_implemented")
         self.assertTrue(meta["integration_gate"]["runtime_invocation_verified"])
         self.assertIn("meta_output_audit", meta["integration_gate"]["adapter_ids"])
+        science = next(item for item in result["faculties"] if item["id"] == "science")
+        self.assertEqual(science["integration_gate"]["stage"], "typed_adapter_implemented")
+        self.assertTrue(science["integration_gate"]["runtime_invocation_verified"])
+        self.assertIn("scientific_scenario_model", science["integration_gate"]["adapter_ids"])
 
     def test_faculties_reuse_existing_modules_without_claiming_independent_models(self):
         result = ai6_status()
@@ -184,6 +188,44 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
                     for _ in range(7)
                 ],
             )
+
+    def test_scientific_adapter_runs_reproducible_scenarios_without_persistence(self):
+        body = AI6AssessmentIn(
+            task="Смоделируй выручку и сравни сценарий роста цены.",
+            scientific_model={
+                "variables": {"price": 10, "units": 5},
+                "outputs": {"revenue": "price * units"},
+                "scenarios": [{"name": "price_up", "overrides": {"price": 12}}],
+                "actuals": {"revenue": 48},
+            },
+        )
+        result = build_ai6_assessment(body)
+        check = next(item for item in result["checks"] if item["adapter_id"] == "scientific_scenario_model")
+        self.assertEqual(check["status"], "completed")
+        model = check["result"]
+        self.assertEqual(model["baseline"]["revenue"], 50)
+        self.assertEqual(model["scenarios"][0]["predictions"]["revenue"], 60)
+        self.assertEqual(model["fit_metrics"]["mae"], 2)
+        self.assertTrue(model["deterministic"])
+        self.assertFalse(model["persisted"])
+        self.assertEqual(result["execution"]["provider_calls"], 0)
+        self.assertFalse(result["execution"]["external_actions"])
+        self.assertFalse(result["execution"]["memory_write"])
+
+    def test_scientific_adapter_rejects_unsafe_formula_without_execution(self):
+        body = AI6AssessmentIn(
+            task="Проверь безопасность формулы.",
+            scientific_model={
+                "variables": {"x": 1},
+                "outputs": {"bad": "__import__('os')"},
+            },
+        )
+        result = build_ai6_assessment(body)
+        check = next(item for item in result["checks"] if item["adapter_id"] == "scientific_scenario_model")
+        self.assertEqual(check["status"], "rejected")
+        self.assertEqual(check["module"], "scientific_lab._evaluate_outputs")
+        self.assertFalse(result["execution"]["code_execution"])
+        self.assertFalse(result["execution"]["external_actions"])
 
     def test_authenticated_api_routes_are_registered(self):
         paths = {route.path for route in router.routes}
