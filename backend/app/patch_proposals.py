@@ -211,6 +211,7 @@ def create_patch_proposal(body: PatchProposalIn):
         "files_modified": False,
         "code_executed": False,
         "approval_required": True,
+        "validation_status": "unvalidated",
     }
 
 @router.get("/patch-proposals", dependencies=[Depends(auth)])
@@ -222,7 +223,7 @@ def list_patch_proposals(
         if status:
             rows = db.execute(
                 "SELECT id, file_path, language, base_sha256, proposed_sha256, rationale, status, "
-                "review_note, created_at, reviewed_at FROM code_patch_proposals "
+                "review_note, validation_status, validation_report, created_at, reviewed_at FROM code_patch_proposals "
                 "WHERE session_id = ? AND status = ? ORDER BY created_at DESC LIMIT 50",
                 (session_id, status),
             ).fetchall()
@@ -243,7 +244,7 @@ def get_patch_proposal(
     with connect() as db:
         row = db.execute(
             "SELECT id, file_path, language, base_sha256, proposed_sha256, diff_text, "
-            "rationale, status, review_note, created_at, reviewed_at "
+            "rationale, status, review_note, validation_status, validation_report, created_at, reviewed_at "
             "FROM code_patch_proposals WHERE id = ? AND session_id = ?",
             (proposal_id, session_id),
         ).fetchone()
@@ -260,13 +261,15 @@ def decide_patch_proposal(proposal_id: str, body: PatchDecisionIn):
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute(
-            "SELECT status FROM code_patch_proposals WHERE id = ? AND session_id = ?",
+            "SELECT status, validation_status FROM code_patch_proposals WHERE id = ? AND session_id = ?",
             (proposal_id, body.session_id),
         ).fetchone()
         if not row:
             raise HTTPException(404, "Заявка не найдена.")
         if row["status"] != "pending":
             raise HTTPException(409, "Решение по этой заявке уже принято.")
+        if body.decision == "approve" and row["validation_status"] != "passed":
+            raise HTTPException(409, "Нельзя одобрить патч без успешной статической проверки.")
         db.execute(
             "UPDATE code_patch_proposals SET status = ?, review_note = ?, "
             "reviewed_at = CURRENT_TIMESTAMP WHERE id = ? AND session_id = ? AND status = 'pending'",
