@@ -5,6 +5,7 @@ reuses the 25-domain registry and existing application modules; it does not
 instantiate duplicate models, execute tools, call providers, or mutate memory.
 """
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -12,6 +13,7 @@ from .cognitive_architecture import CORES, architecture_status, coordinate_task
 from .formal_logic import LogicCheckIn, check_entailment
 from .reasoning_lab import CalculateIn, calculate
 from .plan_dependencies import normalize_plan_steps
+from .omni_intelligence import observe_outputs
 
 MAX_TASK_CHARS = 8000
 
@@ -121,11 +123,11 @@ def _faculty_status(faculty: dict) -> dict:
         ],
         "purpose": faculty["purpose"],
         "integration_gate": {
-            "stage": "typed_adapter_implemented" if faculty["id"] in {"neural_reasoning", "strategic"} else "inventory_only",
+            "stage": "typed_adapter_implemented" if faculty["id"] in {"neural_reasoning", "strategic", "metacognition"} else "inventory_only",
             "module_files_found": bool(available_modules),
             "all_referenced_modules_found": len(available_modules) == len(faculty["modules"]),
             "runtime_invocation_verified": faculty["id"] in {"neural_reasoning", "strategic"},
-            "adapter_ids": (["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else ["dependency_plan_validation"] if faculty["id"] == "strategic" else []),
+            "adapter_ids": (["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else ["dependency_plan_validation"] if faculty["id"] == "strategic" else ["meta_output_audit"] if faculty["id"] == "metacognition" else []),
             "promotion_requirements": [
                 "typed_adapter_contract",
                 "isolated_contract_tests",
@@ -152,7 +154,7 @@ def ai6_status() -> dict:
         "faculties": faculties,
         "rollout_gates": [
             {"stage": 0, "name": "inventory", "status": "active", "exit_criteria": "Existing modules and domain maturity are reported without claiming runtime integration."},
-            {"stage": 1, "name": "typed_adapters", "status": "not_started", "implementation_status": "in_progress", "implemented": ["deterministic_reasoning", "dependency_plan_validation"], "exit_criteria": "Each selected faculty has a narrow typed adapter to its existing module; no duplicate subsystem is created."},
+            {"stage": 1, "name": "typed_adapters", "status": "not_started", "implementation_status": "in_progress", "implemented": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit"], "exit_criteria": "Each selected faculty has a narrow typed adapter to its existing module; no duplicate subsystem is created."},
             {"stage": 2, "name": "isolated_validation", "status": "not_started", "exit_criteria": "Contract, regression, safety, and quality tests pass in an isolated candidate environment."},
             {"stage": 3, "name": "controlled_activation", "status": "not_started", "exit_criteria": "Only reviewed adapters are activated; production changes remain separately authorized and reversible."},
         ],
@@ -236,17 +238,25 @@ def build_ai6_plan(task: str) -> dict:
 
 
 
+class AI6MetaReviewItem(BaseModel):
+    provider: str = Field(default="unknown", min_length=1, max_length=64)
+    status: Literal["completed", "failed", "error", "not_configured"]
+    answer: str = Field(default="", max_length=12000)
+
+
 class AI6AssessmentIn(AI6PlanIn):
     """Typed request for deterministic checks delegated to existing reasoning modules."""
 
     calculations: CalculateIn | None = None
     logic: LogicCheckIn | None = None
     dependency_steps: list[dict] | None = Field(default=None, max_length=12)
+    meta_reviews: list[AI6MetaReviewItem] | None = Field(default=None, max_length=6)
+    review_stakes: Literal["low", "normal", "high", "critical"] = "normal"
 
 
 def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
     """Invoke existing bounded math/logic engines through typed, side-effect-free adapters."""
-    if body.calculations is None and body.logic is None and body.dependency_steps is None:
+    if body.calculations is None and body.logic is None and body.dependency_steps is None and body.meta_reviews is None:
         raise ValueError("at_least_one_reasoning_check_required")
 
     checks = []
@@ -297,6 +307,18 @@ def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
                 "status": "completed",
                 "result": {"steps": result, "step_count": len(result)},
             })
+
+    if body.meta_reviews is not None:
+        result = observe_outputs(
+            [item.model_dump() for item in body.meta_reviews],
+            body.review_stakes,
+        )
+        checks.append({
+            "adapter_id": "meta_output_audit",
+            "module": "omni_intelligence.observe_outputs",
+            "status": "completed",
+            "result": result,
+        })
 
     return {
         "engine": "VERSAL AI 6 REASONING ASSESSMENT",
