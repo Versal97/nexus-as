@@ -1265,6 +1265,8 @@ def save_designed_voice(body: VoiceDesignSaveIn, principal: dict = Depends(auth)
         if preview["used"]:
             raise HTTPException(409, "Этот вариант голоса уже сохранён")
         generated_voice_id = preview["generated_voice_id"]
+        if str(generated_voice_id).startswith("minimax:"):
+            raise HTTPException(400, "Предпросмотр создан MiniMax; сохрани его через MiniMax endpoint")
         voice_description = preview["voice_description"]
 
     voice = _elevenlabs_request("/v1/text-to-voice", {
