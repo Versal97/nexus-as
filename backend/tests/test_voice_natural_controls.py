@@ -16,11 +16,9 @@ class NaturalVoiceControlsTests(unittest.TestCase):
 
     def test_voice_settings_can_be_saved_and_reset_from_the_ui(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         self.assertIn("voiceSaveSettingsButton", app)
         self.assertIn("voiceResetSettingsButton", app)
-        self.assertIn('id="voiceSaveSettingsButton"', page)
-        self.assertIn('id="voiceResetSettingsButton"', page)
+        self.assertIn("insertAdjacentElement('afterend',actions)", app)
 
     def test_frontend_cache_versions_are_updated(self):
         page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
