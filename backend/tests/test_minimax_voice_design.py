@@ -33,7 +33,7 @@ class MiniMaxVoiceDesignTests(unittest.TestCase):
         self.assertIn('"minimax:" + custom_voice_id', design)
         self.assertIn('parsed.scheme != "https"', design)
         self.assertIn('parsed.hostname.endswith(".fal.media")', design)
-        self.assertIn("require_cloud_tts_disabled()", design)
+        self.assertIn('require_cloud_tts_disabled("minimax")', design)
 
     def test_saving_requires_owned_unexpired_unused_minimax_preview(self):
         source = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
