@@ -47,6 +47,53 @@ class FailureRecoveryContextTests(unittest.TestCase):
         self.assertEqual(context["completed_step_numbers_do_not_repeat"], [])
         self.assertEqual(context["failed_or_blocked_steps"], [])
 
+    def test_unrecorded_unsupported_step_is_added_as_blocked_recovery_evidence(self):
+        context = build_recovery_context(
+            "Создать изображение",
+            {"steps": [
+                {"number": 1, "capability": "images", "description": "Создать изображение"},
+                {"number": 2, "capability": "research", "description": "Проверить результат"},
+            ]},
+            [],
+        )
+        self.assertEqual(
+            context["failed_or_blocked_steps"],
+            [{
+                "step_number": 1,
+                "capability": "images",
+                "status": "blocked",
+                "result": "Этот модуль пока не подключён к исполнителю.",
+            }],
+        )
+
+    def test_confirmation_gate_and_dependent_steps_are_recoverable(self):
+        context = build_recovery_context(
+            "Опубликовать приложение",
+            {"steps": [
+                {"number": 1, "capability": "research", "requires_confirmation": True},
+                {"number": 2, "capability": "coding", "depends_on": [1]},
+                {"number": 3, "capability": "conversation"},
+            ]},
+            [],
+        )
+        self.assertEqual(
+            [item["step_number"] for item in context["failed_or_blocked_steps"]],
+            [1, 2],
+        )
+        self.assertEqual(
+            [item["status"] for item in context["failed_or_blocked_steps"]],
+            ["blocked", "blocked"],
+        )
+
+    def test_completed_unrecorded_step_is_not_marked_blocked(self):
+        context = build_recovery_context(
+            "Задача",
+            {"steps": [{"number": 1, "capability": "images"}]},
+            [{"step_number": 1, "capability": "images", "status": "completed", "result": "done"}],
+        )
+        self.assertEqual(context["completed_step_numbers_do_not_repeat"], [1])
+        self.assertEqual(context["failed_or_blocked_steps"], [])
+
     def test_failure_evidence_is_bounded(self):
         context = build_recovery_context(
             "Задача",
