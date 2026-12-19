@@ -154,6 +154,7 @@ MAX_PATCH_AST_DEPTH = 100
 # Conservative growth budgets for machine-proposed changes. Exceeding any budget
 # holds the proposal for a smaller, separately reviewed patch.
 MAX_PATCH_ADDED_LINES = 200
+MAX_PATCH_CHANGED_LINES = 200
 MAX_PATCH_ADDED_AST_NODES = 1500
 MAX_PATCH_ADDED_FUNCTIONS = 25
 MAX_PATCH_ADDED_CLASSES = 10
@@ -260,9 +261,18 @@ def assess_patch_candidate(language: str, original_source: str, proposed_source:
     deltas = {key: candidate.get(key, 0) - baseline.get(key, 0)
               for key in ("lines", "ast_nodes", "functions", "classes")
               if isinstance(candidate.get(key, 0), int) and isinstance(baseline.get(key, 0), int)}
+    change_diff = difflib.unified_diff(
+        original_source.splitlines(), proposed_source.splitlines(), lineterm=""
+    )
+    deltas["changed_lines"] = sum(
+        1 for line in change_diff
+        if (line.startswith("+") and not line.startswith("+++"))
+        or (line.startswith("-") and not line.startswith("---"))
+    )
     budget_violations = []
     budget_limits = {
         "lines": MAX_PATCH_ADDED_LINES,
+        "changed_lines": MAX_PATCH_CHANGED_LINES,
         "ast_nodes": MAX_PATCH_ADDED_AST_NODES,
         "functions": MAX_PATCH_ADDED_FUNCTIONS,
         "classes": MAX_PATCH_ADDED_CLASSES,
