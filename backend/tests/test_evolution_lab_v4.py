@@ -159,9 +159,14 @@ class EvolutionLabV4Tests(unittest.TestCase):
             review = legacy_db.execute(
                 "SELECT owner_id FROM evolution_lab_reviews WHERE id='old-review'"
             ).fetchone()
+            user_evidence = engine.list_experiment_evidence(
+                {"type": "user", "user_id": "account-a"}
+            )
+            service_evidence = engine.list_experiment_evidence({"type": "service"})
         self.assertEqual(row["owner_id"], "legacy")
         self.assertEqual(review["owner_id"], "legacy")
-        self.assertEqual(engine.list_experiment_evidence({"type": "user", "user_id": "account-a"}), [])
+        self.assertEqual(user_evidence, [])
+        self.assertEqual([item["name"] for item in service_evidence], ["Legacy"])
         legacy_db.close()
 
     def test_missing_model_returns_503(self):
