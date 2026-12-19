@@ -1,6 +1,6 @@
 """VERSAL HyperMemory v1: explainable, session-scoped memory retrieval."""
 from __future__ import annotations
-import json, re, uuid
+import json, math, re, uuid
 from datetime import datetime, timezone
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -61,7 +61,7 @@ def _decode(row):
     item["importance"] = max(1, min(5, importance))
     try:
         confidence = float(item.get("confidence", 0.0))
-        if not __import__("math").isfinite(confidence):
+        if not math.isfinite(confidence):
             confidence = 0.0
     except (TypeError, ValueError, OverflowError):
         confidence = 0.0
