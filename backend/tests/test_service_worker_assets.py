@@ -34,9 +34,9 @@ class _AssetParser(HTMLParser):
 class ServiceWorkerAssetTests(unittest.TestCase):
     def test_every_precache_entry_exists(self):
         source = (WEB / "sw.js").read_text(encoding="utf-8")
-        match = re.search(r"const\\s+FILES\\s*=\\s*\\[(.*?)\\];", source, re.S)
+        match = re.search(r"const\s+FILES\s*=\s*\[(.*?)\];", source, re.S)
         self.assertIsNotNone(match, "Service worker FILES array was not found")
-        entries = re.findall(r"['\\"]([^'\\"]+)['\\"]", match.group(1))
+        entries = re.findall(r"""['"]([^'"]+)['"]""", match.group(1))
         missing = [
             entry for entry in entries
             if (path := _local_asset_path(entry)) is not None and not path.exists()
