@@ -706,6 +706,18 @@ async function startVoiceCapture(){
  voiceMic?.classList.add('listening');
  setVoiceStatus(voiceVisionStream?'Слушаю… Камера передаёт кадры нейросети.':'Слушаю… Голос активен, камера не подключена.');
 }
+function splitVersalLongSpeechToken(token,maxLength){
+ const segmenter=typeof Intl!=='undefined'&&typeof Intl.Segmenter==='function'
+  ?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
+ const units=segmenter?[...segmenter.segment(token)].map(item=>item.segment):Array.from(token);
+ const pieces=[];let current='';
+ for(const unit of units){
+  if(current&&current.length+unit.length>maxLength){pieces.push(current);current='';}
+  current+=unit;
+ }
+ if(current)pieces.push(current);
+ return pieces;
+}
 function splitVersalSpeechText(text,maxLength=220){
  const normalized=String(text||'').replace(/\s+/g,' ').trim();
  if(!normalized)return [];
@@ -723,7 +735,7 @@ function splitVersalSpeechText(text,maxLength=220){
   for(const word of clean.split(/\s+/)){
    if(word.length>maxLength){
     if(piece){chunks.push(piece);piece='';}
-    for(let offset=0;offset<word.length;offset+=maxLength)chunks.push(word.slice(offset,offset+maxLength));
+    chunks.push(...splitVersalLongSpeechToken(word,maxLength));
    }else if(piece&&piece.length+1+word.length>maxLength){chunks.push(piece);piece=word;}
    else piece=piece?piece+' '+word:word;
   }
