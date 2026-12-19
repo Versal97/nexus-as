@@ -1413,6 +1413,13 @@ def save_minimax_voice(body: VoiceDesignSaveIn, principal: dict = Depends(auth))
                 raise HTTPException(400, "Предпросмотр не относится к MiniMax Voice Design")
             custom_voice_id = stored_id[len("minimax:"):]
             voice_description = str(preview["voice_description"])
+            claim = db.execute(
+                "UPDATE versal_voice_design_previews SET used = 1 "
+                "WHERE id = ? AND user_id = ? AND used = 0 AND created_at >= ?",
+                (body.preview_id, owner_id, now - 86400),
+            )
+            if claim.rowcount != 1:
+                raise HTTPException(409, "Этот предпросмотр уже сохранён или срок его действия истёк")
             created_at = now
             db.execute(
                 "INSERT INTO versal_voice_profiles "
@@ -1422,10 +1429,6 @@ def save_minimax_voice(body: VoiceDesignSaveIn, principal: dict = Depends(auth))
                 (profile_id, owner_id, body.voice_name.strip(), voice_description,
                  "coral", "Оригинальный голос создан через MiniMax Voice Design",
                  created_at, custom_voice_id),
-            )
-            db.execute(
-                "UPDATE versal_voice_design_previews SET used = 1 WHERE id = ? AND user_id = ?",
-                (body.preview_id, owner_id),
             )
     except HTTPException:
         raise
