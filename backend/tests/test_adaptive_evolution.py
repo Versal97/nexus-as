@@ -3,6 +3,8 @@ import os
 import sqlite3
 import tempfile
 import unittest
+
+from fastapi import HTTPException
 from unittest.mock import patch
 
 from backend.app import evolution_lab as lab
