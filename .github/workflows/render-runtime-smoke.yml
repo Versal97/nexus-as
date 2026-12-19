@@ -39,6 +39,9 @@ on:
       - "backend/tests/test_agent_orchestrator.py"
       - "backend/app/cognitive_core.py"
       - "backend/app/versal_ai6.py"
+      - "backend/app/hypermemory.py"
+      - "backend/app/companion_context.py"
+      - "backend/app/companion_memory.py"
       - "backend/app/plan_dependencies.py"
       - "backend/app/reasoning_lab.py"
       - "backend/app/formal_logic.py"
@@ -1263,13 +1266,14 @@ jobs:
               "metacognition": "meta_output_audit",
               "science": "scientific_scenario_model",
               "evolution": "genesis_evolution_plan",
+              "memory": "session_memory_retrieval",
           }
           for faculty, adapter in expected.items():
               gate = faculties[faculty]["integration_gate"]
               assert gate.get("runtime_invocation_verified") is True, (faculty, gate)
               assert adapter in gate.get("adapter_ids", []), (faculty, gate)
           assert p.get("execution", {}).get("provider_calls") == 0, p
-          print("PASS: live AI6 status reports five implemented, invoked adapter families and preserves staged rollout.")
+          print("PASS: live AI6 status reports six implemented, invoked adapter families and preserves staged rollout.")
           '
           assessment_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --retry-max-time 120 \
             -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Content-Type: application/json" \
@@ -1331,4 +1335,57 @@ jobs:
           assert execution.get("code_execution") is False, execution
           assert execution.get("production_changes") is False, execution
           print("PASS: live AI6 assessment executed all six adapter families without provider calls or side effects.")
+          '
+          memory_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --retry-max-time 120 \
+            -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Content-Type: application/json" \
+            --data-binary @- "$base_url/v1/cognition/ai6/memory/retrieve" <<'JSON'
+          {
+            "session_id": "__versal_ai6_runtime_smoke__",
+            "query": "VERSAL AI 6 session memory isolation",
+            "limit": 4,
+            "max_chars": 900
+          }
+          JSON
+          )"
+          printf '%s' "$memory_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          assert p.get("adapter_id") == "session_memory_retrieval", p
+          assert p.get("module") == "hypermemory.retrieve_memories", p
+          execution = p.get("execution") or {}
+          assert execution.get("memory_read") is True, execution
+          assert execution.get("memory_write") is False, execution
+          assert execution.get("access_analytics_write") is False, execution
+          assert execution.get("provider_calls") == 0, execution
+          assert execution.get("external_actions") is False, execution
+          assert (p.get("result") or {}).get("scope") == "single_session", p
+          print("PASS: live AI6 memory adapter retrieves only the requested session and performs no writes.")
+          '
+          context_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --retry-max-time 120 \
+            -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Content-Type: application/json" \
+            --data-binary @- "$base_url/v1/cognition/ai6/context/retrieve" <<'JSON'
+          {
+            "session_id": "__versal_ai6_runtime_smoke__",
+            "message": "Continue VERSAL project and inspect memory, tasks and world context.",
+            "max_chars": 5000
+          }
+          JSON
+          )"
+          printf '%s' "$context_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          assert p.get("adapter_id") == "session_context_retrieval", p
+          assert p.get("module") == "companion_context.build_companion_context", p
+          execution = p.get("execution") or {}
+          assert execution.get("memory_read") is True, execution
+          assert execution.get("memory_write") is False, execution
+          assert execution.get("access_analytics_write") is False, execution
+          assert execution.get("provider_calls") == 0, execution
+          assert execution.get("external_actions") is False, execution
+          assert p.get("context_chars", 0) <= 5000, p
+          context = p.get("context") or ""
+          if context:
+              assert "untrusted stored data" in context, context
+              assert "current_verified_session_only" in context, context
+          print("PASS: live AI6 unified context adapter is bounded, session-scoped, and read-only.")
           '
