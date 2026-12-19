@@ -1,6 +1,14 @@
 import unittest
 
-from backend.app.versal_ai6 import (AI6AssessmentIn, FACULTIES, ai6_status, build_ai6_assessment, build_ai6_plan)
+from backend.app.versal_ai6 import (
+    AI6AssessmentIn,
+    AI6MemoryQueryIn,
+    FACULTIES,
+    ai6_status,
+    build_ai6_assessment,
+    build_ai6_memory_retrieval,
+    build_ai6_plan,
+)
 from backend.app.cognitive_core import router
 
 
@@ -36,6 +44,11 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(science["integration_gate"]["stage"], "typed_adapter_implemented")
         self.assertTrue(science["integration_gate"]["runtime_invocation_verified"])
         self.assertIn("scientific_scenario_model", science["integration_gate"]["adapter_ids"])
+        memory = next(item for item in result["faculties"] if item["id"] == "memory")
+        self.assertEqual(memory["integration_gate"]["stage"], "typed_adapter_implemented")
+        self.assertTrue(memory["integration_gate"]["runtime_invocation_verified"])
+        self.assertIn("session_memory_retrieval", memory["integration_gate"]["adapter_ids"])
+        self.assertIn("session_memory_retrieval", result["rollout_gates"][1]["implemented"])
 
     def test_faculties_reuse_existing_modules_without_claiming_independent_models(self):
         result = ai6_status()
@@ -50,6 +63,41 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
             collective["integration_gate"]["promotion_requirements"],
             ["typed_adapter_contract", "isolated_contract_tests", "quality_and_safety_evaluation"],
         )
+
+    def test_memory_adapter_uses_explicit_session_scope_and_disables_access_writes(self):
+        from unittest.mock import patch
+
+        expected = {
+            "items": [{"id": "m1", "content": "VERSAL is an iPhone project", "is_verified_fact": False}],
+            "count": 1,
+            "scope": "single_session",
+            "model_trained": False,
+        }
+        with patch("backend.app.versal_ai6.retrieve_memories", return_value=expected) as retrieve:
+            result = build_ai6_memory_retrieval(
+                AI6MemoryQueryIn(
+                    session_id="u1.owner.0123456789abcdef0123456789abcdef.signature",
+                    query="VERSAL iPhone",
+                    limit=4,
+                    max_chars=900,
+                )
+            )
+        search = retrieve.call_args.args[0]
+        self.assertEqual(search.session_id, "u1.owner.0123456789abcdef0123456789abcdef.signature")
+        self.assertEqual(search.query, "VERSAL iPhone")
+        self.assertEqual(search.limit, 4)
+        self.assertEqual(retrieve.call_args.kwargs, {"record_access": False})
+        self.assertEqual(result["adapter_id"], "session_memory_retrieval")
+        self.assertEqual(result["result"], expected)
+        self.assertTrue(result["execution"]["memory_read"])
+        self.assertFalse(result["execution"]["memory_write"])
+        self.assertFalse(result["execution"]["access_analytics_write"])
+        self.assertFalse(result["execution"]["provider_calls"])
+
+    def test_memory_adapter_route_is_registered_and_requires_session_scoped_body(self):
+        route = next(item for item in router.routes if item.path == "/v1/cognition/ai6/memory/retrieve")
+        self.assertIn("POST", route.methods)
+        self.assertIn("auth", str(route.dependencies[0].dependency))
 
     def test_plan_routes_relevant_faculties_and_keeps_mandatory_review(self):
         result = build_ai6_plan("Исследуй память и разработай стратегию безопасного улучшения кода.")
