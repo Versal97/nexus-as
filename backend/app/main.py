@@ -91,6 +91,7 @@ from .unified_core import router as unified_core_router, build_unified_core_guid
 from .companion_context import build_companion_context
 from .companion_persona import build_companion_persona_guidance
 from .self_awareness_benchmark import router as self_awareness_router
+from .versal_ai6 import router as ai6_router
 
 logger = logging.getLogger(__name__)
 
@@ -237,6 +238,7 @@ app.include_router(formal_logic_router)
 app.include_router(engineering_workbench_router)
 app.include_router(scientific_lab_router)
 app.include_router(project_workspaces_router)
+app.include_router(ai6_router)
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
