@@ -46,8 +46,18 @@ class LocalVoiceDesignContractTests(unittest.TestCase):
         self.assertIn("setInterval(analyzeVoiceVisionFrame,20000)", app)
         self.assertIn("if(!voiceVisionAuto?.checked)return false", app)
         self.assertIn("Date.now()-voiceVisionLastAt<5*60*1000", app)
-        self.assertIn("app.js?v=159", page)
-        self.assertIn("nexus-pwa-v221", worker)
+        self.assertIn("app.js?v=160", page)
+        self.assertIn("nexus-pwa-v222", worker)
+
+    def test_versal_voice_kernel_exposes_safe_settings_and_speech_controls(self):
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("getAvailableDeviceVoices:listVersalDeviceVoices", app)
+        self.assertIn("setSettings:setVersalVoiceKernelSettings", app)
+        self.assertIn("speak:text=>speakAnswer(String(text||''),false)", app)
+        self.assertIn("stopSpeech:stopVersalSpeech", app)
+        self.assertIn("access_chatgpt_internal_voice:false", app)
+        self.assertIn("access_private_provider_keys:false", app)
+        self.assertIn("speak_when_user_enabled:true", app)
 
     def test_camera_is_not_started_automatically_without_opt_in(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
