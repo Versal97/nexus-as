@@ -228,153 +228,156 @@ def execute_plan(body: ExecutePlanIn):
     if claim_token is None:
         raise HTTPException(409, "Выполнение этой задачи уже запущено или занято другим запросом.")
     try:
-        plan = json.loads(row["plan_json"])
-    except (TypeError, ValueError) as exc:
-        release_task_execution_claim(body.task_id, body.session_id, claim_token)
-        raise HTTPException(500, "Сохранённый план повреждён.") from exc
-    steps = plan.get("steps", []) if isinstance(plan, dict) else []
-    ready, results = select_executable_steps(steps)
-    if not ready:
-        release_task_execution_claim(body.task_id, body.session_id, claim_token)
-        return {
-            "task_id": body.task_id, "status": "partially_blocked",
-            "executed": 0, "results": results,
-            "verification": summarize_verification(results),
-            "message": "В плане нет шагов, которые можно выполнить без дополнительного подключения или подтверждения.",
-        }
-
-    coding_steps = [step for step in ready if step.get("capability") == "coding"]
-
-    with connect() as db:
-        previous_runs = db.execute(
-            "SELECT id, step_number, status FROM agent_step_runs "
-            "WHERE task_id = ? AND session_id = ? AND status = 'completed' "
-            "ORDER BY created_at",
-            (body.task_id, body.session_id),
-        ).fetchall()
-    completed_records = completed_step_records([dict(item) for item in previous_runs])
-
-    project = None
-    if not renew_task_execution_claim(body.task_id, body.session_id, claim_token):
-        release_task_execution_claim(body.task_id, body.session_id, claim_token)
-        raise HTTPException(409, "Срок блокировки задачи истёк; выполнение остановлено для защиты от дублирования.")
-    if coding_steps_requiring_execution(coding_steps, completed_records):
-        project = create_project(ProjectCreate(
-            session_id=body.session_id,
-            title=("VERSAL task: " + str(plan.get("title") or row["task"]))[:120],
-            description="Автоматически созданное рабочее пространство задачи VERSAL.",
-            goal=str(row["task"])[:2000],
-        ))
-
-    completed = 0
-    completed_step_numbers = set()
-    for step in ready:
+        try:
+            plan = json.loads(row["plan_json"])
+        except (TypeError, ValueError) as exc:
+            release_task_execution_claim(body.task_id, body.session_id, claim_token)
+            raise HTTPException(500, "Сохранённый план повреждён.") from exc
+        steps = plan.get("steps", []) if isinstance(plan, dict) else []
+        ready, results = select_executable_steps(steps)
+        if not ready:
+            release_task_execution_claim(body.task_id, body.session_id, claim_token)
+            return {
+                "task_id": body.task_id, "status": "partially_blocked",
+                "executed": 0, "results": results,
+                "verification": summarize_verification(results),
+                "message": "В плане нет шагов, которые можно выполнить без дополнительного подключения или подтверждения.",
+            }
+    
+        coding_steps = [step for step in ready if step.get("capability") == "coding"]
+    
+        with connect() as db:
+            previous_runs = db.execute(
+                "SELECT id, step_number, status FROM agent_step_runs "
+                "WHERE task_id = ? AND session_id = ? AND status = 'completed' "
+                "ORDER BY created_at",
+                (body.task_id, body.session_id),
+            ).fetchall()
+        completed_records = completed_step_records([dict(item) for item in previous_runs])
+    
+        project = None
         if not renew_task_execution_claim(body.task_id, body.session_id, claim_token):
             release_task_execution_claim(body.task_id, body.session_id, claim_token)
-            raise HTTPException(409, "Блокировка задачи потеряна; дальнейшие действия остановлены.")
-        if unmet_dependencies(step, completed_step_numbers):
-            results.append({
-                "step_number": step.get("number"),
-                "status": "blocked",
-                "capability": step.get("capability"),
-                "reason": "Предварительный шаг не завершился успешно; зависимое действие пропущено.",
-            })
-            continue
-        previous = completed_records.get(step.get("number"))
-        if previous:
-            results.append({
-                "step_number": step["number"],
-                "status": "completed",
-                "capability": step.get("capability"),
-                "result": {
-                    "reused_existing_run": True,
-                    "previous_run_id": previous.get("run_id"),
-                },
-                "verification": {
-                    "status": "previous_execution_record_reused",
-                    "scope": "existing_step_run_record",
-                    "independent_verification": False,
-                    "checks": ["completed_run_record_found"],
-                    "limitations": [
-                        "Повторно использована запись успешного выполнения; содержимое результата заново не проверялось."
-                    ],
-                },
-            })
-            completed += 1
-            completed_step_numbers.add(step.get("number"))
-            continue
-        capability = step.get("capability")
-        file_path = workspace_path_for_step(step) if capability == "coding" else None
-        try:
-            result = execute_registered_step(
-                step=step,
-                task_id=body.task_id,
-                step_number=int(step["number"]),
+            raise HTTPException(409, "Срок блокировки задачи истёк; выполнение остановлено для защиты от дублирования.")
+        if coding_steps_requiring_execution(coding_steps, completed_records):
+            project = create_project(ProjectCreate(
                 session_id=body.session_id,
-                project_id=project["id"] if project else None,
-                file_path=file_path,
-            )
-            verification = assess_execution_evidence(capability, result)
-            run_id = result.get("run_id")
-            step_status = effective_step_status(result.get("status", "completed"), verification)
-            if isinstance(run_id, str) and result.get("status") == "completed":
-                update_step_run(
-                    run_id, step_status,
-                    json.dumps({
-                        "result": result.get("result"),
-                        "verification": verification,
-                    }, ensure_ascii=False),
-                )
-            results.append({
-                "step_number": step["number"],
-                "status": step_status,
-                "capability": capability,
-                "result": result.get("result"),
-                "verification": verification,
-            })
-            if step_status == "completed":
+                title=("VERSAL task: " + str(plan.get("title") or row["task"]))[:120],
+                description="Автоматически созданное рабочее пространство задачи VERSAL.",
+                goal=str(row["task"])[:2000],
+            ))
+    
+        completed = 0
+        completed_step_numbers = set()
+        for step in ready:
+            if not renew_task_execution_claim(body.task_id, body.session_id, claim_token):
+                release_task_execution_claim(body.task_id, body.session_id, claim_token)
+                raise HTTPException(409, "Блокировка задачи потеряна; дальнейшие действия остановлены.")
+            if unmet_dependencies(step, completed_step_numbers):
+                results.append({
+                    "step_number": step.get("number"),
+                    "status": "blocked",
+                    "capability": step.get("capability"),
+                    "reason": "Предварительный шаг не завершился успешно; зависимое действие пропущено.",
+                })
+                continue
+            previous = completed_records.get(step.get("number"))
+            if previous:
+                results.append({
+                    "step_number": step["number"],
+                    "status": "completed",
+                    "capability": step.get("capability"),
+                    "result": {
+                        "reused_existing_run": True,
+                        "previous_run_id": previous.get("run_id"),
+                    },
+                    "verification": {
+                        "status": "previous_execution_record_reused",
+                        "scope": "existing_step_run_record",
+                        "independent_verification": False,
+                        "checks": ["completed_run_record_found"],
+                        "limitations": [
+                            "Повторно использована запись успешного выполнения; содержимое результата заново не проверялось."
+                        ],
+                    },
+                })
                 completed += 1
                 completed_step_numbers.add(step.get("number"))
-        except HTTPException as exc:
-            results.append({
-                "step_number": step.get("number"), "status": "failed",
-                "capability": capability, "reason": exc.detail,
-            })
-        except Exception as exc:
-            results.append({
-                "step_number": step.get("number"), "status": "failed",
-                "capability": capability, "reason": type(exc).__name__,
-            })
-
-    blocked_count = sum(item.get("status") == "blocked" for item in results)
-    failed_count = sum(item.get("status") == "failed" for item in results)
-    task_status = final_task_status(completed, len(ready), blocked_count)
-    if task_status != "planned":
-        with connect() as db:
-            db.execute(
-                "UPDATE agent_tasks SET status = ?, updated_at = CURRENT_TIMESTAMP "
-                "WHERE id = ? AND session_id = ? AND status = 'planned'",
-                (task_status, body.task_id, body.session_id),
-            )
-    release_task_execution_claim(body.task_id, body.session_id, claim_token)
-    return {
-        "task_id": body.task_id,
-        "status": "completed" if task_status == "completed" else "partially_completed",
-        "task_status": task_status,
-        "executed": completed,
-        "failed": failed_count,
-        "blocked": blocked_count,
-        "project": project,
-        "results": results,
-        "verification": summarize_verification(results),
-        "safety": {
-            "confirmation_gated_steps_skipped": True,
-            "unsupported_steps_skipped": True,
-            "generated_code_executed_on_server": False,
-            "production_changes_performed": False,
-        },
-    }
-
+                continue
+            capability = step.get("capability")
+            file_path = workspace_path_for_step(step) if capability == "coding" else None
+            try:
+                result = execute_registered_step(
+                    step=step,
+                    task_id=body.task_id,
+                    step_number=int(step["number"]),
+                    session_id=body.session_id,
+                    project_id=project["id"] if project else None,
+                    file_path=file_path,
+                )
+                verification = assess_execution_evidence(capability, result)
+                run_id = result.get("run_id")
+                step_status = effective_step_status(result.get("status", "completed"), verification)
+                if isinstance(run_id, str) and result.get("status") == "completed":
+                    update_step_run(
+                        run_id, step_status,
+                        json.dumps({
+                            "result": result.get("result"),
+                            "verification": verification,
+                        }, ensure_ascii=False),
+                    )
+                results.append({
+                    "step_number": step["number"],
+                    "status": step_status,
+                    "capability": capability,
+                    "result": result.get("result"),
+                    "verification": verification,
+                })
+                if step_status == "completed":
+                    completed += 1
+                    completed_step_numbers.add(step.get("number"))
+            except HTTPException as exc:
+                results.append({
+                    "step_number": step.get("number"), "status": "failed",
+                    "capability": capability, "reason": exc.detail,
+                })
+            except Exception as exc:
+                results.append({
+                    "step_number": step.get("number"), "status": "failed",
+                    "capability": capability, "reason": type(exc).__name__,
+                })
+    
+        blocked_count = sum(item.get("status") == "blocked" for item in results)
+        failed_count = sum(item.get("status") == "failed" for item in results)
+        task_status = final_task_status(completed, len(ready), blocked_count)
+        if task_status != "planned":
+            with connect() as db:
+                db.execute(
+                    "UPDATE agent_tasks SET status = ?, updated_at = CURRENT_TIMESTAMP "
+                    "WHERE id = ? AND session_id = ? AND status = 'planned'",
+                    (task_status, body.task_id, body.session_id),
+                )
+        release_task_execution_claim(body.task_id, body.session_id, claim_token)
+        return {
+            "task_id": body.task_id,
+            "status": "completed" if task_status == "completed" else "partially_completed",
+            "task_status": task_status,
+            "executed": completed,
+            "failed": failed_count,
+            "blocked": blocked_count,
+            "project": project,
+            "results": results,
+            "verification": summarize_verification(results),
+            "safety": {
+                "confirmation_gated_steps_skipped": True,
+                "unsupported_steps_skipped": True,
+                "generated_code_executed_on_server": False,
+                "production_changes_performed": False,
+            },
+        }
+    
+    finally:
+        release_task_execution_claim(body.task_id, body.session_id, claim_token)
 
 
 @router.get("/executor/capabilities", dependencies=[Depends(auth)])
