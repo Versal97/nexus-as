@@ -6,25 +6,24 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CrossPlatformLayoutTests(unittest.TestCase):
-    def test_cross_platform_rules_are_in_main_stylesheet_and_cache_is_bumped(self):
+    def test_responsive_layer_is_loaded_through_existing_app_and_cache_is_bumped(self):
         page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
-        css = (ROOT / "web" / "style.css").read_text(encoding="utf-8")
-        self.assertIn('href="style.css?v=63"', page)
-        self.assertNotIn("cross-platform.css", page)
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('app.js?v=166', page)
         self.assertIn("nexus-pwa-v232", worker)
-        self.assertIn("@media(min-width:900px)", css)
-        self.assertIn("@media(min-width:1440px)", css)
-        self.assertIn("@media(max-width:600px)", css)
+        self.assertIn("@media(min-width:900px)", app)
+        self.assertIn("@media(min-width:1440px)", app)
+        self.assertIn("@media(max-width:600px)", app)
 
     def test_accessibility_and_input_safety_rules_are_present(self):
-        css = (ROOT / "web" / "style.css").read_text(encoding="utf-8")
-        self.assertIn(":focus-visible", css)
-        self.assertIn("prefers-reduced-motion:reduce", css)
-        self.assertIn("forced-colors:active", css)
-        self.assertIn("env(safe-area-inset-bottom)", css)
-        self.assertIn("touch-action:manipulation", css)
-        self.assertIn("overflow-wrap:anywhere", css)
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        self.assertIn(":focus-visible", app)
+        self.assertIn("prefers-reduced-motion:reduce", app)
+        self.assertIn("forced-colors:active", app)
+        self.assertIn("env(safe-area-inset-bottom)", app)
+        self.assertIn("touch-action:manipulation", app)
+        self.assertIn("overflow-wrap:anywhere", app)
 
 
 if __name__ == "__main__":
