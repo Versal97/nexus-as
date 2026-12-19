@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from .db import connect
-from .security import auth
+from .security import auth, verify_signed_session_id
 from .document_extractors import (
     MAX_EXTRACTED_CHARS,
     extract_docx_text,
@@ -24,6 +24,14 @@ MAX_SESSION_BYTES = 250 * 1024 * 1024
 
 def _owner(principal: dict) -> str:
     return str(principal.get("user_id") or principal.get("type") or "legacy")
+
+
+def _validate_upload_session(principal: dict, session_id: str) -> None:
+    """Bind multipart uploads to the authenticated user's signed session."""
+    if principal.get("type") == "user" and not verify_signed_session_id(
+        session_id, str(principal.get("user_id", ""))
+    ):
+        raise HTTPException(403, "Сессия загрузки отсутствует или не принадлежит этому аккаунту.")
 
 
 def _safe_name(name: str) -> str:
@@ -146,6 +154,7 @@ def extract_stored_document_text(filename: str, content: bytes) -> dict:
 @router.post("/v1/files")
 async def upload_file(session_id: str = Form(...), file: UploadFile = File(...),
                       principal: dict = Depends(auth)):
+    _validate_upload_session(principal, session_id)
     filename = _safe_name(file.filename or "attachment")
     content = await file.read(MAX_FILE_BYTES + 1)
     if len(content) > MAX_FILE_BYTES:
