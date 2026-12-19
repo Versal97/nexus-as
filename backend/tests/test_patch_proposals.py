@@ -187,8 +187,8 @@ class PatchProposalTests(unittest.TestCase):
         self.assertFalse(result["execution"])
 
     def test_candidate_experiment_holds_large_rewrite_even_without_net_growth(self):
-        baseline = "".join(f"value_{i} = 0\\n" for i in range(300))
-        candidate = "".join(f"value_{i} = 1\\n" for i in range(300))
+        baseline = "".join(f"value_{i} = 0\n" for i in range(300))
+        candidate = "".join(f"value_{i} = 1\n" for i in range(300))
         result = proposals.assess_patch_candidate("python", baseline, candidate)
         self.assertEqual(result["metrics_delta"]["lines"], 0)
         self.assertEqual(result["status"], "held")
