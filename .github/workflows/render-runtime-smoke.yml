@@ -1256,7 +1256,7 @@ jobs:
           import json, sys
           p = json.load(sys.stdin)
           assert p.get("faculty_count") == 10, p
-          assert p.get("rollout_gates", [])[1].get("faculties_with_runtime_adapters_current") == 8, p
+          assert p.get("rollout_gates", [])[1].get("faculties_with_runtime_adapters_latest") == 8, p
           assert p.get("rollout_gates", [])[1].get("adapter_count_current") == 10, p
           faculties = {item["id"]: item for item in p.get("faculties", [])}
           expected = {
