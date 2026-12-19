@@ -19,6 +19,10 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         neural = next(item for item in result["faculties"] if item["id"] == "neural_reasoning")
         self.assertEqual(neural["integration_gate"]["stage"], "typed_adapter_implemented")
         self.assertTrue(neural["integration_gate"]["runtime_invocation_verified"])
+        strategic = next(item for item in result["faculties"] if item["id"] == "strategic")
+        self.assertEqual(strategic["integration_gate"]["stage"], "typed_adapter_implemented")
+        self.assertTrue(strategic["integration_gate"]["runtime_invocation_verified"])
+        self.assertIn("dependency_plan_validation", strategic["integration_gate"]["adapter_ids"])
 
     def test_faculties_reuse_existing_modules_without_claiming_independent_models(self):
         result = ai6_status()
@@ -101,6 +105,39 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         body = AI6AssessmentIn(task="Проверь аргумент.")
         with self.assertRaisesRegex(ValueError, "at_least_one_reasoning_check_required"):
             build_ai6_assessment(body)
+
+    def test_strategic_adapter_orders_dependencies_before_dependents(self):
+        body = AI6AssessmentIn(
+            task="Проверь порядок этапов стратегии.",
+            dependency_steps=[
+                {"description": "Опубликовать результат", "depends_on": [2]},
+                {"description": "Подготовить анализ"},
+            ],
+        )
+        result = build_ai6_assessment(body)
+        check = result["checks"][0]
+        self.assertEqual(check["adapter_id"], "dependency_plan_validation")
+        self.assertEqual(check["status"], "completed")
+        steps = check["result"]["steps"]
+        self.assertEqual([step["description"] for step in steps], ["Подготовить анализ", "Опубликовать результат"])
+        self.assertEqual(steps[1]["depends_on"], [1])
+        self.assertEqual(result["execution"]["provider_calls"], 0)
+        self.assertFalse(result["execution"]["external_actions"])
+
+    def test_strategic_adapter_rejects_dependency_cycles_without_execution(self):
+        body = AI6AssessmentIn(
+            task="Проверь циклический план.",
+            dependency_steps=[
+                {"description": "Шаг A", "depends_on": [2]},
+                {"description": "Шаг B", "depends_on": [1]},
+            ],
+        )
+        result = build_ai6_assessment(body)
+        check = result["checks"][0]
+        self.assertEqual(check["adapter_id"], "dependency_plan_validation")
+        self.assertEqual(check["status"], "rejected")
+        self.assertIn("цикл", check["error"])
+        self.assertFalse(result["execution"]["external_actions"])
 
     def test_authenticated_api_routes_are_registered(self):
         paths = {route.path for route in router.routes}
