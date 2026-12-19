@@ -15,3 +15,4 @@
 .device-plan-steps li{margin:5px 0}
 .device-fabric-note{font-size:12px;color:rgba(220,232,255,.68)}
 @media(max-width:480px){.device-fabric-grid{grid-template-columns:1fr}.device-fabric-panel{padding:13px}}
+\n.device-hardware-catalog{margin-top:18px;padding-top:14px;border-top:1px solid rgba(145,173,220,.2)}\n.device-hardware-catalog h3{margin:0 0 7px;font-size:16px}\n.device-hardware-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:10px}\n.device-hardware-card{min-width:0;padding:11px;border:1px solid rgba(115,183,255,.18);border-radius:12px;background:rgba(12,21,38,.68)}\n.device-hardware-card strong{display:block;font-size:13px}\n.device-hardware-card p{margin:6px 0;font-size:12px;line-height:1.4}\n.device-hardware-card small{display:block;margin-top:5px;color:rgba(220,232,255,.7);font-size:10px;overflow-wrap:anywhere}\n@media(max-width:390px){.device-hardware-grid{grid-template-columns:1fr}}\n
