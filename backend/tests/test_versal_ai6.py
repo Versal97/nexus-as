@@ -2,10 +2,12 @@ import unittest
 
 from backend.app.versal_ai6 import (
     AI6AssessmentIn,
+    AI6ContextQueryIn,
     AI6MemoryQueryIn,
     FACULTIES,
     ai6_status,
     build_ai6_assessment,
+    build_ai6_context_retrieval,
     build_ai6_memory_retrieval,
     build_ai6_plan,
 )
@@ -48,6 +50,8 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(memory["integration_gate"]["stage"], "typed_adapter_implemented")
         self.assertTrue(memory["integration_gate"]["runtime_invocation_verified"])
         self.assertIn("session_memory_retrieval", memory["integration_gate"]["adapter_ids"])
+        self.assertIn("session_context_retrieval", memory["integration_gate"]["adapter_ids"])
+        self.assertIn("session_context_retrieval", result["rollout_gates"][1]["implemented"])
         self.assertIn("session_memory_retrieval", result["rollout_gates"][1]["implemented"])
 
     def test_faculties_reuse_existing_modules_without_claiming_independent_models(self):
@@ -96,6 +100,42 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
 
     def test_memory_adapter_route_is_registered_and_requires_session_scoped_body(self):
         route = next(item for item in router.routes if item.path == "/v1/cognition/ai6/memory/retrieve")
+        self.assertIn("POST", route.methods)
+        self.assertIn("auth", str(route.dependencies[0].dependency))
+
+    def test_context_adapter_reuses_companion_context_without_memory_writes(self):
+        from unittest.mock import patch
+
+        expected_context = (
+            "PERSISTENT COMPANION CONTEXT — VERIFIED SESSION DATA\\n"
+            '{"session_scope":"current_verified_session_only","tasks":[]}'
+        )
+        with patch("backend.app.versal_ai6.build_companion_context", return_value=expected_context) as build:
+            result = build_ai6_context_retrieval(
+                AI6ContextQueryIn(
+                    session_id="u1.owner.0123456789abcdef0123456789abcdef.signature",
+                    message="Продолжи проект VERSAL",
+                    max_chars=5000,
+                )
+            )
+        self.assertEqual(build.call_args.args, (
+            "u1.owner.0123456789abcdef0123456789abcdef.signature",
+            "Продолжи проект VERSAL",
+        ))
+        self.assertEqual(build.call_args.kwargs, {
+            "max_chars": 5000,
+            "record_memory_access": False,
+        })
+        self.assertEqual(result["adapter_id"], "session_context_retrieval")
+        self.assertEqual(result["module"], "companion_context.build_companion_context")
+        self.assertEqual(result["context"], expected_context)
+        self.assertEqual(result["context_chars"], len(expected_context))
+        self.assertFalse(result["execution"]["memory_write"])
+        self.assertFalse(result["execution"]["access_analytics_write"])
+        self.assertEqual(result["execution"]["provider_calls"], 0)
+
+    def test_context_adapter_route_is_registered_and_authenticated(self):
+        route = next(item for item in router.routes if item.path == "/v1/cognition/ai6/context/retrieve")
         self.assertIn("POST", route.methods)
         self.assertIn("auth", str(route.dependencies[0].dependency))
 
