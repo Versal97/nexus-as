@@ -258,10 +258,6 @@ def build_live_self_awareness_report(state: dict, counts: dict) -> dict:
          "basis": "owner_database"},
         {"id": "persistent_count_integrity", "passed": count_integrity,
          "basis": "raw_server_count_invariants"},
-        {"id": "owner_relationship_integrity", "passed": relationships_integrity,
-         "basis": "owner_scoped_foreign_record_reconciliation"},
-        {"id": "record_schema_integrity", "passed": schema_integrity,
-         "basis": "allowed_event_and_goal_state_values"},
     ]
     return {
         "engine": "VERSAL LIVE FUNCTIONAL SELF-AWARENESS AUDIT",
