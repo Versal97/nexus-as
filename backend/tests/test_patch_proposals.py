@@ -162,6 +162,16 @@ class PatchProposalTests(unittest.TestCase):
         self.assertEqual(result["status"], "held")
         self.assertIn("dynamic_lookup.eval", result["detected_forbidden_calls"])
 
+    def test_candidate_experiment_holds_python_ast_depth_bomb(self):
+        nested_source = "value = " + "[" * 110 + "0" + "]" * 110 + "\\n"
+        result = proposals.assess_patch_candidate(
+            "python", "value = 1\\n", nested_source
+        )
+        self.assertEqual(result["status"], "held")
+        self.assertFalse(result["checks"]["candidate_syntax_valid"])
+        self.assertIn("AST depth exceeds", result["checks"]["candidate_error"])
+        self.assertFalse(result["execution"])
+
     def test_candidate_experiment_rejects_invalid_json_and_keeps_nonexecution(self):
         result = proposals.assess_patch_candidate("json", '{"a": 1}', '{"a": }')
         self.assertEqual(result["status"], "held")
