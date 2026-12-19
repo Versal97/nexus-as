@@ -1021,19 +1021,6 @@ def build_candidate_evaluation(body: CandidateEvaluationIn) -> dict:
 @router.post("/evaluate-candidate", dependencies=[Depends(auth)])
 def evaluate_open_ended_candidate(body: CandidateEvaluationIn):
     init_open_ended_db()
-    if body.hypothesis_id:
-        with connect() as db:
-            hypothesis = db.execute(
-                "SELECT dimension, decision FROM open_ended_hypothesis_history "
-                "WHERE id = ? AND session_id = ?",
-                (body.hypothesis_id, body.session_id),
-            ).fetchone()
-        if hypothesis is None:
-            raise HTTPException(404, "Гипотеза не найдена в этой сессии.")
-        if hypothesis["decision"] != "pending":
-            raise HTTPException(409, "Нельзя привязать оценку к уже закрытой гипотезе.")
-        if hypothesis["dimension"] != body.dimension:
-            raise HTTPException(400, "Измерение оценки должно совпадать с измерением гипотезы.")
     report = build_candidate_evaluation(body)
     report["hypothesis_id"] = body.hypothesis_id
     evaluation_id = str(uuid.uuid4())
@@ -1041,6 +1028,22 @@ def evaluate_open_ended_candidate(body: CandidateEvaluationIn):
     report["evaluation_id"] = evaluation_id
     report["created_at"] = created_at
     with connect() as db:
+        # Serialize the hypothesis state check with the final evaluation insert.
+        # Otherwise a concurrent human decision could close the hypothesis after
+        # validation but before this linked evaluation is persisted.
+        db.execute("BEGIN IMMEDIATE")
+        if body.hypothesis_id:
+            hypothesis = db.execute(
+                "SELECT dimension, decision FROM open_ended_hypothesis_history "
+                "WHERE id = ? AND session_id = ?",
+                (body.hypothesis_id, body.session_id),
+            ).fetchone()
+            if hypothesis is None:
+                raise HTTPException(404, "Гипотеза не найдена в этой сессии.")
+            if hypothesis["decision"] != "pending":
+                raise HTTPException(409, "Нельзя привязать оценку к уже закрытой гипотезе.")
+            if hypothesis["dimension"] != body.dimension:
+                raise HTTPException(400, "Измерение оценки должно совпадать с измерением гипотезы.")
         db.execute(
             "INSERT INTO open_ended_candidate_evaluations "
             "(id, session_id, dimension, decision, report_json, created_at) "
