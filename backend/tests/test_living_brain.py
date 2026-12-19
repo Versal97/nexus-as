@@ -37,7 +37,7 @@ class LivingBrainTests(unittest.TestCase):
                     lambda _: living_brain.claim_task_execution("task-1", "session-1"),
                     range(8),
                 ))
-            self.assertEqual(sum(claims), 1)
+            self.assertEqual(sum(claim is not None for claim in claims), 1)
 
     def test_expired_task_execution_claim_can_be_recovered(self):
         with patch("backend.app.living_brain.connect", side_effect=self._connect):
@@ -47,13 +47,47 @@ class LivingBrainTests(unittest.TestCase):
                     "INSERT INTO agent_tasks(id, session_id, task, status, plan_json) "
                     "VALUES ('task-2', 'session-1', 'test', 'planned', '{}')"
                 )
-            self.assertTrue(living_brain.claim_task_execution("task-2", "session-1"))
+            first_claim = living_brain.claim_task_execution("task-2", "session-1")
+            self.assertIsNotNone(first_claim)
             with self._connect() as db:
                 db.execute(
                     "UPDATE agent_task_execution_claims SET lease_expires_at = '2000-01-01T00:00:00+00:00' "
                     "WHERE task_id = 'task-2'"
                 )
-            self.assertTrue(living_brain.claim_task_execution("task-2", "session-1"))
+            second_claim = living_brain.claim_task_execution("task-2", "session-1")
+            self.assertIsNotNone(second_claim)
+            self.assertNotEqual(first_claim, second_claim)
+
+    def test_claim_renewal_and_release_are_fenced_by_token(self):
+        with patch("backend.app.living_brain.connect", side_effect=self._connect):
+            living_brain.init_brain_db()
+            with self._connect() as db:
+                db.execute(
+                    "INSERT INTO agent_tasks(id, session_id, task, status, plan_json) "
+                    "VALUES ('task-3', 'session-1', 'test', 'planned', '{}')"
+                )
+            owner = living_brain.claim_task_execution("task-3", "session-1")
+            self.assertIsNotNone(owner)
+            self.assertTrue(
+                living_brain.renew_task_execution_claim("task-3", "session-1", owner)
+            )
+            with self._connect() as db:
+                db.execute(
+                    "UPDATE agent_task_execution_claims SET lease_expires_at = "
+                    "'2000-01-01T00:00:00+00:00' WHERE task_id = 'task-3'"
+                )
+            successor = living_brain.claim_task_execution("task-3", "session-1")
+            self.assertIsNotNone(successor)
+            self.assertNotEqual(owner, successor)
+            self.assertFalse(
+                living_brain.renew_task_execution_claim("task-3", "session-1", owner)
+            )
+            living_brain.release_task_execution_claim("task-3", "session-1", owner)
+            with self._connect() as db:
+                current = db.execute(
+                    "SELECT claim_token FROM agent_task_execution_claims WHERE task_id = 'task-3'"
+                ).fetchone()
+            self.assertEqual(current["claim_token"], successor)
 
     def test_terminal_task_states_are_accepted(self):
         for status in ("completed", "failed", "cancelled"):
