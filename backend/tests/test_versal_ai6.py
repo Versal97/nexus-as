@@ -11,6 +11,9 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(len({item["id"] for item in FACULTIES}), 10)
         self.assertEqual(result["rollout"], "staged")
         self.assertEqual(result["existing_domain_count"], 25)
+        self.assertEqual([gate["stage"] for gate in result["rollout_gates"]], [0, 1, 2, 3])
+        self.assertEqual(result["rollout_gates"][0]["status"], "active")
+        self.assertTrue(all(gate["status"] == "not_started" for gate in result["rollout_gates"][1:]))
 
     def test_faculties_reuse_existing_modules_without_claiming_independent_models(self):
         result = ai6_status()
@@ -19,6 +22,12 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertFalse(result["execution"]["automatic_self_modification"])
         collective = next(item for item in result["faculties"] if item["id"] == "collective")
         self.assertIn("не являются независимыми экспертами", collective["purpose"])
+        self.assertEqual(collective["integration_gate"]["stage"], "inventory_only")
+        self.assertFalse(collective["integration_gate"]["runtime_invocation_verified"])
+        self.assertEqual(
+            collective["integration_gate"]["promotion_requirements"],
+            ["typed_adapter_contract", "isolated_contract_tests", "quality_and_safety_evaluation"],
+        )
 
     def test_plan_routes_relevant_faculties_and_keeps_mandatory_review(self):
         result = build_ai6_plan("Исследуй память и разработай стратегию безопасного улучшения кода.")
