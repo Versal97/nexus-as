@@ -117,6 +117,17 @@ def _faculty_status(faculty: dict) -> dict:
             name for name in faculty["modules"] if name not in available_modules
         ],
         "purpose": faculty["purpose"],
+        "integration_gate": {
+            "stage": "inventory_only",
+            "module_files_found": bool(available_modules),
+            "all_referenced_modules_found": len(available_modules) == len(faculty["modules"]),
+            "runtime_invocation_verified": False,
+            "promotion_requirements": [
+                "typed_adapter_contract",
+                "isolated_contract_tests",
+                "quality_and_safety_evaluation",
+            ],
+        },
     }
 
 
@@ -135,6 +146,12 @@ def ai6_status() -> dict:
         "faculty_count": len(faculties),
         "faculty_maturity_counts": counts,
         "faculties": faculties,
+        "rollout_gates": [
+            {"stage": 0, "name": "inventory", "status": "active", "exit_criteria": "Existing modules and domain maturity are reported without claiming runtime integration."},
+            {"stage": 1, "name": "typed_adapters", "status": "not_started", "exit_criteria": "Each selected faculty has a narrow typed adapter to its existing module; no duplicate subsystem is created."},
+            {"stage": 2, "name": "isolated_validation", "status": "not_started", "exit_criteria": "Contract, regression, safety, and quality tests pass in an isolated candidate environment."},
+            {"stage": 3, "name": "controlled_activation", "status": "not_started", "exit_criteria": "Only reviewed adapters are activated; production changes remain separately authorized and reversible."},
+        ],
         "source_of_truth": "existing_25_domain_cognitive_architecture",
         "existing_domain_count": registry["domain_count"],
         "execution": {
