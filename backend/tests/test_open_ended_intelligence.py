@@ -337,6 +337,47 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
             )
         self.assertEqual(error.exception.status_code, 404)
 
+    def test_concurrent_result_submissions_do_not_lose_other_tasks(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        cycle = engine.create_open_ended_cycle(
+            engine.OpenEndedCycleIn(session_id="parallel-results-owner")
+        )
+        task_ids = [item["task_id"] for item in cycle["frontier"][:2]]
+        barrier = Barrier(2)
+
+        def record(task_id, score):
+            barrier.wait()
+            return engine.record_open_ended_results(
+                cycle["cycle_id"],
+                engine.OpenEndedResultsIn(
+                    session_id="parallel-results-owner",
+                    results=[{
+                        "task_id": task_id,
+                        "passed": True,
+                        "score": score,
+                        "evidence": "Параллельное регрессионное доказательство",
+                    }],
+                ),
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [
+                executor.submit(record, task_ids[0], 0.8),
+                executor.submit(record, task_ids[1], 0.9),
+            ]
+            [future.result() for future in futures]
+
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT results_json FROM open_ended_intelligence_cycles "
+                "WHERE id = ? AND session_id = ?",
+                (cycle["cycle_id"], "parallel-results-owner"),
+            ).fetchone()
+        saved = {item["task_id"] for item in __import__("json").loads(row["results_json"])}
+        self.assertEqual(saved, set(task_ids))
+
     def test_unknown_or_duplicate_task_results_are_rejected(self):
         cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="test"))
         with self.assertRaises(HTTPException) as unknown:
