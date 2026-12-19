@@ -366,15 +366,26 @@ async function syncVersalSpeechSettings(){
  storageSet(voiceAdvancedKey,JSON.stringify(readVoiceSettings()));
  return {...data,applied:snapshot};
 }
+function stopVersalSpeech(){
+ let stopped=false;
+ if('speechSynthesis' in window){window.speechSynthesis.cancel();stopped=true;}
+ if(voiceAudioSource){try{voiceAudioSource.stop();}catch{}voiceAudioSource=null;stopped=true;}
+ if(voiceAudio){voiceAudio.pause();voiceAudio=null;stopped=true;}
+ voiceBrowserUtterance=null;
+ return stopped;
+}
 window.VERSALVoiceKernel=Object.freeze({
- getSettings:()=>({...readVoiceSettings(),voice:voiceSelect?.value||'shimmer',available_device_voices:listVersalDeviceVoices().length}),
+ getSettings:()=>({...readVoiceSettings(),voice:voiceSelect?.value||'shimmer',device_voice:selectedDeviceVoice(),available_device_voices:listVersalDeviceVoices().length}),
  getAvailableDeviceVoices:listVersalDeviceVoices,
  setSettings:setVersalVoiceKernelSettings,
  saveSettings:saveVersalSpeechSettings,
  syncSettings:syncVersalSpeechSettings,
  buildPlan:buildVersalSpeechPlan,
+ speak:text=>speakAnswer(String(text||''),false),
+ stopSpeech:stopVersalSpeech,
  setSettingsAndSave:async patch=>{const local=setVersalVoiceKernelSettings(patch);const saved=await saveVersalSpeechSettings();return {local,saved};},
- getStatus:()=>({engine:voiceEngineSelect?.value||'browser',cloud_tts_enabled:voiceCloudTtsEnabled,paid_api_required:(voiceEngineSelect?.value||'browser')!=='browser',voice_session_active:voiceSessionActive,settings_sync_available:true})
+ getCapabilities:()=>({list_device_voices:true,read_voice_settings:true,change_voice_settings:true,save_voice_settings:true,speak_when_user_enabled:true,stop_speech:true,access_chatgpt_internal_voice:false,access_private_provider_keys:false}),
+ getStatus:()=>({engine:voiceEngineSelect?.value||'browser',cloud_tts_enabled:voiceCloudTtsEnabled,paid_api_required:(voiceEngineSelect?.value||'browser')!=='browser',voice_session_active:voiceSessionActive,settings_sync_available:true,device_voice_count:listVersalDeviceVoices().length})
 });
 function applyVersalRussianTimbre(){
  if(voiceSelect){voiceSelect.value='shimmer';storageSet(voiceChoiceKey,'shimmer');}
