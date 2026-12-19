@@ -1256,6 +1256,13 @@ jobs:
           import json, sys
           p = json.load(sys.stdin)
           assert p.get("faculty_count") == 10, p
+          canonical = p.get("canonical_adapter_coverage") or {}
+          assert canonical.get("faculties_with_runtime_adapters") == 10, canonical
+          assert canonical.get("faculties_total") == 10, canonical
+          assert canonical.get("adapter_count") == 12, canonical
+          assert canonical.get("all_faculties_covered") is True, canonical
+          assert len(canonical.get("adapter_ids", [])) == 12, canonical
+          assert len(set(canonical.get("adapter_ids", []))) == 12, canonical
           assert p.get("rollout_gates", [])[1].get("latest_adapter_coverage", {}).get("faculties_with_runtime_adapters") == 10, p
           assert p.get("rollout_gates", [])[1].get("latest_adapter_coverage", {}).get("adapter_count") == 12, p
           faculties = {item["id"]: item for item in p.get("faculties", [])}
