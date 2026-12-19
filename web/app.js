@@ -744,6 +744,12 @@ function splitVersalSpeechText(text,maxLength=220){
  if(current)chunks.push(current);
  return chunks;
 }
+function getVersalSpeechPauseMs(text){
+ const ending=String(text||'').trim().slice(-1);
+ if(/[.!?。！？…]/u.test(ending))return 180;
+ if(/[,;:،؛]/u.test(ending))return 90;
+ return 35;
+}
 function speakWithDeviceSynth(plan){
  if(!('speechSynthesis' in window)||typeof window.SpeechSynthesisUtterance!=='function')throw new Error('В этом браузере нет встроенного синтезатора речи. Попробуй обновить Safari или включить системный голос iOS.');
  const synth=window.speechSynthesis;
@@ -780,7 +786,10 @@ function speakWithDeviceSynth(plan){
   voiceBrowserUtterance=utterance;
   utterance.onend=()=>{
    if(sequence!==window.__versalSpeechSequence)return;
-   index++;speakNext();
+   const previous=chunks[index];
+   index++;
+   if(index>=chunks.length){speakNext();return;}
+   window.setTimeout(()=>{if(sequence===window.__versalSpeechSequence)speakNext();},getVersalSpeechPauseMs(previous));
   };
   utterance.onerror=(event)=>{
    if(sequence!==window.__versalSpeechSequence)return;
