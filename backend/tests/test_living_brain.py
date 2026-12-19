@@ -89,6 +89,26 @@ class LivingBrainTests(unittest.TestCase):
                 ).fetchone()
             self.assertEqual(current["claim_token"], successor)
 
+    def test_existing_execution_claim_table_is_migrated(self):
+        with patch("backend.app.living_brain.connect", side_effect=self._connect):
+            with self._connect() as db:
+                db.execute("""
+                    CREATE TABLE agent_task_execution_claims (
+                        task_id TEXT PRIMARY KEY,
+                        session_id TEXT NOT NULL,
+                        claimed_at TEXT NOT NULL,
+                        lease_expires_at TEXT NOT NULL
+                    )
+                """)
+            living_brain.init_brain_db()
+            with self._connect() as db:
+                columns = {
+                    row["name"] for row in db.execute(
+                        "PRAGMA table_info(agent_task_execution_claims)"
+                    ).fetchall()
+                }
+            self.assertIn("claim_token", columns)
+
     def test_terminal_task_states_are_accepted(self):
         for status in ("completed", "failed", "cancelled"):
             self.assertEqual(TaskStatusIn(status=status).status, status)
