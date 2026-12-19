@@ -67,6 +67,19 @@ class PlanDependencyTests(unittest.TestCase):
         ], CAPABILITIES)
         self.assertEqual(steps[0]["capability"], "conversation")
 
+    def test_confirmation_gate_rejects_truthy_string(self):
+        with self.assertRaisesRegex(ValueError, "логическим значением"):
+            normalize_plan_steps([
+                {"description": "Publish", "requires_confirmation": "false"},
+            ], CAPABILITIES)
+
+    def test_confirmation_gate_accepts_explicit_boolean(self):
+        steps = normalize_plan_steps([
+            {"description": "Publish", "requires_confirmation": True},
+            {"description": "Draft", "requires_confirmation": False},
+        ], CAPABILITIES)
+        self.assertEqual([step["requires_confirmation"] for step in steps], [True, False])
+
     def test_mathematical_step_preserves_validated_calculation(self):
         steps = normalize_plan_steps([
             {"description": "Calculate area", "capability": "mathematical_reasoning",
