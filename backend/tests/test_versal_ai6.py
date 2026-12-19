@@ -1,6 +1,7 @@
 import unittest
 
-from backend.app.versal_ai6 import FACULTIES, ai6_status, build_ai6_plan, router
+from backend.app.versal_ai6 import FACULTIES, ai6_status, build_ai6_plan
+from backend.app.cognitive_core import router
 
 
 class VersalAI6CoordinatorTests(unittest.TestCase):
@@ -47,8 +48,8 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
 
     def test_authenticated_api_routes_are_registered(self):
         paths = {route.path for route in router.routes}
-        self.assertIn("/v1/ai6/status", paths)
-        self.assertIn("/v1/ai6/plan", paths)
+        self.assertIn("/v1/cognition/ai6/status", paths)
+        self.assertIn("/v1/cognition/ai6/plan", paths)
 
 
 if __name__ == "__main__":
