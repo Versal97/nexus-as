@@ -54,17 +54,32 @@ def init_brain_db():
                 task_id TEXT PRIMARY KEY,
                 session_id TEXT NOT NULL,
                 claimed_at TEXT NOT NULL,
-                lease_expires_at TEXT NOT NULL
+                lease_expires_at TEXT NOT NULL,
+                claim_token TEXT NOT NULL DEFAULT ''
             )
         """)
+        claim_columns = {
+            row["name"] for row in db.execute(
+                "PRAGMA table_info(agent_task_execution_claims)"
+            ).fetchall()
+        }
+        if "claim_token" not in claim_columns:
+            db.execute(
+                "ALTER TABLE agent_task_execution_claims "
+                "ADD COLUMN claim_token TEXT NOT NULL DEFAULT ''"
+            )
 
 
-
-def claim_task_execution(task_id: str, session_id: str, lease_seconds: int = 1800) -> bool:
-    """Atomically claim a planned task so concurrent requests cannot execute it twice."""
+def claim_task_execution(
+    task_id: str, session_id: str, lease_seconds: int = 21600,
+) -> str | None:
+    """Atomically claim a planned task and return its unguessable fencing token."""
+    if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or lease_seconds <= 0:
+        raise ValueError("lease_seconds must be a positive integer")
     now = datetime.now(timezone.utc)
     claimed_at = now.isoformat()
     lease_expires_at = (now + timedelta(seconds=lease_seconds)).isoformat()
+    claim_token = uuid.uuid4().hex
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
         task = db.execute(
@@ -72,29 +87,56 @@ def claim_task_execution(task_id: str, session_id: str, lease_seconds: int = 180
             (task_id, session_id),
         ).fetchone()
         if task is None or task["status"] != "planned":
-            return False
+            return None
         cursor = db.execute(
             """
             INSERT INTO agent_task_execution_claims
-                (task_id, session_id, claimed_at, lease_expires_at)
-            VALUES (?, ?, ?, ?)
+                (task_id, session_id, claimed_at, lease_expires_at, claim_token)
+            VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(task_id) DO UPDATE SET
                 session_id = excluded.session_id,
                 claimed_at = excluded.claimed_at,
-                lease_expires_at = excluded.lease_expires_at
+                lease_expires_at = excluded.lease_expires_at,
+                claim_token = excluded.claim_token
             WHERE agent_task_execution_claims.lease_expires_at < excluded.claimed_at
             """,
-            (task_id, session_id, claimed_at, lease_expires_at),
+            (task_id, session_id, claimed_at, lease_expires_at, claim_token),
         )
-        return cursor.rowcount == 1
+        return claim_token if cursor.rowcount == 1 else None
 
 
-def release_task_execution_claim(task_id: str, session_id: str) -> None:
-    """Release a claim when execution exits without closing the task ledger."""
+def renew_task_execution_claim(
+    task_id: str, session_id: str, claim_token: str, lease_seconds: int = 21600,
+) -> bool:
+    """Renew only the still-live claim owned by this exact execution attempt."""
+    if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or lease_seconds <= 0:
+        raise ValueError("lease_seconds must be a positive integer")
+    now = datetime.now(timezone.utc)
+    with connect() as db:
+        updated = db.execute(
+            """
+            UPDATE agent_task_execution_claims
+            SET lease_expires_at = ?
+            WHERE task_id = ? AND session_id = ? AND claim_token = ?
+                AND lease_expires_at >= ?
+            """,
+            (
+                (now + timedelta(seconds=lease_seconds)).isoformat(),
+                task_id, session_id, claim_token, now.isoformat(),
+            ),
+        )
+        return updated.rowcount == 1
+
+
+def release_task_execution_claim(
+    task_id: str, session_id: str, claim_token: str,
+) -> None:
+    """Release only this execution attempt's claim; stale workers cannot release a successor."""
     with connect() as db:
         db.execute(
-            "DELETE FROM agent_task_execution_claims WHERE task_id = ? AND session_id = ?",
-            (task_id, session_id),
+            "DELETE FROM agent_task_execution_claims "
+            "WHERE task_id = ? AND session_id = ? AND claim_token = ?",
+            (task_id, session_id, claim_token),
         )
 
 def save_planned_task(session_id: str, task: str, plan: dict) -> str:
