@@ -6,6 +6,13 @@ def provider_error_detail(exc):
     status = getattr(exc, "status_code", None)
     code = getattr(exc, "code", None) or getattr(exc, "type", None)
     name = type(exc).__name__
+    normalized_code = str(code or "").strip().lower()
+    if normalized_code in {"credit_balance_exhausted", "insufficient_quota", "billing_hard_limit_reached"}:
+        return (
+            "У API-провайдера закончился баланс или исчерпана доступная квота. "
+            "Пополнение баланса/изменение тарифа требуется в аккаунте провайдера; "
+            "VERSAL не может выполнить это автоматически. Проверь биллинг и лимиты проекта."
+        )
     if status == 401 or name == "AuthenticationError":
         return "Провайдер отклонил авторизацию (401). Проверь OPENAI_API_KEY в настройках Render."
     if status == 403 or name == "PermissionDeniedError":
