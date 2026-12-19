@@ -28,6 +28,10 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertTrue(meta["integration_gate"]["runtime_invocation_verified"])
         self.assertIn("meta_output_audit", meta["integration_gate"]["adapter_ids"])
         self.assertIn("epistemic_integrity_audit", meta["integration_gate"]["adapter_ids"])
+        evolution = next(item for item in result["faculties"] if item["id"] == "evolution")
+        self.assertEqual(evolution["integration_gate"]["stage"], "typed_adapter_implemented")
+        self.assertTrue(evolution["integration_gate"]["runtime_invocation_verified"])
+        self.assertIn("genesis_evolution_plan", evolution["integration_gate"]["adapter_ids"])
         science = next(item for item in result["faculties"] if item["id"] == "science")
         self.assertEqual(science["integration_gate"]["stage"], "typed_adapter_implemented")
         self.assertTrue(science["integration_gate"]["runtime_invocation_verified"])
@@ -266,6 +270,39 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(audit["temporal_conflicts"], [
             {"fact_key": "city", "competing_values": ["Stockholm", "Gothenburg"]}
         ])
+
+    def test_genesis_adapter_builds_risk_gated_evolution_plan_without_execution(self):
+        body = AI6AssessmentIn(
+            task="Спроектируй безопасное самоулучшение системы.",
+            genesis_plan={
+                "objectives": ["Повысить качество проверки логических выводов"],
+                "constraints": ["Не использовать платные API", "Не менять production автоматически"],
+                "risk_level": "critical",
+            },
+        )
+        result = build_ai6_assessment(body)
+        check = next(item for item in result["checks"] if item["adapter_id"] == "genesis_evolution_plan")
+        plan = check["result"]
+        self.assertEqual(check["module"], "genesis_engine.build_genesis_plan")
+        workstreams = {item["id"] for item in plan["workstreams"]}
+        self.assertIn("reasoning", workstreams)
+        self.assertIn("evolution", workstreams)
+        self.assertIn("governance", workstreams)
+        self.assertIn("G3A", {gate["id"] for gate in plan["gates"]})
+        self.assertEqual(plan["execution_policy"]["provider_calls"], 0)
+        self.assertFalse(plan["execution_policy"]["code_execution"])
+        self.assertFalse(plan["execution_policy"]["production_changes"])
+        self.assertEqual(result["execution"]["provider_calls"], 0)
+        self.assertFalse(result["execution"]["external_actions"])
+
+    def test_genesis_adapter_rejects_oversized_plan_text(self):
+        from pydantic import ValidationError
+
+        with self.assertRaises(ValidationError):
+            AI6AssessmentIn(
+                task="Составь план.",
+                genesis_plan={"objectives": ["x" * 501]},
+            )
 
     def test_authenticated_api_routes_are_registered(self):
         paths = {route.path for route in router.routes}
