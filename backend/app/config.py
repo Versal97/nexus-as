@@ -7,6 +7,7 @@ FAL_KEY = os.getenv("FAL_KEY", "").strip()
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "").strip()
 API_TOKEN = os.getenv("NEXUS_API_TOKEN", "").strip()
 MODEL = os.getenv("NEXUS_MODEL", "gpt-6-luna").strip()
+ASTRA_MODEL = os.getenv("VERSAL_ASTRA_MODEL", "gpt-6.3-astra").strip()
 # Keep Astra disabled in this VERSAL build; an old Render env value must not re-enable it.
 if MODEL == "gpt-6.3-astra":
     MODEL = "gpt-6-luna"
