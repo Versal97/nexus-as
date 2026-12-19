@@ -144,6 +144,24 @@ class PatchProposalTests(unittest.TestCase):
         self.assertEqual(result["status"], "held")
         self.assertEqual(result["detected_high_risk_imports"], ["pty"])
 
+    def test_candidate_experiment_detects_getattr_lookup_of_eval(self):
+        result = proposals.assess_patch_candidate(
+            "python",
+            "value = 1\n",
+            "import builtins\nrunner = getattr(builtins, 'eval')\n",
+        )
+        self.assertEqual(result["status"], "held")
+        self.assertIn("dynamic_lookup.eval", result["detected_forbidden_calls"])
+
+    def test_candidate_experiment_detects_builtins_dictionary_lookup(self):
+        result = proposals.assess_patch_candidate(
+            "python",
+            "value = 1\n",
+            "runner = __builtins__['eval']\n",
+        )
+        self.assertEqual(result["status"], "held")
+        self.assertIn("dynamic_lookup.eval", result["detected_forbidden_calls"])
+
     def test_candidate_experiment_rejects_invalid_json_and_keeps_nonexecution(self):
         result = proposals.assess_patch_candidate("json", '{"a": 1}', '{"a": }')
         self.assertEqual(result["status"], "held")
