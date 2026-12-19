@@ -30,7 +30,7 @@ const chatStakesSelect=$('#chatStakesSelect'),chatStakesKey='versal_chat_stakes_
 if(chatStakesSelect){const savedStakes=storageGet(chatStakesKey);if(['low','normal','high','critical'].includes(savedStakes))chatStakesSelect.value=savedStakes;}
 chatStakesSelect?.addEventListener('change',()=>storageSet(chatStakesKey,chatStakesSelect.value));
 const voiceMic=$('#voiceMic'), voiceStatus=$('#voiceStatus'), voiceSelect=$('#voiceSelect'), voiceAutoSpeak=$('#voiceAutoSpeak');
-const voiceDeviceSelect=$('#voiceDeviceSelect'),voiceVisionAuto=$('#voiceVisionAuto'),voiceVisionSnapshot=$('#voiceVisionSnapshot'),voiceVisionStatus=$('#voiceVisionStatus');
+const voiceDeviceSelect=$('#voiceDeviceSelect'),voiceVisionAuto=$('#voiceVisionAuto'),voiceVisionSnapshot=$('#voiceVisionSnapshot'),voiceVisionStatus=$('#voiceVisionStatus'),voiceCloudConsent=$('#voiceCloudConsent');
 const voiceAutoKey='versal_voice_auto', voiceChoiceKey='versal_voice_choice',voiceDeviceChoiceKey='versal_device_voice_choice',voiceVisionAutoKey='versal_voice_vision_auto';
 function selectedDeviceVoice(){
  const raw=voiceDeviceSelect?.value||'auto';if(raw==='auto')return null;
@@ -432,13 +432,12 @@ async function refreshAudioProviders(){
   const response=await fetch(server+'/v1/audio/providers',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
   if(!response.ok)throw new Error('HTTP '+response.status);
   const data=await response.json();
-  const openaiOption=voiceEngineSelect?.querySelector('option[value="openai"]');
-  const minimaxOption=voiceEngineSelect?.querySelector('option[value="minimax"]');
-  const elevenOption=voiceEngineSelect?.querySelector('option[value="elevenlabs"]');
-  // Cloud TTS engines stay disabled in the no-paid-services configuration.
-  [openaiOption,minimaxOption,elevenOption].forEach(option=>{if(option)option.disabled=true;});
-  if(voiceEngineSelect)voiceEngineSelect.value='browser';
-  if(voiceEngineStatus)voiceEngineStatus.textContent='Бесплатный синтез iPhone/Safari активен. Платные облачные движки отключены.';
+  const available=data.providers||{};
+  const options={openai:voiceEngineSelect?.querySelector('option[value="openai"]'),minimax:voiceEngineSelect?.querySelector('option[value="minimax"]'),elevenlabs:voiceEngineSelect?.querySelector('option[value="elevenlabs"]')};
+  for(const [provider,option] of Object.entries(options))if(option)option.disabled=!(data.cloud_tts_enabled===true&&available[provider]===true);
+  if(voiceEngineSelect?.selectedOptions?.[0]?.disabled)voiceEngineSelect.value='browser';
+  const enabled=Object.entries(options).filter(([provider,option])=>option&&!option.disabled).map(([provider])=>provider);
+  if(voiceEngineStatus)voiceEngineStatus.textContent=enabled.length?'Доступны облачные движки: '+enabled.join(', ')+'. Они могут расходовать баланс; перед каждым использованием требуется отдельное согласие в этом сеансе.':'Бесплатный синтез iPhone/Safari активен. Облачные движки выключены или не настроены.';
  }catch(error){if(voiceEngineStatus)voiceEngineStatus.textContent='Не удалось проверить расширенный движок. Стандартное озвучивание остаётся доступным.';}
 }
 refreshAudioProviders();
@@ -509,6 +508,7 @@ voiceCreateButton?.addEventListener('click',async()=>{
    speakAnswer('Здравствуйте! Я голосовой профиль '+profile.name+'. '+profile.concept,true).catch(()=>{});
    return;
   }
+  if(!voiceCloudConsent?.checked)throw new Error('Создание облачного голоса может расходовать баланс. Сначала включи согласие на облачный синтез в настройках голоса.');
   const {server,token}=voiceConfig();
   if(readVoiceSettings().engine==='elevenlabs'){
    await designElevenLabsVoice(server,token,name,concept);
@@ -711,6 +711,7 @@ async function speakAnswer(text,force=false){
   const selected=voiceSelect?.value||'shimmer';
   const profile=selected.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===selected):null;
   const settings=readVoiceSettings();
+  if(settings.engine!=='browser'&&!voiceCloudConsent?.checked)throw new Error('Облачный синтез может расходовать баланс. Отметь отдельное согласие на облачную озвучку в настройках голоса.');
   const speechPayload={text:text.trim(),voice:profile?.base_voice||selected,eleven_voice_id:profile?.eleven_voice_id||undefined,...settings};
   if(settings.engine==='browser'){
    const response=await fetch(server+'/v1/audio/speech/control',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(speechPayload)});
@@ -795,6 +796,7 @@ function parseVoiceCreationCommand(raw){
 }
 async function createVoiceFromChat(command){
  if(readVoiceSettings().engine==='browser')return saveLocalVoiceProfile(command.name,command.concept);
+ if(!voiceCloudConsent?.checked)throw new Error('Создание нейросетевого голоса может расходовать баланс. Сначала включи согласие на облачный синтез в настройках голоса.');
  const {server,token}=voiceConfig();
  if(readVoiceSettings().engine==='elevenlabs')return designElevenLabsVoice(server,token,command.name,command.concept);
  const selected=voiceSelect?.value||'coral';
