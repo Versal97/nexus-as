@@ -151,6 +151,13 @@ def validate_patch_proposal(
 MAX_PATCH_AST_NODES = 5000
 MAX_PATCH_AST_DEPTH = 100
 
+# Conservative growth budgets for machine-proposed changes. Exceeding any budget
+# holds the proposal for a smaller, separately reviewed patch.
+MAX_PATCH_ADDED_LINES = 200
+MAX_PATCH_ADDED_AST_NODES = 1500
+MAX_PATCH_ADDED_FUNCTIONS = 25
+MAX_PATCH_ADDED_CLASSES = 10
+
 
 def _bounded_ast_nodes(tree: ast.AST) -> list:
     """Walk an AST with explicit complexity limits to avoid pathological inputs."""
@@ -250,16 +257,33 @@ def assess_patch_candidate(language: str, original_source: str, proposed_source:
     checks["no_dynamic_code_execution_primitives"] = not bad_calls
     checks["no_high_risk_runtime_imports"] = not bad_imports
     checks["candidate_parser_supported"] = language in {"python", "json"}
-    passed = all(checks.get(k) is True for k in (
-        "baseline_syntax_valid", "candidate_syntax_valid",
-        "no_dynamic_code_execution_primitives", "no_high_risk_runtime_imports",
-        "candidate_parser_supported"))
-    status = "manual_ci_required" if not checks["candidate_parser_supported"] else ("eligible_for_review" if passed else "held")
     deltas = {key: candidate.get(key, 0) - baseline.get(key, 0)
               for key in ("lines", "ast_nodes", "functions", "classes")
               if isinstance(candidate.get(key, 0), int) and isinstance(baseline.get(key, 0), int)}
+    budget_violations = []
+    budget_limits = {
+        "lines": MAX_PATCH_ADDED_LINES,
+        "ast_nodes": MAX_PATCH_ADDED_AST_NODES,
+        "functions": MAX_PATCH_ADDED_FUNCTIONS,
+        "classes": MAX_PATCH_ADDED_CLASSES,
+    }
+    for metric, limit in budget_limits.items():
+        increase = max(0, deltas.get(metric, 0))
+        if increase > limit:
+            budget_violations.append({
+                "metric": metric,
+                "increase": increase,
+                "limit": limit,
+            })
+    checks["change_budget_within_limits"] = not budget_violations
+    passed = all(checks.get(k) is True for k in (
+        "baseline_syntax_valid", "candidate_syntax_valid",
+        "no_dynamic_code_execution_primitives", "no_high_risk_runtime_imports",
+        "candidate_parser_supported", "change_budget_within_limits"))
+    status = "manual_ci_required" if not checks["candidate_parser_supported"] else ("eligible_for_review" if passed else "held")
     return {"status": status, "checks": checks, "baseline_metrics": baseline,
             "candidate_metrics": candidate, "metrics_delta": deltas,
+            "change_budget": budget_limits, "budget_violations": budget_violations,
             "detected_forbidden_calls": bad_calls, "detected_high_risk_imports": bad_imports,
             "execution": False, "provider_calls": 0, "production_changes": False,
             "limitations": ["Статическая проверка не заменяет CI и runtime-тесты.",
