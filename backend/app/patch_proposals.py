@@ -145,6 +145,113 @@ def validate_patch_proposal(
     }
 
 
+
+def _source_metrics(language: str, source: str) -> dict:
+    if language == "python":
+        tree = ast.parse(source, filename="<versal-experiment>", mode="exec")
+        calls = sorted({node.func.id for node in ast.walk(tree)
+                        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)})
+        imports = sorted({alias.name.split(".")[0] for node in ast.walk(tree)
+                          if isinstance(node, ast.Import) for alias in node.names} |
+                         {node.module.split(".")[0] for node in ast.walk(tree)
+                          if isinstance(node, ast.ImportFrom) and node.module})
+        return {"lines": len(source.splitlines()), "ast_nodes": sum(1 for _ in ast.walk(tree)),
+                "functions": sum(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) for n in ast.walk(tree)),
+                "classes": sum(isinstance(n, ast.ClassDef) for n in ast.walk(tree)),
+                "imports": imports, "calls": calls}
+    if language == "json":
+        parsed = json.loads(source)
+        return {"lines": len(source.splitlines()), "top_level_type": type(parsed).__name__,
+                "top_level_items": len(parsed) if isinstance(parsed, (dict, list)) else 1}
+    return {"lines": len(source.splitlines()), "static_parser": "not_available"}
+
+
+def assess_patch_candidate(language: str, original_source: str, proposed_source: str) -> dict:
+    """Static comparison only: never execute candidate code."""
+    checks, baseline, candidate = {}, {}, {}
+    try:
+        baseline = _source_metrics(language, original_source)
+        checks["baseline_syntax_valid"] = True
+    except (SyntaxError, ValueError, TypeError) as exc:
+        checks["baseline_syntax_valid"] = False
+        checks["baseline_error"] = str(exc)[:300]
+    try:
+        candidate = _source_metrics(language, proposed_source)
+        checks["candidate_syntax_valid"] = True
+    except (SyntaxError, ValueError, TypeError) as exc:
+        checks["candidate_syntax_valid"] = False
+        checks["candidate_error"] = str(exc)[:300]
+    bad_calls = sorted(set(candidate.get("calls", [])) & {"eval", "exec", "compile", "__import__"})
+    bad_imports = sorted(set(candidate.get("imports", [])) & {"subprocess", "ctypes"})
+    checks["no_dynamic_code_execution_primitives"] = not bad_calls
+    checks["no_high_risk_runtime_imports"] = not bad_imports
+    checks["candidate_parser_supported"] = language in {"python", "json"}
+    passed = all(checks.get(k) is True for k in (
+        "baseline_syntax_valid", "candidate_syntax_valid",
+        "no_dynamic_code_execution_primitives", "no_high_risk_runtime_imports",
+        "candidate_parser_supported"))
+    status = "manual_ci_required" if not checks["candidate_parser_supported"] else ("eligible_for_review" if passed else "held")
+    deltas = {key: candidate.get(key, 0) - baseline.get(key, 0)
+              for key in ("lines", "ast_nodes", "functions", "classes")
+              if isinstance(candidate.get(key, 0), int) and isinstance(baseline.get(key, 0), int)}
+    return {"status": status, "checks": checks, "baseline_metrics": baseline,
+            "candidate_metrics": candidate, "metrics_delta": deltas,
+            "detected_forbidden_calls": bad_calls, "detected_high_risk_imports": bad_imports,
+            "execution": False, "provider_calls": 0, "production_changes": False,
+            "limitations": ["Статическая проверка не заменяет CI и runtime-тесты.",
+                            "Размер кода не является метрикой качества.",
+                            "Результат допускает только ручное рассмотрение."]}
+
+
+@router.post("/patch-proposals/{proposal_id}/experiment", dependencies=[Depends(auth)])
+def run_patch_experiment(proposal_id: str, session_id: str = Query(default="default", min_length=1, max_length=128)):
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT * FROM code_patch_proposals WHERE id = ? AND session_id = ?",
+                         (proposal_id, session_id)).fetchone()
+        if not row:
+            raise HTTPException(404, "Заявка не найдена.")
+        if row["status"] != "pending":
+            raise HTTPException(409, "Эксперимент доступен только для ожидающей заявки.")
+        actual_hash = hashlib.sha256(row["proposed_source"].encode("utf-8")).hexdigest()
+        if actual_hash != row["proposed_sha256"]:
+            raise HTTPException(409, "Контрольная сумма предлагаемого кода не совпадает.")
+        report = assess_patch_candidate(row["language"], row["original_source"], row["proposed_source"])
+        report_json = json.dumps(report, ensure_ascii=False)
+        db.execute("INSERT INTO patch_experiments (proposal_id, session_id, status, report_json) VALUES (?, ?, ?, ?)",
+                   (proposal_id, session_id, report["status"], report_json))
+        validation_status = "passed" if report["status"] == "eligible_for_review" else report["status"]
+        db.execute("UPDATE code_patch_proposals SET validation_status = ?, validation_report = ? "
+                   "WHERE id = ? AND session_id = ? AND status = 'pending'",
+                   (validation_status, report_json, proposal_id, session_id))
+        experiment_id = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+    return {"experiment_id": experiment_id, "proposal_id": proposal_id, **report,
+            "approval_required": True, "code_executed": False, "files_modified": False}
+
+
+@router.get("/patch-proposals/{proposal_id}/experiments", dependencies=[Depends(auth)])
+def list_patch_experiments(proposal_id: str, session_id: str = Query(default="default", min_length=1, max_length=128),
+                           limit: int = Query(default=10, ge=1, le=50)):
+    with connect() as db:
+        exists = db.execute("SELECT 1 FROM code_patch_proposals WHERE id = ? AND session_id = ?",
+                            (proposal_id, session_id)).fetchone()
+        if not exists:
+            raise HTTPException(404, "Заявка не найдена.")
+        rows = db.execute("SELECT id, status, report_json, created_at FROM patch_experiments "
+                          "WHERE proposal_id = ? AND session_id = ? ORDER BY id DESC LIMIT ?",
+                          (proposal_id, session_id, limit)).fetchall()
+    items = []
+    for row in rows:
+        item = dict(row)
+        try:
+            item["report"] = json.loads(item.pop("report_json"))
+        except (TypeError, ValueError):
+            item["report"] = {}
+            item.pop("report_json", None)
+        items.append(item)
+    return {"items": items, "count": len(items)}
+
+
 def init_patch_proposals_db():
     with connect() as db:
         db.execute("""
@@ -168,9 +275,21 @@ def init_patch_proposals_db():
                 applied_at DATETIME
             )
         """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS patch_experiments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                proposal_id TEXT NOT NULL,
+                session_id TEXT NOT NULL,
+                status TEXT NOT NULL,
+                report_json TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS patch_experiments_proposal ON patch_experiments(proposal_id, session_id, id)")
         columns = {row['name'] for row in db.execute('PRAGMA table_info(code_patch_proposals)')}
         for name, definition in {
             'proposed_source': "TEXT NOT NULL DEFAULT ''",
+            'original_source': "TEXT NOT NULL DEFAULT ''",
             'application_branch': "TEXT NOT NULL DEFAULT ''",
             'application_pr_url': "TEXT NOT NULL DEFAULT ''",
             'applied_at': 'DATETIME',
@@ -196,10 +315,10 @@ def create_patch_proposal(body: PatchProposalIn):
     with connect() as db:
         db.execute(
             "INSERT INTO code_patch_proposals "
-            "(id, session_id, file_path, language, base_sha256, proposed_sha256, proposed_source, diff_text, rationale) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "(id, session_id, file_path, language, base_sha256, proposed_sha256, original_source, proposed_source, diff_text, rationale) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (proposal_id, body.session_id, body.file_path, body.language,
-             base_hash, proposed_hash, body.proposed_source, diff, body.rationale.strip()),
+             base_hash, proposed_hash, body.original_source, body.proposed_source, diff, body.rationale.strip()),
         )
     return {
         "proposal_id": proposal_id,
