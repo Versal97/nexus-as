@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from .db import connect
 from .security import auth
-from .versal_ai6 import AI6PlanIn, ai6_status, build_ai6_plan
+from .versal_ai6 import AI6AssessmentIn, AI6PlanIn, ai6_status, build_ai6_assessment, build_ai6_plan
 
 router = APIRouter(prefix="/v1/cognition", tags=["cognitive-core"])
 
@@ -343,3 +343,12 @@ def get_ai6_status():
 def create_ai6_plan(body: AI6PlanIn):
     """Build a bounded plan using existing modules; this endpoint does not execute it."""
     return build_ai6_plan(body.task)
+
+
+@router.post("/ai6/assess", dependencies=[Depends(auth)])
+def assess_ai6_reasoning(body: AI6AssessmentIn):
+    """Run typed, deterministic reasoning adapters; never invokes providers or external tools."""
+    try:
+        return build_ai6_assessment(body)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
