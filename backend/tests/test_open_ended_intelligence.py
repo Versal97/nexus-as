@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from backend.app import open_ended_intelligence as engine
 
@@ -271,15 +272,16 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
 
         for invalid_score in (float("nan"), float("inf"), float("-inf")):
             with self.subTest(score=invalid_score):
-                with self.assertRaises(HTTPException) as error:
-                    engine.build_candidate_evaluation(engine.CandidateEvaluationIn(
+                # Pydantic rejects these values at the request-model boundary,
+                # before the evaluation function can be called.
+                with self.assertRaises(ValidationError):
+                    engine.CandidateEvaluationIn(
                         dimension="reasoning",
                         baseline=items("dev", 0.4),
                         candidate=items("dev", invalid_score),
                         holdout_baseline=items("hold", 0.4),
                         holdout_candidate=items("hold", 0.6),
-                    ))
-                self.assertEqual(error.exception.status_code, 400)
+                    )
 
     def test_candidate_evaluation_rejects_reused_holdout_task_ids(self):
         def items(prefix):
