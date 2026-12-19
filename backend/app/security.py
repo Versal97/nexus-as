@@ -130,24 +130,43 @@ def _login_client_ip(request: Request) -> str:
     return host if isinstance(host, str) and host else "unknown"
 
 
-def _login_blocked_until(rate_keys: tuple[tuple[str, int], ...], now: int) -> int:
+def _reserve_login_attempts(rate_keys: tuple[tuple[str, int], ...], now: int) -> int:
+    """Atomically reserve bounded login attempts before expensive password hashing."""
     with _db() as db:
-        placeholders = ",".join("?" for _ in rate_keys)
-        rows = db.execute(
-            f"SELECT blocked_until FROM versal_login_attempts WHERE attempt_key IN ({placeholders})",
-            tuple(key for key, _ in rate_keys),
-        ).fetchall()
-    return max((int(row["blocked_until"] or 0) for row in rows), default=0)
-
-
-def _record_login_failure(rate_keys: tuple[tuple[str, int], ...], now: int) -> None:
-    with _db() as db:
+        db.execute("BEGIN IMMEDIATE")
+        rows = {}
+        blocked_until = 0
         for attempt_key, limit in rate_keys:
             row = db.execute(
                 "SELECT failures, window_started_at, blocked_until "
                 "FROM versal_login_attempts WHERE attempt_key = ?",
                 (attempt_key,),
             ).fetchone()
+            rows[attempt_key] = row
+            if row is None or now - int(row["window_started_at"]) >= LOGIN_FAILURE_WINDOW_SECONDS:
+                continue
+            existing_block = int(row["blocked_until"] or 0)
+            failures = int(row["failures"])
+            if existing_block > now:
+                blocked_until = max(blocked_until, existing_block)
+            elif failures >= limit:
+                blocked_until = max(blocked_until, now + LOGIN_BLOCK_SECONDS)
+
+        if blocked_until:
+            for attempt_key, limit in rate_keys:
+                row = rows[attempt_key]
+                if row is None or now - int(row["window_started_at"]) >= LOGIN_FAILURE_WINDOW_SECONDS:
+                    continue
+                if int(row["failures"]) >= limit:
+                    db.execute(
+                        "UPDATE versal_login_attempts SET blocked_until = ?, updated_at = ? "
+                        "WHERE attempt_key = ?",
+                        (blocked_until, now, attempt_key),
+                    )
+            return blocked_until
+
+        for attempt_key, limit in rate_keys:
+            row = rows[attempt_key]
             if row is None or now - int(row["window_started_at"]) >= LOGIN_FAILURE_WINDOW_SECONDS:
                 db.execute(
                     "INSERT OR REPLACE INTO versal_login_attempts "
@@ -157,15 +176,13 @@ def _record_login_failure(rate_keys: tuple[tuple[str, int], ...], now: int) -> N
                 )
                 continue
             failures = int(row["failures"]) + 1
-            blocked_until = max(
-                int(row["blocked_until"] or 0),
-                now + LOGIN_BLOCK_SECONDS if failures >= limit else 0,
-            )
+            blocked = now + LOGIN_BLOCK_SECONDS if failures >= limit else 0
             db.execute(
                 "UPDATE versal_login_attempts SET failures = ?, blocked_until = ?, updated_at = ? "
                 "WHERE attempt_key = ?",
-                (failures, blocked_until, now, attempt_key),
+                (failures, blocked, now, attempt_key),
             )
+        return 0
 
 
 def _clear_login_attempts(rate_keys: tuple[tuple[str, int], ...]) -> None:
@@ -433,7 +450,7 @@ def login_account(body: AccountCredentials, request: Request):
     email = _normalize_email(body.email)
     rate_keys = _login_rate_keys(email, _login_client_ip(request))
     now = int(time.time())
-    blocked_until = _login_blocked_until(rate_keys, now)
+    blocked_until = _reserve_login_attempts(rate_keys, now)
     if blocked_until > now:
         raise HTTPException(
             429,
@@ -446,7 +463,6 @@ def login_account(body: AccountCredentials, request: Request):
             (email,),
         ).fetchone()
     if not row or row["disabled"] or not _verify_password(body.password, row["password_hash"]):
-        _record_login_failure(rate_keys, now)
         raise HTTPException(401, "Неверный адрес электронной почты или пароль")
     _clear_login_attempts(rate_keys)
     return {
