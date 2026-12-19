@@ -6,13 +6,10 @@ instantiate duplicate models, execute tools, call providers, or mutate memory.
 """
 from pathlib import Path
 
-from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from .cognitive_architecture import CORES, architecture_status, coordinate_task
-from .security import auth
 
-router = APIRouter(prefix="/v1/ai6", tags=["VERSAL AI 6"])
 MAX_TASK_CHARS = 8000
 
 # These are capability groupings, not new engines. Each points to existing
@@ -209,12 +206,3 @@ def build_ai6_plan(task: str) -> dict:
         "notice": "Это план маршрутизации. Для фактического выполнения используются существующие API и проверки; сам план ничего не запускает.",
     }
 
-
-@router.get("/status", dependencies=[Depends(auth)])
-def get_ai6_status():
-    return ai6_status()
-
-
-@router.post("/plan", dependencies=[Depends(auth)])
-def create_ai6_plan(body: AI6PlanIn):
-    return build_ai6_plan(body.task)
