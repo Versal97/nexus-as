@@ -300,6 +300,36 @@ class SelfLearningTests(unittest.TestCase):
         self.assertFalse(candidate["production_changed"])
         self.assertIsNone(learning.get_active_learning_instruction("session-a"))
 
+    def test_concurrent_promotions_keep_exactly_one_active_version(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        body = learning.ProposalActionIn(session_id="parallel-promotion")
+        version_ids = []
+        for _ in range(2):
+            proposal_id = self.add_proposal()
+            learning.approve_proposal(proposal_id, body)
+            candidate = learning.create_learning_version_candidate(proposal_id, body)
+            version_ids.append(candidate["version_id"])
+
+        barrier = Barrier(2)
+
+        def promote(version_id):
+            barrier.wait()
+            return learning.promote_learning_version(version_id, body)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(promote, version_ids))
+
+        self.assertEqual(len(results), 2)
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT id, status FROM learning_versions WHERE session_id = ?",
+                ("parallel-promotion",),
+            ).fetchall()
+        self.assertEqual(sum(row["status"] == "active" for row in rows), 1)
+        self.assertEqual(sum(row["status"] == "archived" for row in rows), 1)
+
     def test_promote_and_rollback_are_session_scoped(self):
         body = learning.ProposalActionIn(session_id="session-a")
         first = self.add_proposal()
