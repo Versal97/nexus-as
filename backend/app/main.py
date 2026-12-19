@@ -307,7 +307,7 @@ class SpeechIn(BaseModel):
     instructions: Optional[str] = Field(default=None, max_length=1000)
     accent_mode: Literal["multilingual", "neutral_ru", "natural"] = "multilingual"
     engine: Literal["openai", "minimax", "elevenlabs"] = "openai"
-    minimax_voice_id: MINIMAX_VOICE_IDS = "Friendly_Person"
+    minimax_voice_id: str = Field(default="Friendly_Person", min_length=1, max_length=128)
     eleven_voice_id: Optional[str] = Field(default=None, max_length=128)
     speed: float = Field(default=1.0, ge=0.5, le=2.0)
     pitch: int = Field(default=0, ge=-12, le=12)
@@ -321,7 +321,7 @@ class VoiceProfileIn(BaseModel):
     concept: str = Field(min_length=8, max_length=1200)
     base_voice: Literal["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse"] = "coral"
     engine: Literal["openai", "minimax"] = "openai"
-    minimax_voice_id: MINIMAX_VOICE_IDS = "Friendly_Person"
+    minimax_voice_id: str = Field(default="Friendly_Person", min_length=1, max_length=128)
     eleven_voice_id: Optional[str] = Field(default=None, max_length=128)
     speed: float = Field(default=1.0, ge=0.5, le=2.0)
     pitch: int = Field(default=0, ge=-12, le=12)
@@ -332,7 +332,7 @@ class VoiceProfileIn(BaseModel):
 
 class VoiceDesignIn(BaseModel):
     voice_description: str = Field(min_length=20, max_length=1000)
-    preview_text: str = Field(default="Здравствуйте! Я новый голос Версала. Я могу спокойно и понятно разговаривать с тобой, отвечать на вопросы и помогать в повседневных задачах.", min_length=100, max_length=1000)
+    preview_text: str = Field(default="Здравствуйте! Я новый голос Версала. Я могу спокойно и понятно разговаривать с тобой, отвечать на вопросы и помогать в повседневных задачах.", min_length=100, max_length=500)
 
 
 class VoiceDesignSaveIn(BaseModel):
@@ -1291,6 +1291,143 @@ def save_designed_voice(body: VoiceDesignSaveIn, principal: dict = Depends(auth)
         "minimax_voice_id": "Friendly_Person", "speed": 1.0,
         "pitch": 0, "timbre": 0, "intensity": 0, "emotion": None,
         "eleven_voice_id": eleven_voice_id,
+    }
+
+
+
+@app.post("/v1/audio/voices/minimax/design", dependencies=[Depends(auth)])
+def design_minimax_voice(body: VoiceDesignIn, principal: dict = Depends(auth)):
+    """Create an original MiniMax voice preview and retain its provider voice ID for explicit saving."""
+    owner_id = _voice_owner_id(principal)
+    require_cloud_tts_disabled()
+    if not FAL_KEY:
+        raise HTTPException(503, "MiniMax Voice Design не подключён: на сервере отсутствует FAL_KEY")
+    now = int(time.time())
+    with connect() as db:
+        count = db.execute(
+            "SELECT COUNT(*) AS n FROM versal_voice_profiles WHERE user_id = ?",
+            (owner_id,),
+        ).fetchone()["n"]
+        pending = db.execute(
+            "SELECT COUNT(*) AS n FROM versal_voice_design_previews "
+            "WHERE user_id = ? AND used = 0 AND created_at >= ?",
+            (owner_id, now - 86400),
+        ).fetchone()["n"]
+    if count >= 30:
+        raise HTTPException(429, "Достигнут лимит: не более 30 собственных голосов")
+    if pending >= 10:
+        raise HTTPException(429, "Сначала сохрани или оставь не более 10 неподтверждённых предпросмотров голоса")
+    request = urllib.request.Request(
+        "https://fal.run/fal-ai/minimax/voice-design",
+        data=json.dumps({
+            "prompt": body.voice_description,
+            "preview_text": body.preview_text,
+            "enable_safety_checker": True,
+        }).encode("utf-8"),
+        headers={"Authorization": "Key " + FAL_KEY, "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        custom_voice_id = result.get("custom_voice_id")
+        audio_url = (result.get("audio") or {}).get("url")
+        parsed = urllib.parse.urlparse(audio_url or "")
+        if not custom_voice_id or not isinstance(custom_voice_id, str) or len(custom_voice_id) > 128:
+            raise HTTPException(502, "MiniMax не вернул корректный ID созданного голоса")
+        if parsed.scheme != "https" or not parsed.hostname or not (
+            parsed.hostname == "fal.media" or parsed.hostname.endswith(".fal.media")
+        ):
+            raise HTTPException(502, "MiniMax вернул некорректную ссылку на аудиопредпросмотр")
+        preview_id = uuid.uuid4().hex
+        with connect() as db:
+            db.execute(
+                "INSERT INTO versal_voice_design_previews "
+                "(id, user_id, generated_voice_id, voice_description, created_at, used) "
+                "VALUES (?, ?, ?, ?, ?, 0)",
+                (preview_id, owner_id, "minimax:" + custom_voice_id, body.voice_description, now),
+            )
+        return {
+            "preview_id": preview_id,
+            "audio_url": audio_url,
+            "media_type": (result.get("audio") or {}).get("content_type") or "audio/mpeg",
+            "duration_secs": (result.get("audio") or {}).get("duration"),
+            "provider": "minimax",
+            "billing_notice": "Предпросмотр тарифицируется провайдером по количеству символов.",
+        }
+    except HTTPException:
+        raise
+    except urllib.error.HTTPError as exc:
+        logger.warning("MiniMax voice design rejected request (HTTP %s)", exc.code)
+        raise HTTPException(502, "MiniMax не смог создать голосовой предпросмотр (HTTP " + str(exc.code) + ")") from exc
+    except Exception as exc:
+        logger.exception("MiniMax voice design failed")
+        raise HTTPException(502, "Не удалось создать голос MiniMax: " + type(exc).__name__) from exc
+
+
+@app.post("/v1/audio/voices/minimax/save", dependencies=[Depends(auth)])
+def save_minimax_voice(body: VoiceDesignSaveIn, principal: dict = Depends(auth)):
+    """Persist the custom MiniMax voice ID only after the user explicitly saves its preview."""
+    owner_id = _voice_owner_id(principal)
+    require_cloud_tts_disabled()
+    now = int(time.time())
+    profile_id = uuid.uuid4().hex
+    try:
+        with connect() as db:
+            count = db.execute(
+                "SELECT COUNT(*) AS n FROM versal_voice_profiles WHERE user_id = ?",
+                (owner_id,),
+            ).fetchone()["n"]
+            if count >= 30:
+                raise HTTPException(429, "Достигнут лимит: не более 30 собственных голосов")
+            existing = db.execute(
+                "SELECT id FROM versal_voice_profiles WHERE user_id = ? AND name = ?",
+                (owner_id, body.voice_name.strip()),
+            ).fetchone()
+            if existing:
+                raise HTTPException(409, "Голос с таким названием уже существует")
+            preview = db.execute(
+                "SELECT generated_voice_id, voice_description, used FROM versal_voice_design_previews "
+                "WHERE id = ? AND user_id = ? AND created_at >= ?",
+                (body.preview_id, owner_id, now - 86400),
+            ).fetchone()
+            if not preview:
+                raise HTTPException(404, "Предпросмотр не найден или срок его действия истёк")
+            if preview["used"]:
+                raise HTTPException(409, "Этот вариант голоса уже сохранён")
+            stored_id = str(preview["generated_voice_id"] or "")
+            if not stored_id.startswith("minimax:") or len(stored_id) <= len("minimax:"):
+                raise HTTPException(400, "Предпросмотр не относится к MiniMax Voice Design")
+            custom_voice_id = stored_id[len("minimax:"):]
+            voice_description = str(preview["voice_description"])
+            created_at = now
+            db.execute(
+                "INSERT INTO versal_voice_profiles "
+                "(id, user_id, name, concept, base_voice, instructions, created_at, engine, "
+                "minimax_voice_id, speed, pitch, timbre, intensity, emotion, eleven_voice_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 'minimax', ?, 1.0, 0, 0, 0, NULL, NULL)",
+                (profile_id, owner_id, body.voice_name.strip(), voice_description,
+                 "coral", "Оригинальный голос создан через MiniMax Voice Design",
+                 created_at, custom_voice_id),
+            )
+            db.execute(
+                "UPDATE versal_voice_design_previews SET used = 1 WHERE id = ? AND user_id = ?",
+                (body.preview_id, owner_id),
+            )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        if "unique" in str(exc).casefold() or "constraint" in str(exc).casefold():
+            raise HTTPException(409, "Голос с таким названием уже существует") from exc
+        raise
+    return {
+        "id": profile_id, "name": body.voice_name.strip(),
+        "concept": voice_description, "base_voice": "coral",
+        "instructions": "Оригинальный голос создан через MiniMax Voice Design",
+        "created_at": created_at, "engine": "minimax",
+        "minimax_voice_id": custom_voice_id, "speed": 1.0,
+        "pitch": 0, "timbre": 0, "intensity": 0, "emotion": None,
+        "eleven_voice_id": None,
     }
 
 
