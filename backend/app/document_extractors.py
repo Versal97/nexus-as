@@ -174,6 +174,7 @@ def extract_tabular_or_presentation_text(extension: str, content: bytes) -> str:
 
 MAX_ZIP_FILES = 100
 MAX_ZIP_TOTAL_BYTES = 80 * 1024 * 1024
+MAX_NESTED_ARCHIVE_EXPANDED_BYTES = 80 * 1024 * 1024
 ZIP_ALLOWED_EXTENSIONS = {"pdf", "docx", "txt", "md", "csv", "xlsx", "pptx"}
 
 
@@ -183,6 +184,7 @@ def extract_zip_members(content: bytes) -> list[tuple[str, str, bytes]]:
     try:
         selected = []
         total = 0
+        nested_expanded_total = 0
         seen = set()
         for item in archive.infolist():
             if item.is_dir():
@@ -212,6 +214,18 @@ def extract_zip_members(content: bytes) -> list[tuple[str, str, bytes]]:
                 data = archive.read(item)
             except (OSError, RuntimeError, zipfile.BadZipFile) as exc:
                 raise ValueError("Не удалось безопасно прочитать файл из ZIP.") from exc
+            if extension in {"docx", "xlsx", "pptx"}:
+                nested_archive = _bounded_zip(data)
+                try:
+                    nested_expanded_total += sum(
+                        nested_item.file_size for nested_item in nested_archive.infolist()
+                    )
+                finally:
+                    nested_archive.close()
+                if nested_expanded_total > MAX_NESTED_ARCHIVE_EXPANDED_BYTES:
+                    raise ValueError(
+                        "Суммарный распакованный размер вложенных офисных архивов превышает безопасный предел."
+                    )
             if len(data) != item.file_size:
                 raise ValueError("Размер файла внутри ZIP не совпадает с заголовком.")
             selected.append((name, extension, data))

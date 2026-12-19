@@ -1,6 +1,7 @@
 import io
 import zipfile
 import unittest
+from unittest.mock import patch
 
 from backend.app.document_extractors import extract_tabular_or_presentation_text, extract_zip_members
 
@@ -90,6 +91,17 @@ class DocumentExtractorTests(unittest.TestCase):
         })
         with self.assertRaisesRegex(ValueError, "не более 100"):
             extract_zip_members(content)
+
+    def test_zip_limits_total_expansion_of_nested_office_archives(self):
+        import backend.app.document_extractors as extractors
+        nested_one = make_archive({"payload.bin": "a" * 60})
+        nested_two = make_archive({"payload.bin": "b" * 60})
+        outer = make_archive({"one.docx": nested_one, "two.xlsx": nested_two})
+        with patch.object(
+            extractors, "MAX_NESTED_ARCHIVE_EXPANDED_BYTES", 100
+        ):
+            with self.assertRaisesRegex(ValueError, "вложенных офисных архивов"):
+                extract_zip_members(outer)
 
     def test_zip_ignores_unsupported_entries_but_requires_supported_file(self):
         content = make_archive({"notes.exe": "binary"})
