@@ -441,12 +441,21 @@ def update_goal(goal_id: str, body: GoalUpdateIn, principal: dict = Depends(auth
     values.extend([goal_id, _owner_id(principal)])
     owner_id = _owner_id(principal)
     with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
         before = db.execute(
             "SELECT id, title, description, priority, status, progress, next_step, created_at, updated_at "
             "FROM versal_consciousness_goals WHERE id = ? AND owner_id = ?", (goal_id, owner_id)
         ).fetchone()
         if before is None:
             raise HTTPException(404, "Цель не найдена")
+        if body.status == "active" and before["status"] != "active":
+            active_count = db.execute(
+                "SELECT COUNT(*) AS count FROM versal_consciousness_goals "
+                "WHERE owner_id = ? AND status = 'active' AND id != ?",
+                (owner_id, goal_id),
+            ).fetchone()["count"]
+            if active_count >= MAX_ACTIVE_GOALS:
+                raise HTTPException(409, f"Достигнут лимит в {MAX_ACTIVE_GOALS} активных целей")
         cursor = db.execute(
             "UPDATE versal_consciousness_goals SET " + ", ".join(changes) +
             " WHERE id = ? AND owner_id = ?", tuple(values)
