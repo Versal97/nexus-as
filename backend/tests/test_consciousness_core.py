@@ -95,6 +95,25 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
                 self.assertEqual(count, 1)
         self.connect_patch.start()
 
+    def test_reactivating_goal_cannot_exceed_active_goal_limit(self):
+        from fastapi import HTTPException
+        from backend.app import consciousness_core
+        from backend.app.consciousness_core import GoalIn, GoalUpdateIn, create_goal, update_goal
+
+        principal = {"type": "user", "user_id": "reactivation-owner"}
+        active = create_goal(GoalIn(title="Active goal"), principal)
+        paused = create_goal(GoalIn(title="Paused goal"), principal)
+        update_goal(paused["id"], GoalUpdateIn(status="paused"), principal)
+
+        with patch.object(consciousness_core, "MAX_ACTIVE_GOALS", 1):
+            with self.assertRaises(HTTPException) as raised:
+                update_goal(paused["id"], GoalUpdateIn(status="active"), principal)
+        self.assertEqual(raised.exception.status_code, 409)
+        goals = consciousness_core.list_goals(principal)["goals"]
+        self.assertEqual(sum(item["status"] == "active" for item in goals), 1)
+        self.assertEqual(next(item for item in goals if item["id"] == paused["id"])["status"], "paused")
+        self.assertEqual(next(item for item in goals if item["id"] == active["id"])["status"], "active")
+
     def test_sensitive_data_is_redacted_before_analysis(self):
         from backend.app.consciousness_core import _redact_sensitive_text
         value = "email user@example.com Bearer abcdefghijklmnop password=hunter2 phone +1 202 555 0199"
