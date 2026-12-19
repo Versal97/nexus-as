@@ -122,12 +122,26 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("build_speech_control_plan", main)
         self.assertIn("device_local_synthesis", core)
         self.assertIn("paid_api_required", core)
-        self.assertIn("CLOUD_TTS_ENABLED = False", main)
+        self.assertIn('os.getenv("VERSAL_CLOUD_TTS_ENABLED", "false")', main)
         self.assertIn("require_cloud_tts_disabled()", main)
-        self.assertIn('"cloud_tts_enabled": False', main)
+        self.assertIn('"cloud_tts_enabled": bool(CLOUD_TTS_ENABLED)', main)
         self.assertIn('"provider_calls": 0', main)
+        self.assertIn("bool(CLOUD_TTS_ENABLED and client)", main)
+        self.assertIn("bool(CLOUD_TTS_ENABLED and FAL_KEY)", main)
+        self.assertIn("bool(CLOUD_TTS_ENABLED and ELEVENLABS_API_KEY)", main)
         self.assertIn("app.js?v=157", page)
         self.assertIn("./app.js?v=157", worker)
+
+    def test_cloud_voice_requires_feature_flag_and_per_session_user_consent(self):
+        main = (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('os.getenv("VERSAL_CLOUD_TTS_ENABLED", "false")', main)
+        self.assertIn("if not CLOUD_TTS_ENABLED:", main)
+        self.assertIn("data.cloud_tts_enabled===true", app)
+        self.assertIn("!voiceCloudConsent?.checked", app)
+        self.assertIn('id="voiceCloudConsent"', page)
+        self.assertIn("paid_api_required:(voiceEngineSelect?.value||'browser')!=='browser'", app)
 
     def test_voice_playback_applies_pitch_timbre_and_dynamics_to_audio(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
