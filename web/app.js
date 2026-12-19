@@ -925,7 +925,6 @@ async function runNextSteps(){
   if(data.verification?.success_criteria?.length)sections.push('КРИТЕРИИ УСПЕХА\n'+data.verification.success_criteria.map(x=>'• '+x).join('\n'));
   if(data.verification?.checks?.length)sections.push('КАК ПРОВЕРИТЬ\n'+data.verification.checks.map(x=>'• '+x).join('\n'));
   if(data.self_audit){const a=data.self_audit;sections.push('ВНУТРЕННИЙ АУДИТ ОТВЕТА\nСтатус: '+a.status+' · проверок: '+a.total_assertions+' ('+a.passes+' проходов)\nПроверено: '+a.scope+'\nФактическая истинность независимо не подтверждается этим аудитом.');if(a.failed_checks?.length)sections.push('ПРОВЕРКИ, ТРЕБУЮЩИЕ ВНИМАНИЯ\n'+a.failed_checks.map(x=>'• '+x).join('\n'));}
-  if(data.verification?.success_criteria?.length)sections.push('КРИТЕРИИ УСПЕХА\n'+data.verification.success_criteria.map(x=>'• '+x).join('\n'));
   if(data.uncertainties?.length)sections.push('НЕОПРЕДЕЛЁННОСТИ\n'+data.uncertainties.map(x=>'• '+x).join('\n'));
   if(data.clarifying_question)sections.push('ОДНО УТОЧНЕНИЕ\n'+data.clarifying_question);
   if(data.reason)sections.push('ОСНОВАНИЕ\n'+data.reason);
