@@ -2,12 +2,15 @@ import unittest
 
 from backend.app.versal_ai6 import (
     AI6AssessmentIn,
+    AI6AutonomyReviewIn,
+    AI6AutonomyStepIn,
     AI6CreativityIn,
     AI6ContextQueryIn,
     AI6MemoryQueryIn,
     FACULTIES,
     ai6_status,
     build_ai6_assessment,
+    build_ai6_autonomy_review,
     build_ai6_creativity,
     build_ai6_context_retrieval,
     build_ai6_memory_retrieval,
@@ -17,6 +20,38 @@ from backend.app.cognitive_core import router
 
 
 class VersalAI6CoordinatorTests(unittest.TestCase):
+    def test_autonomy_adapter_only_previews_eligibility_and_blocks_gated_dependencies(self):
+        review = AI6AutonomyReviewIn(steps=[
+            AI6AutonomyStepIn(number=1, description="Подготовить ответ", capability="conversation"),
+            AI6AutonomyStepIn(number=2, description="Изменить production", capability="coding", requires_confirmation=True),
+            AI6AutonomyStepIn(number=3, description="Продолжить после изменения", capability="conversation", depends_on=[2]),
+            AI6AutonomyStepIn(number=4, description="Неизвестный модуль", capability="collective"),
+        ])
+        result = build_ai6_autonomy_review(review)
+        self.assertEqual(result["adapter_id"], "execution_eligibility_review")
+        self.assertEqual([item["number"] for item in result["ready_steps"]], [1])
+        self.assertEqual([item["step_number"] for item in result["blocked_steps"]], [2, 3, 4])
+        self.assertFalse(result["execution"]["tools_executed"])
+        self.assertFalse(result["execution"]["code_execution"])
+        self.assertFalse(result["execution"]["external_actions"])
+        self.assertFalse(result["execution"]["production_changes"])
+        with self.assertRaises(ValueError):
+            AI6AutonomyReviewIn(steps=[
+                AI6AutonomyStepIn(number=1, description="A", capability="conversation"),
+                AI6AutonomyStepIn(number=1, description="B", capability="conversation"),
+            ])
+
+    def test_autonomy_review_is_invoked_by_assessment_without_execution(self):
+        result = build_ai6_assessment(AI6AssessmentIn(
+            task="Проверь безопасное выполнение плана",
+            autonomy_review=AI6AutonomyReviewIn(steps=[
+                AI6AutonomyStepIn(number=1, description="Ответить", capability="conversation")
+            ]),
+        ))
+        self.assertEqual(result["checks"][0]["adapter_id"], "execution_eligibility_review")
+        self.assertFalse(result["execution"]["external_actions"])
+        self.assertFalse(result["execution"]["code_execution"])
+
     def test_creativity_adapter_is_deterministic_bounded_and_provider_free(self):
         request = AI6CreativityIn(count=5, seed=41)
         first = build_ai6_creativity("Разработать варианты архитектуры", request)
@@ -55,7 +90,12 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(result["rollout_gates"][1]["progress_status"], "in_progress")
         self.assertEqual(result["rollout_gates"][1]["implementation_status"], "in_progress")
         self.assertEqual(result["rollout_gates"][1]["faculties_with_runtime_adapters"], 6)
-        self.assertEqual(result["rollout_gates"][1]["faculties_with_runtime_adapters_current"], 7)
+        self.assertEqual(result["rollout_gates"][1]["faculties_with_runtime_adapters_current"], 8)
+        self.assertEqual(result["rollout_gates"][1]["adapter_count_current"], 10)
+        autonomy = next(item for item in result["faculties"] if item["id"] == "autonomy")
+        self.assertEqual(autonomy["integration_gate"]["stage"], "typed_adapter_implemented")
+        self.assertTrue(autonomy["integration_gate"]["runtime_invocation_verified"])
+        self.assertIn("execution_eligibility_review", autonomy["integration_gate"]["adapter_ids"])
         self.assertEqual(result["rollout_gates"][2]["status"], "not_started")
         self.assertEqual(result["rollout_gates"][2]["progress_status"], "in_progress")
         self.assertEqual(result["rollout_gates"][2]["validation_scope"], "implemented_adapters_only")
