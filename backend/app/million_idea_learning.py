@@ -244,6 +244,18 @@ def evaluate_idea_skill(body: EvaluateIdeaSkillIn):
     report["evaluation_id"] = evaluation_id
     report["created_at"] = created_at
     with connect() as db:
+        # Serialize the final duplicate check and candidate insert. The initial
+        # read above is only an early error path; concurrent requests can both
+        # pass it before either has written a candidate.
+        db.execute("BEGIN IMMEDIATE")
+        if report["decision"] == "eligible_for_human_review":
+            existing = db.execute(
+                "SELECT id FROM learning_versions WHERE session_id = ? "
+                "AND proposal_id = ? AND status = 'candidate'",
+                (body.session_id, body.proposal_id),
+            ).fetchone()
+            if existing:
+                raise HTTPException(409, "Для этого предложения уже существует кандидат.")
         db.execute(
             "INSERT INTO open_ended_candidate_evaluations "
             "(id, session_id, dimension, decision, report_json, created_at) "
