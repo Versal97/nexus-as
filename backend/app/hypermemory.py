@@ -91,7 +91,10 @@ def retrieve_memories_across_sessions(session_ids: list[str], query: str, limit:
     selected_sessions = list(dict.fromkeys(value for value in session_ids if isinstance(value, str) and value.strip()))
     combined, seen = [], set()
     for session_id in selected_sessions:
-        result = retrieve_memories(HyperMemorySearchIn(session_id=session_id, query=query, limit=limit, max_chars=max_chars))
+        result = retrieve_memories(
+            HyperMemorySearchIn(session_id=session_id, query=query, limit=limit, max_chars=max_chars),
+            record_access=False,
+        )
         for item in result["items"]:
             if item["id"] not in seen:
                 seen.add(item["id"])
@@ -106,6 +109,14 @@ def retrieve_memories_across_sessions(session_ids: list[str], query: str, limit:
             continue
         output.append(item)
         used += cost
+    if output:
+        accessed_at = datetime.now(timezone.utc).isoformat()
+        with connect() as db:
+            db.executemany(
+                "UPDATE hypermemory_records SET access_count=access_count+1,last_accessed_at=? "
+                "WHERE id=? AND status='active'",
+                [(accessed_at, item["id"]) for item in output],
+            )
     return {"items": output, "count": len(output), "query": query,
             "method": "merged_lexical_tags_importance_confidence_recency",
             "scope": "explicit_authorized_sessions", "model_trained": False,

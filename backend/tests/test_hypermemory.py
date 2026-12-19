@@ -70,4 +70,26 @@ class HyperMemoryTests(unittest.TestCase):
         result=hypermemory.retrieve_memories(hypermemory.HyperMemorySearchIn(session_id="s1",query="VERSAL project",max_chars=200))
         self.assertLessEqual(sum(len(x["content"])+24 for x in result["items"]),200)
 
+    def test_multi_session_access_counts_only_records_returned_after_global_budget(self):
+        short = hypermemory.store_memory(
+            hypermemory.HyperMemoryIn(session_id="scope-short", content="VERSAL project")
+        )
+        long = hypermemory.store_memory(
+            hypermemory.HyperMemoryIn(session_id="scope-long", content="VERSAL project " + "x" * 200)
+        )
+        result = hypermemory.retrieve_memories_across_sessions(
+            ["scope-short", "scope-long"], "VERSAL project", max_chars=100
+        )
+        self.assertEqual([item["id"] for item in result["items"]], [short["id"]])
+        db = sqlite3.connect(self.path)
+        try:
+            counts = dict(db.execute(
+                "SELECT id, access_count FROM hypermemory_records WHERE id IN (?, ?)",
+                (short["id"], long["id"]),
+            ).fetchall())
+        finally:
+            db.close()
+        self.assertEqual(counts[short["id"]], 1)
+        self.assertEqual(counts[long["id"]], 0)
+
 if __name__=="__main__": unittest.main()
