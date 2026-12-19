@@ -151,12 +151,33 @@ def validate_patch_proposal(
 def _source_metrics(language: str, source: str) -> dict:
     if language == "python":
         tree = ast.parse(source, filename="<versal-experiment>", mode="exec")
-        calls = sorted({node.func.id for node in ast.walk(tree)
-                        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)})
-        imports = sorted({alias.name.split(".")[0] for node in ast.walk(tree)
-                          if isinstance(node, ast.Import) for alias in node.names} |
-                         {node.module.split(".")[0] for node in ast.walk(tree)
-                          if isinstance(node, ast.ImportFrom) and node.module})
+        aliases = {}
+        imported_modules = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    local_name = alias.asname or alias.name.split(".")[0]
+                    aliases[local_name] = alias.name
+                    imported_modules.add(alias.name.split(".")[0])
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported_modules.add(node.module.split(".")[0])
+                for alias in node.names:
+                    local_name = alias.asname or alias.name
+                    aliases[local_name] = node.module + "." + alias.name
+        calls = set()
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            try:
+                call_name = ast.unparse(node.func)
+            except Exception:
+                call_name = type(node.func).__name__
+            first, separator, remainder = call_name.partition(".")
+            if first in aliases:
+                call_name = aliases[first] + (separator + remainder if separator else "")
+            calls.add(call_name)
+        calls = sorted(calls)
+        imports = sorted(imported_modules)
         return {"lines": len(source.splitlines()), "ast_nodes": sum(1 for _ in ast.walk(tree)),
                 "functions": sum(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) for n in ast.walk(tree)),
                 "classes": sum(isinstance(n, ast.ClassDef) for n in ast.walk(tree)),
@@ -183,8 +204,13 @@ def assess_patch_candidate(language: str, original_source: str, proposed_source:
     except (SyntaxError, ValueError, TypeError) as exc:
         checks["candidate_syntax_valid"] = False
         checks["candidate_error"] = str(exc)[:300]
-    bad_calls = sorted(set(candidate.get("calls", [])) & {"eval", "exec", "compile", "__import__"})
-    bad_imports = sorted(set(candidate.get("imports", [])) & {"subprocess", "ctypes"})
+    forbidden_call_names = {"eval", "exec", "compile", "__import__", "system", "popen", "fork"}
+    bad_calls = sorted({
+        call for call in candidate.get("calls", [])
+        if call.rsplit(".", 1)[-1] in forbidden_call_names
+        or call.rsplit(".", 1)[-1].startswith(("spawn", "exec", "create_subprocess"))
+    })
+    bad_imports = sorted(set(candidate.get("imports", [])) & {"subprocess", "ctypes", "pty"})
     checks["no_dynamic_code_execution_primitives"] = not bad_calls
     checks["no_high_risk_runtime_imports"] = not bad_imports
     checks["candidate_parser_supported"] = language in {"python", "json"}
