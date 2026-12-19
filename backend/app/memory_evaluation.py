@@ -101,22 +101,95 @@ def init_memory_evaluation_db():
         db.execute("""
             CREATE TABLE IF NOT EXISTS memory_evaluation_runs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner_id TEXT NOT NULL DEFAULT 'legacy',
                 status TEXT NOT NULL,
                 checks_json TEXT NOT NULL,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        columns = {
+            row["name"] for row in db.execute("PRAGMA table_info(memory_evaluation_runs)")
+        }
+        if "owner_id" not in columns:
+            # Old diagnostic history has no trustworthy account attribution.
+            db.execute(
+                "ALTER TABLE memory_evaluation_runs "
+                "ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'legacy'"
+            )
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS memory_evaluation_owner_created "
+            "ON memory_evaluation_runs(owner_id, created_at)"
+        )
 
 
-@router.get("/status", dependencies=[Depends(auth)])
-def memory_evaluation_status():
+def _owner_id(principal: dict) -> str:
+    if principal.get("type") == "user":
+        user_id = principal.get("user_id")
+        if not isinstance(user_id, str) or not user_id:
+            from fastapi import HTTPException
+            raise HTTPException(403, "Не удалось определить владельца аккаунта.")
+        return "user:" + user_id
+    if principal.get("type") == "service":
+        return "service"
+    from fastapi import HTTPException
+    raise HTTPException(403, "Недопустимый тип авторизации.")
+
+
+def _record_run(result: dict, principal: dict) -> None:
     with connect() as db:
-        count = db.execute(
-            "SELECT COUNT(*) AS n FROM memory_evaluation_runs"
-        ).fetchone()["n"]
-        latest = db.execute(
-            "SELECT status, created_at FROM memory_evaluation_runs ORDER BY id DESC LIMIT 1"
-        ).fetchone()
+        db.execute(
+            "INSERT INTO memory_evaluation_runs(owner_id, status, checks_json) VALUES (?, ?, ?)",
+            (_owner_id(principal), result["status"], json.dumps(result, ensure_ascii=False)),
+        )
+
+
+def _history_for_principal(principal: dict, limit: int = 10) -> dict:
+    bounded_limit = max(1, min(int(limit), 50))
+    owner_id = _owner_id(principal)
+    with connect() as db:
+        if principal.get("type") == "service":
+            rows = db.execute(
+                "SELECT id, status, checks_json, created_at FROM memory_evaluation_runs "
+                "ORDER BY id DESC LIMIT ?", (bounded_limit,)
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT id, status, checks_json, created_at FROM memory_evaluation_runs "
+                "WHERE owner_id=? ORDER BY id DESC LIMIT ?",
+                (owner_id, bounded_limit),
+            ).fetchall()
+    items = []
+    for row in rows:
+        item = dict(row)
+        try:
+            item["result"] = json.loads(item.pop("checks_json"))
+        except (TypeError, ValueError):
+            item["result"] = {}
+            item.pop("checks_json", None)
+        items.append(item)
+    return {"items": items, "count": len(items)}
+
+
+def _status_for_principal(principal: dict) -> dict:
+    owner_id = _owner_id(principal)
+    with connect() as db:
+        if principal.get("type") == "service":
+            count = db.execute(
+                "SELECT COUNT(*) AS n FROM memory_evaluation_runs"
+            ).fetchone()["n"]
+            latest = db.execute(
+                "SELECT status, created_at FROM memory_evaluation_runs ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+        else:
+            count = db.execute(
+                "SELECT COUNT(*) AS n FROM memory_evaluation_runs WHERE owner_id=?",
+                (owner_id,),
+            ).fetchone()["n"]
+            latest = db.execute(
+                "SELECT status, created_at FROM memory_evaluation_runs "
+                "WHERE owner_id=? ORDER BY id DESC LIMIT 1",
+                (owner_id,),
+            ).fetchone()
         memory_ready = _memory_table_ready(db)
     return {
         "engine": "VERSAL LONG-TERM MEMORY EVALUATION",
@@ -136,31 +209,21 @@ def memory_evaluation_status():
     }
 
 
-@router.post("/run", dependencies=[Depends(auth)])
-def run_memory_evaluation():
+@router.get("/status")
+def memory_evaluation_status(principal: dict = Depends(auth)):
+    return _status_for_principal(principal)
+
+
+@router.post("/run")
+def run_memory_evaluation(principal: dict = Depends(auth)):
     result = _run_probe()
-    with connect() as db:
-        db.execute(
-            "INSERT INTO memory_evaluation_runs(status, checks_json) VALUES (?, ?)",
-            (result["status"], json.dumps(result, ensure_ascii=False)),
-        )
+    _record_run(result, principal)
     return result
 
 
-@router.get("/history", dependencies=[Depends(auth)])
-def memory_evaluation_history(limit: int = Query(default=10, ge=1, le=50)):
-    with connect() as db:
-        rows = db.execute(
-            "SELECT id, status, checks_json, created_at FROM memory_evaluation_runs ORDER BY id DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
-    items = []
-    for row in rows:
-        item = dict(row)
-        try:
-            item["result"] = json.loads(item.pop("checks_json"))
-        except (TypeError, ValueError):
-            item["result"] = {}
-            item.pop("checks_json", None)
-        items.append(item)
-    return {"items": items, "count": len(items)}
+@router.get("/history")
+def memory_evaluation_history(
+    limit: int = Query(default=10, ge=1, le=50),
+    principal: dict = Depends(auth),
+):
+    return _history_for_principal(principal, limit)
