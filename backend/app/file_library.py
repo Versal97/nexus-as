@@ -61,6 +61,10 @@ def save_file_record(principal: dict, session_id: str, filename: str, content: b
     file_id = str(uuid.uuid4())
     created_at = datetime.now(timezone.utc).isoformat()
     with connect() as db:
+        # Serialize duplicate detection, quota accounting, and insertion. Without
+        # this write lock, concurrent uploads can both observe free quota and
+        # exceed the per-session storage limit.
+        db.execute("BEGIN IMMEDIATE")
         existing = db.execute(
             "SELECT id FROM file_library WHERE owner_id=? AND session_id=? AND sha256=? AND filename=?",
             (owner_id, session_id, digest, filename),
