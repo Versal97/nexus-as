@@ -3,9 +3,9 @@ const root=document.getElementById('deviceCompatibilityResult');
 if(!root)return;
 const byId=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;};
-const safeGet=key=>{try{return localStorage.getItem(key)||'';}catch{return '';}};
+const safeGet=key=>{try{return localStorage.getItem(key)||'';}catch{return '';};};
 const DEFAULT_API_SERVER='https://nexus-ai-api-5zcj.onrender.com';
-const apiConfig=()=>({server:(safeGet('nexus_server')||DEFAULT_API_SERVER).replace(/\/+$/,''),token:safeGet('nexus_token')});
+const apiConfig=()=>({server:(safeGet('nexus_server')||DEFAULT_API_SERVER).replace(/\\/+$/,''),token:safeGet('nexus_token')});
 const platformFromUA=()=>{
  const ua=navigator.userAgent||'';
  if(/iPhone|iPod/i.test(ua))return 'ios';
@@ -33,8 +33,7 @@ function renderChecks(){
  for(const [label,ok,detail] of checks){
   const row=el('div','device-check');row.append(el('span',ok?'device-pass':'device-warn',ok?'✓':'!'),el('strong','',label),el('small','',detail));root.append(row);
  }
- const note=el('p','device-meta','Проверка описывает текущий браузер. Она не доказывает совместимость всех моделей и не предоставляет системный доступ к устройству.');
- root.append(note);
+ root.append(el('p','device-meta','Проверка описывает текущий браузер. Она не доказывает совместимость всех моделей и не предоставляет системный доступ к устройству.'));
  const platformSelect=byId('devicePlatform');if(platformSelect&&platformSelect.value==='unknown')platformSelect.value=platform;
 }
 async function requestApi(path,options={}){
@@ -48,12 +47,32 @@ async function requestApi(path,options={}){
 function setStatus(target,message,isError=false){
  if(!target)return;target.textContent=message;target.classList.toggle('device-error',!!isError);
 }
-async function loadHardwareModules(){\n const target=root;\n try{\n  const data=await requestApi('/v1/device-fabric/modules');\n  const section=el('section','device-hardware-catalog');\n  section.append(el('h3','','Аппаратные модули VERSAL · '+data.count));\n  section.append(el('p','device-meta',data.note));\n  const grid=el('div','device-hardware-grid');\n  for(const item of data.items){\n   const card=el('article','device-hardware-card');\n   card.append(el('strong','',item.name));\n   card.append(el('p','',item.purpose));\n   card.append(el('small','', 'Интерфейсы: '+item.transports.join(' · ')));\n   card.append(el('small','device-meta','iPhone: '+item.iphone.replaceAll('_',' ')));\n   grid.append(card);\n  }\n  section.append(grid);target.append(section);\n }catch(error){\n  const section=el('p','device-meta','Каталог аппаратных модулей пока недоступен: '+(error.message||'ошибка сервера'));\n  target.append(section);\n }\n}\nasync function loadFabricStatus(){
+async function loadFabricStatus(){
  const target=byId('deviceFabricStatus');
  try{
   const data=await requestApi('/v1/device-fabric/status');
   setStatus(target,'Сервер VERSAL: '+data.status+' · версия '+data.version+' · режим: '+data.execution);
  }catch(error){setStatus(target,error.message||'Не удалось проверить серверный модуль.',true);}
+}
+async function loadHardwareModules(){
+ try{
+  const data=await requestApi('/v1/device-fabric/modules');
+  const section=el('section','device-hardware-catalog');
+  section.append(el('h3','','Аппаратные модули VERSAL · '+data.count));
+  section.append(el('p','device-meta',data.note));
+  const grid=el('div','device-hardware-grid');
+  for(const item of data.items){
+   const card=el('article','device-hardware-card');
+   card.append(el('strong','',item.name));
+   card.append(el('p','',item.purpose));
+   card.append(el('small','', 'Интерфейсы: '+item.transports.join(' · ')));
+   card.append(el('small','device-meta','iPhone: '+item.iphone.replaceAll('_',' ')));
+   grid.append(card);
+  }
+  section.append(grid);root.append(section);
+ }catch(error){
+  root.append(el('p','device-meta','Каталог аппаратных модулей пока недоступен: '+(error.message||'ошибка сервера')));
+ }
 }
 async function createPlan(){
  const button=byId('createDevicePlan'),output=byId('devicePlanOutput');
@@ -89,8 +108,7 @@ async function discoverUsb(){
   const device=await navigator.usb.requestDevice({filters:[{classCode:0xff}]});
   const vendor=Number(device.vendorId).toString(16).padStart(4,'0');
   const product=Number(device.productId).toString(16).padStart(4,'0');
-  const name=device.productName||'Название не предоставлено устройством';
-  output.replaceChildren(el('strong','',name),el('p','device-meta','USB VID: '+vendor.toUpperCase()+' · PID: '+product.toUpperCase()),el('p','device-meta','Производитель: '+(device.manufacturerName||'не указан')),el('p','device-meta','Обнаружение выполнено. Прошивка и настройки устройства не изменялись.'));
+  output.replaceChildren(el('strong','',device.productName||'Название не предоставлено устройством'),el('p','device-meta','USB VID: '+vendor.toUpperCase()+' · PID: '+product.toUpperCase()),el('p','device-meta','Производитель: '+(device.manufacturerName||'не указан')),el('p','device-meta','Обнаружение выполнено. Прошивка и настройки устройства не изменялись.'));
  }catch(error){
   if(error&&error.name==='NotFoundError')setStatus(output,'Устройство не выбрано. Подключи совместимое устройство и повтори попытку.');
   else if(error&&error.name==='SecurityError')setStatus(output,'Браузер заблокировал USB-доступ. Проверь HTTPS и разрешения.',true);
