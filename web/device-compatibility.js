@@ -5,7 +5,8 @@ const byId=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;};
 const safeGet=key=>{try{return localStorage.getItem(key)||'';}catch{return '';};};
 const DEFAULT_API_SERVER='https://nexus-ai-api-5zcj.onrender.com';
-const apiConfig=()=>({server:(safeGet('nexus_server')||DEFAULT_API_SERVER).replace(/\\/+$/,''),token:safeGet('nexus_token')});
+const trimTrailingSlashes=value=>{let result=value;while(result.endsWith('/'))result=result.slice(0,-1);return result;};
+const apiConfig=()=>({server:trimTrailingSlashes(safeGet('nexus_server')||DEFAULT_API_SERVER),token:safeGet('nexus_token')});
 const platformFromUA=()=>{
  const ua=navigator.userAgent||'';
  if(/iPhone|iPod/i.test(ua))return 'ios';
