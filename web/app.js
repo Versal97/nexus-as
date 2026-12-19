@@ -1337,6 +1337,54 @@ function formatRuntimeDiagnostics(data){
   return lines.join('\n');
 }
 
+async function runAutomaticIntelligence({message,answer,waiting,server,token,requestSession,needsPlan,stakes,signal}){
+ const complex=needsPlan||message.length>260||/(?:исследуй|разработай|архитектур|сравни|оптимизируй|поэтапно|комплексн|стратеги|докажи|проверь|безопасност|медицин|юридическ|финансов)/i.test(message);
+ const headers={'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'};
+ const notes=[];
+ if(!complex)return;
+ waiting.textContent=answer+'\n\nVERSAL: выполняю автоматическую проверку сложного запроса…';
+ // The companion cycle is the shared context/planning/reflection layer.
+ try{
+  const response=await fetch(server+'/v1/companion/cycle',{method:'POST',headers,body:JSON.stringify({message:message+'\n\nОтвет VERSAL:\n'+answer.slice(0,7000),focus:message.slice(0,1800),session_id:requestSession}),cache:'no-store',signal});
+  const data=await responseJson(response);
+  const m=data.metacognition||{},r=data.reflection||{},audit=data.self_audit||{};
+  const items=[];
+  if(data.understanding?.intent)items.push('Понимание: '+data.understanding.intent);
+  if(m.self_check?.length)items.push('Самопроверка: '+m.self_check.slice(0,4).join('; '));
+  if(m.unknowns?.length)items.push('Неопределённость: '+m.unknowns.slice(0,3).join('; '));
+  if(r.improvement_candidate)items.push('Идея улучшения: '+r.improvement_candidate);
+  if(audit.status)items.push('Аудит: '+audit.status+' ('+(audit.passes??'?')+'/'+(audit.total_assertions??'?')+')');
+  if(items.length)notes.push('ЦИКЛ КОНТЕКСТА И САМОПРОВЕРКИ\n'+items.join('\n'));
+ }catch(error){if(error.name==='AbortError')throw error;notes.push('Цикл контекста недоступен: '+(error.message||'ошибка'));}
+ // For high/critical stakes, run the four-pass cognitive review.
+ if(stakes==='high'||stakes==='critical'){
+  try{
+   const response=await fetch(server+'/v1/cognitive/council',{method:'POST',headers,body:JSON.stringify({question:message+'\n\nЧерновой ответ для проверки:\n'+answer.slice(0,6500),context:'Сессия: '+requestSession,evidence:[]}),cache:'no-store',signal});
+   const data=await responseJson(response),syn=data.synthesis||{};
+   notes.push('НЕЗАВИСИМЫЙ ПРОХОД КРИТИКА И ПРОВЕРЯЮЩЕГО\n'+[
+    syn.answer?'Вывод: '+syn.answer:'',
+    ...(syn.caveats||[]).slice(0,3).map(x=>'Оговорка: '+x),
+    ...(syn.next_steps||[]).slice(0,3).map(x=>'Проверить: '+x),
+    'Режим: четыре прохода одной настроенной модели; это не независимые внешние модели.'
+   ].filter(Boolean).join('\n'));
+  }catch(error){if(error.name==='AbortError')throw error;notes.push('Глубокая проверка не завершена: '+(error.message||'ошибка'));}
+ }
+ // Consult external providers only for critical-stakes requests and only if 2+ are configured.
+ if(stakes==='critical'){
+  try{
+   const statusResponse=await fetch(server+'/v1/brain/providers',{headers:{'Authorization':'Bearer '+token,'Accept':'application/json'},cache:'no-store',signal});
+   const status=await responseJson(statusResponse);
+   const configured=(status.providers||[]).filter(p=>p.configured).map(p=>p.id);
+   if(configured.length>=2){
+    const response=await fetch(server+'/v1/brain/council',{method:'POST',headers,body:JSON.stringify({task:message+'\n\nОтвет VERSAL для сопоставления:\n'+answer.slice(0,5000),providers:configured}),cache:'no-store',signal});
+    const data=await responseJson(response);
+    const completed=(data.results||[]).filter(x=>x.status==='completed');
+    notes.push('СРАВНЕНИЕ ВНЕШНИХ МОДЕЛЕЙ\n'+(completed.length?completed.map(x=>x.provider+': '+String(x.answer||'').slice(0,900)).join('\n\n'):'Ни один внешний провайдер не вернул ответ.')+'\nСовпадение ответов не доказывает истинность.');
+   }else notes.push('Внешний совет моделей пропущен: на сервере настроено менее двух провайдеров.');
+  }catch(error){if(error.name==='AbortError')throw error;notes.push('Внешнее сравнение не выполнено: '+(error.message||'ошибка'));}
+ }
+ if(notes.length){waiting.textContent=answer+'\n\n'+notes.join('\n\n');waiting.style.whiteSpace='pre-wrap';}
+}
 async function send(){
   unlockVoiceAudio();
   const voiceCreation=parseVoiceCreationCommand(input.value);
@@ -1652,6 +1700,7 @@ async function send(){
         ? 'Содержимое передано VERSAL в сообщении'
         : 'Содержимое включено в запрос; поток завершился без подтверждения';
     }
+    await runAutomaticIntelligence({message,answer:assistantAnswer,waiting,server,token,requestSession,needsPlan,stakes:chatStakesSelect?.value||'normal',signal:controller.signal});
     await speakAnswer(assistantAnswer);
   }catch(error){
     if(error.name==='AbortError'){
