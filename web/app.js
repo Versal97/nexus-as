@@ -778,13 +778,32 @@ function getVersalSpeechPauseMs(text){
  if(/[,;:،؛]/u.test(ending))return 90;
  return 35;
 }
-function speakWithDeviceSynth(plan){
+function scoreVersalDeviceVoice(item,preferred=[]){
+ const name=String(item.name||'').toLowerCase();
+ let score=0;
+ if(/enhanced|premium|high quality|neural|natural|siri/.test(name))score+=500;
+ if(/enhanced|premium/.test(name))score+=180;
+ if(preferred.some(word=>name.includes(word)))score+=120;
+ if(item.default)score+=8;
+ return score;
+}
+async function speakWithDeviceSynth(plan){
  if(!('speechSynthesis' in window)||typeof window.SpeechSynthesisUtterance!=='function')throw new Error('В этом браузере нет встроенного синтезатора речи. Попробуй обновить Safari или включить системный голос iOS.');
  const synth=window.speechSynthesis;
  const sequence=(Number(window.__versalSpeechSequence)||0)+1;
  window.__versalSpeechSequence=sequence;
  synth.cancel();
- const available=synth.getVoices();
+ let available=synth.getVoices();
+ if(!available.length){
+  available=await new Promise(resolve=>{
+   let finished=false;
+   const finish=voices=>{if(finished)return;finished=true;synth.removeEventListener?.('voiceschanged',onVoices);resolve(voices)};
+   const onVoices=()=>{const voices=synth.getVoices();if(voices.length)finish(voices)};
+   synth.addEventListener?.('voiceschanged',onVoices);
+   window.setTimeout(()=>finish(synth.getVoices()),1200);
+  });
+ }
+ if(sequence!==window.__versalSpeechSequence)return;
  const language=(plan.language||'ru-RU').toLowerCase();
  const matching=available.filter(item=>(item.lang||'').toLowerCase()===language);
  const sameLanguage=matching.length?matching:available.filter(item=>(item.lang||'').toLowerCase().startsWith(language.split('-')[0]));
@@ -795,7 +814,8 @@ function speakWithDeviceSynth(plan){
  const requestedDeviceVoice=String(currentProfile?.device_voice_name||selectedDeviceVoice()?.name||'').toLowerCase();
  const requestedDeviceLang=String(currentProfile?.device_voice_lang||selectedDeviceVoice()?.lang||'').toLowerCase();
  const selected=(requestedDeviceVoice?sameLanguage.find(item=>(item.name||'').toLowerCase()===requestedDeviceVoice&&(!requestedDeviceLang||(item.lang||'').toLowerCase()===requestedDeviceLang)):null)
-  ||sameLanguage.find(item=>preferred.some(name=>(item.name||'').toLowerCase().includes(name)))||sameLanguage[0];
+  ||[...sameLanguage].sort((a,b)=>scoreVersalDeviceVoice(b,preferred)-scoreVersalDeviceVoice(a,preferred))[0];
+ if(!selected&&language.startsWith('ru'))setVoiceStatus('На iPhone не найден русский голос. Установи русский голос в настройках iOS → Универсальный доступ → Устный контент → Голоса.');
  const chunks=splitVersalSpeechText(plan.text);
  if(!chunks.length)return;
  let index=0;
@@ -817,6 +837,7 @@ function speakWithDeviceSynth(plan){
   utterance.volume=Math.max(0,Math.min(1,plannedVolume));
   if(selected)utterance.voice=selected;
   voiceBrowserUtterance=utterance;
+  utterance.onstart=()=>{if(sequence===window.__versalSpeechSequence)setVoiceStatus('VERSAL говорит · '+(selected?.name||utterance.lang));};
   utterance.onend=()=>{
    if(sequence!==window.__versalSpeechSequence)return;
    const previous=chunks[index];
@@ -854,7 +875,7 @@ async function speakAnswer(text,force=false){
    if(!data.plan||data.plan.provider_calls!==0||data.plan.paid_api_required!==false)throw new Error('Ядро не подтвердило бесплатный локальный режим озвучивания.');
    if(voiceAudioSource){try{voiceAudioSource.stop()}catch{}voiceAudioSource=null;}
    if(voiceAudio){voiceAudio.pause();voiceAudio=null;}
-   speakWithDeviceSynth(data.plan);
+   await speakWithDeviceSynth(data.plan);
    return;
   }
   const response=await fetch(server+'/v1/audio/speech',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({...speechPayload,instructions:[profile?.instructions,voiceTimbreProfile?.value==='versal_ru_base'?'Единый голос VERSAL: сохраняй одну и ту же узнаваемую женскую манеру и тембр на всех языках. Не меняй личность, высоту и характер голоса при переключении языка. Произноси каждый фрагмент на его собственном языке с естественной для этого языка фонетикой, ударениями и интонацией. По-русски говори как носитель современного нормативного русского, без иностранного или регионального акцента; на других языках используй естественное произношение соответствующего языка. Голос тёплый, мягкий, взрослый, уверенный и живой, без мультяшности и переигрывания.':'' ].filter(Boolean).join(' ')||undefined})});
