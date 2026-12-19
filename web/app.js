@@ -802,7 +802,7 @@ function speakWithDeviceSynth(plan){
   if(synth.paused)synth.resume();
  };
  speakNext();
- setVoiceStatus('VERSAL отвечает голосом · естественные фразы · синтез iPhone');
+ setVoiceStatus('VERSAL говорит · '+(selected?.name||'системный голос iPhone')+' · синтез на устройстве');
 }
 async function speakAnswer(text,force=false){
  if((!force&&!voiceAutoSpeak?.checked&&!voiceSessionActive)||!text.trim())return;
