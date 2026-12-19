@@ -239,7 +239,7 @@ def checkpoint_workflow(
             if body.decision is not None:
                 raise HTTPException(422, "Решение approve/reject допустимо только на последнем этапе.")
             owner_id = None
-            if principal.get("type") == "user":
+            if isinstance(principal, dict) and principal.get("type") == "user":
                 user_id = principal.get("user_id")
                 if not isinstance(user_id, str) or not user_id:
                     raise HTTPException(403, "Не удалось определить владельца аккаунта.")
