@@ -7,7 +7,7 @@ import json
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from .db import connect
 from .security import auth
@@ -126,12 +126,10 @@ def _owner_id(principal: dict) -> str:
     if principal.get("type") == "user":
         user_id = principal.get("user_id")
         if not isinstance(user_id, str) or not user_id:
-            from fastapi import HTTPException
             raise HTTPException(403, "Не удалось определить владельца аккаунта.")
         return "user:" + user_id
     if principal.get("type") == "service":
         return "service"
-    from fastapi import HTTPException
     raise HTTPException(403, "Недопустимый тип авторизации.")
 
 
