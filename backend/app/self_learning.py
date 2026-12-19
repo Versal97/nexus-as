@@ -558,12 +558,22 @@ def get_active_learning_instruction(session_id: str) -> Optional[str]:
 def create_learning_version_candidate(proposal_id: int, body: ProposalActionIn):
     """Create an isolated candidate from an already human-approved proposal."""
     with connect() as db:
+        # Candidate creation is idempotent per approved proposal while a
+        # candidate exists. Serialize the check and insert to prevent duplicates.
+        db.execute("BEGIN IMMEDIATE")
         proposal = db.execute(
             "SELECT content, status FROM learning_proposals "
             "WHERE id = ? AND session_id = ?", (proposal_id, body.session_id)
         ).fetchone()
         if not proposal or proposal["status"] != "approved":
             raise HTTPException(409, "Сначала необходимо одобрить предложение в этой сессии.")
+        existing = db.execute(
+            "SELECT id FROM learning_versions WHERE session_id = ? "
+            "AND proposal_id = ? AND status = 'candidate' LIMIT 1",
+            (body.session_id, proposal_id),
+        ).fetchone()
+        if existing:
+            raise HTTPException(409, "Для этого предложения уже создан кандидат.")
         content = proposal["content"]
         evaluation = _evaluate_proposal(content, "Approved learning proposal candidate.")
         if not evaluation["accepted"]:
