@@ -165,17 +165,33 @@ def _source_metrics(language: str, source: str) -> dict:
                     local_name = alias.asname or alias.name
                     aliases[local_name] = node.module + "." + alias.name
         calls = set()
+        forbidden_names = {"eval", "exec", "compile", "__import__", "system", "popen", "fork"}
         for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            try:
-                call_name = ast.unparse(node.func)
-            except Exception:
-                call_name = type(node.func).__name__
-            first, separator, remainder = call_name.partition(".")
-            if first in aliases:
-                call_name = aliases[first] + (separator + remainder if separator else "")
-            calls.add(call_name)
+            if isinstance(node, ast.Call):
+                try:
+                    call_name = ast.unparse(node.func)
+                except Exception:
+                    call_name = type(node.func).__name__
+                first, separator, remainder = call_name.partition(".")
+                if first in aliases:
+                    call_name = aliases[first] + (separator + remainder if separator else "")
+                calls.add(call_name)
+                # Catch dynamic attribute lookup such as getattr(builtins, "eval").
+                if call_name.rsplit(".", 1)[-1] == "getattr" and len(node.args) >= 2:
+                    key_node = node.args[1]
+                    if isinstance(key_node, ast.Constant) and isinstance(key_node.value, str):
+                        if key_node.value in forbidden_names or key_node.value.startswith(("spawn", "exec")):
+                            calls.add("dynamic_lookup." + key_node.value)
+            # Catch direct dictionary access to Python's builtins namespace.
+            if isinstance(node, ast.Subscript):
+                owner = node.value
+                owner_name = ast.unparse(owner) if hasattr(ast, "unparse") else ""
+                key_node = node.slice
+                if (owner_name in {"__builtins__", "builtins", "builtins.__dict__"}
+                        and isinstance(key_node, ast.Constant)
+                        and isinstance(key_node.value, str)
+                        and (key_node.value in forbidden_names or key_node.value.startswith(("spawn", "exec")))):
+                    calls.add("dynamic_lookup." + key_node.value)
         calls = sorted(calls)
         imports = sorted(imported_modules)
         return {"lines": len(source.splitlines()), "ast_nodes": sum(1 for _ in ast.walk(tree)),
