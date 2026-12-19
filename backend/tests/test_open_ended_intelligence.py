@@ -261,6 +261,26 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         history = engine.open_ended_candidate_evaluations("journal-limit", 2)
         self.assertEqual(history["count"], 2)
 
+    def test_candidate_evaluation_rejects_nan_and_infinite_scores(self):
+        def items(prefix, score):
+            return [
+                {"task_id": f"{prefix}-{index}", "passed": True,
+                 "score": score, "evidence": "Проверяемый протокол"}
+                for index in range(4)
+            ]
+
+        for invalid_score in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(score=invalid_score):
+                with self.assertRaises(HTTPException) as error:
+                    engine.build_candidate_evaluation(engine.CandidateEvaluationIn(
+                        dimension="reasoning",
+                        baseline=items("dev", 0.4),
+                        candidate=items("dev", invalid_score),
+                        holdout_baseline=items("hold", 0.4),
+                        holdout_candidate=items("hold", 0.6),
+                    ))
+                self.assertEqual(error.exception.status_code, 400)
+
     def test_candidate_evaluation_rejects_reused_holdout_task_ids(self):
         def items(prefix):
             return [
