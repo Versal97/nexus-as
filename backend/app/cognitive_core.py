@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from .db import connect
 from .security import auth
+from .versal_ai6 import AI6PlanIn, ai6_status, build_ai6_plan
 
 router = APIRouter(prefix="/v1/cognition", tags=["cognitive-core"])
 
@@ -330,3 +331,15 @@ def build_speech_control_plan(
             "Натуральный тембр и клонирование голоса не создаются этим локальным режимом.",
         ],
     }
+
+
+@router.get("/ai6/status", dependencies=[Depends(auth)])
+def get_ai6_status():
+    """Expose the staged VERSAL AI 6 capability map through the existing core router."""
+    return ai6_status()
+
+
+@router.post("/ai6/plan", dependencies=[Depends(auth)])
+def create_ai6_plan(body: AI6PlanIn):
+    """Build a bounded plan using existing modules; this endpoint does not execute it."""
+    return build_ai6_plan(body.task)
