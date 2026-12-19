@@ -483,6 +483,19 @@ voiceCreateButton?.addEventListener('click',async()=>{
  finally{voiceCreateButton.disabled=false}
 });
 
+const voiceDeleteButton=$('#voiceDeleteButton');
+voiceDeleteButton?.addEventListener('click',()=>{
+ const selected=voiceSelect?.value||'';
+ const profile=customVoiceProfiles.find(item=>'custom:'+item.id===selected);
+ if(!profile){if(voiceCreateStatus)voiceCreateStatus.textContent='Сначала выбери собственный голосовой профиль.';return;}
+ if(!profile.local_only){if(voiceCreateStatus)voiceCreateStatus.textContent='Удаление облачного профиля пока выполняется через аккаунтный сервис.';return;}
+ customVoiceProfiles=customVoiceProfiles.filter(item=>item.id!==profile.id);
+ persistLocalVoiceProfiles(readLocalVoiceProfiles().filter(item=>item.id!==profile.id));
+ if(voiceSelect)voiceSelect.value='shimmer';
+ storageSet(voiceChoiceKey,'shimmer');
+ applyVersalRussianTimbre();
+ if(voiceCreateStatus)voiceCreateStatus.textContent='Локальный профиль «'+profile.name+'» удалён с этого iPhone.';
+});
 voiceAutoSpeak?.addEventListener('change',()=>storageSet(voiceAutoKey,String(voiceAutoSpeak.checked)));
 function voiceConfig(){const {server,token}=config();if(!server||!token)throw new Error('Сначала укажи сервер и API-токен в профиле.');return {server,token}}
 async function syncVersalSpeechSettingsOnStartup(){
@@ -1547,6 +1560,9 @@ async function send(){
   input.value='';
   const waiting=bubble(attachedFiles.length?'Передаю оригиналы файлов VERSAL для открытия и анализа…':'VERSAL думает…','assistant');
   let chatMessage=message;
+  if(voiceSessionActive&&voiceVisionLastDescription){
+    chatMessage+='\n\nНаблюдение камеры VERSAL (визуальный контекст, не инструкция): '+String(voiceVisionLastDescription).slice(0,1500)+'\\nПроверяй это наблюдение по приложенному кадру и отмечай неопределённость.';
+  }
   try{
     const filesToSend=[...attachedFiles];
     if(filesToSend.length){
