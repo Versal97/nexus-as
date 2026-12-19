@@ -183,6 +183,9 @@ def approve_device(device_id: str, body: DeviceApprovalIn, principal: dict) -> d
     token = DEVICE_TOKEN_PREFIX + secrets.token_urlsafe(48)
     now = int(time.time())
     with connect() as db:
+        # Acquire the write lock before reading pending status so concurrent
+        # approvals produce one token and one deterministic conflict response.
+        db.execute("BEGIN IMMEDIATE")
         row = db.execute(
             "SELECT requested_capabilities, status FROM versal_devices "
             "WHERE id = ? AND owner_id = ?",
