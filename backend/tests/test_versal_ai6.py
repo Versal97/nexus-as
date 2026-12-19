@@ -2,11 +2,13 @@ import unittest
 
 from backend.app.versal_ai6 import (
     AI6AssessmentIn,
+    AI6CreativityIn,
     AI6ContextQueryIn,
     AI6MemoryQueryIn,
     FACULTIES,
     ai6_status,
     build_ai6_assessment,
+    build_ai6_creativity,
     build_ai6_context_retrieval,
     build_ai6_memory_retrieval,
     build_ai6_plan,
@@ -15,6 +17,32 @@ from backend.app.cognitive_core import router
 
 
 class VersalAI6CoordinatorTests(unittest.TestCase):
+    def test_creativity_adapter_is_deterministic_bounded_and_provider_free(self):
+        request = AI6CreativityIn(count=5, seed=41)
+        first = build_ai6_creativity("Разработать варианты архитектуры", request)
+        second = build_ai6_creativity("Разработать варианты архитектуры", request)
+        self.assertEqual(first["adapter_id"], "creative_exploration_batch")
+        self.assertEqual(first["batch"], second["batch"])
+        self.assertEqual(first["batch"]["batch_size"], 5)
+        self.assertEqual(first["batch"]["model_provider_called"], False)
+        self.assertEqual(first["execution"]["provider_calls"], 0)
+        self.assertFalse(first["execution"]["model_weights_changed"])
+        self.assertFalse(first["execution"]["memory_write"])
+        self.assertFalse(first["execution"]["production_changes"])
+        with self.assertRaises(Exception):
+            AI6CreativityIn(count=21, seed=41)
+
+    def test_creativity_adapter_is_invoked_by_assessment(self):
+        result = build_ai6_assessment(AI6AssessmentIn(
+            task="Придумай новые варианты архитектуры",
+            creativity=AI6CreativityIn(count=3, seed=7),
+        ))
+        self.assertEqual(len(result["checks"]), 1)
+        self.assertEqual(result["checks"][0]["adapter_id"], "creative_exploration_batch")
+        self.assertEqual(result["checks"][0]["result"]["batch"]["batch_size"], 3)
+        self.assertEqual(result["execution"]["provider_calls"], 0)
+        self.assertFalse(result["execution"]["memory_write"])
+
     def test_all_ten_faculties_are_registered_once(self):
         result = ai6_status()
         self.assertEqual(result["faculty_count"], 10)
@@ -26,10 +54,14 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(result["rollout_gates"][1]["status"], "not_started")
         self.assertEqual(result["rollout_gates"][1]["progress_status"], "in_progress")
         self.assertEqual(result["rollout_gates"][1]["implementation_status"], "in_progress")
-        self.assertEqual(result["rollout_gates"][1]["faculties_with_runtime_adapters"], 6)
+        self.assertEqual(result["rollout_gates"][1]["faculties_with_runtime_adapters"], 7)
         self.assertEqual(result["rollout_gates"][2]["status"], "not_started")
         self.assertEqual(result["rollout_gates"][2]["progress_status"], "in_progress")
         self.assertEqual(result["rollout_gates"][2]["validation_scope"], "implemented_adapters_only")
+        creativity = next(item for item in result["faculties"] if item["id"] == "creativity")
+        self.assertEqual(creativity["integration_gate"]["stage"], "typed_adapter_implemented")
+        self.assertTrue(creativity["integration_gate"]["runtime_invocation_verified"])
+        self.assertIn("creative_exploration_batch", creativity["integration_gate"]["adapter_ids"])
         self.assertEqual(result["rollout_gates"][3]["status"], "not_started")
         neural = next(item for item in result["faculties"] if item["id"] == "neural_reasoning")
         self.assertEqual(neural["integration_gate"]["stage"], "typed_adapter_implemented")
