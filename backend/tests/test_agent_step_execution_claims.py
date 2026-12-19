@@ -81,6 +81,18 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(count, 0)
 
+    def test_successfully_completed_step_cannot_be_claimed_again(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO agent_step_runs "
+                "(id, task_id, session_id, step_number, capability, status, result) "
+                "VALUES (?, ?, ?, ?, ?, 'completed', ?)",
+                ("run-1", "task-1", "session-1", 3, "research", "verified result"),
+            )
+        with self.assertRaises(HTTPException) as raised:
+            living_brain.claim_step_execution("task-1", "session-1", 3, now=100)
+        self.assertEqual(raised.exception.status_code, 409)
+
     def test_closed_or_foreign_task_cannot_be_claimed(self):
         with self.assertRaises(HTTPException) as missing:
             living_brain.claim_step_execution("task-1", "other-session", 1, now=100)
