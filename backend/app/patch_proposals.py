@@ -230,7 +230,7 @@ def list_patch_proposals(
         else:
             rows = db.execute(
                 "SELECT id, file_path, language, base_sha256, proposed_sha256, rationale, status, "
-                "review_note, created_at, reviewed_at FROM code_patch_proposals "
+                "review_note, validation_status, validation_report, created_at, reviewed_at FROM code_patch_proposals "
                 "WHERE session_id = ? ORDER BY created_at DESC LIMIT 50",
                 (session_id,),
             ).fetchall()
