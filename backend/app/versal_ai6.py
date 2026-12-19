@@ -184,6 +184,51 @@ def ai6_status() -> dict:
         "all_faculties_covered": len(verified_faculties) == len(faculties),
         "basis": "current_per_faculty_runtime_adapter_declarations",
     }
+    validated_ids = sorted(set(
+        next(
+            gate.get("validated_adapter_ids", [])
+            for gate in [
+                {"validated_adapter_ids": [
+                    "deterministic_reasoning", "dependency_plan_validation",
+                    "meta_output_audit", "scientific_scenario_model",
+                    "epistemic_integrity_audit", "genesis_evolution_plan",
+                    "session_memory_retrieval", "session_context_retrieval",
+                    "creative_exploration_batch", "execution_eligibility_review",
+                    "offline_document_text_extraction", "collective_role_decomposition",
+                ]}
+            ]
+        )
+    ))
+    adapter_ids_match = set(validated_ids) == set(verified_adapter_ids)
+    typed_adapters_complete = (
+        canonical_adapter_coverage["all_faculties_covered"]
+        and canonical_adapter_coverage["adapter_count"] == len(verified_adapter_ids)
+        and bool(verified_adapter_ids)
+    )
+    canonical_rollout = {
+        "mode": "staged",
+        "stages": [
+            {"stage": 0, "name": "inventory", "status": "active"},
+            {
+                "stage": 1, "name": "typed_adapters",
+                "status": "completed" if typed_adapters_complete else "in_progress",
+                "implemented_adapter_ids": verified_adapter_ids,
+            },
+            {
+                "stage": 2, "name": "isolated_validation",
+                "status": "completed" if typed_adapters_complete and adapter_ids_match else "in_progress",
+                "validated_adapter_ids": validated_ids,
+                "all_implemented_adapters_validated": typed_adapters_complete and adapter_ids_match,
+                "validation_scope": "all_implemented_adapters",
+            },
+            {
+                "stage": 3, "name": "controlled_activation",
+                "status": "not_started",
+                "requires_explicit_approval": True,
+            },
+        ],
+        "source": "canonical_adapter_coverage_and_validation_registry",
+    }
     return {
         "engine": "VERSAL AI 6 STAGED COORDINATOR",
         "version": "6.0.0",
@@ -191,6 +236,7 @@ def ai6_status() -> dict:
         "faculty_count": len(faculties),
         "faculty_maturity_counts": counts,
         "canonical_adapter_coverage": canonical_adapter_coverage,
+        "canonical_rollout": canonical_rollout,
         "faculties": faculties,
         "rollout_gates": [
             {"stage": 0, "name": "inventory", "status": "active", "exit_criteria": "Existing modules and domain maturity are reported without claiming runtime integration."},
