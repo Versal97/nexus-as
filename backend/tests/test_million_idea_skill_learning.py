@@ -160,6 +160,53 @@ class MillionIdeaSkillLearningTests(unittest.TestCase):
         self.assertTrue(promoted["promoted"])
         self.assertIsNotNone(learning.get_active_learning_instruction("session-a"))
 
+    def test_concurrent_evaluations_create_only_one_candidate(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        prepared = self.prepare_and_approve("concurrent-evaluation")
+        body = self.make_evaluation(
+            session_id="concurrent-evaluation",
+            proposal_id=prepared["proposal_id"],
+        )
+        barrier = Barrier(2)
+        original = idea_learning.build_candidate_evaluation
+
+        def synchronized_build(request):
+            # Ensure both requests pass the early read-only check before either
+            # can reach the final serialized write transaction.
+            barrier.wait()
+            return original(request)
+
+        def evaluate():
+            try:
+                return idea_learning.evaluate_idea_skill(body)
+            except HTTPException as exc:
+                return exc.status_code
+
+        with patch.object(
+            idea_learning, "build_candidate_evaluation", side_effect=synchronized_build
+        ):
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                results = list(executor.map(lambda _: evaluate(), range(2)))
+
+        successful = [item for item in results if isinstance(item, dict)]
+        self.assertEqual(len(successful), 1)
+        self.assertEqual(results.count(409), 1)
+        with self.connect() as db:
+            candidates = db.execute(
+                "SELECT COUNT(*) FROM learning_versions "
+                "WHERE session_id = ? AND proposal_id = ? AND status = 'candidate'",
+                ("concurrent-evaluation", prepared["proposal_id"]),
+            ).fetchone()[0]
+            evaluations = db.execute(
+                "SELECT COUNT(*) FROM open_ended_candidate_evaluations "
+                "WHERE session_id = ?",
+                ("concurrent-evaluation",),
+            ).fetchone()[0]
+        self.assertEqual(candidates, 1)
+        self.assertEqual(evaluations, 1)
+
     def test_candidate_without_holdout_gain_is_rejected(self):
         prepared = self.prepare_and_approve()
         result = idea_learning.evaluate_idea_skill(
