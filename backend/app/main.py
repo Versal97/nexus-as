@@ -946,7 +946,7 @@ async def chat(request: Request, principal: dict = Depends(auth)):
                         input=[
                             {"role": "user", "content":
                                 "ЗАДАЧА ПОЛЬЗОВАТЕЛЯ:\n" + body.message[:12000]
-                                + "\n\nОТВЕТ VERSAL LUNA:\n" + answer[:18000]
+                                + "\n\nОТВЕТ ОСНОВНОЙ МОДЕЛИ VERSAL:\n" + answer[:18000]
                             }
                         ],
                         store=False,
