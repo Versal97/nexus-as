@@ -50,6 +50,7 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
     """Build a bounded recovery brief while preserving completed work."""
     completed = set()
     failed = []
+    recorded = set()
     for row in run_rows:
         if not isinstance(row, dict):
             continue
@@ -59,6 +60,7 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
             continue
         if not 1 <= number <= 12:
             continue
+        recorded.add(number)
         status = row.get("status")
         if status == "completed":
             completed.add(number)
@@ -69,6 +71,43 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
                 "status": status,
                 "result": str(row.get("result", ""))[:1200],
             })
+
+    # Some steps are blocked before an executor run is created (for example,
+    # an unavailable adapter or a confirmation gate). Recover from the saved
+    # plan itself instead of losing those blockers from the recovery context.
+    plan_steps = original_plan.get("steps", [])
+    if isinstance(plan_steps, list):
+        known_blockers = {
+            item["step_number"] for item in failed
+            if item["step_number"] not in completed
+        }
+        for step in plan_steps[:12]:
+            if not isinstance(step, dict):
+                continue
+            try:
+                number = int(step.get("number"))
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if not 1 <= number <= 12 or number in recorded or number in completed:
+                continue
+            reason = execution_block_reason(step)
+            dependencies = step.get("depends_on", [])
+            if reason is None and isinstance(dependencies, list):
+                if any(
+                    isinstance(dep, int) and not isinstance(dep, bool)
+                    and dep in known_blockers
+                    for dep in dependencies
+                ):
+                    reason = "Предварительный шаг не выполнен; зависимый шаг заблокирован."
+            if reason:
+                failed.append({
+                    "step_number": number,
+                    "capability": str(step.get("capability", ""))[:80],
+                    "status": "blocked",
+                    "result": str(reason)[:1200],
+                })
+                known_blockers.add(number)
+
     failed = [item for item in failed if item["step_number"] not in completed]
     return {
         "original_task": str(original_task)[:12000],
