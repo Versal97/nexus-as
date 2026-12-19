@@ -18,6 +18,10 @@ bearer_scheme = HTTPBearer(auto_error=False)
 router = APIRouter(prefix="/v1/auth", tags=["account-authentication"])
 PASSWORD_ITERATIONS = 310_000
 ACCESS_TOKEN_TTL_SECONDS = 12 * 60 * 60
+LOGIN_FAILURE_LIMIT = 5
+LOGIN_FAILURE_WINDOW_SECONDS = 15 * 60
+LOGIN_IP_FAILURE_LIMIT = 20
+LOGIN_BLOCK_SECONDS = 15 * 60
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
@@ -60,6 +64,19 @@ def init_identity_db():
             )
         """)
         db.execute("DELETE FROM versal_revoked_tokens WHERE expires_at <= ?", (int(time.time()),))
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS versal_login_attempts (
+                attempt_key TEXT PRIMARY KEY,
+                failures INTEGER NOT NULL,
+                window_started_at INTEGER NOT NULL,
+                blocked_until INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL
+            )
+        """)
+        db.execute(
+            "DELETE FROM versal_login_attempts WHERE updated_at <= ?",
+            (int(time.time()) - 24 * 60 * 60,),
+        )
 
 
 def _normalize_email(value: str) -> str:
@@ -90,6 +107,70 @@ def _verify_password(password: str, encoded: str) -> bool:
         return hmac.compare_digest(digest.hex(), digest_hex)
     except (ValueError, TypeError):
         return False
+
+
+def _login_rate_keys(email: str, client_ip: str) -> tuple[tuple[str, int], ...]:
+    """Create secret-keyed account/IP buckets; raw identifiers are never stored."""
+    secret = _signing_secret().encode("utf-8")
+    account_key = hmac.new(
+        secret, b"versal-login-account:" + email.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    ip_key = hmac.new(
+        secret, b"versal-login-ip:" + client_ip.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    return ((account_key, LOGIN_FAILURE_LIMIT), (ip_key, LOGIN_IP_FAILURE_LIMIT))
+
+
+def _login_client_ip(request: Request) -> str:
+    client = getattr(request, "client", None)
+    host = getattr(client, "host", None)
+    return host if isinstance(host, str) and host else "unknown"
+
+
+def _login_blocked_until(rate_keys: tuple[tuple[str, int], ...], now: int) -> int:
+    with _db() as db:
+        placeholders = ",".join("?" for _ in rate_keys)
+        rows = db.execute(
+            f"SELECT blocked_until FROM versal_login_attempts WHERE attempt_key IN ({placeholders})",
+            tuple(key for key, _ in rate_keys),
+        ).fetchall()
+    return max((int(row["blocked_until"] or 0) for row in rows), default=0)
+
+
+def _record_login_failure(rate_keys: tuple[tuple[str, int], ...], now: int) -> None:
+    with _db() as db:
+        for attempt_key, limit in rate_keys:
+            row = db.execute(
+                "SELECT failures, window_started_at, blocked_until "
+                "FROM versal_login_attempts WHERE attempt_key = ?",
+                (attempt_key,),
+            ).fetchone()
+            if row is None or now - int(row["window_started_at"]) >= LOGIN_FAILURE_WINDOW_SECONDS:
+                db.execute(
+                    "INSERT OR REPLACE INTO versal_login_attempts "
+                    "(attempt_key, failures, window_started_at, blocked_until, updated_at) "
+                    "VALUES (?, 1, ?, 0, ?)",
+                    (attempt_key, now, now),
+                )
+                continue
+            failures = int(row["failures"]) + 1
+            blocked_until = max(
+                int(row["blocked_until"] or 0),
+                now + LOGIN_BLOCK_SECONDS if failures >= limit else 0,
+            )
+            db.execute(
+                "UPDATE versal_login_attempts SET failures = ?, blocked_until = ?, updated_at = ? "
+                "WHERE attempt_key = ?",
+                (failures, blocked_until, now, attempt_key),
+            )
+
+
+def _clear_login_attempts(rate_keys: tuple[tuple[str, int], ...]) -> None:
+    with _db() as db:
+        db.executemany(
+            "DELETE FROM versal_login_attempts WHERE attempt_key = ?",
+            [(key,) for key, _ in rate_keys],
+        )
 
 
 def _issue_access_token(user_id: str) -> str:
@@ -296,15 +377,26 @@ def register_account(body: AccountCredentials):
 
 
 @router.post("/login")
-def login_account(body: AccountCredentials):
+def login_account(body: AccountCredentials, request: Request):
     email = _normalize_email(body.email)
+    rate_keys = _login_rate_keys(email, _login_client_ip(request))
+    now = int(time.time())
+    blocked_until = _login_blocked_until(rate_keys, now)
+    if blocked_until > now:
+        raise HTTPException(
+            429,
+            "Слишком много неудачных попыток входа. Повтори попытку позже.",
+            headers={"Retry-After": str(max(1, blocked_until - now))},
+        )
     with _db() as db:
         row = db.execute(
             "SELECT id, email, password_hash, disabled FROM versal_users WHERE email = ?",
             (email,),
         ).fetchone()
     if not row or row["disabled"] or not _verify_password(body.password, row["password_hash"]):
+        _record_login_failure(rate_keys, now)
         raise HTTPException(401, "Неверный адрес электронной почты или пароль")
+    _clear_login_attempts(rate_keys)
     return {
         "access_token": _issue_access_token(row["id"]),
         "token_type": "bearer",
