@@ -19,7 +19,7 @@ from fastapi.responses import StreamingResponse, Response
 from pydantic import BaseModel, Field
 from openai import OpenAI, RateLimitError
 from PIL import Image, ImageOps
-from .config import OPENAI_API_KEY, MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY, DB_PATH, FAL_KEY, ELEVENLABS_API_KEY
+from .config import OPENAI_API_KEY, MODEL, ASTRA_MODEL, ALLOWED_ORIGINS, RUNWAY_API_KEY, DB_PATH, FAL_KEY, ELEVENLABS_API_KEY
 from .config import TURSO_DATABASE_URL, TURSO_AUTH_TOKEN
 from .provider_errors import provider_error_detail
 from .security import auth, backup_auth, router as identity_router, init_identity_db, create_signed_session_id, verify_signed_session_id
@@ -238,6 +238,7 @@ class ChatIn(BaseModel):
     session_id: str = Field(default="default", max_length=128)
     model: Literal["gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"] = "gpt-6-luna"
     reasoning_effort: Literal["medium", "high", "xhigh"] = "xhigh"
+    dual_model_review: bool = False
     memory: list[str] = Field(default_factory=list, max_length=50)
     feedback_preferences: list[Literal["concise", "detailed", "examples", "steps", "verify"]] = Field(default_factory=list, max_length=10)
     image_data: Optional[str] = Field(default=None, max_length=15_000_000)
@@ -928,6 +929,37 @@ async def chat(request: Request, principal: dict = Depends(auth)):
 
         answer = "".join(answer_parts).strip()
         if answer:
+            # Optional Astra expert pass: Luna remains the primary VERSAL model.
+            # Run only when explicitly requested or when the user marks the task high/critical.
+            if body.dual_model_review or body.stakes in {"high", "critical"}:
+                try:
+                    expert = client.responses.create(
+                        model=ASTRA_MODEL,
+                        reasoning={"effort": "high"},
+                        instructions=(
+                            "Ты — независимый эксперт-рецензент VERSAL. Проверь ответ основной модели "
+                            "на фактические ошибки, пропуски, логические противоречия и риски. "
+                            "Не переписывай весь ответ. Верни только конкретные существенные исправления "
+                            "или коротко напиши, что существенных замечаний не найдено. "
+                            "Не выдумывай факты и явно отмечай неопределённость. Отвечай по-русски."
+                        ),
+                        input=[
+                            {"role": "user", "content":
+                                "ЗАДАЧА ПОЛЬЗОВАТЕЛЯ:\\n" + body.message[:12000]
+                                + "\\n\\nОТВЕТ VERSAL LUNA:\\n" + answer[:18000]
+                            }
+                        ],
+                        store=False,
+                    )
+                    expert_note = (getattr(expert, "output_text", None) or "").strip()
+                    if expert_note:
+                        section = "\\n\\nПроверка второго ядра — Astra:\\n" + expert_note[:5000]
+                        answer += section
+                        yield "data: " + json.dumps({"delta": section}, ensure_ascii=False) + "\\n\\n"
+                        yield "data: " + json.dumps({"dual_model_review": {"model": ASTRA_MODEL, "status": "completed"}}, ensure_ascii=False) + "\\n\\n"
+                except Exception as exc:
+                    logger.warning("VERSAL Astra expert review unavailable: %s", type(exc).__name__)
+                    yield "data: " + json.dumps({"dual_model_review": {"model": ASTRA_MODEL, "status": "unavailable"}}, ensure_ascii=False) + "\\n\\n"
             observer_note = ""
             try:
                 observer_report = audit_chat_answer(body.message, answer, body.stakes)
