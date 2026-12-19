@@ -95,6 +95,1109 @@ jobs:
           status="$(curl --silent --show-error -o /tmp/versal-execute-auth.json -w "%{http_code}" -X POST -H "Content-Type: application/json" --data '{"task_id":"smoke","session_id":"smoke"}' "$base_url/v1/agent/execute-plan" || true)"
           test "$status" = "401" || { echo "Expected unauthenticated task execution to return 401; got $status"; cat /tmp/versal-execute-auth.json; exit 1; }
           echo "PASS: task execution endpoint enforces authentication."
+
+      - name: Verify offline document extraction route and access control
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          base_url="${VERSAL_API_URL%/}"
+          openapi=""
+          route_ready="false"
+          for attempt in $(seq 1 36); do
+            openapi="$(curl --silent --show-error --retry 2 --retry-all-errors --retry-delay 5 --retry-max-time 30 "$base_url/openapi.json" || true)"
+            if printf '%s' "$openapi" | python -c 'import json,sys; p=json.load(sys.stdin); path="/v1/files/{file_id}/extract"; assert "get" in p.get("paths",{}).get(path,{});' >/dev/null 2>&1; then
+              route_ready="true"
+              break
+            fi
+            echo "Waiting for Render to deploy offline document extraction route (attempt $attempt/36)."
+            sleep 10
+          done
+          test "$route_ready" = "true" || { echo "Render did not publish /v1/files/{file_id}/extract after the deployment wait."; exit 1; }
+          echo "PASS: offline document extraction route is deployed."
+          status="$(curl --silent --show-error -o /tmp/versal-file-extract-auth.json -w "%{http_code}" "$base_url/v1/files/runtime-smoke-id/extract" || true)"
+          test "$status" = "401" || { echo "Expected unauthenticated file extraction to return 401; got $status"; cat /tmp/versal-file-extract-auth.json; exit 1; }
+          echo "PASS: file extraction enforces authentication before file lookup."
+      - name: Verify evidence-gated million-idea skill learning runtime
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_url="${VERSAL_API_URL%/}"
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          # Render auto-deploys asynchronously after a merge. Wait for the new
+          # authenticated route to appear instead of treating a deploy-in-progress
+          # 404 as a permanent regression.
+          unauth_code="000"
+          for attempt in $(seq 1 36); do
+            unauth_code="$(curl --silent --show-error -o /tmp/versal-idea-skill-unauth.json -w "%{http_code}" "$base_url/v1/intelligence/idea-learning/next?session_id=runtime-smoke" || true)"
+            if [ "$unauth_code" = "401" ] || [ "$unauth_code" = "403" ]; then
+              break
+            fi
+            echo "Waiting for Render to publish the authenticated idea-skill route (attempt $attempt/36; HTTP $unauth_code)."
+            sleep 10
+          done
+          test "$unauth_code" = "401" || test "$unauth_code" = "403" || { echo "Idea-skill route was not deployed after six minutes (HTTP $unauth_code)."; cat /tmp/versal-idea-skill-unauth.json 2>/dev/null || true; exit 1; }
+          openapi="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 "$base_url/openapi.json")"
+          printf '%s' "$openapi" | python -c '
+          import json, sys
+          paths = json.load(sys.stdin).get("paths", {})
+          required = {
+              "/v1/intelligence/idea-learning/next": "get",
+              "/v1/intelligence/idea-learning/prepare": "post",
+              "/v1/intelligence/idea-learning/evaluate": "post",
+              "/v1/intelligence/idea-learning/skills": "get",
+          }
+          for path, method in required.items():
+              assert method in paths.get(path, {}), (path, method)
+          print("PASS: live idea-to-skill preparation, evidence evaluation and skill inventory routes are deployed.")
+          '
+          next_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/intelligence/idea-learning/next?session_id=versal-runtime-smoke-million-skill")"
+          printf '%s' "$next_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          assert p.get("complete") is False, p
+          idea = p.get("idea") or {}
+          assert idea.get("id") == "idea-0000000", idea
+          assert p.get("total") == 1_000_000, p
+          assert p.get("suggested_dimension"), p
+          print("PASS: live skill learner selects a deterministic first idea and exposes a bounded human-reviewed training path.")
+          '
+
+      - name: Check authenticated Cognitive Horizons 18-37 API
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_url="${VERSAL_API_URL%/}"
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          base_url="${VERSAL_API_URL%/}"
+          curl --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 "$base_url/health" >/dev/null
+          payload=""
+          for attempt in $(seq 1 36); do
+            http_code="$(curl --silent --show-error -o /tmp/versal-horizons-status.json -w "%{http_code}" -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Accept: application/json" "$base_url/v1/horizons/status" || true)"
+            if [ "$http_code" = "200" ]; then
+              candidate="$(cat /tmp/versal-horizons-status.json)"
+              deployed_version="$(printf "%s" "$candidate" | python -c 'import json,sys; print(json.load(sys.stdin).get("version",""))')"
+              if [ "$deployed_version" = "1.2.0" ]; then payload="$candidate"; break; fi
+              echo "Render still serves Cognitive Horizons $deployed_version; waiting for 1.2.0 (attempt $attempt/36)."
+            else
+              echo "Waiting for Render to deploy Cognitive Horizons API (attempt $attempt/36; HTTP $http_code)."
+            fi
+            sleep 10
+          done
+          test -n "$payload" || { echo "Cognitive Horizons API was not available after deployment wait."; exit 1; }
+          printf "%s" "$payload" | python -c 'import json,sys; p=json.load(sys.stdin); assert p.get("engine")=="VERSAL COGNITIVE HORIZONS",p; assert p.get("version")=="1.2.0",p; assert p.get("scope")=="18-37",p; assert p.get("count")==20,p; assert [x.get("number") for x in p.get("horizons",[])]==list(range(18,38)),p; policy=p.get("execution_policy") or {}; assert policy.get("provider_calls")==0,policy; assert policy.get("production_changes") is False,policy; assert policy.get("human_approval_required") is True,policy; print("PASS: live Cognitive Horizons 18-37 inventory and safety policy.")'
+          plan_payload="$(curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors --retry-delay 5 --retry-max-time 30 -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Content-Type: application/json" --data '{"objective":"Проверить архитектуру, провести исследование и улучшить систему","context":"Тест интеграции","constraints":["не менять production"],"evidence":["CI"],"stakes":"normal","max_horizons":20}' "$base_url/v1/horizons/plan")"
+          printf "%s" "$plan_payload" | python -c 'import json,sys; p=json.load(sys.stdin); stages=p.get("handoff_pipeline") or []; assert p.get("version")=="1.2.0",p; assert p.get("pipeline_execution")=="plan_only",p; assert [x.get("stage") for x in stages]==list(range(1,8)),stages; assert stages[1].get("endpoint")=="POST /v1/knowledge/research",stages; assert stages[2].get("status")=="human_gate",stages; assert stages[3].get("status")=="available_after_approval",stages; assert stages[6].get("status")=="human_gate",stages; policy=p.get("execution_policy") or {}; assert policy.get("provider_calls")==0 and policy.get("production_changes") is False,policy; print("PASS: live plan endpoint returns the ordered seven-stage handoff with approval gates.")'
+          session_id="runtime-smoke-$(date +%s%N)"
+          workflow_payload="$(curl --fail-with-body --silent --show-error -X POST -H "Authorization: Bearer $VERSAL_API_TOKEN" -H "Content-Type: application/json" --data "{\"session_id\":\"$session_id\",\"objective\":\"Render smoke workflow persistence check\",\"evidence\":[\"CI smoke test\"]}" "$base_url/v1/horizons/workflows")"
+          workflow_id="$(printf "%s" "$workflow_payload" | python -c 'import json,sys; p=json.load(sys.stdin); assert p.get("current_stage")==1,p; assert p.get("provider_calls")==0,p; print(p["workflow_id"])')"
+          workflow_state="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $VERSAL_API_TOKEN" "$base_url/v1/horizons/workflows/$workflow_id?session_id=$session_id")"
+          printf "%s" "$workflow_state" | python -c 'import json,sys; p=json.load(sys.stdin); assert p.get("current_stage")==1,p; assert len(p.get("checkpoints",[]))==1,p; print("PASS: workflow state persists and is session-scoped.")'
+          checkpoint_code="$(curl --silent --show-error -o /tmp/versal-workflow-checkpoint.json -w "%{http_code}" -X POST -H "Authorization: Bearer $VERSAL_API_TOKEN" -H "Content-Type: application/json" --data "{\"session_id\":\"$session_id\",\"stage\":2,\"artifact_id\":\"0\"}" "$base_url/v1/horizons/workflows/$workflow_id/checkpoint")"
+          test "$checkpoint_code" = "422" || { echo "Expected missing research artifact to be rejected with HTTP 422; got $checkpoint_code"; cat /tmp/versal-workflow-checkpoint.json; exit 1; }
+          echo "PASS: workflow rejects missing research artifacts instead of advancing."
+      - name: Check authenticated Render capability registry
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+
+          base_url="${VERSAL_API_URL%/}"
+          curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            "$base_url/health" >/dev/null
+
+          auth_probe_code="000"
+          for attempt in $(seq 1 18); do
+            auth_probe_code="$(curl --silent --show-error --retry 2 --retry-all-errors --retry-delay 5 --retry-max-time 30 \
+              -o /dev/null -w "%{http_code}" "$base_url/v1/auth/me" || true)"
+            if [ "$auth_probe_code" = "401" ]; then
+              break
+            fi
+            echo "Waiting for Render account identity route (attempt $attempt/18; HTTP $auth_probe_code)."
+            sleep 10
+          done
+          if [ "$auth_probe_code" != "401" ]; then
+            echo "Account identity route did not return the expected unauthenticated response after deployment wait (HTTP $auth_probe_code)."
+            exit 1
+          fi
+          echo "PASS: account identity route is deployed and rejects unauthenticated access."
+
+          registry_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/capabilities/registry")"
+
+          status_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/status")"
+
+          printf '%s' "$status_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          storage = payload.get("storage") or {}
+          engine = storage.get("engine")
+          if engine == "turso" or storage.get("cloud_configured"):
+              print("PASS: persistent Turso cloud storage is configured.")
+          elif storage.get("persistent_disk_configured"):
+              print("PASS: Render persistent disk is configured for SQLite.")
+          else:
+              print("WARNING: storage is not confirmed persistent; memory may be lost after restart or redeploy.")
+              print("Storage engine:", engine or "unknown")
+          '
+
+          learning_schedule_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/learning/schedule?session_id=versal-runtime-smoke")"
+
+          printf '%s' "$learning_schedule_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          required = {
+              "enabled", "interval_hours", "last_attempt_at", "last_success_at",
+              "last_error", "last_created_count", "last_status", "last_duration_ms"
+          }
+          missing = sorted(required - payload.keys())
+          if missing:
+              raise SystemExit("Missing learning audit fields: " + ", ".join(missing))
+          if payload.get("last_status") not in {"never", "running", "ok", "error"}:
+              raise SystemExit("Unexpected learning cycle status")
+          if not isinstance(payload.get("last_created_count"), int):
+              raise SystemExit("Learning proposal count is not an integer")
+          print("PASS: live scheduled learning audit schema and migration are available.")
+          '
+
+          hypermemory_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/hypermemory/status?session_id=versal-runtime-smoke")"
+
+          printf '%s' "$hypermemory_json" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          assert payload.get("engine") == "VERSAL HYPERMEMORY", payload
+          assert payload.get("version") == "1.0.0", payload
+          assert payload.get("state") == "ready", payload
+          assert payload.get("isolation") == "session_scoped", payload
+          assert payload.get("semantic_embeddings") is False, payload
+          print("PASS: live HyperMemory route, schema and session isolation status.")
+          '
+
+          meta_learning_code="$(curl --silent --show-error --retry 3 --retry-all-errors --retry-delay 5 --retry-max-time 30 \
+            -o /tmp/versal-meta-learning.json -w "%{http_code}" \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/meta-learning/status?session_id=versal-runtime-smoke" || true)"
+          test "$meta_learning_code" = "403" || {
+            echo "Expected service-token access to owner-scoped Meta-Learning to be rejected with HTTP 403; got $meta_learning_code."
+            cat /tmp/versal-meta-learning.json
+            exit 1
+          }
+          printf '%s' "$(cat /tmp/versal-meta-learning.json)" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          assert payload.get("detail") == "Для Meta-Learning требуется пользовательская учётная запись.", payload
+          print("PASS: Meta-Learning correctly rejects service tokens and preserves account-owner isolation.")
+          '
+
+          training_data_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/training-data/status?session_id=versal-runtime-smoke")"
+
+          printf '%s' "$training_data_json" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          assert payload.get("engine") == "VERSAL TRAINING DATA GATE", payload
+          assert payload.get("version") == "1.0.0", payload
+          for key in ("total", "pending_review", "approved_for_export", "rejected"):
+              assert isinstance(payload.get(key), int), payload
+          assert payload.get("automatic_chat_collection") is False, payload
+          assert payload.get("automatic_training") is False, payload
+          assert payload.get("export_requires_human_approval") is True, payload
+          print("PASS: live consent-gated training-data route and explicit approval boundary.")
+          '
+
+          evolution_engine_json=""
+          engine_ready=0
+          for attempt in $(seq 1 24); do
+            evolution_engine_json="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 20 \
+              -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+              -H "Accept: application/json" \
+              "$base_url/v1/evolution/engine/status?session_id=versal-runtime-smoke" 2>/dev/null || true)"
+            if printf '%s' "$evolution_engine_json" | python -c '
+          import json, sys
+          try:
+              payload = json.load(sys.stdin)
+              raise SystemExit(0 if payload.get("version") == "3.3.0" else 1)
+          except (ValueError, TypeError):
+              raise SystemExit(1)
+          ' >/dev/null 2>&1; then
+              engine_ready=1
+              break
+            fi
+            echo "Render still serves the previous Evolution Engine; waiting for 3.3.0 ($attempt/24)."
+            sleep 10
+          done
+          test "$engine_ready" -eq 1 || { echo "Render did not expose Evolution Engine 3.3.0 within four minutes."; exit 1; }
+
+          printf '%s' "$evolution_engine_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          assert payload.get("engine") == "VERSAL AUTONOMOUS EVOLUTION ENGINE", payload
+          assert payload.get("version") == "3.3.0", payload
+          automation = payload.get("automation") or {}
+          assert automation.get("adaptive_benchmark_feedback") is True, payload
+          assert automation.get("dialogue_quality_feedback") is True, payload
+          assert automation.get("scheduled_proposal_cycles") is True, payload
+          assert automation.get("scheduler_interval_hours") == 1, payload
+          assert automation.get("isolated_candidate_validation") is True, payload
+          assert automation.get("candidate_validation_runner") == "ephemeral_github_hosted_runner", payload
+          assert automation.get("candidate_runner_has_production_secrets") is False, payload
+          assert automation.get("candidate_runner_token_permission") == "contents:read", payload
+          assert automation.get("candidate_version_comparison") == "same_test_suite_baseline_vs_candidate", payload
+          assert automation.get("candidate_evidence_artifact") is True, payload
+          assert automation.get("automatic_code_execution") is False, payload
+          assert automation.get("automatic_production_changes") is False, payload
+          assert automation.get("automatic_deployment") is False, payload
+          assert automation.get("human_approval_required") is True, payload
+          print("PASS: live VERSAL Evolution Engine 3.3; isolated candidate validation, version comparison and human approval gates.")
+          '
+
+          evolution_cycle_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -X POST "$base_url/v1/evolution/engine/cycles" \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -H "Accept: application/json" \
+            --data '{"session_id":"versal-runtime-smoke","trigger_type":"manual"}')"
+
+          printf '%s' "$evolution_cycle_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          assert payload.get("status") == "completed", payload
+          assert payload.get("trigger_type") == "manual", payload
+          assert isinstance(payload.get("cycle_id"), str) and payload["cycle_id"], payload
+          assert isinstance(payload.get("created_count"), int), payload
+          assert payload.get("code_executed") is False, payload
+          assert payload.get("production_changed") is False, payload
+          print("PASS: live Evolution Engine cycle persisted a result without code execution or production changes.")
+          '
+
+          cognition_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/cognition/status")"
+
+          printf '%s' "$cognition_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          assert payload.get("name") == "VERSAL COGNITIVE CORE", payload
+          assert payload.get("version") == "1.1.0", payload
+          assert [stage.get("id") for stage in payload.get("stages", [])] == [
+              "perceive", "understand", "anticipate", "act", "empathize"
+          ], payload
+          assert payload.get("integrated_into_chat") is True, payload
+          limitations = payload.get("limitations") or {}
+          assert limitations.get("consciousness_or_subjective_feelings") is False, payload
+          assert limitations.get("physical_senses_without_connected_tools") is False, payload
+          assert payload.get("human_approval_required_for_external_or_irreversible_actions") is True, payload
+          print("PASS: live VERSAL Cognitive Core 1.1; five stages, explicit limits and approval boundary.")
+          '
+
+          consciousness_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/consciousness/state")"
+
+          printf '%s' "$consciousness_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          assert payload.get("name") == "VERSAL FUNCTIONAL SELF-MODEL", payload
+          assert payload.get("version") == "1.2.0", payload
+          assert payload.get("subjective_consciousness") == "not_established", payload
+          capabilities = payload.get("capabilities") or {}
+          assert capabilities.get("persistent_goals") is True, payload
+          assert capabilities.get("experience_journal") is True, payload
+          assert capabilities.get("goal_progress_tracking") is True, payload
+          assert capabilities.get("owner_reviewed_forecast_feedback") is True, payload
+          assert capabilities.get("prediction_error_reflection") is True, payload
+          assert capabilities.get("self_analysis") is True, payload
+          assert capabilities.get("scenario_forecasting") is True, payload
+          assert capabilities.get("human_reviewed_self_improvement") is True, payload
+          assert capabilities.get("subjective_feelings") is False, payload
+          assert capabilities.get("autonomous_weight_training") is False, payload
+          assert payload.get("safety", {}).get("production_changes_require_review") is True, payload
+          print("PASS: live VERSAL functional self-model, persistent state schema and explicit consciousness boundaries.")
+          '
+
+          continuity_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/consciousness/timeline?limit=5")"
+
+          printf '%s' "$continuity_json" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          assert isinstance(payload.get("events"), list), payload
+          assert payload.get("owner_scope") == "isolated", payload
+          policy = payload.get("inference_policy") or {}
+          assert policy.get("interest_changes_auto_inferred") is False, payload
+          assert policy.get("causal_links_auto_inferred") is False, payload
+          assert policy.get("history_is_rewritten") is False, payload
+          print("PASS: live owner-isolated continuity timeline and non-inference policy.")
+          '
+
+          omega_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/meta-architecture/status")"
+
+          omni_json=""
+          omni_ready=0
+          for attempt in $(seq 1 24); do
+            omni_json="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 20 \
+              -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+              -H "Accept: application/json" \
+              "$base_url/v1/omni-intelligence/status" 2>/dev/null || true)"
+            if printf '%s' "$omni_json" | python -c '
+          import json, sys
+          try:
+              payload = json.load(sys.stdin)
+              observer = payload.get("meta_observer") or {}
+              raise SystemExit(0 if observer.get("available") is True else 1)
+          except (ValueError, TypeError):
+              raise SystemExit(1)
+          ' >/dev/null 2>&1; then
+              omni_ready=1
+              break
+            fi
+            echo "Render still serves the pre-Meta-Observer API; waiting for deployment ($attempt/24)."
+            sleep 10
+          done
+          test "$omni_ready" -eq 1 || { echo "Render did not expose Meta-Observer status within four minutes."; exit 1; }
+
+          printf '%s' "$omni_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          assert payload.get("engine") == "VERSAL OMNI-INTELLIGENCE", payload
+          assert payload.get("version") == "1.0.0", payload
+          assert isinstance(payload.get("available"), bool), payload
+          observer = payload.get("meta_observer") or {}
+          assert observer.get("available") is True, payload
+          assert observer.get("mode") == "deterministic_heuristics", payload
+          assert observer.get("fact_checking") is False, payload
+          assert "meta_observer" in payload.get("workflow", []), payload
+          providers = payload.get("providers") or []
+          assert {item.get("id") for item in providers} == {"openai", "claude", "gemini"}, payload
+          assert all(isinstance(item.get("configured"), bool) for item in providers), payload
+          safety = payload.get("safety") or {}
+          assert safety.get("memory_write") is False, payload
+          assert safety.get("code_execution") is False, payload
+          assert safety.get("external_actions") is False, payload
+          assert safety.get("production_changes") is False, payload
+          print("PASS: live VERSAL Omni-Intelligence route, provider readiness and read-only safety contract.")
+          '
+
+          meta_observer_json=""
+          meta_observer_ready=0
+          for attempt in $(seq 1 30); do
+            meta_observer_json="$(curl --silent --show-error --connect-timeout 10 --max-time 20 \
+              -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+              -H "Accept: application/json" \
+              "$base_url/v1/meta-observer/status" 2>/dev/null || true)"
+            if printf '%s' "$meta_observer_json" | python -c '
+          import json, sys
+          try:
+              payload = json.load(sys.stdin)
+              ready = (
+                  payload.get("engine") == "VERSAL META-OBSERVER"
+                  and payload.get("version") == "1.2.0"
+                  and payload.get("chat_integration") is True
+              )
+              raise SystemExit(0 if ready else 1)
+          except (ValueError, TypeError):
+              raise SystemExit(1)
+          ' >/dev/null 2>&1; then
+              meta_observer_ready=1
+              break
+            fi
+            echo "Render still serves an older Meta-Observer API; waiting for chat integration deployment ($attempt/30)."
+            sleep 10
+          done
+          test "$meta_observer_ready" -eq 1 || { echo "Render did not expose Meta-Observer 1.2.0 with main-chat integration within five minutes."; exit 1; }
+
+          printf '%s' "$meta_observer_json" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          assert payload.get("engine") == "VERSAL META-OBSERVER", payload
+          assert payload.get("version") == "1.2.0", payload
+          assert payload.get("available") is True, payload
+          assert payload.get("chat_integration") is True, payload
+          assert payload.get("integration_scope") == "main_chat_post_generation_audit", payload
+          assert payload.get("mode") == "deterministic_heuristics", payload
+          assert payload.get("fact_checking") is False, payload
+          assert payload.get("source_verification") is False, payload
+          assert payload.get("answer_retention") is False, payload
+          assert payload.get("production_changes") is False, payload
+          print("PASS: standalone Meta-Observer API is deployed with explicit no-retention and no-mutation limits.")
+          '
+
+          meta_observer_audit="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -X POST "$base_url/v1/meta-observer/audit" \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"task":"Runtime smoke test","answers":[{"provider":"smoke","answer":"Краткий тестовый ответ без источников."}],"stakes":"critical"}')"
+
+          printf '%s' "$meta_observer_audit" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          audit = payload.get("audit") or {}
+          execution = payload.get("execution") or {}
+          assert audit.get("observer") == "VERSAL META-OBSERVER", payload
+          assert audit.get("review_priority") == "critical", payload
+          assert "human_review_required_by_risk_level" in audit.get("flags", []), payload
+          assert execution.get("provider_calls") == 0, payload
+          assert execution.get("answer_retention") is False, payload
+          assert execution.get("memory_write") is False, payload
+          assert execution.get("code_execution") is False, payload
+          assert execution.get("production_changes") is False, payload
+          print("PASS: live Meta-Observer audit route flags critical-risk answers without provider calls or side effects.")
+          '
+
+
+          printf '%s' "$omega_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          assert payload.get("engine") == "VERSAL OMEGA META-ARCHITECTURE", payload
+          assert payload.get("version") == "1.1.0", payload
+          assert payload.get("available") is True, payload
+          assert payload.get("chat_integration") == "enabled", payload
+          assert payload.get("integration_scope") == "main_chat_instruction_protocol", payload
+          layers = {item.get("id") for item in payload.get("layers", [])}
+          expected = {"metacognition", "epistemology", "causality", "world_models", "possibility", "self_evolution", "governance"}
+          assert layers == expected, payload
+          governance = payload.get("governance") or {}
+          assert governance.get("production_mutation") is False, payload
+          assert governance.get("human_approval_required_for_changes") is True, payload
+          print("PASS: live VERSAL OMEGA is deployed, registered and integrated into main chat.")
+          '
+
+          intelligence_json=""
+          ready=0
+          for attempt in $(seq 1 24); do
+            intelligence_json="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 20 \
+              -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+              -H "Accept: application/json" \
+              "$base_url/v1/intelligence/overview" 2>/dev/null || true)"
+            if printf '%s' "$intelligence_json" | python -c '
+          import json, sys
+          try:
+              payload = json.load(sys.stdin)
+              items = {item["id"]: item for item in payload.get("items", [])}
+              expected = {
+                  "/v1/consciousness/state",
+                  "/v1/consciousness/experiences",
+                  "/v1/consciousness/goals",
+                  "/v1/consciousness/goals/{goal_id}",
+                  "/v1/consciousness/analyze",
+                  "/v1/consciousness/analyses",
+                  "/v1/consciousness/forecast",
+                  "/v1/consciousness/forecasts",
+                  "/v1/consciousness/timeline",
+                  "/v1/consciousness/forecasts/{forecast_id}/evaluate",
+                  "/v1/self-awareness/status",
+                  "/v1/self-awareness/benchmark/live",
+              }
+              model = items.get("functional_self_model") or {}
+              raise SystemExit(0 if payload.get("count") == 13 and model.get("status") == "available" and set(model.get("registered_routes", [])) == expected else 1)
+          except (ValueError, TypeError, KeyError):
+              raise SystemExit(1)
+          ' >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            echo "Waiting for the complete VERSAL intelligence route registry ($attempt/24)."
+            sleep 10
+          done
+          test "$ready" -eq 1 || { echo "Render did not expose the complete VERSAL intelligence route registry within four minutes."; exit 1; }
+
+          printf '%s' "$intelligence_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          assert payload.get("count") == 13, payload
+          items = {item["id"]: item for item in payload.get("items", [])}
+          self_model = items.get("functional_self_model") or {}
+          assert self_model.get("status") == "available", self_model
+          assert set(self_model.get("registered_routes", [])) == {
+              "/v1/consciousness/state",
+              "/v1/consciousness/experiences",
+              "/v1/consciousness/goals",
+              "/v1/consciousness/goals/{goal_id}",
+              "/v1/consciousness/analyze",
+              "/v1/consciousness/analyses",
+              "/v1/consciousness/forecast",
+              "/v1/consciousness/forecasts",
+              "/v1/consciousness/timeline",
+              "/v1/consciousness/forecasts/{forecast_id}/evaluate",
+              "/v1/self-awareness/status",
+              "/v1/self-awareness/benchmark/live",
+          }, self_model
+          print("PASS: live intelligence overview registers all VERSAL cognitive growth routes.")
+          '
+
+          simulation_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -X POST \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"variables":{"price":10,"units":5,"cost":20},"outputs":{"revenue":"price * units","profit":"price * units - cost"},"scenarios":[{"name":"price_up","overrides":{"price":12}}],"actuals":{"revenue":48}}' \
+            "$base_url/v1/scientific-lab/simulate")"
+
+          recursive_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/evolution/recursive/report?session_id=versal-evolution-ui")"
+
+          printf '%s' "$recursive_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          assert payload.get("engine") == "VERSAL RECURSIVE EVOLUTION", payload
+          assert payload.get("version") == "5.0.0", payload
+          assert payload.get("mode") == "deterministic_evidence_driven", payload
+          policy = payload.get("execution_policy") or {}
+          assert policy.get("provider_calls") == 0, payload
+          assert policy.get("private_conversation_data_read") is False, payload
+          assert policy.get("memory_content_read") is False, payload
+          assert policy.get("code_executed") is False, payload
+          assert policy.get("production_changed") is False, payload
+          assert isinstance(payload.get("next_best_action"), dict), payload
+          assert payload["next_best_action"].get("id"), payload
+          print("PASS: live Recursive Evolution 5.0 report, evidence ranking and no-side-effect policy.")
+          '
+
+
+          printf '%s' "$simulation_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          assert payload.get("status") == "calculated", payload
+          assert payload["baseline"]["predictions"]["revenue"] == 50, payload
+          assert payload["scenarios"][0]["predictions"]["profit"] == 40, payload
+          assert payload["fit_metrics"]["mae"] == 2, payload
+          assert payload.get("code_execution") is False, payload
+          assert payload.get("memory_write") is False, payload
+          assert payload.get("production_changed") is False, payload
+          print("PASS: live scientific simulation, scenario comparison and fit metrics work.")
+          '
+          printf '%s' "$registry_json" | python -c '
+          import json, sys
+
+          payload = json.load(sys.stdin)
+          items = {item["id"]: item for item in payload.get("items", [])}
+          required = {"knowledge_research", "mind_forge", "research_cycle", "mathematical_reasoning", "scientific_modeling", "dialogue_quality_audit"}
+          missing = sorted(required - items.keys())
+          if missing:
+              raise SystemExit("Missing runtime capabilities: " + ", ".join(missing))
+
+          for capability in sorted(required):
+              item = items[capability]
+              if item.get("verification", {}).get("route_registration") != "passed":
+                  raise SystemExit("Route registration failed: " + capability)
+              if capability in {"mathematical_reasoning", "scientific_modeling"}:
+                  if item.get("provider_state") != "not_required":
+                      raise SystemExit("Mathematical reasoning must not require an AI provider.")
+                  continue
+              provider_state = item.get("provider_state")
+              if provider_state not in {"missing", "configured_not_connectivity_tested"}:
+                  raise SystemExit("Unexpected provider readiness state: " + capability)
+              if provider_state == "missing" and item.get("status") != "partial":
+                  raise SystemExit("Missing provider must be reported as partial: " + capability)
+
+          print("PASS: Render is reachable; authenticated registry and all required routes are present.")
+          print("Provider keys are reported separately from live connectivity and credit availability.")
+          '
+
+          self_awareness_status="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/self-awareness/status")"
+          printf '%s' "$self_awareness_status" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          assert payload.get("version") == "1.3.0", payload
+          assert payload.get("proves_subjective_consciousness") is False, payload
+          assert payload.get("automatic_self_modification") is False, payload
+          print("PASS: live self-awareness status exposes the functional audit with honest capability limits.")
+          '
+
+          self_awareness_live="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Accept: application/json" \
+            "$base_url/v1/self-awareness/benchmark/live")"
+          printf '%s' "$self_awareness_live" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          assert payload.get("version") == "1.3.0", payload
+          assert payload.get("audit_type") == "functional_invariant_audit_not_consciousness_measurement", payload
+          assert payload.get("checks_total") == 8, payload
+          assert payload.get("owner_scope") == "authenticated_owner", payload
+          assert payload.get("model_weights_changed") is False, payload
+          assert payload.get("automatic_self_modification") is False, payload
+          print("PASS: live owner-scoped self-model audit returns all eight functional invariants.")
+          '
+      - name: Check authenticated VERSAL runtime introspection
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          base_url="${VERSAL_API_URL%/}"
+          unauth_code="$(curl --silent --show-error --retry 3 --retry-all-errors --retry-delay 5 --retry-max-time 30 -o /tmp/versal-runtime-unauth.json -w "%{http_code}" "$base_url/v1/agent/runtime" || true)"
+          test "$unauth_code" = "401" || { echo "Expected unauthenticated runtime inspection to return HTTP 401; got $unauth_code."; cat /tmp/versal-runtime-unauth.json; exit 1; }
+          runtime_json=""
+          runtime_ready=0
+          for attempt in $(seq 1 24); do
+            runtime_code="$(curl --silent --show-error --retry 2 --retry-all-errors --retry-delay 5 --retry-max-time 30 -o /tmp/versal-runtime.json -w "%{http_code}" -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Accept: application/json" "$base_url/v1/agent/runtime" || true)"
+            if [ "$runtime_code" = "200" ]; then
+              runtime_json="$(cat /tmp/versal-runtime.json)"
+              if printf '%s' "$runtime_json" | python -c 'import json,sys; p=json.load(sys.stdin); raise SystemExit(0 if p.get("runtime")=="versal-api" and p.get("status")=="available" else 1)' >/dev/null 2>&1; then runtime_ready=1; break; fi
+            fi
+            echo "Waiting for authenticated VERSAL runtime introspection deployment (attempt $attempt/24; HTTP $runtime_code)."
+            sleep 10
+          done
+          test "$runtime_ready" -eq 1 || { echo "Runtime introspection route was not available after deployment wait."; cat /tmp/versal-runtime.json 2>/dev/null || true; exit 1; }
+          printf '%s' "$runtime_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          assert p.get("runtime") == "versal-api", p
+          assert p.get("status") == "available", p
+          assert isinstance(p.get("uptime_seconds"), (int, float)), p
+          assert p.get("python", {}).get("version"), p
+          assert p.get("application", {}).get("dependencies", {}).get("fastapi"), p
+          policy = p.get("access_policy") or {}
+          assert policy.get("mode") == "read_only_introspection", policy
+          for key in ("shell_execution", "arbitrary_python_execution", "arbitrary_filesystem_read", "filesystem_write", "environment_values_exposed", "production_database_records_exposed", "network_proxy"):
+              assert policy.get(key) is False, policy
+          serialized = json.dumps(p)
+          assert "OPENAI_API_KEY" not in serialized, serialized
+          assert "VERSAL_API_TOKEN" not in serialized, serialized
+          print("PASS: live authenticated VERSAL runtime introspection, diagnostics and no-shell/no-secret policy.")
+          '
+
+      - name: Verify free cognitive speech control and paid TTS lockout
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          base_url="${VERSAL_API_URL%/}"
+          speech_plan="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"text":"Проверка бесплатного синтезатора речи VERSAL.","voice":"shimmer","accent_mode":"neutral_ru","speed":0.95,"pitch":-2,"intensity":-8,"timbre":-12,"emotion":"neutral"}' \
+            "$base_url/v1/audio/speech/control")"
+          printf '%s' "$speech_plan" | python -c '
+          import json, sys
+          payload = json.load(sys.stdin)
+          plan = payload.get("plan") or {}
+          assert plan.get("engine") == "browser_speech_synthesis", plan
+          assert plan.get("core") == "VERSAL COGNITIVE CORE", plan
+          assert plan.get("language") == "ru-RU", plan
+          assert plan.get("provider_calls") == 0, plan
+          assert plan.get("paid_api_required") is False, plan
+          assert plan.get("device_local_synthesis") is True, plan
+          assert plan.get("timbre_effect_supported") is False, plan
+          print("PASS: live cognitive speech control returns a free local iPhone/Safari speech plan.")
+          '
+          provider_status="$(curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            "$base_url/v1/audio/providers")"
+          printf '%s' "$provider_status" | python -c '
+          import json, sys
+          providers = (json.load(sys.stdin).get("providers") or {})
+          assert providers.get("browser") is True, providers
+          assert providers.get("openai") is False, providers
+          assert providers.get("minimax") is False, providers
+          assert providers.get("elevenlabs") is False, providers
+          print("PASS: cloud TTS providers are disabled in the live API.")
+          '
+          cloud_code="$(curl --silent --show-error -o /tmp/versal-cloud-tts.json -w "%{http_code}" \
+            -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Content-Type: application/json" --data '{"text":"cloud tts disabled"}' \
+            "$base_url/v1/audio/speech" || true)"
+          test "$cloud_code" = "403" || { echo "Expected cloud TTS to be locked with HTTP 403; got $cloud_code."; cat /tmp/versal-cloud-tts.json; exit 1; }
+          echo "PASS: direct cloud TTS calls are rejected before reaching any paid provider."
+
+      - name: Verify authenticated learning governor status and live cycle
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          base_url="${VERSAL_API_URL%/}"
+          unauth_code="$(curl --silent --show-error -o /tmp/learning-governor-unauth.json -w "%{http_code}" "$base_url/v1/learning/governor/status" || true)"
+          test "$unauth_code" = "401" || { echo "Expected unauthenticated governor status to return HTTP 401; got $unauth_code."; cat /tmp/learning-governor-unauth.json; exit 1; }
+          status_json="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Accept: application/json" "$base_url/v1/learning/governor/status")"
+          printf '%s' "$status_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          assert p.get("engine") == "VERSAL SAFE LEARNING GOVERNOR", p
+          assert p.get("available") is True, p
+          assert p.get("local_regression_cycles") is True, p
+          assert p.get("automatic_observation_or_background_loop") is False, p
+          assert p.get("provider_calls") == 0, p
+          assert p.get("paid_services_enabled") is False, p
+          assert p.get("automatic_model_training") is False, p
+          assert p.get("automatic_code_changes") is False, p
+          assert p.get("automatic_promotion") is False, p
+          print("PASS: authenticated live learning governor status and safety boundaries.")
+          '
+          cycle_json="$(curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors --retry-delay 5 --retry-max-time 30             -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Content-Type: application/json"             --data '{"session_id":"versal-runtime-smoke-learning-governor"}'             "$base_url/v1/learning/governor/cycle")"
+          printf '%s' "$cycle_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          experiment = p.get("experiment") or {}
+          governor = p.get("governor") or {}
+          assert isinstance(experiment.get("passed"), int), experiment
+          assert isinstance(experiment.get("total"), int) and experiment["total"] > 0, experiment
+          assert 0 <= experiment["passed"] <= experiment["total"], experiment
+          assert governor.get("decision") in ("eligible_for_review", "hold_for_investigation"), governor
+          assert governor.get("automatic_promotion") is False, governor
+          assert governor.get("production_behavior_changed") is False, governor
+          assert governor.get("model_weights_changed") is False, governor
+          assert governor.get("source_code_changed") is False, governor
+          assert governor.get("provider_calls") == 0, governor
+          print("PASS: live learning governor cycle returned bounded regression results without promotion or production mutation.")
+          '
+
+      - name: Verify provider-free self-improvement runtime
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          base_url="${VERSAL_API_URL%/}"
+          status_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            "$base_url/v1/learning/improvement/status?session_id=versal-runtime-smoke-self-improvement")"
+          printf '%s' "$status_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          assert p.get("engine") == "versal-safe-self-improvement-v1", p
+          assert p.get("state") == "ready", p
+          assert p.get("provider_calls") == 0, p
+          assert p.get("paid_services_enabled") is False, p
+          caps = p.get("capabilities") or {}
+          assert caps.get("regression_testing") is True, caps
+          assert caps.get("automatic_source_modification") is False, caps
+          assert caps.get("automatic_weight_training") is False, caps
+          print("PASS: live self-improvement status and safety boundaries.")
+          '
+          cycle_json="$(curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors --retry-delay 5 --retry-max-time 60 \
+            -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"session_id":"versal-runtime-smoke-self-improvement"}' \
+            "$base_url/v1/learning/improvement/cycle")"
+          printf '%s' "$cycle_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          a = p.get("autonomy") or {}
+          assert p.get("status") in {"completed", "held"}, p
+          assert a.get("provider_calls") == 0, a
+          assert a.get("automatic_source_changes") is False, a
+          assert a.get("automatic_code_execution") is False, a
+          assert a.get("automatic_model_training") is False, a
+          assert a.get("automatic_production_promotion") is False, a
+          print("PASS: live self-improvement cycle is provider-free and cannot mutate production.")
+          '
+
+      - name: Verify direct local speech settings access
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_url="${VERSAL_API_URL%/}"
+          settings_json="$(curl --fail-with-body --silent --show-error --retry 36 --retry-all-errors --retry-delay 10 --retry-max-time 360 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            "$base_url/v1/cognition/speech/settings")"
+          printf '%s' "$settings_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          s = p.get("settings") or {}
+          assert p.get("engine") == "browser_speech_synthesis", p
+          assert p.get("provider_calls") == 0, p
+          assert p.get("paid_services_enabled") is False, p
+          assert s.get("voice"), s
+          assert 0.5 <= float(s.get("speed")) <= 2.0, s
+          print("PASS: authenticated owner speech settings are readable without a paid provider.")
+          '
+          plan_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"text":"Проверка локального синтезатора речи VERSAL."}' \
+            "$base_url/v1/cognition/speech/plan")"
+          printf '%s' "$plan_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          plan = p.get("plan") or {}
+          assert plan.get("engine") == "browser_speech_synthesis", p
+          assert plan.get("provider_calls") == 0, p
+          assert plan.get("device_local_synthesis") is True, p
+          assert p.get("paid_services_enabled") is False, p
+          print("PASS: speech plan uses saved settings and keeps synthesis on the device.")
+          '
+
+      - name: Verify open-ended intelligence growth runtime
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_url="${VERSAL_API_URL%/}"
+          status_json="$(curl --fail-with-body --silent --show-error --retry 36 --retry-all-errors --retry-delay 10 --retry-max-time 360 \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            "$base_url/v1/intelligence/open-ended/status?session_id=versal-runtime-smoke-open-ended")"
+          printf '%s' "$status_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          assert p.get("engine") == "VERSAL OPEN-ENDED CAPABILITY GROWTH", p
+          assert p.get("fixed_total_cycle_limit") is None, p
+          assert p.get("claims", {}).get("unbounded_intelligence_proven") is False, p
+          assert p.get("autonomy", {}).get("provider_calls") == 0, p
+          assert p.get("max_tasks_per_cycle") == 8, p
+          print("PASS: open-ended growth status is available and reports evidence boundaries.")
+          '
+          cycle_json="$(curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+            -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"session_id":"versal-runtime-smoke-open-ended","objective":"Runtime integration smoke check"}' \
+            "$base_url/v1/intelligence/open-ended/cycle")"
+          printf '%s' "$cycle_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          assert p.get("status") == "frontier_created", p
+          assert p.get("frontier_size") == 7, p
+          assert p.get("provider_calls") == 0, p
+          assert p.get("code_executed") is False, p
+          assert p.get("production_changed") is False, p
+          assert p.get("model_weights_changed") is False, p
+          print("PASS: live open-ended frontier cycle created seven bounded benchmark tasks without provider calls or mutations.")
+          '
+          history_json="$(curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            "$base_url/v1/intelligence/open-ended/history?session_id=versal-runtime-smoke-open-ended&limit=2")"
+          printf '%s' "$history_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          assert p.get("count", 0) >= 1, p
+          print("PASS: open-ended cycle history is persisted.")
+          '
+          progress_json="$(curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            "$base_url/v1/intelligence/open-ended/progress?session_id=versal-runtime-smoke-open-ended")"
+          printf '%s' "$progress_json" | python -c '
+          import json, sys
+          p = json.load(sys.stdin)
+          assert p.get("session_id") == "versal-runtime-smoke-open-ended", p
+          assert isinstance(p.get("benchmark_results_count"), int), p
+          assert isinstance(p.get("dimensions"), dict) and len(p["dimensions"]) == 7, p
+          assert isinstance(p.get("improving_dimensions"), list), p
+          assert isinstance(p.get("regressing_dimensions"), list), p
+          print("PASS: live longitudinal capability progress report and seven-dimension metrics.")
+          '
+
+      - name: Verify million-idea forge runtime
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_url="${VERSAL_API_URL%/}"
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          unauth_code="$(curl --silent --show-error -o /tmp/versal-million-ideas-unauth.json -w "%{http_code}" "$base_url/v1/intelligence/million-ideas?offset=0&limit=5" || true)"
+          test "$unauth_code" = "401" || test "$unauth_code" = "403" || { echo "Expected auth rejection, got $unauth_code"; exit 1; }
+          fetch_page() {
+            curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+              -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+              -H "Accept: application/json" \
+              "$base_url/v1/intelligence/million-ideas?offset=$1&limit=$2"
+          }
+          first="$(fetch_page 0 7)"
+          middle="$(fetch_page 500000 3)"
+          last="$(fetch_page 999999 10)"
+          repeat="$(fetch_page 0 7)"
+          printf '%s\n%s\n%s\n%s' "$first" "$middle" "$last" "$repeat" | python -c '
+          import json, sys
+          docs = [json.loads(line) for line in sys.stdin if line.strip()]
+          assert len(docs) == 4, len(docs)
+          first, middle, last, repeat = docs
+          for p in docs:
+              assert p.get("catalog") == "VERSAL MILLION IDEA FORGE", p
+              assert p.get("catalog_version") == "1.0.0", p
+              assert p.get("total") == 1_000_000, p
+              assert p.get("paid_services_required") is False, p
+              assert p.get("automatic_training") is False, p
+              assert p.get("automatic_production_changes") is False, p
+          assert first["offset"] == 0 and first["returned"] == 7, first
+          assert middle["offset"] == 500000 and middle["returned"] == 3, middle
+          assert last["offset"] == 999999 and last["returned"] == 1, last
+          assert first["items"] == repeat["items"], "pagination is not deterministic"
+          ids = [x["id"] for p in (first, middle, last) for x in p["items"]]
+          assert len(ids) == len(set(ids)), ids
+          for p in docs:
+              for item in p["items"]:
+                  assert item["status"] == "proposal_only", item
+                  assert item["trained_model"] is False, item
+                  assert item["executed"] is False, item
+                  assert len(item["method_chain"]) == 2, item
+                  assert item["validation_lens"]["id"], item
+          print("PASS: authenticated million-idea runtime, deterministic pagination, unique sampled IDs, proposal-only status, and no training/production mutation.")
+          '
+          bounds_code="$(curl --silent --show-error -o /tmp/versal-million-ideas-bounds.json -w "%{http_code}" \
+            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+            "$base_url/v1/intelligence/million-ideas?offset=1000000&limit=5" || true)"
+          test "$bounds_code" = "422" || { echo "Expected offset bound 422, got $bounds_code"; exit 1; }
+          echo "PASS: out-of-range pagination is rejected."
+
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/app/capability_registry.py"
+      - "backend/app/open_ended_intelligence.py"
+      - "backend/app/advanced_intelligence.py"
+      - "backend/app/million_idea_learning.py"
+      - "backend/tests/test_million_idea_skill_learning.py"
+      - "backend/tests/test_open_ended_intelligence.py"
+      - "backend/tests/test_capability_registry.py"
+      - "backend/app/config.py"
+      - "backend/app/security.py"
+      - "backend/app/profile_intelligence.py"
+      - "backend/app/evolution_lab.py"
+      - "backend/app/living_brain.py"
+      - "backend/tests/test_security_identity.py"
+      - "backend/tests/test_profile_intelligence.py"
+      - "web/app.js"
+      - "web/account-auth.js"
+      - "web/index.html"
+      - "web/cognitive-horizons.css"
+      - "web/cognitive-horizons.js"
+      - "web/sw.js"
+      - "web/index.html"
+      - "web/sw.js"
+      - "web/evolution-engine.js"
+      - "backend/app/main.py"
+      - "backend/app/agent_orchestrator.py"
+      - "backend/app/agent_execution.py"
+      - "backend/tests/test_agent_execution.py"
+      - "backend/tests/test_agent_orchestrator.py"
+      - "backend/app/cognitive_core.py"
+      - "backend/app/companion_cycle.py"
+      - "backend/app/companion_context.py"
+      - "backend/app/epistemic_audit.py"
+      - "backend/app/companion_self_audit.py"
+      - "backend/app/horizon_engine.py"
+      - "backend/tests/test_cognitive_horizons.py"
+      - "backend/app/horizon_workflows.py"
+      - "backend/tests/test_horizon_workflows.py"
+      - "backend/app/omni_intelligence.py"
+      - "backend/app/meta_observer.py"
+      - "backend/tests/test_meta_observer_service.py"
+      - "backend/tests/test_meta_observer_chat_integration.py"
+      - "backend/app/hypermemory.py"
+      - "backend/app/meta_learning.py"
+      - "backend/app/training_data.py"
+      - "backend/tests/test_hypermemory.py"
+      - "backend/tests/test_meta_learning.py"
+      - "backend/tests/test_training_data_gate.py"
+      - "backend/app/scientific_lab.py"
+      - "backend/app/self_analysis.py"
+      - "backend/app/learning_evaluation.py"
+      - "backend/app/evolution_lab.py"
+      - "backend/app/cognitive_core.py"
+      - "backend/app/consciousness_core.py"
+      - "backend/app/self_awareness_benchmark.py"
+      - "backend/tests/test_self_awareness_benchmark.py"
+      - "backend/app/intelligence_hub.py"
+      - "backend/app/cognitive_engine.py"
+      - "backend/app/self_learning.py"
+      - "backend/tests/test_self_learning.py"
+      - ".github/workflows/self-learning-scheduler.yml"
+      - "backend/tests/test_cognitive_core.py"
+      - "backend/tests/test_learning_evaluation.py"
+      - "backend/tests/test_adaptive_evolution.py"
+      - "backend/app/research_knowledge.py"
+      - "backend/tests/test_research_knowledge.py"
+      - "backend/tests/test_scientific_lab.py"
+      - ".github/workflows/render-runtime-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify live VERSAL task execution endpoint
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          base_url="${VERSAL_API_URL%/}"
+          curl --fail-with-body --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 "$base_url/health" >/dev/null
+          openapi="$(curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors --retry-delay 5 --retry-max-time 30 "$base_url/openapi.json")"
+          printf '%s' "$openapi" | python -c 'import json,sys; p=json.load(sys.stdin); path="/v1/agent/execute-plan"; assert path in p.get("paths",{}), f"Missing live route: {path}"; assert "post" in p["paths"][path], p["paths"][path]; print("PASS: live VERSAL multi-step execution route is deployed.")'
+          status="$(curl --silent --show-error -o /tmp/versal-execute-auth.json -w "%{http_code}" -X POST -H "Content-Type: application/json" --data '{"task_id":"smoke","session_id":"smoke"}' "$base_url/v1/agent/execute-plan" || true)"
+          test "$status" = "401" || { echo "Expected unauthenticated task execution to return 401; got $status"; cat /tmp/versal-execute-auth.json; exit 1; }
+          echo "PASS: task execution endpoint enforces authentication."
       - name: Verify offline document extraction route and access control
         env:
           VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
