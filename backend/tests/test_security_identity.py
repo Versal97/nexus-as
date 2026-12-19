@@ -280,6 +280,8 @@ class IdentitySecurityTests(unittest.TestCase):
         for request in (
             make_request(session_b, session_a),
             make_request(session_a, session_b),
+            make_request(session_a, session_a + "&session_id=" + session_b),
+            make_request(session_a, session_a + "&session_id="),
             make_request(session_a, None),
             make_request(None, session_a),
         ):
