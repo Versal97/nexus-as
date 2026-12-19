@@ -304,7 +304,7 @@ class SelfLearningTests(unittest.TestCase):
         from concurrent.futures import ThreadPoolExecutor
         from threading import Barrier
 
-        body = learning.ProposalActionIn(session_id="parallel-promotion")
+        body = learning.ProposalActionIn(session_id="session-a")
         version_ids = []
         for _ in range(2):
             proposal_id = self.add_proposal()
@@ -325,7 +325,7 @@ class SelfLearningTests(unittest.TestCase):
         with self.connect() as db:
             rows = db.execute(
                 "SELECT id, status FROM learning_versions WHERE session_id = ?",
-                ("parallel-promotion",),
+                ("session-a",),
             ).fetchall()
         self.assertEqual(sum(row["status"] == "active" for row in rows), 1)
         self.assertEqual(sum(row["status"] == "archived" for row in rows), 1)
