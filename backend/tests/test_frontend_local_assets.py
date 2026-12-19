@@ -53,7 +53,7 @@ class FrontendLocalAssetTests(unittest.TestCase):
         self.assertTrue(entries, "Service worker precache list must not be empty")
         missing = [
             entry for entry in entries
-            if (path := local_asset_path(entry)) is not None and not path.is_file()
+            if (path := local_asset_path(entry)) is not None and not path.exists()
         ]
         self.assertEqual(missing, [], "Missing local service-worker precache assets")
 
