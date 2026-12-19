@@ -10,7 +10,7 @@ The production Render service needs these environment variables:
 - `VERSAL_MINIMAX_TTS_ENABLED=true`: explicit operator opt-in for MiniMax paid voice design and speech. Leave it unset or `false` to keep MiniMax disabled.
 - Other paid engines have separate opt-ins: `VERSAL_OPENAI_TTS_ENABLED=true` and `VERSAL_ELEVENLABS_TTS_ENABLED=true`. Do not set these unless you intend to enable those providers. Enabling MiniMax alone does not enable them.
 
-The current production service does not have `FAL_KEY` or `VERSAL_CLOUD_TTS_ENABLED` configured (verified by listing variable names only). Therefore the new MiniMax controls remain unavailable until the owner adds the key and enables the feature flag. This is intentional; deployment does not silently enable paid speech.
+The current production service does not have `FAL_KEY` or `VERSAL_MINIMAX_TTS_ENABLED` configured (verified by listing variable names only). Therefore the new MiniMax controls remain unavailable until the owner adds the key and enables the feature flag. This is intentional; deployment does not silently enable paid speech.
 
 After configuring both variables, Render deploys the service. Check the authenticated `GET /v1/audio/providers` response: `cloud_tts_enabled` and `providers.minimax` must both be `true`; the OpenAI and ElevenLabs flags remain independently controlled.
 
