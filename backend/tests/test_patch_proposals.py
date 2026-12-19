@@ -123,6 +123,27 @@ class PatchProposalTests(unittest.TestCase):
         self.assertEqual(result["status"], "held")
         self.assertEqual(result["detected_high_risk_imports"], ["subprocess"])
 
+    def test_candidate_experiment_detects_attribute_based_dynamic_execution(self):
+        result = proposals.assess_patch_candidate(
+            "python", "value = 1\n", "import builtins\nresult = builtins.eval('1 + 1')\n"
+        )
+        self.assertEqual(result["status"], "held")
+        self.assertIn("builtins.eval", result["detected_forbidden_calls"])
+
+    def test_candidate_experiment_detects_aliased_imported_system_call(self):
+        result = proposals.assess_patch_candidate(
+            "python", "value = 1\n", "from os import system as launch\nlaunch('echo unsafe')\n"
+        )
+        self.assertEqual(result["status"], "held")
+        self.assertIn("os.system", result["detected_forbidden_calls"])
+
+    def test_candidate_experiment_blocks_pty_import(self):
+        result = proposals.assess_patch_candidate(
+            "python", "value = 1\n", "import pty\n"
+        )
+        self.assertEqual(result["status"], "held")
+        self.assertEqual(result["detected_high_risk_imports"], ["pty"])
+
     def test_candidate_experiment_rejects_invalid_json_and_keeps_nonexecution(self):
         result = proposals.assess_patch_candidate("json", '{"a": 1}', '{"a": }')
         self.assertEqual(result["status"], "held")
