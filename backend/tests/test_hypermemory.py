@@ -27,6 +27,25 @@ class HyperMemoryTests(unittest.TestCase):
         try: row=db.execute("SELECT access_count,last_accessed_at FROM hypermemory_records WHERE id=?",(saved["id"],)).fetchone()
         finally: db.close()
         self.assertEqual(row[0],1); self.assertIsNotNone(row[1])
+
+    def test_read_only_retrieval_does_not_update_access_analytics(self):
+        saved = hypermemory.store_memory(
+            hypermemory.HyperMemoryIn(session_id="s1", content="VERSAL project for iPhone")
+        )
+        result = hypermemory.retrieve_memories(
+            hypermemory.HyperMemorySearchIn(session_id="s1", query="VERSAL iPhone"),
+            record_access=False,
+        )
+        self.assertEqual(result["count"], 1)
+        db = sqlite3.connect(self.path)
+        try:
+            row = db.execute(
+                "SELECT access_count, last_accessed_at FROM hypermemory_records WHERE id=?",
+                (saved["id"],),
+            ).fetchone()
+        finally:
+            db.close()
+        self.assertEqual(row, (0, None))
     def test_archive_is_session_scoped(self):
         saved=hypermemory.store_memory(hypermemory.HyperMemoryIn(session_id="s1",content="Цель: создать систему"))
         with self.assertRaises(HTTPException): hypermemory.archive_hypermemory_record(saved["id"],session_id="s2")
