@@ -308,11 +308,10 @@ async def _request_session_ids(request: Request) -> list[str]:
 
     session_ids: list[str] = []
     if query_required:
-        query_values = [
-            value for value in request.query_params.getlist("session_id")
-            if isinstance(value, str) and value
-        ]
-        if not query_values:
+        query_values = request.query_params.getlist("session_id")
+        if not query_values or any(
+            not isinstance(value, str) or not value for value in query_values
+        ):
             return []
         session_ids.extend(query_values)
     if path_required:
