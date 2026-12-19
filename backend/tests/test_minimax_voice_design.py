@@ -34,6 +34,8 @@ class MiniMaxVoiceDesignTests(unittest.TestCase):
         self.assertIn('parsed.scheme != "https"', design)
         self.assertIn('parsed.hostname.endswith(".fal.media")', design)
         self.assertIn('require_cloud_tts_disabled("minimax")', design)
+        elevenlabs_save = source[source.index("def save_designed_voice("):source.index("@app.post(\"/v1/audio/voices/minimax/design\"")]
+        self.assertIn('startswith("minimax:")', elevenlabs_save)
 
     def test_saving_requires_owned_unexpired_unused_minimax_preview(self):
         source = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
