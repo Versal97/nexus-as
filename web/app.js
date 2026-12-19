@@ -691,14 +691,14 @@ async function createVoiceFromChat(command){
 }
 
 const modelKey='nexus_model', reasoningKey='nexus_reasoning';
-modelSelect.value=storageGet(modelKey)||'gpt-6-luna';
+modelSelect.value=storageGet(modelKey)||'gpt-6.3-astra';
 if(!modelSelect.value)modelSelect.value='gpt-6.2-sol';
 reasoningSelect.value=storageGet(reasoningKey)||'xhigh';
 if(!reasoningSelect.value)reasoningSelect.value='xhigh';
 function syncReasoningOptions(){
- const maxOption=[...reasoningSelect.options].find(option=>option.value==='xhigh');
+ const maxOption=[...reasoningSelect.options].find(option=>option.value==='max');
  if(maxOption)maxOption.disabled=modelSelect.value!=='gpt-6.3-astra';
- if(maxOption?.disabled&&reasoningSelect.value==='xhigh')reasoningSelect.value='high';
+ if(maxOption?.disabled&&reasoningSelect.value==='max')reasoningSelect.value='high';
  storageSet(reasoningKey,reasoningSelect.value);
 }
 modelSelect.addEventListener('change',()=>{storageSet(modelKey,modelSelect.value);syncReasoningOptions()});
