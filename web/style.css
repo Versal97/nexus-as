@@ -592,3 +592,15 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 .versal-intelligence-tools p{margin:0 0 10px;font-size:11px;line-height:1.45;color:var(--muted)}
 .versal-intelligence-buttons{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .versal-intelligence-buttons .cognitive-council-button{width:44px;height:44px}
+
+/* Single paperclip menu for the five composer actions */
+.attach-menu-wrap{position:relative;flex:none;align-self:flex-end}
+.attach-menu-toggle{width:43px;height:43px;display:grid;place-items:center;border:1px solid rgba(100,190,255,.35);border-radius:13px;background:rgba(22,72,112,.72);color:#c9efff;font-size:23px;cursor:pointer;flex:none}
+.attach-menu-toggle:active{transform:scale(.94)}
+.attach-menu{position:absolute;z-index:80;left:0;bottom:calc(100% + 10px);display:grid;grid-template-columns:repeat(5,minmax(54px,1fr));gap:7px;padding:9px;border:1px solid rgba(119,202,255,.3);border-radius:15px;background:rgba(8,19,39,.98);box-shadow:0 14px 40px rgba(0,0,0,.4);backdrop-filter:blur(18px)}
+.attach-menu[hidden]{display:none}
+.attach-menu button{width:58px;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1px solid rgba(119,202,255,.18);border-radius:11px;background:rgba(35,83,125,.42);color:#e6f5ff;font-size:21px;cursor:pointer}
+.attach-menu button span{font-size:10px;line-height:1.1;white-space:nowrap}
+.attach-menu button:active{background:rgba(70,160,220,.45)}
+.attach-menu .attach-voice{font-size:21px}
+@media(max-width:600px){.attach-menu{grid-template-columns:repeat(5,minmax(48px,1fr));gap:5px;padding:7px}.attach-menu button{width:51px;min-height:54px}.attach-menu-toggle{width:40px;height:40px}}
