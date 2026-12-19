@@ -31,6 +31,16 @@ if(chatStakesSelect){const savedStakes=storageGet(chatStakesKey);if(['low','norm
 chatStakesSelect?.addEventListener('change',()=>storageSet(chatStakesKey,chatStakesSelect.value));
 const voiceMic=$('#voiceMic'), voiceStatus=$('#voiceStatus'), voiceSelect=$('#voiceSelect'), voiceAutoSpeak=$('#voiceAutoSpeak');
 const voiceDeviceSelect=$('#voiceDeviceSelect'),voiceVisionAuto=$('#voiceVisionAuto'),voiceVisionSnapshot=$('#voiceVisionSnapshot'),voiceVisionStatus=$('#voiceVisionStatus'),voiceCloudConsent=$('#voiceCloudConsent');
+const voiceNaturalGuide=(()=>{
+ const host=$('#voiceEngineStatus')?.parentElement;
+ if(!host||host.querySelector('.voice-natural-guide'))return null;
+ const panel=document.createElement('div');panel.className='voice-natural-guide';panel.setAttribute('role','note');
+ Object.assign(panel.style,{marginTop:'12px',padding:'12px',border:'1px solid rgba(125,200,255,.22)',borderRadius:'12px',background:'rgba(22,42,68,.42)',color:'#dce9fb',fontSize:'12px',lineHeight:'1.55'});
+ const heading=document.createElement('strong');heading.textContent='Как получить максимально естественный голос на iPhone';Object.assign(heading.style,{display:'block',marginBottom:'5px',color:'#a8d8ff'});
+ const setup=document.createElement('p');setup.textContent='Выбери русский голос iPhone в списке выше. Для более живого звучания скачай улучшенный русский голос в iOS: Настройки → Универсальный доступ → Устный контент → Голоса. После загрузки вернись в VERSAL и выбери его в поле «Голос iPhone».';setup.style.margin='6px 0 0';
+ const privacy=document.createElement('p');privacy.textContent='VERSAL управляет выбранным голосом, языком, темпом, высотой, тембром и эмоцией. Сам системный голос и разрешения iPhone остаются под твоим контролем. Микрофон используется только после разрешения Safari и во время голосового сеанса.';privacy.style.margin='6px 0 0';
+ panel.append(heading,setup,privacy);host.append(panel);return panel;
+})();
 const voiceAutoKey='versal_voice_auto', voiceChoiceKey='versal_voice_choice',voiceDeviceChoiceKey='versal_device_voice_choice',voiceVisionAutoKey='versal_voice_vision_auto';
 function selectedDeviceVoice(){
  const raw=voiceDeviceSelect?.value||'auto';if(raw==='auto')return null;
