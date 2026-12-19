@@ -26,6 +26,7 @@ from .genesis_engine import GenesisPlanIn, build_genesis_plan
 from .hypermemory import HyperMemorySearchIn, retrieve_memories
 from .companion_context import build_companion_context
 from .million_idea_experiments import plan_experiment_batch
+from .agent_execution import select_executable_steps
 
 MAX_TASK_CHARS = 8000
 
@@ -135,11 +136,11 @@ def _faculty_status(faculty: dict) -> dict:
         ],
         "purpose": faculty["purpose"],
         "integration_gate": {
-            "stage": "typed_adapter_implemented" if faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science", "evolution", "memory", "creativity"} else "inventory_only",
+            "stage": "typed_adapter_implemented" if faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science", "evolution", "memory", "creativity", "autonomy"} else "inventory_only",
             "module_files_found": bool(available_modules),
             "all_referenced_modules_found": len(available_modules) == len(faculty["modules"]),
             "runtime_invocation_verified": faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science", "evolution", "memory", "creativity"},
-            "adapter_ids": (["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else ["dependency_plan_validation"] if faculty["id"] == "strategic" else ["meta_output_audit", "epistemic_integrity_audit"] if faculty["id"] == "metacognition" else ["scientific_scenario_model"] if faculty["id"] == "science" else ["genesis_evolution_plan"] if faculty["id"] == "evolution" else ["session_memory_retrieval", "session_context_retrieval"] if faculty["id"] == "memory" else ["creative_exploration_batch"] if faculty["id"] == "creativity" else []),
+            "adapter_ids": (["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else ["dependency_plan_validation"] if faculty["id"] == "strategic" else ["meta_output_audit", "epistemic_integrity_audit"] if faculty["id"] == "metacognition" else ["scientific_scenario_model"] if faculty["id"] == "science" else ["genesis_evolution_plan"] if faculty["id"] == "evolution" else ["session_memory_retrieval", "session_context_retrieval"] if faculty["id"] == "memory" else ["creative_exploration_batch"] if faculty["id"] == "creativity" else ["execution_eligibility_review"] if faculty["id"] == "autonomy" else []),
             "promotion_requirements": [
                 "typed_adapter_contract",
                 "isolated_contract_tests",
@@ -166,8 +167,8 @@ def ai6_status() -> dict:
         "faculties": faculties,
         "rollout_gates": [
             {"stage": 0, "name": "inventory", "status": "active", "exit_criteria": "Existing modules and domain maturity are reported without claiming runtime integration."},
-            {"stage": 1, "name": "typed_adapters", "status": "not_started", "progress_status": "in_progress", "implementation_status": "in_progress", "implemented": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch"], "faculties_with_runtime_adapters": 6, "faculties_with_runtime_adapters_current": 7, "faculties_total": 10, "exit_criteria": "All ten faculties have a narrow typed adapter to existing modules; no duplicate subsystem is created."},
-            {"stage": 2, "name": "isolated_validation", "status": "not_started", "progress_status": "in_progress", "validated_adapter_ids": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch"], "validation_scope": "implemented_adapters_only", "exit_criteria": "All ten faculties have typed adapters and all contracts, regressions, safety, and quality tests pass in an isolated candidate environment."},
+            {"stage": 1, "name": "typed_adapters", "status": "not_started", "progress_status": "in_progress", "implementation_status": "in_progress", "implemented": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review"], "faculties_with_runtime_adapters": 6, "faculties_with_runtime_adapters_current": 8, "adapter_count_current": 10, "faculties_total": 10, "exit_criteria": "All ten faculties have a narrow typed adapter to existing modules; no duplicate subsystem is created."},
+            {"stage": 2, "name": "isolated_validation", "status": "not_started", "progress_status": "in_progress", "validated_adapter_ids": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review"], "validation_scope": "implemented_adapters_only", "exit_criteria": "All ten faculties have typed adapters and all contracts, regressions, safety, and quality tests pass in an isolated candidate environment."},
             {"stage": 3, "name": "controlled_activation", "status": "not_started", "exit_criteria": "Only reviewed adapters are activated; production changes remain separately authorized and reversible."},
         ],
         "source_of_truth": "existing_25_domain_cognitive_architecture",
@@ -405,9 +406,58 @@ def build_ai6_creativity(task: str, body: AI6CreativityIn) -> dict:
     }
 
 
+class AI6AutonomyStepIn(BaseModel):
+    number: int = Field(ge=1, le=12)
+    description: str = Field(min_length=1, max_length=500)
+    capability: str = Field(min_length=1, max_length=64)
+    requires_confirmation: bool = False
+    depends_on: list[int] = Field(default_factory=list, max_length=12)
+
+
+class AI6AutonomyReviewIn(BaseModel):
+    steps: list[AI6AutonomyStepIn] = Field(min_length=1, max_length=12)
+
+    @field_validator("steps")
+    @classmethod
+    def step_numbers_must_be_unique(cls, values: list[AI6AutonomyStepIn]) -> list[AI6AutonomyStepIn]:
+        numbers = [item.number for item in values]
+        if len(numbers) != len(set(numbers)):
+            raise ValueError("autonomy_step_numbers_must_be_unique")
+        return values
+
+
+def build_ai6_autonomy_review(body: AI6AutonomyReviewIn) -> dict:
+    """Preview executor eligibility and dependency gates without executing a step."""
+    steps = [item.model_dump() for item in body.steps]
+    ready, blocked = select_executable_steps(steps)
+    return {
+        "engine": "VERSAL AI 6 AUTONOMY GATE REVIEW",
+        "version": "6.0.0",
+        "adapter_id": "execution_eligibility_review",
+        "module": "agent_execution.select_executable_steps",
+        "ready_steps": ready,
+        "blocked_steps": blocked,
+        "summary": {
+            "submitted_steps": len(steps),
+            "eligible_for_separate_execution": len(ready),
+            "blocked": len(blocked),
+        },
+        "execution": {
+            "provider_calls": 0,
+            "tools_executed": False,
+            "memory_write": False,
+            "code_execution": False,
+            "external_actions": False,
+            "production_changes": False,
+        },
+        "notice": "Готовность означает только прохождение локальных проверок исполнителя и зависимостей. Шаги не запускались; отдельное выполнение остаётся за существующим API, сессионными правами и подтверждениями.",
+    }
+
+
 class AI6AssessmentIn(AI6PlanIn):
     """Typed request for deterministic checks delegated to existing reasoning modules."""
 
+    autonomy_review: AI6AutonomyReviewIn | None = None
     creativity: AI6CreativityIn | None = None
     calculations: CalculateIn | None = None
     logic: LogicCheckIn | None = None
@@ -421,10 +471,18 @@ class AI6AssessmentIn(AI6PlanIn):
 
 def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
     """Invoke existing bounded math/logic engines through typed, side-effect-free adapters."""
-    if body.creativity is None and body.calculations is None and body.logic is None and body.dependency_steps is None and body.meta_reviews is None and body.scientific_model is None and body.epistemic_audit is None and body.genesis_plan is None:
+    if body.autonomy_review is None and body.creativity is None and body.calculations is None and body.logic is None and body.dependency_steps is None and body.meta_reviews is None and body.scientific_model is None and body.epistemic_audit is None and body.genesis_plan is None:
         raise ValueError("at_least_one_reasoning_check_required")
 
     checks = []
+    if body.autonomy_review is not None:
+        checks.append({
+            "adapter_id": "execution_eligibility_review",
+            "module": "agent_execution.select_executable_steps",
+            "status": "completed",
+            "result": build_ai6_autonomy_review(body.autonomy_review),
+        })
+
     if body.creativity is not None:
         checks.append({
             "adapter_id": "creative_exploration_batch",
