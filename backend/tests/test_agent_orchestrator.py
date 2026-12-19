@@ -152,7 +152,7 @@ class DeterministicMathExecutionTests(unittest.TestCase):
         self.assertFalse(result["result"]["expected_match"])
         self.assertEqual(update.call_args.args[1], "failed")
 
-    def test_boolean_expression_uses_numeric_expected_value_comparison(self):
+    def test_boolean_expression_cannot_be_compared_to_numeric_expected_value(self):
         matched, _ = self._execute({
             "expression": "2 + 2 == 4",
             "variables": {},
@@ -165,10 +165,9 @@ class DeterministicMathExecutionTests(unittest.TestCase):
             "expected": 2,
             "tolerance": 0,
         })
-        self.assertEqual(matched["status"], "completed")
-        self.assertTrue(matched["result"]["expected_match"])
+        self.assertEqual(matched["status"], "failed")
         self.assertEqual(mismatched["status"], "failed")
-        self.assertFalse(mismatched["result"]["expected_match"])
+        self.assertIn("логический результат", matched["result"]["error"])
 
     def test_unsafe_expression_is_rejected_without_provider_call(self):
         result, update = self._execute({
