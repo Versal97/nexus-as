@@ -24,7 +24,14 @@ const webSearchToggle=$('#webSearchEnabled'),webSearchKey='versal_web_search_v1'
 if(webSearchToggle)webSearchToggle.checked=storageGet(webSearchKey)==='true';
 webSearchToggle?.addEventListener('change',()=>storageSet(webSearchKey,String(webSearchToggle.checked)));
 const verifyAnswerToggle=$('#verifyAnswerEnabled'),verifyAnswerKey='versal_verify_answer_v1';
-if(verifyAnswerToggle)verifyAnswerToggle.checked=storageGet(verifyAnswerKey)==='true';
+if(verifyAnswerToggle){
+  const verifyLabel=verifyAnswerToggle.closest('label');
+  const title=verifyLabel?.querySelector('span:first-child');
+  const hint=verifyLabel?.querySelector('.web-search-control small');
+  if(title)title.textContent='Глубокая самопроверка ответа';
+  if(hint)hint.textContent='Дополнительный запрос той же модели: VERSAL перечитает ответ и отметит явные логические проблемы. Может расходовать квоту; выключено по умолчанию.';
+  verifyAnswerToggle.checked=storageGet(verifyAnswerKey)==='true';
+}
 verifyAnswerToggle?.addEventListener('change',()=>storageSet(verifyAnswerKey,String(verifyAnswerToggle.checked)));
 const chatStakesSelect=$('#chatStakesSelect'),chatStakesKey='versal_chat_stakes_v1';
 if(chatStakesSelect){const savedStakes=storageGet(chatStakesKey);if(['low','normal','high','critical'].includes(savedStakes))chatStakesSelect.value=savedStakes;}
@@ -1968,6 +1975,10 @@ async function send(){
         if(!started){waiting.textContent='';started=true}
         waiting.textContent+=data.delta;assistantAnswer+=data.delta;
         chat.scrollTop=chat.scrollHeight;
+      }
+      if(data.meta_observer){
+        const selfReadNote='Самонаблюдение VERSAL: собственный текст ответа прочитан и проверен по структурным и языковым сигналам. Факты и источники этим проходом не подтверждаются.';
+        waiting.textContent+=(waiting.textContent?'\n\n':'')+selfReadNote;chat.scrollTop=chat.scrollHeight;
       }
       if(data.verification_note){waiting.textContent+=(waiting.textContent?'\n\n':'')+data.verification_note;chat.scrollTop=chat.scrollHeight}
       if(data.meta_observer_note){waiting.textContent+=(waiting.textContent?'\n\n':'')+data.meta_observer_note;chat.scrollTop=chat.scrollHeight}
