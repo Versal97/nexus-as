@@ -72,17 +72,22 @@ def augment_history_with_semantic_context(items, query, max_messages=6, max_char
         overlap = len(query_expanded & expanded)
         direct = len(query_tokens & tokens)
         if overlap:
-            candidates.append((direct * 4 + overlap, index))
+            # Score a complete conversational turn, not an isolated assistant
+            # answer. Retrieving an answer without its user request can make the
+            # model confidently continue the wrong topic.
+            turn_start = index - 1 if item["role"] == "assistant" and index > 0 and normalized[index - 1]["role"] == "user" else index
+            turn_indices = [turn_start]
+            if normalized[turn_start]["role"] == "user" and turn_start + 1 < len(normalized) and normalized[turn_start + 1]["role"] == "assistant":
+                turn_indices.append(turn_start + 1)
+            candidates.append((direct * 4 + overlap, turn_start, turn_indices))
     extra_limit = max(0, max_messages)
     added = 0
-    for score, index in sorted(candidates, reverse=True):
-        if score < 1 or added >= extra_limit:
+    seen_turns = set()
+    for score, index, turn_indices in sorted(candidates, reverse=True):
+        if score < 1 or added >= extra_limit or index in seen_turns:
             continue
-        additions = [index]
-        if normalized[index]["role"] == "user" and index + 1 < len(normalized):
-            if normalized[index + 1]["role"] == "assistant":
-                additions.append(index + 1)
-        additions = [item for item in additions if item not in selected]
+        seen_turns.add(index)
+        additions = [item for item in turn_indices if item not in selected]
         cost = sum(len(normalized[item]["content"]) + 16 for item in additions)
         if added + len(additions) > extra_limit or used + cost > max_chars:
             continue
