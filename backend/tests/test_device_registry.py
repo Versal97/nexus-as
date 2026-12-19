@@ -122,6 +122,34 @@ class DeviceRegistryTests(unittest.TestCase):
                 requested_capabilities=["usb_inventory"],
             )
 
+    def test_corrupt_persisted_capabilities_fail_closed_in_device_listing(self):
+        pairing = registry.create_pairing(registry.PairingCreateIn(), self.owner)
+        claimed = self._claim(pairing["pairing_code"])
+        with self.connect_test() as db:
+            db.execute(
+                "UPDATE versal_devices SET requested_capabilities = ?, granted_capabilities = ? WHERE id = ?",
+                ("{malformed", '["status", "remote_shell", 7]', claimed["device_id"]),
+            )
+        listed = registry.list_devices(self.owner)["items"][0]
+        self.assertEqual(listed["requested_capabilities"], [])
+        self.assertEqual(listed["granted_capabilities"], ["status"])
+
+    def test_corrupt_granted_capabilities_never_become_device_permissions(self):
+        pairing = registry.create_pairing(registry.PairingCreateIn(), self.owner)
+        claimed = self._claim(pairing["pairing_code"])
+        approved = registry.approve_device(
+            claimed["device_id"],
+            registry.DeviceApprovalIn(granted_capabilities=["status"]),
+            self.owner,
+        )
+        with self.connect_test() as db:
+            db.execute(
+                "UPDATE versal_devices SET granted_capabilities = ? WHERE id = ?",
+                ('["status", "remote_shell", null]', claimed["device_id"]),
+            )
+        principal = registry.authenticate_device_token(approved["device_token"])
+        self.assertEqual(principal["capabilities"], ["status"])
+
     def test_service_token_cannot_create_account_owned_pairing(self):
         with self.assertRaises(HTTPException) as error:
             registry.create_pairing(registry.PairingCreateIn(), {"type": "service"})
