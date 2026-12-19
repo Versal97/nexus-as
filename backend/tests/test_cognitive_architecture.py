@@ -55,5 +55,30 @@ class CognitiveArchitectureTests(unittest.TestCase):
         self.assertFalse(any(core["independent_model"] for core in result["cores"]))
 
 
+    def test_router_exposes_explainable_diagnostics(self):
+        result = coordinate_task("Разработай и проверь архитектуру памяти.")
+        diagnostics = result["routing_diagnostics"]
+        self.assertGreaterEqual(diagnostics["candidate_core_count"], 1)
+        self.assertEqual(diagnostics["selected_core_count"], len(result["selected_cores"]))
+        self.assertFalse(diagnostics["unmatched_task"])
+        self.assertFalse(diagnostics["score_is_probability"])
+        self.assertEqual(result["mode"], "weighted_deterministic_keyword_routing")
+        self.assertFalse(result["routing_is_execution"])
+
+    def test_router_normalizes_yo_and_deduplicates_repeated_terms(self):
+        once = coordinate_task("Найди решение для памяти.")
+        repeated = coordinate_task("Найди решение для памяти памяти памяти.")
+        self.assertEqual(
+            once["selected_cores"][0]["matched_terms"],
+            repeated["selected_cores"][0]["matched_terms"],
+        )
+
+    def test_router_reports_unmatched_task_without_claiming_execution(self):
+        result = coordinate_task("qzxv blorp")
+        self.assertTrue(result["routing_diagnostics"]["unmatched_task"])
+        self.assertFalse(result["execution_performed"])
+        self.assertEqual(result["provider_calls"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
