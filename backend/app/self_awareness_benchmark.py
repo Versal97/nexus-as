@@ -17,7 +17,7 @@ from .db import connect
 from .consciousness_core import _owner_id, _fetch_state
 
 router = APIRouter(prefix="/v1/self-awareness", tags=["self-awareness"])
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 
 class BenchmarkIn(BaseModel):
@@ -187,6 +187,8 @@ def build_live_self_awareness_report(state: dict, counts: dict) -> dict:
     count_keys = (
         "experiences", "correction_entries", "correction_entries_with_outcome",
         "forecasts", "forecast_evaluations", "goals", "active_goals", "goal_history",
+        "orphan_forecast_evaluations", "orphan_goal_history_entries",
+        "invalid_experience_event_types", "invalid_goal_states",
     )
     raw_counts = {key: counts.get(key, 0) for key in count_keys}
     count_types_valid = all(type(value) is int and value >= 0 for value in raw_counts.values())
@@ -213,11 +215,21 @@ def build_live_self_awareness_report(state: dict, counts: dict) -> dict:
         and sum(evaluation_statuses.values()) == evaluations
     )
     has_persistent_records = any(value > 0 for value in safe_counts.values())
+    relationships_integrity = (
+        safe_counts["orphan_forecast_evaluations"] == 0
+        and safe_counts["orphan_goal_history_entries"] == 0
+    )
+    schema_integrity = (
+        safe_counts["invalid_experience_event_types"] == 0
+        and safe_counts["invalid_goal_states"] == 0
+    )
     count_integrity = (
         has_persistent_records
         and count_types_valid
         and correction_outcomes <= corrections
         and active_goals <= goals
+        and relationships_integrity
+        and schema_integrity
     )
     known_limits = self_model.get("known_limits", [])
     known_limits = known_limits if isinstance(known_limits, list) else []
@@ -244,6 +256,10 @@ def build_live_self_awareness_report(state: dict, counts: dict) -> dict:
          "basis": "owner_database"},
         {"id": "persistent_count_integrity", "passed": count_integrity,
          "basis": "raw_server_count_invariants"},
+        {"id": "owner_relationship_integrity", "passed": relationships_integrity,
+         "basis": "owner_scoped_foreign_record_reconciliation"},
+        {"id": "record_schema_integrity", "passed": schema_integrity,
+         "basis": "allowed_event_and_goal_state_values"},
     ]
     return {
         "engine": "VERSAL LIVE FUNCTIONAL SELF-AWARENESS AUDIT",
@@ -260,6 +276,8 @@ def build_live_self_awareness_report(state: dict, counts: dict) -> dict:
             "capability_limit_consistency": capability_limit_consistent,
             "forecast_status_counts_reconcile": status_counts_valid,
             "correction_outcomes_do_not_exceed_corrections": count_types_valid and correction_outcomes <= corrections,
+            "owner_relationships_consistent": relationships_integrity,
+            "record_schema_consistent": schema_integrity,
             "persistent_counts_consistent": count_integrity,
         },
         "persistent_data": {
@@ -272,6 +290,10 @@ def build_live_self_awareness_report(state: dict, counts: dict) -> dict:
             "forecasts": forecasts,
             "forecast_evaluations": evaluations,
             "forecast_evaluation_statuses": evaluation_statuses if isinstance(evaluation_statuses, dict) else {},
+            "orphan_forecast_evaluations": safe_counts["orphan_forecast_evaluations"],
+            "orphan_goal_history_entries": safe_counts["orphan_goal_history_entries"],
+            "invalid_experience_event_types": safe_counts["invalid_experience_event_types"],
+            "invalid_goal_states": safe_counts["invalid_goal_states"],
         },
         "interpretation": (
             "Проверка использует реальные записи владельца на сервере. Записи опыта и исходы прогнозов "
@@ -336,6 +358,33 @@ def run_live_self_awareness_benchmark(principal: dict = Depends(auth)):
             "WHERE owner_id = ? GROUP BY outcome_status",
             (owner_id,),
         ).fetchall()
+        orphan_forecast_evaluations = db.execute(
+            "SELECT COUNT(*) AS n FROM versal_consciousness_forecast_evaluations AS evaluation "
+            "LEFT JOIN versal_consciousness_forecasts AS forecast "
+            "ON forecast.id = evaluation.forecast_id AND forecast.owner_id = evaluation.owner_id "
+            "WHERE evaluation.owner_id = ? AND forecast.id IS NULL",
+            (owner_id,),
+        ).fetchone()["n"]
+        orphan_goal_history_entries = db.execute(
+            "SELECT COUNT(*) AS n FROM versal_consciousness_goal_history AS history "
+            "LEFT JOIN versal_consciousness_goals AS goal "
+            "ON goal.id = history.goal_id AND goal.owner_id = history.owner_id "
+            "WHERE history.owner_id = ? AND goal.id IS NULL",
+            (owner_id,),
+        ).fetchone()["n"]
+        invalid_experience_event_types = db.execute(
+            "SELECT COUNT(*) AS n FROM versal_consciousness_experiences "
+            "WHERE owner_id = ? AND event_type NOT IN "
+            "('observation', 'decision', 'outcome', 'correction', 'reflection')",
+            (owner_id,),
+        ).fetchone()["n"]
+        invalid_goal_states = db.execute(
+            "SELECT COUNT(*) AS n FROM versal_consciousness_goals "
+            "WHERE owner_id = ? AND (status NOT IN "
+            "('active', 'paused', 'completed', 'cancelled') "
+            "OR progress < 0 OR progress > 100)",
+            (owner_id,),
+        ).fetchone()["n"]
     counts = {
         "goals": goals,
         "active_goals": active_goals,
@@ -346,5 +395,9 @@ def run_live_self_awareness_benchmark(principal: dict = Depends(auth)):
         "forecasts": forecasts,
         "forecast_evaluations": evaluations,
         "forecast_evaluation_statuses": {row["outcome_status"]: int(row["n"]) for row in statuses},
+        "orphan_forecast_evaluations": orphan_forecast_evaluations,
+        "orphan_goal_history_entries": orphan_goal_history_entries,
+        "invalid_experience_event_types": invalid_experience_event_types,
+        "invalid_goal_states": invalid_goal_states,
     }
     return build_live_self_awareness_report(state, counts)
