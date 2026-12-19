@@ -74,6 +74,30 @@ class PatchProposalTests(unittest.TestCase):
                 proposed_source="api_key = 'secret-value'\n"
             ))
 
+
+    def test_python_validation_parses_without_execution(self):
+        result = proposals.validate_proposed_source("python", "value = 2\n")
+        self.assertEqual(result["status"], "passed")
+        self.assertFalse(result["execution"])
+
+    def test_python_validation_rejects_invalid_syntax(self):
+        result = proposals.validate_proposed_source("python", "def broken(:\n")
+        self.assertEqual(result["status"], "failed")
+        self.assertFalse(result["execution"])
+
+    def test_json_validation_parses_valid_json(self):
+        result = proposals.validate_proposed_source("json", '{"enabled": true}')
+        self.assertEqual(result["status"], "passed")
+
+    def test_json_validation_rejects_invalid_json(self):
+        result = proposals.validate_proposed_source("json", '{"enabled":}')
+        self.assertEqual(result["status"], "failed")
+
+    def test_javascript_requires_ci_instead_of_server_execution(self):
+        result = proposals.validate_proposed_source("javascript", "const value = 2;")
+        self.assertEqual(result["status"], "manual_ci_required")
+        self.assertFalse(result["execution"])
+
     def test_rejects_noop(self):
         with self.assertRaises(ValueError):
             proposals.validate_patch_input(self.make_body(proposed_source="value = 1\n"))
