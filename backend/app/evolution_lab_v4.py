@@ -42,6 +42,7 @@ def init_evolution_lab_db():
         db.execute("""
             CREATE TABLE IF NOT EXISTS evolution_lab_reviews (
                 id TEXT PRIMARY KEY,
+                owner_id TEXT NOT NULL DEFAULT 'legacy',
                 objective TEXT NOT NULL,
                 review_json TEXT NOT NULL,
                 created_at TEXT NOT NULL
@@ -51,6 +52,7 @@ def init_evolution_lab_db():
             CREATE TABLE IF NOT EXISTS evolution_experiments (
                 id TEXT PRIMARY KEY,
                 review_id TEXT NOT NULL,
+                owner_id TEXT NOT NULL DEFAULT 'legacy',
                 name TEXT NOT NULL,
                 hypothesis TEXT NOT NULL,
                 metric TEXT NOT NULL,
@@ -64,7 +66,56 @@ def init_evolution_lab_db():
                 updated_at TEXT NOT NULL
             )
         """)
-        db.execute("CREATE INDEX IF NOT EXISTS evolution_experiments_updated ON evolution_experiments(updated_at)")
+        # Existing records have no trustworthy account attribution. Keep them
+        # under an inaccessible legacy owner instead of exposing them to users.
+        for table in ("evolution_lab_reviews", "evolution_experiments"):
+            columns = {
+                row["name"] for row in db.execute("PRAGMA table_info(" + table + ")")
+            }
+            if "owner_id" not in columns:
+                db.execute(
+                    "ALTER TABLE " + table +
+                    " ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'legacy'"
+                )
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS evolution_experiments_owner_updated "
+            "ON evolution_experiments(owner_id, updated_at)"
+        )
+
+
+def owner_scope(principal: dict | None) -> str:
+    """Return a stable account namespace for persisted evolution records."""
+    if isinstance(principal, dict) and principal.get("type") == "user":
+        user_id = principal.get("user_id")
+        if isinstance(user_id, str) and user_id:
+            return "user:" + user_id
+        raise HTTPException(403, "Не удалось определить владельца аккаунта.")
+    return "service"
+
+
+def list_experiment_evidence(principal: dict | None, limit: int = 50) -> list[dict]:
+    """Return only the current account's evidence; service access is explicit."""
+    bounded_limit = max(1, min(int(limit), 50))
+    with connect() as db:
+        exists = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='evolution_experiments'"
+        ).fetchone()
+        if not exists:
+            return []
+        if isinstance(principal, dict) and principal.get("type") == "service":
+            rows = db.execute(
+                "SELECT name, status, metric, metric_value, observed_result, evidence, updated_at "
+                "FROM evolution_experiments ORDER BY updated_at DESC LIMIT ?",
+                (bounded_limit,),
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT name, status, metric, metric_value, observed_result, evidence, updated_at "
+                "FROM evolution_experiments WHERE owner_id=? "
+                "ORDER BY updated_at DESC LIMIT ?",
+                (owner_scope(principal), bounded_limit),
+            ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def _output(response):
@@ -82,14 +133,15 @@ def _clean_experiment(data):
     return fields
 
 
-def run_council(body: CouncilIn):
+def run_council(body: CouncilIn, principal: dict | None = None):
     if client is None:
         raise HTTPException(503, "Модельный API не настроен на сервере.")
     with connect() as db:
         rows = db.execute(
             "SELECT name, status, metric, metric_value, observed_result, evidence "
-            "FROM evolution_experiments WHERE status IN ('validated','rejected') "
-            "ORDER BY updated_at DESC LIMIT 10"
+            "FROM evolution_experiments WHERE owner_id=? AND status IN ('validated','rejected') "
+            "ORDER BY updated_at DESC LIMIT 10",
+            (owner_scope(principal),),
         ).fetchall()
     prior_evidence = [dict(row) for row in rows]
     payload = {
@@ -170,14 +222,16 @@ def run_council(body: CouncilIn):
         "prior_outcomes_considered": len(prior_evidence),
     }
     with connect() as db:
+        owner_id = owner_scope(principal)
         db.execute(
-            "INSERT INTO evolution_lab_reviews(id, objective, review_json, created_at) VALUES (?, ?, ?, ?)",
-            (review_id, body.objective, json.dumps(report, ensure_ascii=False), now),
+            "INSERT INTO evolution_lab_reviews(id, owner_id, objective, review_json, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (review_id, owner_id, body.objective, json.dumps(report, ensure_ascii=False), now),
         )
         db.execute(
-            "INSERT INTO evolution_experiments(id, review_id, name, hypothesis, metric, method, success_threshold, status, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?)",
-            (experiment_id, review_id, experiment["name"], experiment["hypothesis"], experiment["metric"],
+            "INSERT INTO evolution_experiments(id, review_id, owner_id, name, hypothesis, metric, method, success_threshold, status, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?)",
+            (experiment_id, review_id, owner_id, experiment["name"], experiment["hypothesis"], experiment["metric"],
              experiment["method"], experiment["success_threshold"], now, now),
         )
     return {
@@ -195,34 +249,69 @@ def run_council(body: CouncilIn):
     }
 
 
-@router.post("/council/review", dependencies=[Depends(auth)])
-def council_review(body: CouncilIn):
-    return run_council(body)
-
-
-@router.get("/experiments", dependencies=[Depends(auth)])
-def list_experiments(limit: int = 20):
+def _list_experiments(limit: int = 20, principal: dict | None = None):
     limit = max(1, min(int(limit), 50))
     with connect() as db:
-        rows = db.execute(
+        columns = (
             "SELECT id, review_id, name, hypothesis, metric, method, success_threshold, status, "
-            "observed_result, evidence, metric_value, created_at, updated_at "
-            "FROM evolution_experiments ORDER BY updated_at DESC LIMIT ?", (limit,)
-        ).fetchall()
+            "observed_result, evidence, metric_value, created_at, updated_at FROM evolution_experiments"
+        )
+        if isinstance(principal, dict) and principal.get("type") == "service":
+            rows = db.execute(columns + " ORDER BY updated_at DESC LIMIT ?", (limit,)).fetchall()
+        else:
+            rows = db.execute(
+                columns + " WHERE owner_id=? ORDER BY updated_at DESC LIMIT ?",
+                (owner_scope(principal), limit),
+            ).fetchall()
     return {"items": [dict(row) for row in rows], "count": len(rows)}
 
 
-@router.post("/experiments/{experiment_id}/result", dependencies=[Depends(auth)])
-def record_experiment_result(experiment_id: str, body: ExperimentResultIn):
+def _record_experiment_result(
+    experiment_id: str, body: ExperimentResultIn, principal: dict | None = None
+):
     if body.status in {"validated", "rejected"} and not body.metric_value.strip():
         raise HTTPException(422, "Для итогового решения укажи измеренное значение метрики.")
     now = datetime.now(timezone.utc).isoformat()
     with connect() as db:
-        row = db.execute("SELECT id FROM evolution_experiments WHERE id = ?", (experiment_id,)).fetchone()
+        if isinstance(principal, dict) and principal.get("type") == "service":
+            row = db.execute(
+                "SELECT id FROM evolution_experiments WHERE id = ?", (experiment_id,)
+            ).fetchone()
+            owner_filter = ""
+            params = (body.status, body.observed_result, body.evidence, body.metric_value, now, experiment_id)
+        else:
+            owner_id = owner_scope(principal)
+            row = db.execute(
+                "SELECT id FROM evolution_experiments WHERE id = ? AND owner_id = ?",
+                (experiment_id, owner_id),
+            ).fetchone()
+            owner_filter = " AND owner_id = ?"
+            params = (
+                body.status, body.observed_result, body.evidence, body.metric_value,
+                now, experiment_id, owner_id,
+            )
         if not row:
             raise HTTPException(404, "Эксперимент не найден.")
         db.execute(
-            "UPDATE evolution_experiments SET status = ?, observed_result = ?, evidence = ?, metric_value = ?, updated_at = ? WHERE id = ?",
-            (body.status, body.observed_result, body.evidence, body.metric_value, now, experiment_id),
+            "UPDATE evolution_experiments SET status = ?, observed_result = ?, evidence = ?, "
+            "metric_value = ?, updated_at = ? WHERE id = ?" + owner_filter,
+            params,
         )
     return {"id": experiment_id, "status": body.status, "updated_at": now, "human_recorded": True}
+
+
+@router.post("/council/review")
+def council_review(body: CouncilIn, principal: dict = Depends(auth)):
+    return run_council(body, principal)
+
+
+@router.get("/experiments")
+def list_experiments(limit: int = 20, principal: dict = Depends(auth)):
+    return _list_experiments(limit, principal)
+
+
+@router.post("/experiments/{experiment_id}/result")
+def record_experiment_result(
+    experiment_id: str, body: ExperimentResultIn, principal: dict = Depends(auth)
+):
+    return _record_experiment_result(experiment_id, body, principal)
