@@ -164,12 +164,33 @@ def ai6_status() -> dict:
         level: sum(1 for item in faculties if item["maturity"] == level)
         for level in ("integrated", "partial", "planned")
     }
+    # Keep historical compatibility counters intact, but provide one canonical
+    # coverage view computed from the current per-faculty adapter declarations.
+    verified_faculties = [
+        item for item in faculties
+        if item["integration_gate"].get("runtime_invocation_verified_current") is True
+        and item["integration_gate"].get("adapter_ids_current")
+    ]
+    verified_adapter_ids = sorted({
+        adapter_id
+        for item in verified_faculties
+        for adapter_id in item["integration_gate"]["adapter_ids_current"]
+    })
+    canonical_adapter_coverage = {
+        "faculties_with_runtime_adapters": len(verified_faculties),
+        "faculties_total": len(faculties),
+        "adapter_count": len(verified_adapter_ids),
+        "adapter_ids": verified_adapter_ids,
+        "all_faculties_covered": len(verified_faculties) == len(faculties),
+        "basis": "current_per_faculty_runtime_adapter_declarations",
+    }
     return {
         "engine": "VERSAL AI 6 STAGED COORDINATOR",
         "version": "6.0.0",
         "rollout": "staged",
         "faculty_count": len(faculties),
         "faculty_maturity_counts": counts,
+        "canonical_adapter_coverage": canonical_adapter_coverage,
         "faculties": faculties,
         "rollout_gates": [
             {"stage": 0, "name": "inventory", "status": "active", "exit_criteria": "Existing modules and domain maturity are reported without claiming runtime integration."},
