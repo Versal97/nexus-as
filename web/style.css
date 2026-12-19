@@ -604,3 +604,13 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 .attach-menu button:active{background:rgba(70,160,220,.45)}
 .attach-menu .attach-voice{font-size:21px}
 @media(max-width:600px){.attach-menu{grid-template-columns:repeat(5,minmax(48px,1fr));gap:5px;padding:7px}.attach-menu button{width:51px;min-height:54px}.attach-menu-toggle{width:40px;height:40px}}
+
+
+/* VERSAL voice and vision controls */
+.voice-vision-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:9px;margin:10px 0;padding:11px;border:1px solid var(--line);border-radius:13px;background:rgba(255,255,255,.035)}
+.voice-vision-controls .voice-auto{display:flex;align-items:center;gap:8px;min-width:0;color:var(--text);font-size:12px;line-height:1.35}
+.voice-vision-controls button{white-space:normal;min-height:38px}
+.voice-vision-controls small{grid-column:1/-1;color:var(--muted);font-size:11px;line-height:1.4}
+.voice-dock-options .voice-choice{display:flex;flex-direction:column;gap:5px;min-width:0}
+.voice-dock-options .voice-choice select{width:100%;min-width:0}
+@media(max-width:520px){.voice-vision-controls{grid-template-columns:1fr}.voice-vision-controls small{grid-column:1}}
