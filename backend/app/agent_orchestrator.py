@@ -421,7 +421,9 @@ def execute_step(body: ExecuteStepIn):
             tolerance = calculation.get("tolerance", 1e-9)
             expected_match = None
             if expected is not None:
-                expected_match = abs(float(value) - expected) <= tolerance
+                if isinstance(value, bool):
+                    raise ValueError("Логический результат нельзя сравнивать с числовым expected.")
+                expected_match = abs(value - expected) <= tolerance
             result = {
                 "expression": calculation["expression"],
                 "variables": calculation.get("variables", {}),
