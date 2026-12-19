@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from .config import OPENAI_API_KEY, MODEL
 from .db import using_turso
 from .security import auth
-from .living_brain import save_planned_task, save_step_run, update_step_run
+from .living_brain import (save_planned_task, save_step_run, update_step_run,\n                           claim_step_execution, release_step_execution_claim)
 from .db import connect
 from .project_workspaces import ProjectFileCreate, write_project_file, validate_project_python
 from .plan_dependencies import normalize_plan_steps
@@ -370,6 +370,20 @@ class ExecuteStepIn(BaseModel):
 
 @router.post("/execute-step", dependencies=[Depends(auth)])
 def execute_step(body: ExecuteStepIn):
+    claim_token = claim_step_execution(
+        body.task_id, body.session_id, body.step_number
+    )
+    if claim_token is None:
+        raise HTTPException(409, "Этот шаг уже выполняется в другом запросе.")
+    try:
+        return _execute_step_claimed(body)
+    finally:
+        release_step_execution_claim(
+            body.task_id, body.session_id, body.step_number, claim_token
+        )
+
+
+def _execute_step_claimed(body: ExecuteStepIn):
     """Run one explicitly selected, read-only AI or runtime-inspection step."""
     with connect() as db:
         task_row = db.execute(
