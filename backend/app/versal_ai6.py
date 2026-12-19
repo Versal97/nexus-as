@@ -6,7 +6,7 @@ instantiate duplicate models, execute tools, call providers, or mutate memory.
 """
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from .cognitive_architecture import CORES, architecture_status, coordinate_task
 
@@ -158,6 +158,13 @@ def ai6_status() -> dict:
 
 class AI6PlanIn(BaseModel):
     task: str = Field(min_length=1, max_length=MAX_TASK_CHARS)
+
+    @field_validator("task")
+    @classmethod
+    def task_must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("task_must_not_be_blank")
+        return value
 
 
 def build_ai6_plan(task: str) -> dict:
