@@ -46,6 +46,8 @@ class MiniMaxVoiceDesignTests(unittest.TestCase):
             'if preview["used"]:',
             'stored_id.startswith("minimax:")',
             "SET used = 1",
+            "claim.rowcount != 1",
+            "created_at >= ?",
             "engine",
             "'minimax'",
         ):
