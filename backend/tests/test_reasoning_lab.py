@@ -1,6 +1,6 @@
 import unittest
 
-from backend.app.reasoning_lab import evaluate_expression
+from backend.app.reasoning_lab import ExpressionIn, evaluate_expression
 
 
 class MathematicalReasoningTests(unittest.TestCase):
@@ -16,6 +16,18 @@ class MathematicalReasoningTests(unittest.TestCase):
         self.assertTrue(evaluate_expression("margin >= 20 and units > 0", {
             "margin": 25, "units": 4,
         }))
+
+    def test_boolean_operators_short_circuit(self):
+        self.assertFalse(evaluate_expression("False and (1 / 0 > 0)", {}))
+        self.assertTrue(evaluate_expression("True or (1 / 0 > 0)", {}))
+
+    def test_boolean_expected_values_are_not_coerced_to_numbers(self):
+        with self.assertRaises(ValueError):
+            ExpressionIn(expression="1 + 1", expected=True)
+
+    def test_non_finite_expected_values_are_rejected(self):
+        with self.assertRaises(ValueError):
+            ExpressionIn(expression="1 + 1", expected=float("inf"))
 
     def test_unknown_names_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "Неизвестная переменная"):
