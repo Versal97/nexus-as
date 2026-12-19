@@ -5,7 +5,10 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.model_benchmark import CaseScore, DIMENSION_WEIGHTS, compare_paired_systems
 
