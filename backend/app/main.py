@@ -79,6 +79,7 @@ from .companion_cycle import router as companion_cycle_router
 from .mind_forge import router as mind_forge_router, init_mind_forge_db
 from .research_cycle import router as research_cycle_router
 from .reasoning_lab import router as reasoning_lab_router
+from .formal_logic import router as formal_logic_router
 from .scientific_lab import router as scientific_lab_router, init_scientific_lab_db
 from .project_workspaces import router as project_workspaces_router, init_workspace_db, build_project_context
 from .profile_intelligence import init_profile_intelligence_db, record_profile_feedback, get_profile_feedback_preferences
@@ -231,6 +232,7 @@ app.include_router(companion_cycle_router)
 app.include_router(mind_forge_router)
 app.include_router(research_cycle_router)
 app.include_router(reasoning_lab_router)
+app.include_router(formal_logic_router)
 app.include_router(scientific_lab_router)
 app.include_router(project_workspaces_router)
 
