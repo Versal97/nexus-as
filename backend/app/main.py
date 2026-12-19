@@ -571,11 +571,11 @@ def recursive_evolution_report(
         provider_configured=bool(OPENAI_API_KEY),
     )
     inventory = _evolution_inventory(session_id)
+    experiments = list_experiment_evidence(principal, limit=50)
     with connect() as db:
         benchmark_table = db.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='evolution_benchmarks'"
         ).fetchone()
-        experiments = list_experiment_evidence(principal, limit=50)
         benchmarks = []
         if benchmark_table:
             benchmarks = [
