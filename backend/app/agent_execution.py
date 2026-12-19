@@ -13,7 +13,7 @@ from .universal_task_executor import (
 from .project_workspaces import ProjectCreate, create_project
 from .security import auth
 from .living_brain import (
-    claim_task_execution, release_task_execution_claim, update_step_run,
+    claim_task_execution, release_task_execution_claim,\n    renew_task_execution_claim, update_step_run,
 )
 
 router = APIRouter(prefix="/v1/agent", tags=["intelligence"])
@@ -223,16 +223,18 @@ def execute_plan(body: ExecutePlanIn):
         raise HTTPException(404, "Задача не найдена в этой сессии.")
     if row["status"] != "planned":
         raise HTTPException(409, "Эта задача уже закрыта.")
-    if not claim_task_execution(body.task_id, body.session_id):
+    claim_token = claim_task_execution(body.task_id, body.session_id)
+    if claim_token is None:
         raise HTTPException(409, "Выполнение этой задачи уже запущено или занято другим запросом.")
     try:
         plan = json.loads(row["plan_json"])
     except (TypeError, ValueError) as exc:
+        release_task_execution_claim(body.task_id, body.session_id, claim_token)
         raise HTTPException(500, "Сохранённый план повреждён.") from exc
     steps = plan.get("steps", []) if isinstance(plan, dict) else []
     ready, results = select_executable_steps(steps)
     if not ready:
-        release_task_execution_claim(body.task_id, body.session_id)
+        release_task_execution_claim(body.task_id, body.session_id, claim_token)
         return {
             "task_id": body.task_id, "status": "partially_blocked",
             "executed": 0, "results": results,
@@ -252,6 +254,9 @@ def execute_plan(body: ExecutePlanIn):
     completed_records = completed_step_records([dict(item) for item in previous_runs])
 
     project = None
+    if not renew_task_execution_claim(body.task_id, body.session_id, claim_token):
+        release_task_execution_claim(body.task_id, body.session_id, claim_token)
+        raise HTTPException(409, "Срок блокировки задачи истёк; выполнение остановлено для защиты от дублирования.")
     if coding_steps_requiring_execution(coding_steps, completed_records):
         project = create_project(ProjectCreate(
             session_id=body.session_id,
@@ -263,6 +268,9 @@ def execute_plan(body: ExecutePlanIn):
     completed = 0
     completed_step_numbers = set()
     for step in ready:
+        if not renew_task_execution_claim(body.task_id, body.session_id, claim_token):
+            release_task_execution_claim(body.task_id, body.session_id, claim_token)
+            raise HTTPException(409, "Блокировка задачи потеряна; дальнейшие действия остановлены.")
         if unmet_dependencies(step, completed_step_numbers):
             results.append({
                 "step_number": step.get("number"),
@@ -347,6 +355,7 @@ def execute_plan(body: ExecutePlanIn):
                 "WHERE id = ? AND session_id = ? AND status = 'planned'",
                 (task_status, body.task_id, body.session_id),
             )
+    release_task_execution_claim(body.task_id, body.session_id, claim_token)
     return {
         "task_id": body.task_id,
         "status": "completed" if task_status == "completed" else "partially_completed",
