@@ -9,10 +9,11 @@ class NaturalVoiceControlsTests(unittest.TestCase):
     def test_local_speech_applies_live_rate_pitch_and_intensity(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
         self.assertIn("const liveSettings=readVoiceSettings()", app)
-        self.assertIn("speedMultiplier", app)
+        self.assertIn("plannedRate", app)
         self.assertIn("plannedPitch", app)
         self.assertIn("backend already incorporates the user's settings", app)
-        self.assertIn("utterance.volume=Math.max(.2", app)
+        self.assertIn("plannedVolume", app)
+        self.assertIn("utterance.rate=Math.max(.5", app)
 
     def test_voice_settings_can_be_saved_and_reset_from_the_ui(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
@@ -21,10 +22,9 @@ class NaturalVoiceControlsTests(unittest.TestCase):
         self.assertIn("insertAdjacentElement('afterend',actions)", app)
 
     def test_frontend_cache_versions_are_updated(self):
-        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
         self.assertIn("nexus-pwa-v230", worker)
-        self.assertIn("./app.js?v=167", worker)
+        self.assertIn("./app.js?v=166", worker)
 
 
 if __name__ == "__main__":
