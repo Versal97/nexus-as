@@ -185,18 +185,22 @@ class IdentitySecurityTests(unittest.TestCase):
         def protected_endpoint(body: ProtectedBody):
             return None
 
-        def make_request(session_id):
+        def make_request(session_id, query_session_id=None):
             async def receive():
                 return {
                     "type": "http.request",
                     "body": json.dumps({"session_id": session_id}).encode(),
                     "more_body": False,
                 }
+            query = (
+                ("session_id=" + query_session_id).encode()
+                if query_session_id is not None else b""
+            )
             scope = {
                 "type": "http",
                 "method": "POST",
                 "path": "/v1/private",
-                "query_string": b"",
+                "query_string": query,
                 "headers": [(b"content-type", b"application/json")],
                 "route": type("Route", (), {"endpoint": staticmethod(protected_endpoint)})(),
             }
@@ -209,6 +213,11 @@ class IdentitySecurityTests(unittest.TestCase):
         self.assertEqual(accepted["user_id"], "user-a")
         with self.assertRaises(Exception) as raised:
             asyncio.run(security.auth(make_request(session_b), credentials))
+        self.assertEqual(getattr(raised.exception, "status_code", None), 403)
+
+        # A valid query session must never mask a foreign session in the body.
+        with self.assertRaises(Exception) as raised:
+            asyncio.run(security.auth(make_request(session_b, session_a), credentials))
         self.assertEqual(getattr(raised.exception, "status_code", None), 403)
 
     def test_account_token_cannot_trigger_global_scheduler_or_server_admin(self):
