@@ -1099,12 +1099,22 @@ def get_media_task(task_id: str):
         raise HTTPException(400, "Некорректный ID задачи.")
     return runway_request("/v1/tasks/" + task_id)
 
-@app.post("/v1/audio/transcribe", dependencies=[Depends(auth)])
+def _validate_audio_transcription_session(principal: dict, session_id: str) -> None:
+    """Bind multipart transcription and any persisted observation to the caller's account."""
+    if principal.get("type") == "user" and not verify_signed_session_id(
+        session_id, str(principal.get("user_id") or "")
+    ):
+        raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.")
+
+
+@app.post("/v1/audio/transcribe")
 def transcribe_audio(
     file: UploadFile = File(...),
     session_id: str = Form(default="default", min_length=1, max_length=128),
     persist_to_world_model: bool = Form(default=False),
+    principal: dict = Depends(auth),
 ):
+    _validate_audio_transcription_session(principal, session_id)
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     filename = (file.filename or "voice.m4a").replace("\\\\", "/").rsplit("/", 1)[-1]
