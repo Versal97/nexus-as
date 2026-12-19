@@ -54,8 +54,8 @@ class PlanDependencyTests(unittest.TestCase):
                 {"description": "Step two", "depends_on": [True]},
             ], CAPABILITIES)
 
-    def test_dependencies_on_skipped_empty_steps_are_rejected(self):
-        with self.assertRaisesRegex(ValueError, "отсутствующий"):
+    def test_empty_step_is_rejected_explicitly(self):
+        with self.assertRaisesRegex(ValueError, "не может быть пустым"):
             normalize_plan_steps([
                 {"description": ""},
                 {"description": "Step two", "depends_on": [1]},
