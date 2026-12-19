@@ -19,6 +19,9 @@ class IntelligenceExpansionTests(unittest.TestCase):
         self.assertEqual(first["total"], 1000)
         self.assertEqual(len(first["items"]), 100)
         self.assertEqual(len(last["items"]), 100)
+        full_batch = list_intelligence_variants(0, 1000)
+        self.assertEqual(len(full_batch["items"]), 1000)
+        self.assertEqual(len({x["id"] for x in full_batch["items"]}), 1000)
         self.assertEqual(len(REASONING_METHODS), 40)
         self.assertEqual(len({x["id"] for x in first["items"] + last["items"]}), 200)
         self.assertTrue(all(x["implementation_status"] == "roadmap" for x in first["items"]))
@@ -27,7 +30,7 @@ class IntelligenceExpansionTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             list_intelligence_variants(-1, 20)
         with self.assertRaises(HTTPException):
-            list_intelligence_variants(0, 101)
+            list_intelligence_variants(0, 1001)
         with self.assertRaises(HTTPException):
             list_intelligence_variants(1000, 20)
 
@@ -40,6 +43,11 @@ class IntelligenceExpansionTests(unittest.TestCase):
         self.assertEqual(first["total"], 1_000_000)
         self.assertEqual(first["returned"], 100)
         self.assertEqual(last["returned"], 100)
+        full_batch = list_million_ideas(0, 1000)
+        self.assertEqual(full_batch["returned"], 1000)
+        self.assertEqual(len({item["id"] for item in full_batch["items"]}), 1000)
+        self.assertEqual(full_batch["items"][0]["id"], "idea-0000000")
+        self.assertEqual(full_batch["items"][-1]["id"], "idea-0000999")
         ids = [item["id"] for item in first["items"] + middle["items"] + last["items"]]
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(list_million_ideas(0, 2)["items"], first["items"][:2])
@@ -51,7 +59,7 @@ class IntelligenceExpansionTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             list_million_ideas(-1, 10)
         with self.assertRaises(HTTPException):
-            list_million_ideas(0, 101)
+            list_million_ideas(0, 1001)
         with self.assertRaises(HTTPException):
             list_million_ideas(1_000_000, 10)
         self.assertEqual(list_million_ideas(999999, 100)["returned"], 1)
