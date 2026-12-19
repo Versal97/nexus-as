@@ -378,6 +378,62 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         saved = {item["task_id"] for item in __import__("json").loads(row["results_json"])}
         self.assertEqual(saved, set(task_ids))
 
+    def test_concurrent_hypothesis_decisions_are_immutable(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        hypothesis_id = "concurrent-hypothesis"
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO open_ended_hypothesis_history "
+                "(id, session_id, dimension, pattern, hypothesis_json, decision, created_at) "
+                "VALUES (?, ?, ?, ?, ?, 'pending', ?)",
+                (
+                    hypothesis_id,
+                    "decision-owner",
+                    "reasoning",
+                    "test-pattern",
+                    "{}",
+                    "2026-12-20T00:00:00+00:00",
+                ),
+            )
+
+        barrier = Barrier(2)
+
+        def decide(decision, evidence):
+            barrier.wait()
+            try:
+                return engine.decide_open_ended_hypothesis(
+                    hypothesis_id,
+                    engine.HypothesisDecisionIn(
+                        session_id="decision-owner",
+                        decision=decision,
+                        evidence=evidence,
+                    ),
+                )["decision"]
+            except HTTPException as exc:
+                return exc.status_code
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(
+                lambda item: decide(*item),
+                [
+                    ("inconclusive", "Недостаточно данных для вывода."),
+                    ("rejected", "Проверка опровергла гипотезу."),
+                ],
+            ))
+
+        self.assertEqual(sum(item in {"inconclusive", "rejected"} for item in results), 1)
+        self.assertEqual(results.count(409), 1)
+        with self.connect() as db:
+            saved = db.execute(
+                "SELECT decision, decision_evidence FROM open_ended_hypothesis_history "
+                "WHERE id = ?",
+                (hypothesis_id,),
+            ).fetchone()
+        self.assertIn(saved["decision"], {"inconclusive", "rejected"})
+        self.assertTrue(saved["decision_evidence"])
+
     def test_unknown_or_duplicate_task_results_are_rejected(self):
         cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="test"))
         with self.assertRaises(HTTPException) as unknown:
