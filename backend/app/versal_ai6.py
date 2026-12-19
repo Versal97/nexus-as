@@ -65,7 +65,7 @@ FACULTIES = [
         "name": "Коллективный разум",
         "domains": ["multi_agent", "foundational_intelligence"],
         "modules": ["cognitive_council", "agent_orchestrator", "agent_execution"],
-        "purpose": "Разделение анализа на роли и последующий синтез; роли не считаются независимыми моделями.",
+        "purpose": "Разделение анализа на роли и последующий синтез; роли не являются независимыми экспертами и могут использовать одну настроенную модель.",
     },
     {
         "id": "autonomy",
