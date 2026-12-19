@@ -1,4 +1,5 @@
 """Human-reviewed, non-applying code patch proposals."""
+import ast
 import base64
 import difflib
 import hashlib
@@ -85,6 +86,65 @@ def validate_patch_input(body: PatchProposalIn):
         raise ValueError("Размер подготовленного diff превышает допустимый предел.")
     return diff
 
+def validate_proposed_source(language: str, source: str) -> dict:
+    """Perform non-executing syntax validation; never run proposed code."""
+    try:
+        if language == "python":
+            ast.parse(source, filename="<versal-proposal>", mode="exec")
+            return {"status": "passed", "checks": ["python_ast_parse"], "execution": False}
+        if language == "json":
+            json.loads(source)
+            return {"status": "passed", "checks": ["json_parse"], "execution": False}
+        if language in {"javascript", "typescript"}:
+            return {
+                "status": "manual_ci_required",
+                "checks": [],
+                "execution": False,
+                "reason": "Для JavaScript/TypeScript требуется изолированная проверка в CI; серверный валидатор не исполняет код.",
+            }
+        return {"status": "manual_ci_required", "checks": [], "execution": False}
+    except (SyntaxError, ValueError, TypeError) as exc:
+        return {
+            "status": "failed",
+            "checks": [language + "_syntax"],
+            "execution": False,
+            "error": str(exc)[:500],
+        }
+
+
+@router.post("/patch-proposals/{proposal_id}/validate", dependencies=[Depends(auth)])
+def validate_patch_proposal(
+    proposal_id: str,
+    session_id: str = Query(default="default", min_length=1, max_length=128),
+):
+    with connect() as db:
+        row = db.execute(
+            "SELECT language, proposed_source, proposed_sha256, status "
+            "FROM code_patch_proposals WHERE id = ? AND session_id = ?",
+            (proposal_id, session_id),
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "Заявка не найдена.")
+        if row["status"] != "pending":
+            raise HTTPException(409, "Проверять можно только ожидающую решения заявку.")
+        actual_hash = hashlib.sha256(row["proposed_source"].encode("utf-8")).hexdigest()
+        if actual_hash != row["proposed_sha256"]:
+            raise HTTPException(409, "Контрольная сумма предлагаемого кода не совпадает.")
+        report = validate_proposed_source(row["language"], row["proposed_source"])
+        db.execute(
+            "UPDATE code_patch_proposals SET validation_status = ?, validation_report = ? "
+            "WHERE id = ? AND session_id = ? AND status = 'pending'",
+            (report["status"], json.dumps(report, ensure_ascii=False), proposal_id, session_id),
+        )
+    return {
+        "proposal_id": proposal_id,
+        **report,
+        "code_executed": False,
+        "files_modified": False,
+        "note": "Синтаксическая проверка не заменяет тесты CI, ревью безопасности или проверку в staging.",
+    }
+
+
 def init_patch_proposals_db():
     with connect() as db:
         db.execute("""
@@ -114,6 +174,8 @@ def init_patch_proposals_db():
             'application_branch': "TEXT NOT NULL DEFAULT ''",
             'application_pr_url': "TEXT NOT NULL DEFAULT ''",
             'applied_at': 'DATETIME',
+            'validation_status': "TEXT NOT NULL DEFAULT 'unvalidated'",
+            'validation_report': "TEXT NOT NULL DEFAULT '{}',
         }.items():
             if name not in columns:
                 db.execute('ALTER TABLE code_patch_proposals ADD COLUMN ' + name + ' ' + definition)
