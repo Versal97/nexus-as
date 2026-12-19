@@ -1,0 +1,96 @@
+import os
+import sqlite3
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from unittest.mock import patch
+
+from fastapi import HTTPException
+
+from backend.app import living_brain
+
+
+class AgentStepExecutionClaimTests(unittest.TestCase):
+    def setUp(self):
+        handle, self.path = tempfile.mkstemp(suffix=".sqlite3")
+        os.close(handle)
+
+        def connect():
+            db = sqlite3.connect(self.path, timeout=10)
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA busy_timeout = 10000")
+            return db
+
+        self.connect_patch = patch.object(living_brain, "connect", side_effect=connect)
+        self.connect_patch.start()
+        living_brain.init_brain_db()
+        with connect() as db:
+            db.execute(
+                "INSERT INTO agent_tasks(id, session_id, task, status, plan_json) "
+                "VALUES (?, ?, ?, 'planned', '{}')",
+                ("task-1", "session-1", "Test individual step claims"),
+            )
+
+    def tearDown(self):
+        self.connect_patch.stop()
+        os.unlink(self.path)
+
+    def test_only_one_concurrent_request_can_claim_a_step(self):
+        barrier = Barrier(2)
+
+        def claim():
+            barrier.wait()
+            return living_brain.claim_step_execution("task-1", "session-1", 1, now=100)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(lambda _: claim(), range(2)))
+
+        tokens = [value for value in results if value]
+        self.assertEqual(len(tokens), 1)
+        self.assertEqual(results.count(None), 1)
+        with sqlite3.connect(self.path) as db:
+            count = db.execute(
+                "SELECT COUNT(*) FROM agent_step_execution_claims "
+                "WHERE task_id = ? AND step_number = ?",
+                ("task-1", 1),
+            ).fetchone()[0]
+        self.assertEqual(count, 1)
+
+    def test_expired_claim_can_be_reclaimed_and_stale_release_is_fenced(self):
+        first = living_brain.claim_step_execution(
+            "task-1", "session-1", 2, now=100, lease_seconds=60
+        )
+        second = living_brain.claim_step_execution(
+            "task-1", "session-1", 2, now=200, lease_seconds=60
+        )
+        self.assertNotEqual(first, second)
+        living_brain.release_step_execution_claim("task-1", "session-1", 2, first)
+        with sqlite3.connect(self.path) as db:
+            row = db.execute(
+                "SELECT claim_token FROM agent_step_execution_claims "
+                "WHERE task_id = ? AND step_number = ?",
+                ("task-1", 2),
+            ).fetchone()
+        self.assertEqual(row[0], second)
+        living_brain.release_step_execution_claim("task-1", "session-1", 2, second)
+        with sqlite3.connect(self.path) as db:
+            count = db.execute(
+                "SELECT COUNT(*) FROM agent_step_execution_claims WHERE task_id = ?",
+                ("task-1",),
+            ).fetchone()[0]
+        self.assertEqual(count, 0)
+
+    def test_closed_or_foreign_task_cannot_be_claimed(self):
+        with self.assertRaises(HTTPException) as missing:
+            living_brain.claim_step_execution("task-1", "other-session", 1, now=100)
+        self.assertEqual(missing.exception.status_code, 404)
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE agent_tasks SET status = 'completed' WHERE id = 'task-1'")
+        with self.assertRaises(HTTPException) as closed:
+            living_brain.claim_step_execution("task-1", "session-1", 1, now=100)
+        self.assertEqual(closed.exception.status_code, 409)
+
+
+if __name__ == "__main__":
+    unittest.main()
