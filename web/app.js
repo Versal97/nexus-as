@@ -203,7 +203,7 @@ async function refreshCustomVoiceProfiles(){
  }
  renderCustomVoiceProfiles();
 }
-refreshCustomVoiceProfiles();
+
 const voiceCreateButton=$('#voiceCreateButton');
 const voiceCreateName=$('#voiceCreateName');
 const voiceCreateConcept=$('#voiceCreateConcept');
@@ -362,6 +362,7 @@ function applyVoiceProfile(profile){
  if(voiceEmotion)voiceEmotion.value=profile.emotion||'';
  updateVoiceSettingsLabels(false);
 }
+refreshCustomVoiceProfiles();
 try{
  const saved=JSON.parse(storageGet(voiceAdvancedKey)||'null');
  if(saved&&typeof saved==='object'){
