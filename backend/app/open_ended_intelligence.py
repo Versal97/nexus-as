@@ -1185,6 +1185,9 @@ def create_open_ended_cycle(body: OpenEndedCycleIn):
 def record_open_ended_results(cycle_id: str, body: OpenEndedResultsIn):
     init_open_ended_db()
     with connect() as db:
+        # Serialize read-merge-write so simultaneous submissions for different
+        # tasks cannot overwrite one another's previously recorded results.
+        db.execute("BEGIN IMMEDIATE")
         row = db.execute(
             "SELECT report_json, results_json FROM open_ended_intelligence_cycles "
             "WHERE id = ? AND session_id = ?",
