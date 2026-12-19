@@ -54,7 +54,7 @@ class MiniMaxVoiceDesignTests(unittest.TestCase):
     def test_minimax_synthesis_uses_persisted_custom_voice_id(self):
         source = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
         self.assertIn('"voice_id": body.minimax_voice_id', source)
-        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        app = (ROOT.parent / "web" / "app.js").read_text(encoding="utf-8")
         self.assertIn("engine:profile?.engine||settings.engine", app)
         self.assertIn("minimax_voice_id:profile?.minimax_voice_id||settings.minimax_voice_id", app)
 
