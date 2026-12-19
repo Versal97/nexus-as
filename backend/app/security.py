@@ -22,6 +22,9 @@ LOGIN_FAILURE_LIMIT = 5
 LOGIN_FAILURE_WINDOW_SECONDS = 15 * 60
 LOGIN_IP_FAILURE_LIMIT = 20
 LOGIN_BLOCK_SECONDS = 15 * 60
+REGISTRATION_IP_LIMIT = 10
+REGISTRATION_WINDOW_SECONDS = 15 * 60
+REGISTRATION_BLOCK_SECONDS = 15 * 60
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
@@ -171,6 +174,48 @@ def _clear_login_attempts(rate_keys: tuple[tuple[str, int], ...]) -> None:
             "DELETE FROM versal_login_attempts WHERE attempt_key = ?",
             [(key,) for key, _ in rate_keys],
         )
+
+
+def _registration_rate_key(client_ip: str) -> str:
+    """Return a keyed IP bucket without persisting the raw address."""
+    secret = _signing_secret().encode("utf-8")
+    return hmac.new(
+        secret, b"versal-registration-ip:" + client_ip.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _consume_registration_attempt(client_ip: str, now: int) -> int:
+    """Atomically consume one registration attempt; return retry time if blocked."""
+    attempt_key = _registration_rate_key(client_ip)
+    with _db() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute(
+            "SELECT failures, window_started_at, blocked_until "
+            "FROM versal_login_attempts WHERE attempt_key = ?",
+            (attempt_key,),
+        ).fetchone()
+        if row and int(row["blocked_until"] or 0) > now:
+            return int(row["blocked_until"])
+        if row is None or now - int(row["window_started_at"]) >= REGISTRATION_WINDOW_SECONDS:
+            db.execute(
+                "INSERT OR REPLACE INTO versal_login_attempts "
+                "(attempt_key, failures, window_started_at, blocked_until, updated_at) "
+                "VALUES (?, 1, ?, 0, ?)",
+                (attempt_key, now, now),
+            )
+            return 0
+        failures = int(row["failures"]) + 1
+        blocked_until = (
+            now + REGISTRATION_BLOCK_SECONDS
+            if failures >= REGISTRATION_IP_LIMIT else 0
+        )
+        db.execute(
+            "UPDATE versal_login_attempts SET failures = ?, blocked_until = ?, updated_at = ? "
+            "WHERE attempt_key = ?",
+            (failures, blocked_until, now, attempt_key),
+        )
+        return 0
 
 
 def _issue_access_token(user_id: str) -> str:
@@ -350,13 +395,20 @@ async def auth(
 
 
 @router.post("/register")
-def register_account(body: AccountCredentials):
+def register_account(body: AccountCredentials, request: Request):
     if not VERSAL_REGISTRATION_ENABLED:
         raise HTTPException(403, "Регистрация новых аккаунтов временно закрыта")
     email = _normalize_email(body.email)
     if len(body.password) < 12:
         raise HTTPException(422, "Пароль должен содержать не менее 12 символов")
     _signing_secret()
+    retry_at = _consume_registration_attempt(_login_client_ip(request), int(time.time()))
+    if retry_at:
+        raise HTTPException(
+            429,
+            "Слишком много попыток регистрации с этого адреса. Повтори позже.",
+            headers={"Retry-After": str(max(1, retry_at - int(time.time())))},
+        )
     user_id = uuid.uuid4().hex
     try:
         with _db() as db:
