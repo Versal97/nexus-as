@@ -1139,6 +1139,9 @@ def open_ended_status(session_id: str = Query(default="default", min_length=1, m
 def create_open_ended_cycle(body: OpenEndedCycleIn):
     init_open_ended_db()
     with connect() as db:
+        # Serialize cycle-number allocation and insertion. Without acquiring the
+        # write lock first, concurrent requests can read the same MAX(cycle_number).
+        db.execute("BEGIN IMMEDIATE")
         row = db.execute(
             "SELECT COALESCE(MAX(cycle_number), 0) AS latest "
             "FROM open_ended_intelligence_cycles WHERE session_id = ?",
