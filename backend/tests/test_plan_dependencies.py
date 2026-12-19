@@ -61,6 +61,24 @@ class PlanDependencyTests(unittest.TestCase):
                 {"description": "Step two", "depends_on": [1]},
             ], CAPABILITIES)
 
+    def test_non_object_step_is_rejected_instead_of_silently_dropped(self):
+        with self.assertRaisesRegex(ValueError, "должен быть объектом"):
+            normalize_plan_steps([
+                {"description": "First"},
+                ["malformed step"],
+            ], CAPABILITIES)
+
+    def test_blank_or_non_string_description_is_rejected(self):
+        for step in ({"description": "   "}, {"description": 123}):
+            with self.subTest(step=step):
+                with self.assertRaises(ValueError):
+                    normalize_plan_steps([step], CAPABILITIES)
+
+    def test_plan_over_limit_is_rejected_instead_of_truncated(self):
+        steps = [{"description": f"Step {index}"} for index in range(3)]
+        with self.assertRaisesRegex(ValueError, "превышает безопасный предел"):
+            normalize_plan_steps(steps, CAPABILITIES, limit=2)
+
     def test_untrusted_non_string_capability_falls_back_safely(self):
         steps = normalize_plan_steps([
             {"description": "Safe fallback", "capability": ["admin"]},
