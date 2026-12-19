@@ -2,6 +2,9 @@ import os
 import sqlite3
 import tempfile
 import unittest
+import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 from unittest.mock import patch
 
 from backend.app import security
@@ -103,6 +106,40 @@ class IdentitySecurityTests(unittest.TestCase):
         self.assertTrue(all(row["failures"] == security.LOGIN_FAILURE_LIMIT for row in rows if row["blocked_until"]))
         self.assertNotIn("target@example.com", " ".join(row["attempt_key"] for row in rows))
         self.assertNotIn("203.0.113.77", " ".join(row["attempt_key"] for row in rows))
+
+    def test_concurrent_login_attempts_are_reserved_before_password_hashing(self):
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO versal_users(id, email, password_hash) VALUES (?, ?, ?)",
+                ("concurrent-user", "concurrent@example.com", "test-hash"),
+            )
+        body = security.AccountCredentials(
+            email="concurrent@example.com", password="wrong-password"
+        )
+        request = self.request_from("203.0.113.211")
+        calls = []
+        calls_lock = Lock()
+
+        def verify_slowly(*_args):
+            with calls_lock:
+                calls.append(True)
+            time.sleep(0.02)
+            return False
+
+        def attempt(_):
+            try:
+                security.login_account(body, request)
+                return 200
+            except Exception as exc:
+                return getattr(exc, "status_code", 500)
+
+        with patch.object(security, "_verify_password", side_effect=verify_slowly):
+            with ThreadPoolExecutor(max_workers=20) as executor:
+                statuses = list(executor.map(attempt, range(20)))
+
+        self.assertEqual(statuses.count(401), security.LOGIN_FAILURE_LIMIT)
+        self.assertEqual(statuses.count(429), 20 - security.LOGIN_FAILURE_LIMIT)
+        self.assertEqual(len(calls), security.LOGIN_FAILURE_LIMIT)
 
     def test_successful_login_clears_account_and_ip_failure_buckets(self):
         with self.connect() as db:
