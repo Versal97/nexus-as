@@ -143,13 +143,16 @@ def _reserve_login_attempts(rate_keys: tuple[tuple[str, int], ...], now: int) ->
                 (attempt_key,),
             ).fetchone()
             rows[attempt_key] = row
-            if row is None or now - int(row["window_started_at"]) >= LOGIN_FAILURE_WINDOW_SECONDS:
+            if row is None:
                 continue
             existing_block = int(row["blocked_until"] or 0)
-            failures = int(row["failures"])
             if existing_block > now:
                 blocked_until = max(blocked_until, existing_block)
-            elif failures >= limit:
+                continue
+            if now - int(row["window_started_at"]) >= LOGIN_FAILURE_WINDOW_SECONDS:
+                continue
+            failures = int(row["failures"])
+            if failures >= limit:
                 blocked_until = max(blocked_until, now + LOGIN_BLOCK_SECONDS)
 
         if blocked_until:
