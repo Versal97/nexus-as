@@ -9,6 +9,7 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.params import Depends as DependsParam
 import logging
 from openai import OpenAI
 from pydantic import BaseModel, Field
@@ -54,6 +55,17 @@ def init_global_evolution_db():
             "CREATE INDEX IF NOT EXISTS global_evolution_assessments_owner_created "
             "ON global_evolution_assessments(owner_id, created_at)"
         )
+
+
+def _resolve_principal(principal) -> dict:
+    # FastAPI resolves this dependency before an HTTP request reaches the route.
+    # Treat the untouched Depends marker as the legacy service context only for
+    # direct in-process calls that predate explicit principal injection.
+    if isinstance(principal, DependsParam):
+        return {"type": "service"}
+    if not isinstance(principal, dict):
+        raise HTTPException(403, "Недопустимый тип авторизации.")
+    return principal
 
 
 def _owner_id(principal: dict) -> str:
@@ -102,6 +114,7 @@ def _validate_report(data):
 @router.post("/strategy")
 def global_strategy(body: GlobalStrategyIn, principal: dict = Depends(auth)):
     """Generate a global roadmap from capability metadata, without private user data."""
+    principal = _resolve_principal(principal)
     if client is None:
         raise HTTPException(503, "Модельный API не настроен на сервере.")
     payload = {
@@ -174,6 +187,7 @@ def global_strategy(body: GlobalStrategyIn, principal: dict = Depends(auth)):
 
 @router.get("/strategy/history")
 def global_strategy_history(limit: int = 10, principal: dict = Depends(auth)):
+    principal = _resolve_principal(principal)
     limit = max(1, min(int(limit), 50))
     owner_id = _owner_id(principal)
     with connect() as db:
