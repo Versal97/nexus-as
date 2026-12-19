@@ -55,7 +55,7 @@ class MiniMaxVoiceDesignTests(unittest.TestCase):
         source = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
         self.assertIn('"voice_id": body.minimax_voice_id', source)
         app = (ROOT.parent / "web" / "app.js").read_text(encoding="utf-8")
-        self.assertIn("engine:profile?.engine||settings.engine", app)
+        self.assertIn("engine:profile&&['minimax','elevenlabs'].includes(profile.engine)?profile.engine:settings.engine", app)
         self.assertIn("minimax_voice_id:profile?.minimax_voice_id||settings.minimax_voice_id", app)
 
     def test_ui_requires_explicit_save_after_preview(self):
