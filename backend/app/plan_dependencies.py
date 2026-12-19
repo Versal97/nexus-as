@@ -68,9 +68,16 @@ def normalize_plan_steps(raw_steps: object, capabilities: set[str], limit: int =
         raw_description = item.get("description", "")
         if not isinstance(raw_description, str):
             raise ValueError(f"Описание шага {raw_index} должно быть строкой.")
-        description = raw_description.strip()[:500]
+        if len(raw_description) > 500:
+            raise ValueError(f"Описание шага {raw_index} превышает предел в 500 символов.")
+        description = raw_description.strip()
         if not description:
             raise ValueError(f"Описание шага {raw_index} не может быть пустым: отсутствующий шаг нельзя использовать в зависимостях.")
+        raw_deliverable = item.get("deliverable", "")
+        if not isinstance(raw_deliverable, str):
+            raise ValueError(f"Результат шага {raw_index} должен быть строкой.")
+        if len(raw_deliverable) > 300:
+            raise ValueError(f"Результат шага {raw_index} превышает предел в 300 символов.")
         compact_number = len(nodes) + 1
         raw_to_compact[raw_index] = compact_number
         requested_capability = item.get("capability")
@@ -90,7 +97,7 @@ def normalize_plan_steps(raw_steps: object, capabilities: set[str], limit: int =
         nodes.append({
             "number": compact_number,
             "description": description,
-            "deliverable": str(item.get("deliverable", "")).strip()[:300],
+            "deliverable": raw_deliverable.strip(),
             "capability": capability,
             "requires_confirmation": requires_confirmation,
             "calculation": calculation,
