@@ -40,6 +40,21 @@ class FileLibraryTests(unittest.TestCase):
         ).fetchone()
         self.assertIsNone(row)
 
+    def test_multipart_upload_requires_signed_session_for_user(self):
+        principal = {"type": "user", "user_id": "owner-a"}
+        with patch.object(file_library, "verify_signed_session_id", return_value=False) as verify:
+            with self.assertRaises(HTTPException) as raised:
+                file_library._validate_upload_session(principal, "forged-session")
+        self.assertEqual(raised.exception.status_code, 403)
+        verify.assert_called_once_with("forged-session", "owner-a")
+
+    def test_multipart_upload_accepts_owned_session_and_service_principal(self):
+        principal = {"type": "user", "user_id": "owner-a"}
+        with patch.object(file_library, "verify_signed_session_id", return_value=True):
+            file_library._validate_upload_session(principal, "signed-session")
+        # Service credentials are deliberately not bound to a user session.
+        file_library._validate_upload_session({"type": "service"}, "internal-session")
+
     def test_rejects_path_traversal(self):
         with self.assertRaises(Exception):
             file_library.save_file_record({"user_id": "user-1"}, "session-1", "../secret.txt", b"x")
