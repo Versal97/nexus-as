@@ -288,5 +288,59 @@ class IdentitySecurityTests(unittest.TestCase):
         self.assertEqual(getattr(raised.exception, "status_code", None), 403)
 
 
+    def test_ip_limit_applies_across_distinct_account_names(self):
+        request = self.request_from("192.0.2.240")
+        for index in range(security.LOGIN_IP_FAILURE_LIMIT):
+            body = security.AccountCredentials(
+                email=f"unknown-{index}@example.com",
+                password="wrong-password",
+            )
+            with self.assertRaises(Exception) as raised:
+                security.login_account(body, request)
+            self.assertEqual(getattr(raised.exception, "status_code", None), 401)
+
+        next_body = security.AccountCredentials(
+            email="another-account@example.com",
+            password="wrong-password",
+        )
+        with self.assertRaises(Exception) as raised:
+            security.login_account(next_body, request)
+        self.assertEqual(getattr(raised.exception, "status_code", None), 429)
+
+    def test_account_lockout_expires_and_failure_window_restarts(self):
+        body = security.AccountCredentials(
+            email="window@example.com",
+            password="wrong-password",
+        )
+        request = self.request_from("198.51.100.240")
+        start = 1_800_000_000
+        with patch.object(security.time, "time", return_value=start):
+            for _ in range(security.LOGIN_FAILURE_LIMIT):
+                with self.assertRaises(Exception) as raised:
+                    security.login_account(body, request)
+                self.assertEqual(getattr(raised.exception, "status_code", None), 401)
+            with self.assertRaises(Exception) as raised:
+                security.login_account(body, request)
+            self.assertEqual(getattr(raised.exception, "status_code", None), 429)
+
+        with patch.object(
+            security.time,
+            "time",
+            return_value=start + security.LOGIN_BLOCK_SECONDS + 1,
+        ):
+            with self.assertRaises(Exception) as raised:
+                security.login_account(body, request)
+            self.assertEqual(getattr(raised.exception, "status_code", None), 401)
+
+        account_key, _ = security._login_rate_keys(body.email, "198.51.100.240")[0]
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT failures, blocked_until FROM versal_login_attempts WHERE attempt_key = ?",
+                (account_key,),
+            ).fetchone()
+        self.assertEqual(row["failures"], 1)
+        self.assertEqual(row["blocked_until"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
