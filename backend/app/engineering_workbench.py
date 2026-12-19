@@ -51,7 +51,7 @@ class EngineeringDesignIn(BaseModel):
 def _risk_register(problem: str, constraints: list[str], tolerance: str) -> list[dict]:
     text = " ".join([problem, *constraints]).casefold()
     patterns = [
-        ("security", ("auth", "token", "секрет", "парол", "доступ", "безопас")),
+        ("security", ("auth", "token", "токен", "ключ", "авторизац", "аутентификац", "секрет", "парол", "доступ", "безопас")),
         ("data_integrity", ("база", "данных", "миграц", "удален", "сохран")),
         ("availability", ("деплой", "продакш", "сервер", "доступност", "отказ")),
         ("privacy", ("персональ", "личн", "приват", "пользователь")),
