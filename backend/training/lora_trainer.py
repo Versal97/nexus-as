@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from pathlib import Path
 from typing import Any
 
@@ -25,13 +24,14 @@ def load_training_records(path: str | Path, minimum: int = 10) -> list[dict[str,
             messages = item.get("messages") if isinstance(item, dict) else None
             if not isinstance(messages, list) or len(messages) < 2:
                 raise ValueError(f"Line {line_number}: expected a messages array")
-            if messages[-1].get("role") != "assistant":
-                raise ValueError(f"Line {line_number}: final message must be assistant")
-            if not any(message.get("role") == "user" for message in messages):
-                raise ValueError(f"Line {line_number}: user message is required")
             for index, message in enumerate(messages):
                 if not isinstance(message, dict) or message.get("role") not in {"system", "user", "assistant"}:
                     raise ValueError(f"Line {line_number}: invalid message at index {index}")
+            if messages[-1]["role"] != "assistant":
+                raise ValueError(f"Line {line_number}: final message must be assistant")
+            if not any(message["role"] == "user" for message in messages):
+                raise ValueError(f"Line {line_number}: user message is required")
+            for index, message in enumerate(messages):
                 if not isinstance(message.get("content"), str) or not message["content"].strip():
                     raise ValueError(f"Line {line_number}: empty message at index {index}")
                 if message["role"] == "system" and index != 0:
