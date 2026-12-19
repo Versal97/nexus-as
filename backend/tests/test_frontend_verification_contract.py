@@ -345,10 +345,10 @@ class FrontendVerificationContractTests(unittest.TestCase):
             self.skipTest("Node.js is not installed in this test environment")
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
         start = app.index("function splitVersalLongSpeechToken(")
-        end = app.index("\\nfunction speakWithDeviceSynth(", start)
+        end = app.index("\nfunction speakWithDeviceSynth(", start)
         splitter = app[start:end]
         script = splitter + r"""
-const basic = splitVersalSpeechText("  Привет!\\n\\nКак дела? Всё хорошо.  ");
+const basic = splitVersalSpeechText("  Привет!\n\nКак дела? Всё хорошо.  ");
 const longText = "слово ".repeat(90).trim();
 const longChunks = splitVersalSpeechText(longText, 32);
 const emoji = "👩🏽‍🚀".repeat(90);
