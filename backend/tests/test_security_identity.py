@@ -31,6 +31,11 @@ class IdentitySecurityTests(unittest.TestCase):
         db.execute("PRAGMA foreign_keys = ON")
         return db
 
+    @staticmethod
+    def request_from(ip="192.0.2.10"):
+        client = type("Client", (), {"host": ip})()
+        return type("RequestStub", (), {"client": client})()
+
     def test_password_hash_is_salted_and_verified(self):
         first = security._hash_password("correct horse battery staple")
         second = security._hash_password("correct horse battery staple")
@@ -60,7 +65,8 @@ class IdentitySecurityTests(unittest.TestCase):
             security.AccountCredentials(
                 email="user@example.com",
                 password="a-very-long-password",
-            )
+            ),
+            self.request_from(),
         )
         self.assertEqual(
             security._decode_access_token(logged_in["access_token"]), user_id
@@ -70,8 +76,52 @@ class IdentitySecurityTests(unittest.TestCase):
                 security.AccountCredentials(
                     email="user@example.com",
                     password="incorrect-password",
-                )
+                ),
+                self.request_from(),
             )
+
+
+    def test_login_rate_limit_blocks_repeated_failures_without_storing_raw_identifiers(self):
+        body = security.AccountCredentials(email="target@example.com", password="wrong-password")
+        request = self.request_from("203.0.113.77")
+        for _ in range(security.LOGIN_FAILURE_LIMIT):
+            with self.assertRaises(Exception) as raised:
+                security.login_account(body, request)
+            self.assertEqual(getattr(raised.exception, "status_code", None), 401)
+
+        with self.assertRaises(Exception) as raised:
+            security.login_account(body, request)
+        self.assertEqual(getattr(raised.exception, "status_code", None), 429)
+        self.assertGreater(int(raised.exception.headers["Retry-After"]), 0)
+
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT attempt_key, failures, blocked_until FROM versal_login_attempts"
+            ).fetchall()
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(len(row["attempt_key"]) == 64 for row in rows))
+        self.assertTrue(all(row["failures"] == security.LOGIN_FAILURE_LIMIT for row in rows if row["blocked_until"]))
+        self.assertNotIn("target@example.com", " ".join(row["attempt_key"] for row in rows))
+        self.assertNotIn("203.0.113.77", " ".join(row["attempt_key"] for row in rows))
+
+    def test_successful_login_clears_account_and_ip_failure_buckets(self):
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO versal_users(id, email, password_hash) VALUES (?, ?, ?)",
+                ("user-a", "a@example.com", "test-hash"),
+            )
+        body = security.AccountCredentials(email="a@example.com", password="correct-password")
+        request = self.request_from("198.51.100.22")
+        with patch.object(security, "_verify_password", return_value=False):
+            for _ in range(3):
+                with self.assertRaises(Exception):
+                    security.login_account(body, request)
+        with patch.object(security, "_verify_password", return_value=True):
+            result = security.login_account(body, request)
+        self.assertEqual(security._decode_access_token(result["access_token"]), "user-a")
+        with self.connect() as db:
+            count = db.execute("SELECT COUNT(*) FROM versal_login_attempts").fetchone()[0]
+        self.assertEqual(count, 0)
 
     def test_logout_revokes_the_access_token_server_side(self):
         import asyncio
