@@ -41,3 +41,15 @@ The implementation includes account-scoped voice IDs, one-time preview claiming,
 - `POST /v1/audio/speech`: synthesize later speech using a saved provider voice ID.
 
 All routes require VERSAL authentication and the matching provider feature flag. A configured key is not proof of provider connectivity, successful billing, or a successful generation.
+
+## VERSAL voice-kernel access
+
+The browser exposes a deliberately narrow `window.VERSALVoiceKernel` interface to first-party VERSAL modules:
+
+- `getSettings()` and `getAvailableDeviceVoices()` read the selected profile and voices installed by the device.
+- `setSettings(patch)`, `saveSettings()`, and `syncSettings()` adjust and persist only validated voice preferences.
+- `speak(text)` follows the user's existing auto-speak / active-session choice; it does not force unsolicited playback.
+- `stopSpeech()` stops current speech playback.
+- `getCapabilities()` explicitly reports that ChatGPT's private voice engine and provider credentials are not exposed.
+
+This interface is not a bridge into ChatGPT's internal voice runtime. The free browser engine remains limited by the voices supplied by iOS/Safari. Natural neural speech requires an independently enabled cloud provider, a valid server-side key, and the user's per-session billing consent. All cloud provider flags remain unchanged by this change.
