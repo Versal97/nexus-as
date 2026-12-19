@@ -144,6 +144,10 @@ def prepare_idea_skill(body: PrepareIdeaSkillIn):
     if not validation["accepted"]:
         raise HTTPException(422, "Стратегия не прошла базовую проверку безопасности.")
     with connect() as db:
+        # Serialize the existence check and both inserts. Without this lock,
+        # concurrent retries can both observe no link and race on the UNIQUE key,
+        # leaving one request with an avoidable 500 response.
+        db.execute("BEGIN IMMEDIATE")
         existing = db.execute(
             "SELECT proposal_id FROM million_idea_skill_links "
             "WHERE session_id = ? AND idea_id = ?",
