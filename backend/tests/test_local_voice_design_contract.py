@@ -26,3 +26,8 @@ class LocalVoiceDesignContractTests(unittest.TestCase):
         self.assertIn("Авторский профиль VERSAL", app)
         self.assertIn("persistLocalVoiceProfiles", app)
         self.assertIn("customVoiceProfiles=[...local,...remote.filter", app)
+
+    def test_voice_commands_accept_natural_language_without_a_colon(self):
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("(?:\\\\s*[:—-]\\\\s*|\\\\s+)", app)
+        self.assertIn("parseVoiceCreationCommand", app)
