@@ -54,6 +54,53 @@ class MemoryEvaluationTests(unittest.TestCase):
             [("real-session", "keep-this")],
         )
 
+    def test_run_history_and_status_are_account_scoped(self):
+        user_a = {"type": "user", "user_id": "account-a"}
+        user_b = {"type": "user", "user_id": "account-b"}
+        result_a = {"status": "passed", "checks": {"session_isolation": True}}
+        result_b = {"status": "failed", "checks": {"session_isolation": False}}
+        evaluation._record_run(result_a, user_a)
+        evaluation._record_run(result_b, user_b)
+
+        history_a = evaluation._history_for_principal(user_a)
+        history_b = evaluation._history_for_principal(user_b)
+        self.assertEqual(history_a["count"], 1)
+        self.assertEqual(history_a["items"][0]["result"]["status"], "passed")
+        self.assertEqual(history_b["count"], 1)
+        self.assertEqual(history_b["items"][0]["result"]["status"], "failed")
+        self.assertEqual(evaluation._status_for_principal(user_a)["runs"], 1)
+        self.assertEqual(evaluation._status_for_principal(user_b)["runs"], 1)
+        self.assertEqual(
+            evaluation._history_for_principal({"type": "service"})["count"], 2
+        )
+
+    def test_legacy_history_is_hidden_from_user_accounts_after_migration(self):
+        legacy_db = sqlite3.connect(":memory:")
+        legacy_db.row_factory = sqlite3.Row
+        legacy_db.executescript("""
+            CREATE TABLE memories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL, content TEXT NOT NULL
+            );
+            CREATE TABLE memory_evaluation_runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                status TEXT NOT NULL, checks_json TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+            INSERT INTO memory_evaluation_runs(status, checks_json)
+            VALUES ('passed', '{"legacy":true}');
+        """)
+        with patch.object(evaluation, "connect", return_value=legacy_db):
+            evaluation.init_memory_evaluation_db()
+            user_history = evaluation._history_for_principal(
+                {"type": "user", "user_id": "account-a"}
+            )
+            service_history = evaluation._history_for_principal({"type": "service"})
+        self.assertEqual(user_history["count"], 0)
+        self.assertEqual(service_history["count"], 1)
+        self.assertEqual(service_history["items"][0]["result"], {"legacy": True})
+        legacy_db.close()
+
     def test_missing_memory_table_fails_without_cleanup_query(self):
         with self.connect() as db:
             db.execute("DROP TABLE memories")
