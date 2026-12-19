@@ -1,6 +1,8 @@
 import os
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from unittest.mock import patch
 
 from fastapi import HTTPException
@@ -140,6 +142,39 @@ class ProjectWorkspaceTests(unittest.TestCase):
         self.assertFalse(syntax["valid"])
         self.assertEqual(syntax["check"], "python_ast_parse")
         self.assertTrue(workspaces.delete_project_file(project["id"], created["id"], "session-a")["deleted"])
+
+    def test_concurrent_project_file_writes_cannot_exceed_session_quota(self):
+        project = workspaces.create_project(workspaces.ProjectCreate(
+            session_id="quota-session", title="Quota race",
+        ))
+        barrier = Barrier(2)
+
+        def write(path):
+            barrier.wait()
+            try:
+                return workspaces.write_project_file(
+                    project["id"],
+                    workspaces.ProjectFileCreate(
+                        session_id="quota-session", path=path, content="123456",
+                    ),
+                )
+            except HTTPException as exc:
+                return exc.status_code
+
+        with patch.object(workspaces, "MAX_SESSION_WORKSPACE_BYTES", 10):
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                results = list(executor.map(write, ["first.txt", "second.txt"]))
+
+        self.assertEqual(sum(isinstance(item, dict) for item in results), 1)
+        self.assertEqual(results.count(413), 1)
+        with db_module.connect() as db:
+            totals = db.execute(
+                "SELECT COALESCE(SUM(byte_size), 0), COUNT(*) "
+                "FROM project_workspace_files WHERE session_id = ?",
+                ("quota-session",),
+            ).fetchone()
+        self.assertLessEqual(totals[0], 10)
+        self.assertEqual(totals[1], 1)
 
     def test_workspace_path_rejects_absolute_hidden_and_traversal_paths(self):
         for path in ("/etc/passwd", "../secret.txt", ".env", "src/../secret.py", "src//main.py", "src" + chr(92) + "secret.py"):
