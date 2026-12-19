@@ -681,6 +681,16 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         )
         self.assertEqual(decision["decision"], "supported")
         self.assertFalse(decision["model_trained"])
+        with self.assertRaises(HTTPException) as closed:
+            engine.evaluate_open_ended_candidate(engine.CandidateEvaluationIn(
+                session_id="linked-hypothesis", dimension="reasoning",
+                hypothesis_id=hypothesis["hypothesis_id"],
+                baseline=items("dev2", [0.4, 0.4, 0.4, 0.4]),
+                candidate=items("dev2", [0.6, 0.6, 0.6, 0.6]),
+                holdout_baseline=items("hold2", [0.4, 0.4, 0.4, 0.4]),
+                holdout_candidate=items("hold2", [0.6, 0.6, 0.6, 0.6]),
+            ))
+        self.assertEqual(closed.exception.status_code, 409)
 
     def test_hypothesis_candidate_link_rejects_cross_session_and_wrong_dimension(self):
         cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="link-owner"))
