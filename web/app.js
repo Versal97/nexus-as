@@ -697,8 +697,8 @@ reasoningSelect.value=storageGet(reasoningKey)||'xhigh';
 if(!reasoningSelect.value)reasoningSelect.value='xhigh';
 function syncReasoningOptions(){
  const maxOption=[...reasoningSelect.options].find(option=>option.value==='max');
- if(maxOption)maxOption.disabled=modelSelect.value!=='gpt-6.3-astra';
- if(maxOption?.disabled&&reasoningSelect.value==='max')reasoningSelect.value='high';
+ if(maxOption)maxOption.disabled=true;
+ if(maxOption?.disabled&&reasoningSelect.value==='max')reasoningSelect.value='xhigh';
  storageSet(reasoningKey,reasoningSelect.value);
 }
 modelSelect.addEventListener('change',()=>{storageSet(modelKey,modelSelect.value);syncReasoningOptions()});
