@@ -13,10 +13,12 @@ from .db import connect
 from .security import auth
 from .versal_ai6 import (
     AI6AssessmentIn,
+    AI6ContextQueryIn,
     AI6MemoryQueryIn,
     AI6PlanIn,
     ai6_status,
     build_ai6_assessment,
+    build_ai6_context_retrieval,
     build_ai6_memory_retrieval,
     build_ai6_plan,
 )
@@ -366,3 +368,9 @@ def assess_ai6_reasoning(body: AI6AssessmentIn):
 def retrieve_ai6_session_memory(body: AI6MemoryQueryIn):
     """Retrieve session-scoped memory without changing records or access analytics."""
     return build_ai6_memory_retrieval(body)
+
+
+@router.post("/ai6/context/retrieve", dependencies=[Depends(auth)])
+def retrieve_ai6_session_context(body: AI6ContextQueryIn):
+    """Retrieve bounded task, world-model and memory context without writes."""
+    return build_ai6_context_retrieval(body)
