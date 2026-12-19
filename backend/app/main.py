@@ -578,6 +578,19 @@ def recursive_evolution_report(session_id: str = Query(default="default", min_le
     return build_recursive_evolution_report(registry, inventory, experiments, benchmarks)
 
 
+@app.get("/", include_in_schema=False)
+def root():
+    """Provide a small, public service landing response for browser and uptime checks."""
+    return {
+        "service": "VERSAL AI API",
+        "status": "ok",
+        "health": "/health",
+        "documentation": "/docs",
+        "openapi": "/openapi.json",
+        "version": app.version,
+    }
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "VERSAL AI"}
