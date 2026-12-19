@@ -175,7 +175,7 @@ def init_patch_proposals_db():
             'application_pr_url': "TEXT NOT NULL DEFAULT ''",
             'applied_at': 'DATETIME',
             'validation_status': "TEXT NOT NULL DEFAULT 'unvalidated'",
-            'validation_report': "TEXT NOT NULL DEFAULT '{}',
+            'validation_report': "TEXT NOT NULL DEFAULT '{}'",
         }.items():
             if name not in columns:
                 db.execute('ALTER TABLE code_patch_proposals ADD COLUMN ' + name + ' ' + definition)
