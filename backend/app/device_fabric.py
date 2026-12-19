@@ -17,7 +17,7 @@ router = APIRouter(
     dependencies=[Depends(auth)],
 )
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 PLATFORMS = [
     {"id": "windows", "label": "Windows", "integration": "signed_desktop_agent", "usb_discovery": "native_bridge"},
@@ -36,6 +36,27 @@ PLATFORMS = [
 
 PLATFORM_BY_ID = {item["id"]: item for item in PLATFORMS}
 
+# Reference designs, not claims that physical adapters have been manufactured.
+# iPhone support describes the app/OS integration boundary, not unrestricted USB access.
+HARDWARE_MODULES = [
+    {"id": "usb-c-universal", "name": "USB-C Universal", "transports": ["usb-c", "usb-a", "otg"], "purpose": "Подключение совместимой периферии и USB-хабов.", "iphone": "external_accessory_or_supported_host_access", "maturity": "reference_design"},
+    {"id": "bluetooth-bridge", "name": "Bluetooth Bridge", "transports": ["bluetooth", "ble"], "purpose": "Обнаружение и обмен данными с выбранными BLE-аксессуарами.", "iphone": "core_bluetooth_or_accessory_setup_kit", "maturity": "reference_design"},
+    {"id": "esp32-core", "name": "ESP32 Core", "transports": ["wifi", "ble", "gpio", "uart", "spi", "i2c"], "purpose": "Контроллер датчиков, автоматики и прототипов.", "iphone": "companion_link_required", "maturity": "reference_design"},
+    {"id": "edge-computer", "name": "Edge Computer", "transports": ["ethernet", "wifi", "usb"], "purpose": "Отдельный вычислительный узел для локальных задач ИИ.", "iphone": "network_companion_required", "maturity": "reference_design"},
+    {"id": "serial-link", "name": "Serial Link", "transports": ["uart", "usb-serial"], "purpose": "Диагностика совместимых контроллеров через UART.", "iphone": "external_bridge_required", "maturity": "reference_design"},
+    {"id": "jtag-swd", "name": "JTAG / SWD", "transports": ["jtag", "swd"], "purpose": "Отладка и программирование поддерживаемых микроконтроллеров.", "iphone": "desktop_or_edge_host_required", "maturity": "reference_design"},
+    {"id": "logic-analyzer", "name": "Logic Analyzer", "transports": ["usb"], "purpose": "Пассивный анализ цифровых сигналов.", "iphone": "desktop_or_edge_host_required", "maturity": "reference_design"},
+    {"id": "can-bus", "name": "CAN Bus", "transports": ["can", "can-fd", "usb"], "purpose": "Чтение диагностики совместимых автомобильных и промышленных шин.", "iphone": "isolated_bridge_required", "maturity": "reference_design"},
+    {"id": "ethernet-bridge", "name": "Ethernet Bridge", "transports": ["ethernet", "usb-ethernet"], "purpose": "Сетевое соединение с локальными устройствами.", "iphone": "supported_adapter_and_app_required", "maturity": "reference_design"},
+    {"id": "wifi-link", "name": "Wi-Fi Link", "transports": ["wifi"], "purpose": "Работа с устройствами в локальной сети.", "iphone": "network_framework_or_vendor_api", "maturity": "reference_design"},
+    {"id": "nfc-module", "name": "NFC Module", "transports": ["nfc"], "purpose": "Чтение поддерживаемых NFC-меток и сценарии автоматизации.", "iphone": "core_nfc_supported_operations_only", "maturity": "reference_design"},
+    {"id": "gpio-expansion", "name": "GPIO Expansion", "transports": ["gpio"], "purpose": "Управление низковольтными датчиками и исполнительными модулями.", "iphone": "external_controller_required", "maturity": "reference_design"},
+    {"id": "spi-i2c", "name": "SPI / I2C", "transports": ["spi", "i2c"], "purpose": "Связь с совместимыми микросхемами и сенсорами.", "iphone": "external_controller_required", "maturity": "reference_design"},
+    {"id": "power-monitor", "name": "Power Monitor", "transports": ["usb-c-pd", "i2c"], "purpose": "Измерение напряжения, тока и энергопотребления; без подачи опасных уровней.", "iphone": "meter_accessory_required", "maturity": "reference_design"},
+    {"id": "firmware-station", "name": "Firmware Station", "transports": ["usb", "uart", "jtag", "swd"], "purpose": "Проверка хеша, подписи, совместимости, резервной копии и плана отката.", "iphone": "desktop_or_edge_host_required", "maturity": "planning_only"},
+]
+HARDWARE_MODULE_BY_ID = {item["id"]: item for item in HARDWARE_MODULES}
+
 
 class DevicePlanIn(BaseModel):
     platform: Literal[
@@ -46,7 +67,7 @@ class DevicePlanIn(BaseModel):
         "laptop", "desktop", "smartphone", "smartwatch", "television",
         "tablet", "embedded", "other",
     ] = "other"
-    connection: Literal["usb", "wifi", "bluetooth", "ethernet", "unknown"] = "unknown"
+    connection: Literal["usb", "usb_c", "usb_a", "wifi", "bluetooth", "ble", "ethernet", "uart", "jtag_swd", "can", "nfc", "gpio", "spi_i2c", "unknown"] = "unknown"
     goal: Literal["integrate", "local_agent", "firmware_update", "diagnostics"] = "integrate"
     model: Optional[str] = Field(default=None, max_length=120)
 
@@ -141,6 +162,7 @@ def device_fabric_status():
         "status": "planning_available",
         "capabilities": [
             "platform_compatibility_catalog",
+            "hardware_module_reference_catalog",
             "device_integration_planning",
             "owner_approval_gates",
             "vendor_signed_firmware_policy",
@@ -149,6 +171,7 @@ def device_fabric_status():
             "automatic_native_usb_discovery_from_cloud",
             "cross_platform_agent_installation",
             "universal_firmware_flashing",
+            "physical_hardware_modules",
             "remote_device_control",
         ],
         "execution": "plan_only",
@@ -158,6 +181,16 @@ def device_fabric_status():
 @router.get("/platforms")
 def list_device_platforms():
     return {"version": VERSION, "items": PLATFORMS}
+
+
+@router.get("/modules")
+def list_hardware_modules():
+    return {
+        "version": VERSION,
+        "count": len(HARDWARE_MODULES),
+        "items": HARDWARE_MODULES,
+        "note": "Каталог проектных спецификаций. Физические адаптеры не изготовлены и не подключены автоматически.",
+    }
 
 
 @router.post("/plan")
