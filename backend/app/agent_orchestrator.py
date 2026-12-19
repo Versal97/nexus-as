@@ -374,7 +374,7 @@ class ExecuteStepIn(BaseModel):
 @router.post("/execute-step", dependencies=[Depends(auth)])
 def execute_step(body: ExecuteStepIn):
     claim_token = claim_step_execution(
-        body.task_id, body.session_id, body.step_number
+        body.task_id, body.session_id, body.step_number, connect_factory=connect
     )
     if claim_token is None:
         raise HTTPException(409, "Этот шаг уже выполняется в другом запросе.")
@@ -382,7 +382,8 @@ def execute_step(body: ExecuteStepIn):
         return _execute_step_claimed(body)
     finally:
         release_step_execution_claim(
-            body.task_id, body.session_id, body.step_number, claim_token
+            body.task_id, body.session_id, body.step_number, claim_token,
+            connect_factory=connect,
         )
 
 
