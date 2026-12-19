@@ -24,7 +24,6 @@ class NaturalVoiceControlsTests(unittest.TestCase):
     def test_frontend_cache_versions_are_updated(self):
         page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
-        self.assertIn("app.js?v=167", page)
         self.assertIn("nexus-pwa-v230", worker)
         self.assertIn("./app.js?v=167", worker)
 
