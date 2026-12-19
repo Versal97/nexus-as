@@ -321,6 +321,19 @@ class FrontendVerificationContractTests(unittest.TestCase):
         self.assertIn("textContent", consciousness_script)
         self.assertIn('"PATCH"', (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8"))
 
+    def test_free_iphone_speech_is_split_into_safe_natural_chunks(self):
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+        self.assertIn("function splitVersalSpeechText(text,maxLength=220)", app)
+        self.assertIn("window.__versalSpeechSequence", app)
+        self.assertIn("utterance.onend", app)
+        self.assertIn("speakNext()", app)
+        self.assertIn("естественные фразы", app)
+        self.assertIn("app.js?v=162", page)
+        self.assertIn("'./app.js?v=162'", worker)
+        self.assertIn("nexus-pwa-v224", worker)
+
 
 if __name__ == "__main__":
     unittest.main()
