@@ -1,21 +1,14 @@
 # VERSAL Universal Device Fabric
 
-Version: 1.1.0 (planning, read-only discovery, and hardware reference catalog)
+Version: 1.0.0 (planning and read-only discovery foundation)
 
 ## What is included
 
 - Authenticated API catalog: `GET /v1/device-fabric/platforms`.
 - Authenticated status: `GET /v1/device-fabric/status`.
 - Authenticated, deterministic integration planner: `POST /v1/device-fabric/plan`.
-- Authenticated 15-item hardware reference catalog: `GET /v1/device-fabric/modules`.
 - WebUSB metadata discovery for compatible vendor-specific USB interfaces in supporting browsers. The browser asks the user to select a device; this feature does not open interfaces or send device commands.
 - Read-only local USB inventory utility: `python scripts/versal_device_bridge.py`. It supports Linux sysfs, Windows PowerShell PnP inventory, and macOS System Profiler.
-
-## Hardware module catalog
-
-The API describes 15 reference designs: USB-C Universal, Bluetooth Bridge, ESP32 Core, Edge Computer, Serial Link, JTAG/SWD, Logic Analyzer, CAN Bus, Ethernet Bridge, Wi-Fi Link, NFC, GPIO Expansion, SPI/I2C, Power Monitor, and Firmware Station. These are engineering specifications, not manufactured or connected devices. iPhone compatibility is explicitly qualified per module.
-
-See `docs/VERSAL_UNIVERSAL_BOX_SPEC_RU.md` for the staged architecture and hardware safety requirements.
 
 ## Safety boundary
 
