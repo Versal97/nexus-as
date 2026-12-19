@@ -84,7 +84,7 @@ def main() -> None:
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto",
                         help="Use CPU for a no-GPU-cost run, or CUDA when a free GPU is available")
     parser.add_argument("--confirm-training", action="store_true",
-                        help="Explicitly confirm GPU use and any provider/hardware costs")
+                        help="Explicitly confirm local training resource use")
     args = parser.parse_args()
     if not args.confirm_training:
         parser.error("Training is disabled until --confirm-training is supplied")
@@ -100,7 +100,6 @@ def main() -> None:
     from transformers import (
         AutoModelForCausalLM,
         AutoTokenizer,
-        BitsAndBytesConfig,
         Trainer,
         TrainingArguments,
     )
