@@ -13,7 +13,8 @@ from .universal_task_executor import (
 from .project_workspaces import ProjectCreate, create_project
 from .security import auth
 from .living_brain import (
-    claim_task_execution, release_task_execution_claim,\n    renew_task_execution_claim, update_step_run,
+    claim_task_execution, release_task_execution_claim,
+    renew_task_execution_claim, update_step_run,
 )
 
 router = APIRouter(prefix="/v1/agent", tags=["intelligence"])
