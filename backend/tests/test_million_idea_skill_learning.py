@@ -178,5 +178,23 @@ class MillionIdeaSkillLearningTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 404)
 
 
+    def test_next_idea_uses_database_to_find_gap_after_large_prefix(self):
+        with self.connect() as db:
+            db.executemany(
+                "INSERT INTO million_idea_skill_links "
+                "(id, session_id, idea_id, ordinal, dimension, proposal_id, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (f"link-{i}", "session-large", f"idea-{i:07d}", i,
+                     "reasoning", i + 1, "2026-12-19T00:00:00+00:00")
+                    for i in list(range(1000)) + [1001]
+                ],
+            )
+        result = idea_learning.next_unprepared_idea("session-large")
+        self.assertEqual(result["idea"]["id"], "idea-0001000")
+        self.assertEqual(result["prepared_ideas"], 1000)
+
+
+
 if __name__ == "__main__":
     unittest.main()
