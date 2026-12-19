@@ -28,6 +28,41 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.connect_patch.stop()
         os.unlink(self.path)
 
+    def test_status_counts_are_isolated_by_session(self):
+        a1 = world_model.create_entity(world_model.EntityIn(
+            session_id="session-a", name="A1", entity_type="node",
+        ))
+        a2 = world_model.create_entity(world_model.EntityIn(
+            session_id="session-a", name="A2", entity_type="node",
+        ))
+        world_model.create_entity(world_model.EntityIn(
+            session_id="session-b", name="B1", entity_type="node",
+        ))
+        world_model.create_relation(world_model.RelationIn(
+            session_id="session-a", source_id=a1["entity_id"],
+            target_id=a2["entity_id"], relation_type="related_to",
+        ))
+        world_model.add_observation(world_model.ObservationIn(
+            session_id="session-a", entity_id=a1["entity_id"],
+            content="Private observation",
+        ))
+        world_model.add_temporal_fact(world_model.TemporalFactIn(
+            session_id="session-a", fact_key="private", fact_value="A",
+            valid_from="2026-01-01T00:00:00Z", source="owner",
+        ))
+        status_a = world_model.world_model_status(session_id="session-a")
+        status_b = world_model.world_model_status(session_id="session-b")
+        self.assertEqual(status_a["counts"]["entities"], 2)
+        self.assertEqual(status_a["counts"]["relations"], 1)
+        self.assertEqual(status_a["counts"]["observations"], 1)
+        self.assertEqual(status_a["counts"]["temporal_facts"], 1)
+        self.assertGreaterEqual(status_a["counts"]["fact_history_entries"], 1)
+        self.assertEqual(status_b["counts"]["entities"], 1)
+        self.assertEqual(status_b["counts"]["relations"], 0)
+        self.assertEqual(status_b["counts"]["observations"], 0)
+        self.assertEqual(status_b["counts"]["temporal_facts"], 0)
+        self.assertEqual(status_b["counts"]["fact_history_entries"], 0)
+
     def test_entities_are_persisted_and_session_scoped(self):
         created = world_model.create_entity(world_model.EntityIn(
             session_id="session-a", name="Earth", entity_type="planet",
