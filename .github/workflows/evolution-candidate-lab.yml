@@ -41,6 +41,7 @@ jobs:
           node-version: "22"
 
       - name: Enforce candidate change boundaries
+        id: boundaries
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -183,6 +184,7 @@ jobs:
           CANDIDATE_BASELINE_SUITE_EXIT: ${{ steps.candidate.outputs.baseline_suite_exit_code }}
           CANDIDATE_FULL_SUITE_EXIT: ${{ steps.candidate.outputs.candidate_suite_exit_code }}
           CANDIDATE_JS_EXIT: ${{ steps.candidate.outputs.javascript_exit_code }}
+          BOUNDARY_OUTCOME: ${{ steps.boundaries.outcome }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           python - <<'PY'
@@ -192,7 +194,10 @@ jobs:
 
           baseline = os.environ.get("BASELINE_EXIT", "")
           candidate = os.environ.get("CANDIDATE_EXIT", "")
-          if baseline == "0" and candidate == "0":
+          boundary = os.environ.get("BOUNDARY_OUTCOME", "")
+          if boundary != "success":
+              outcome = "candidate_rejected_by_change_boundary"
+          elif baseline == "0" and candidate == "0":
               outcome = "candidate_passed_same_suite_as_baseline"
           elif baseline != "0":
               outcome = "baseline_not_green_candidate_not_certified"
@@ -211,6 +216,7 @@ jobs:
               "candidate_baseline_suite_exit_code": os.environ.get("CANDIDATE_BASELINE_SUITE_EXIT") or None,
               "candidate_full_suite_exit_code": os.environ.get("CANDIDATE_FULL_SUITE_EXIT") or None,
               "candidate_javascript_exit_code": os.environ.get("CANDIDATE_JS_EXIT") or None,
+              "change_boundary_outcome": boundary or None,
               "outcome": outcome,
               "same_baseline_suite_compared": True,
               "candidate_full_suite_includes_new_tests": True,
@@ -248,7 +254,9 @@ jobs:
         env:
           BASELINE_EXIT: ${{ steps.baseline.outputs.exit_code }}
           CANDIDATE_EXIT: ${{ steps.candidate.outputs.exit_code }}
+          BOUNDARY_OUTCOME: ${{ steps.boundaries.outcome }}
         run: |
+          test "$BOUNDARY_OUTCOME" = "success" || { echo "Candidate rejected by change-boundary policy; isolated tests were not run."; exit 1; }
           test "$BASELINE_EXIT" = "0" || { echo "Baseline is not green; candidate cannot be certified."; exit 1; }
           test "$CANDIDATE_EXIT" = "0" || { echo "Candidate failed the baseline test suite."; exit 1; }
           echo "PASS: baseline and candidate passed in a network-isolated, resource-limited container."
