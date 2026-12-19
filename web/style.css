@@ -617,9 +617,3 @@ header{background:rgba(3,8,20,.16)!important;backdrop-filter:blur(8px)!important
 
 .voice-cloud-consent{display:flex!important;flex-direction:row!important;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.035);font-size:11px!important;line-height:1.4}
 .voice-cloud-consent input{flex:0 0 auto;margin-top:2px}
-
-
-/* Clear, accessible guidance for natural iPhone speech voices. */
-.voice-natural-guide{margin-top:12px;padding:12px;border:1px solid rgba(125,200,255,.22);border-radius:12px;background:rgba(22,42,68,.42);color:#dce9fb;font-size:12px;line-height:1.55}
-.voice-natural-guide strong{display:block;margin-bottom:5px;color:#a8d8ff;font-size:12px}
-.voice-natural-guide p{margin:6px 0 0;color:#b9c9df}
