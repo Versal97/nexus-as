@@ -42,11 +42,14 @@ class GlobalEvolutionTests(unittest.TestCase):
         }
         fake_client = SimpleNamespace(responses=SimpleNamespace(create=lambda **kwargs: SimpleNamespace(output_text=json.dumps(report, ensure_ascii=False))))
         with patch.object(engine, "client", fake_client):
-            result = engine.global_strategy(engine.GlobalStrategyIn(focus="Надёжность и интеллект"))
+            result = engine.global_strategy(
+                engine.GlobalStrategyIn(focus="Надёжность и интеллект"),
+                {"type": "service"},
+            )
         self.assertFalse(result["private_conversation_data_used"])
         self.assertFalse(result["code_executed"])
         self.assertEqual(result["report"]["priorities"][0]["horizon"], "now")
-        history = engine.global_strategy_history()
+        history = engine.global_strategy_history(principal={"type": "service"})
         self.assertEqual(history["count"], 1)
         self.assertEqual(history["items"][0]["report"]["title"], "План развития")
 
@@ -63,8 +66,64 @@ class GlobalEvolutionTests(unittest.TestCase):
         raw = "```json\n" + json.dumps(report, ensure_ascii=False) + "\n```"
         fake_client = SimpleNamespace(responses=SimpleNamespace(create=lambda **kwargs: SimpleNamespace(output_text=raw)))
         with patch.object(engine, "client", fake_client):
-            result = engine.global_strategy(engine.GlobalStrategyIn())
+            result = engine.global_strategy(engine.GlobalStrategyIn(), {"type": "service"})
         self.assertEqual(result["report"]["title"], "План развития")
+
+    def test_strategy_history_isolated_between_accounts(self):
+        report = {
+            "title": "Изолированный отчёт",
+            "summary": "Проверка изоляции.",
+            "priorities": [{
+                "name": "Проверка", "rationale": "Изоляция данных.",
+                "next_step": "Проверить владельца.", "horizon": "now",
+                "success_measure": "Нет чужих записей.", "risk": "Низкий.",
+            }],
+        }
+        users = [
+            {"type": "user", "user_id": "account-a"},
+            {"type": "user", "user_id": "account-b"},
+        ]
+        for index, principal in enumerate(users):
+            with patch.object(engine, "client", SimpleNamespace(
+                responses=SimpleNamespace(create=lambda **kwargs: SimpleNamespace(
+                    output_text=json.dumps({**report, "title": f"Отчёт {index}"}, ensure_ascii=False)
+                ))
+            )):
+                engine.global_strategy(engine.GlobalStrategyIn(focus=f"Фокус {index}"), principal)
+
+        history_a = engine.global_strategy_history(principal=users[0])
+        history_b = engine.global_strategy_history(principal=users[1])
+        service_history = engine.global_strategy_history(principal={"type": "service"})
+        self.assertEqual(history_a["count"], 1)
+        self.assertEqual(history_a["items"][0]["focus"], "Фокус 0")
+        self.assertEqual(history_b["count"], 1)
+        self.assertEqual(history_b["items"][0]["focus"], "Фокус 1")
+        self.assertEqual(service_history["count"], 2)
+
+    def test_legacy_strategy_history_is_hidden_from_user_accounts(self):
+        legacy_db = sqlite3.connect(":memory:")
+        legacy_db.row_factory = sqlite3.Row
+        legacy_db.executescript("""
+            CREATE TABLE global_evolution_assessments (
+                id TEXT PRIMARY KEY, model TEXT NOT NULL, focus TEXT NOT NULL,
+                report_json TEXT NOT NULL, created_at TEXT NOT NULL
+            );
+            INSERT INTO global_evolution_assessments
+                VALUES ('old-id','model','private legacy focus','{}','2026-01-01');
+        """)
+        with patch.object(engine, "connect", return_value=legacy_db):
+            engine.init_global_evolution_db()
+            row = legacy_db.execute(
+                "SELECT owner_id FROM global_evolution_assessments WHERE id='old-id'"
+            ).fetchone()
+            user_history = engine.global_strategy_history(
+                principal={"type": "user", "user_id": "account-a"}
+            )
+            service_history = engine.global_strategy_history(principal={"type": "service"})
+        self.assertEqual(row["owner_id"], "legacy")
+        self.assertEqual(user_history["count"], 0)
+        self.assertEqual(service_history["count"], 1)
+        legacy_db.close()
 
     def test_missing_model_returns_503(self):
         with patch.object(engine, "client", None):
