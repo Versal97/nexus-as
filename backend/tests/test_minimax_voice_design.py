@@ -59,7 +59,7 @@ class MiniMaxVoiceDesignTests(unittest.TestCase):
         self.assertIn("minimax_voice_id:profile?.minimax_voice_id||settings.minimax_voice_id", app)
 
     def test_ui_requires_explicit_save_after_preview(self):
-        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        app = (ROOT.parent / "web" / "app.js").read_text(encoding="utf-8")
         self.assertIn("/v1/audio/voices/minimax/design", app)
         self.assertIn("/v1/audio/voices/minimax/save", app)
         self.assertIn("save.textContent='Сохранить этот нейроголос'", app)
