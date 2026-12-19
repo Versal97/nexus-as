@@ -256,6 +256,15 @@ const voiceEngineSelect=$('#voiceEngineSelect');
 const voiceMiniMaxVoice=$('#voiceMiniMaxVoice');
 const voiceTimbre=$('#voiceTimbre'),voicePitch=$('#voicePitch'),voiceIntensity=$('#voiceIntensity'),voiceSpeed=$('#voiceSpeed'),voiceEmotion=$('#voiceEmotion');
 const voiceEngineStatus=$('#voiceEngineStatus');
+if(voiceEngineStatus&&!document.getElementById('voiceSaveSettingsButton')){
+ const actions=document.createElement('div');actions.className='voice-settings-actions';
+ const save=document.createElement('button');save.id='voiceSaveSettingsButton';save.type='button';save.className='secondary';save.textContent='Сохранить настройки в аккаунте VERSAL';
+ const reset=document.createElement('button');reset.id='voiceResetSettingsButton';reset.type='button';reset.className='secondary';reset.textContent='Вернуть естественный профиль VERSAL';
+ actions.append(save,reset);voiceEngineStatus.insertAdjacentElement('afterend',actions);
+ const note=document.createElement('small');note.className='voice-platform-note';
+ note.textContent='iPhone: Настройки → Универсальный доступ → Устный контент → Голоса. Загрузи улучшенный русский голос и выбери его выше. Голос ChatGPT и закрытые внутренние настройки OpenAI недоступны сторонним приложениям.';
+ actions.insertAdjacentElement('afterend',note);
+}
 const voiceAccentMode=$('#voiceAccentMode');
 const voiceTimbreProfile=$('#voiceTimbreProfile');
 const voiceTimbreProfileKey='versal_voice_timbre_profile_v1';
@@ -304,6 +313,7 @@ function setVersalVoiceKernelSettings(patch={}){
  }
  updateVoiceSettingsLabels();
  const snapshot={...readVoiceSettings(),voice:voiceSelect?.value||'shimmer',available_device_voices:listVersalDeviceVoices().length};
+ if(voiceEngineStatus)voiceEngineStatus.textContent='Настройки управляют системной речью iPhone. Реальный тембр и естественность зависят от выбранного голоса iOS; тембр и эмоции браузерного движка ограничены.';
  window.dispatchEvent(new CustomEvent('versal:voice-settings-changed',{detail:snapshot}));
  return snapshot;
 }
@@ -426,6 +436,24 @@ try{
 });
 updateVoiceSettingsLabels(false);
 if(!storageGet(voiceAdvancedKey)&&voiceTimbreProfile?.value==='versal_ru_base')applyVersalRussianTimbre();
+const voiceSaveSettingsButton=$('#voiceSaveSettingsButton');
+voiceSaveSettingsButton?.addEventListener('click',async()=>{
+ voiceSaveSettingsButton.disabled=true;
+ if(voiceEngineStatus)voiceEngineStatus.textContent='Сохраняю настройки голоса в аккаунте VERSAL…';
+ try{
+  const result=await saveVersalSpeechSettings();
+  if(voiceEngineStatus)voiceEngineStatus.textContent=result.saved===false?'Настройки остались на этом iPhone. Сервер не подтвердил сохранение.':'Настройки голоса сохранены в аккаунте VERSAL.';
+ }catch(error){
+  if(voiceEngineStatus)voiceEngineStatus.textContent='Локально настройки сохранены. Синхронизация не удалась: '+(error.message||'ошибка сети');
+ }finally{voiceSaveSettingsButton.disabled=false;}
+});
+const voiceResetSettingsButton=$('#voiceResetSettingsButton');
+voiceResetSettingsButton?.addEventListener('click',async()=>{
+ applyVersalRussianTimbre();
+ if(voiceEngineStatus)voiceEngineStatus.textContent='Вернул базовый естественный профиль VERSAL. Сохраняю…';
+ try{await saveVersalSpeechSettings();if(voiceEngineStatus)voiceEngineStatus.textContent='Базовый профиль VERSAL сохранён.';}
+ catch(error){if(voiceEngineStatus)voiceEngineStatus.textContent='Базовый профиль установлен на этом iPhone; синхронизация не удалась: '+(error.message||'ошибка сети');}
+});
 let voiceCloudTtsEnabled=false;
 async function refreshAudioProviders(){
  try{
@@ -778,10 +806,15 @@ function speakWithDeviceSynth(plan){
    setVoiceStatus('Готов к разговору');resumeVoiceCapture();return;
   }
   const utterance=new SpeechSynthesisUtterance(chunks[index]);
+  const liveSettings=readVoiceSettings();
+  const plannedRate=plan.rate!==null&&plan.rate!==undefined&&Number.isFinite(Number(plan.rate))?Number(plan.rate):Number(liveSettings.speed)||1;
+  const plannedPitch=plan.pitch!==null&&plan.pitch!==undefined&&Number.isFinite(Number(plan.pitch))?Number(plan.pitch):Math.max(.5,Math.min(2,1+(Number(liveSettings.pitch)||0)/24));
+  const plannedVolume=plan.volume!==null&&plan.volume!==undefined&&Number.isFinite(Number(plan.volume))?Number(plan.volume):Math.max(0,Math.min(1,.82+(Number(liveSettings.intensity)||0)/500));
   utterance.lang=plan.language||'ru-RU';
-  utterance.rate=plan.rate;
-  utterance.pitch=plan.pitch;
-  utterance.volume=plan.volume;
+  // The backend already incorporates the user's settings and emotional prosody; do not apply them twice.
+  utterance.rate=Math.max(.5,Math.min(2,plannedRate));
+  utterance.pitch=Math.max(.1,Math.min(2,plannedPitch));
+  utterance.volume=Math.max(0,Math.min(1,plannedVolume));
   if(selected)utterance.voice=selected;
   voiceBrowserUtterance=utterance;
   utterance.onend=()=>{
