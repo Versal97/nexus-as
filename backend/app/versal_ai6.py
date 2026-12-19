@@ -1,0 +1,220 @@
+"""VERSAL AI 6 staged coordinator built on the existing cognitive modules.
+
+This module is an orchestration inventory and explainable planning layer. It
+reuses the 25-domain registry and existing application modules; it does not
+instantiate duplicate models, execute tools, call providers, or mutate memory.
+"""
+from pathlib import Path
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+
+from .cognitive_architecture import CORES, architecture_status, coordinate_task
+from .security import auth
+
+router = APIRouter(prefix="/v1/ai6", tags=["VERSAL AI 6"])
+MAX_TASK_CHARS = 8000
+
+# These are capability groupings, not new engines. Each points to existing
+# domain IDs and existing modules so the registry remains the source of truth.
+FACULTIES = [
+    {
+        "id": "neural_reasoning",
+        "name": "Нейроразум и фундаментальная логика",
+        "domains": ["foundational_intelligence", "causal_reasoning", "mathematics"],
+        "modules": ["cognitive_core", "cognitive_engine", "unified_core", "formal_logic", "reasoning_lab"],
+        "purpose": "Рассуждение, логические проверки и разбор причинно-следственных связей.",
+    },
+    {
+        "id": "strategic",
+        "name": "Стратегический разум",
+        "domains": ["planning", "strategy", "world_model", "causal_reasoning"],
+        "modules": ["agent_orchestrator", "plan_dependencies", "world_model", "global_evolution"],
+        "purpose": "Построение планов, зависимостей, альтернатив и оценки последствий.",
+    },
+    {
+        "id": "memory",
+        "name": "Память и знания",
+        "domains": ["memory_knowledge", "user_adaptation"],
+        "modules": ["hypermemory", "companion_memory", "memory_evaluation", "knowledge_auditor"],
+        "purpose": "Поиск релевантного контекста, долговременная память и аудит знаний.",
+    },
+    {
+        "id": "metacognition",
+        "name": "Метаразум и самопроверка",
+        "domains": ["metacognition", "safety", "governance"],
+        "modules": ["meta_observer", "answer_verification", "knowledge_auditor", "meta_architecture"],
+        "purpose": "Проверка структуры ответа, рисков, неопределённости и необходимости подтверждения.",
+    },
+    {
+        "id": "science",
+        "name": "Научный и инженерный разум",
+        "domains": ["research", "science_engineering", "mathematics"],
+        "modules": ["scientific_lab", "reasoning_lab", "formal_logic", "engineering_workbench"],
+        "purpose": "Гипотезы, эксперименты, доказательства и инженерная проверка.",
+    },
+    {
+        "id": "creativity",
+        "name": "Творческий разум",
+        "domains": ["creativity", "frontier_architecture"],
+        "modules": ["mind_forge", "genesis_engine", "advanced_intelligence", "omni_intelligence"],
+        "purpose": "Генерация вариантов и синтез новых проектных решений.",
+    },
+    {
+        "id": "collective",
+        "name": "Коллективный разум",
+        "domains": ["multi_agent", "foundational_intelligence"],
+        "modules": ["cognitive_council", "agent_orchestrator", "agent_execution"],
+        "purpose": "Разделение анализа на роли и последующий синтез; роли не считаются независимыми моделями.",
+    },
+    {
+        "id": "autonomy",
+        "name": "Автономное выполнение",
+        "domains": ["task_execution", "tool_intelligence", "reliable_autonomy"],
+        "modules": ["agent_execution", "agent_orchestrator", "plan_dependencies"],
+        "purpose": "Пошаговое выполнение только разрешённых действий с проверками и границами доступа.",
+    },
+    {
+        "id": "evolution",
+        "name": "Контролируемое самоулучшение",
+        "domains": ["safe_self_improvement", "learning"],
+        "modules": ["patch_proposals", "github_patch_publish", "million_idea_learning", "evolution_lab_v4", "ci_evidence"],
+        "purpose": "Предложения изменений, изолированные тесты, доказательства, одобрение и откат.",
+    },
+    {
+        "id": "universal",
+        "name": "Универсальная мультимодальность",
+        "domains": ["multimodality", "web_research", "communication"],
+        "modules": ["multimodal_bridge", "file_library", "document_extractors", "research_knowledge", "cognitive_core"],
+        "purpose": "Связь текста, изображений, документов, речи и исследовательских инструментов.",
+    },
+]
+
+_CORE_BY_KEY = {item["key"]: item for item in CORES}
+_MODULE_DIR = Path(__file__).resolve().parent
+
+
+def _faculty_status(faculty: dict) -> dict:
+    domain_records = [_CORE_BY_KEY[key] for key in faculty["domains"]]
+    available_modules = [
+        name for name in faculty["modules"]
+        if (_MODULE_DIR / (name + ".py")).is_file()
+    ]
+    statuses = {item["status"] for item in domain_records}
+    if statuses == {"integrated"}:
+        maturity = "integrated"
+    elif available_modules:
+        maturity = "partial"
+    else:
+        maturity = "planned"
+    return {
+        "id": faculty["id"],
+        "name": faculty["name"],
+        "maturity": maturity,
+        "registered_domains": [
+            {"key": item["key"], "status": item["status"]}
+            for item in domain_records
+        ],
+        "available_existing_modules": available_modules,
+        "missing_module_references": [
+            name for name in faculty["modules"] if name not in available_modules
+        ],
+        "purpose": faculty["purpose"],
+    }
+
+
+def ai6_status() -> dict:
+    """Describe the ten faculties using the existing registry and real files."""
+    registry = architecture_status()
+    faculties = [_faculty_status(item) for item in FACULTIES]
+    counts = {
+        level: sum(1 for item in faculties if item["maturity"] == level)
+        for level in ("integrated", "partial", "planned")
+    }
+    return {
+        "engine": "VERSAL AI 6 STAGED COORDINATOR",
+        "version": "6.0.0",
+        "rollout": "staged",
+        "faculty_count": len(faculties),
+        "faculty_maturity_counts": counts,
+        "faculties": faculties,
+        "source_of_truth": "existing_25_domain_cognitive_architecture",
+        "existing_domain_count": registry["domain_count"],
+        "execution": {
+            "planning_only": True,
+            "provider_calls": 0,
+            "tool_execution": False,
+            "memory_write": False,
+            "code_execution": False,
+            "production_changes": False,
+            "automatic_self_modification": False,
+        },
+        "limitations": [
+            "Это слой координации и инвентаризации, а не новая базовая языковая модель.",
+            "Зрелость отражает состояние связанных доменов и наличие файлов, а не качество интеллекта.",
+            "Наличие модуля не означает, что он вызывается в каждом запросе.",
+            "Многоагентные роли могут использовать одну и ту же модель и не являются независимыми экспертами.",
+            "Планирование не запускает инструменты и не подтверждает выполнение задачи.",
+        ],
+    }
+
+
+class AI6PlanIn(BaseModel):
+    task: str = Field(min_length=1, max_length=MAX_TASK_CHARS)
+
+
+def build_ai6_plan(task: str) -> dict:
+    """Create an explainable, bounded plan; execution remains with existing routes."""
+    routing = coordinate_task(task)
+    selected_domain_keys = {
+        item["key"] for item in routing["selected_cores"]
+    }
+    active = []
+    for faculty in FACULTIES:
+        overlap = selected_domain_keys.intersection(faculty["domains"])
+        if overlap:
+            active.append({
+                **_faculty_status(faculty),
+                "matched_domains": sorted(overlap),
+            })
+    # These are mandatory review lenses even if the user's wording did not
+    # directly match their keywords; coordinate_task reserves both domains.
+    if not any(item["id"] == "metacognition" for item in active):
+        active.append({
+            **_faculty_status(FACULTIES[3]),
+            "matched_domains": ["safety", "governance"],
+            "mandatory_review": True,
+        })
+    return {
+        "engine": "VERSAL AI 6 STAGED PLAN",
+        "version": "6.0.0",
+        "task_length": len(task),
+        "routing": routing,
+        "active_faculties": active,
+        "pipeline": [
+            {"stage": 1, "name": "route", "purpose": "Определить релевантные существующие домены."},
+            {"stage": 2, "name": "context", "purpose": "Передать задачу существующим модулям памяти при наличии соответствующего вызова."},
+            {"stage": 3, "name": "reason", "purpose": "Подготовить анализ выбранными когнитивными модулями."},
+            {"stage": 4, "name": "challenge", "purpose": "Проверить риски, альтернативы и неопределённость."},
+            {"stage": 5, "name": "verify", "purpose": "Проверить утверждения и источники доступными средствами."},
+            {"stage": 6, "name": "authorize", "purpose": "Запросить подтверждение для действий с внешними или производственными последствиями."},
+        ],
+        "execution": {
+            "plan_only": True,
+            "provider_calls": 0,
+            "tools_executed": False,
+            "memory_changed": False,
+            "production_changed": False,
+        },
+        "notice": "Это план маршрутизации. Для фактического выполнения используются существующие API и проверки; сам план ничего не запускает.",
+    }
+
+
+@router.get("/status", dependencies=[Depends(auth)])
+def get_ai6_status():
+    return ai6_status()
+
+
+@router.post("/plan", dependencies=[Depends(auth)])
+def create_ai6_plan(body: AI6PlanIn):
+    return build_ai6_plan(body.task)
