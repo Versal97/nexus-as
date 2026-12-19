@@ -79,6 +79,7 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
     if isinstance(plan_steps, list):
         known_blockers = {
             item["step_number"] for item in failed
+            if item["step_number"] not in completed
         }
         for step in plan_steps[:12]:
             if not isinstance(step, dict):
