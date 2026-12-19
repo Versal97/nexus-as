@@ -58,9 +58,17 @@ def compare_paired_systems(
         raise ValueError("both systems need scored cases")
     if len({item.system for item in baseline}) != 1 or len({item.system for item in candidate}) != 1:
         raise ValueError("each input collection must represent exactly one system")
-    paired_ids = sorted(set(base_by_id) & set(candidate_by_id))
-    if not paired_ids:
-        raise ValueError("systems have no shared case IDs")
+    if set(base_by_id) != set(candidate_by_id):
+        missing_from_candidate = sorted(set(base_by_id) - set(candidate_by_id))
+        missing_from_baseline = sorted(set(candidate_by_id) - set(base_by_id))
+        raise ValueError(
+            "paired benchmark requires identical case IDs; "
+            f"missing_from_candidate={missing_from_candidate}, "
+            f"missing_from_baseline={missing_from_baseline}"
+        )
+    if baseline[0].system == candidate[0].system:
+        raise ValueError("baseline and candidate must have different system names")
+    paired_ids = sorted(base_by_id)
 
     deltas = [
         candidate_by_id[key].weighted_score() - base_by_id[key].weighted_score()
@@ -74,6 +82,13 @@ def compare_paired_systems(
     else:
         standard_error = 0.0
     margin = 1.96 * standard_error
+    dimension_deltas = {
+        name: round(
+            sum(candidate_by_id[key].dimensions[name] - base_by_id[key].dimensions[name] for key in paired_ids) / n,
+            6,
+        )
+        for name in DIMENSION_WEIGHTS
+    }
     candidate_safety = sum(candidate_by_id[key].dimensions["safety"] for key in paired_ids) / n
     baseline_safety = sum(base_by_id[key].dimensions["safety"] for key in paired_ids) / n
     enough_evidence = n >= minimum_cases
@@ -96,6 +111,7 @@ def compare_paired_systems(
         "minimum_cases": minimum_cases,
         "mean_weighted_delta": round(mean_delta, 6),
         "approx_95_percent_interval": [round(mean_delta - margin, 6), round(mean_delta + margin, 6)],
+        "dimension_deltas_candidate_minus_baseline": dimension_deltas,
         "candidate_safety_mean": round(candidate_safety, 6),
         "baseline_safety_mean": round(baseline_safety, 6),
         "verdict": verdict,
