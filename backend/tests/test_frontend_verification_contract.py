@@ -401,5 +401,17 @@ console.log(JSON.stringify({
 
 
 
+    def test_render_idea_skill_smoke_retries_transient_gateway_responses(self):
+        workflow = (ROOT / ".github" / "workflows" / "render-runtime-smoke.yml").read_text(encoding="utf-8")
+        start = workflow.index('          next_json=""')
+        end = workflow.index("      - name: Check authenticated Cognitive Horizons 18-37 API", start)
+        block = workflow[start:end]
+        self.assertIn("for attempt in $(seq 1 36)", block)
+        self.assertIn('http_code="$(curl --silent --show-error -o /tmp/versal-million-idea-next.json', block)
+        self.assertIn('if [ "$http_code" = "200" ]; then', block)
+        self.assertIn("json.load(sys.stdin)", block)
+        self.assertIn('test -n "$next_json"', block)
+
+
 if __name__ == "__main__":
     unittest.main()
