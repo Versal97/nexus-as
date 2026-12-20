@@ -623,6 +623,9 @@ def run_evolution_cycle(body: EvolutionCycleIn):
     now = datetime.now(timezone.utc).isoformat()
     created = []
     with connect() as db:
+        # Serialize stable proposal-key checks with inserts so concurrent cycles
+        # cannot both create the same session-scoped recommendation.
+        db.execute("BEGIN IMMEDIATE")
         db.execute(
             "INSERT INTO evolution_engine_cycles(id, session_id, trigger_type, status, inventory_json) VALUES (?, ?, ?, 'completed', ?)",
             (cycle_id, session_id, body.trigger_type, json.dumps(inventory, ensure_ascii=False)),
@@ -726,6 +729,8 @@ def evolution_engine_proposals(
 def decide_evolution_proposal(proposal_id: str, body: EvolutionDecisionIn):
     new_status = "approved" if body.decision == "approve" else "rejected"
     with connect() as db:
+        # Review state and audit event must commit as one serialized decision.
+        db.execute("BEGIN IMMEDIATE")
         row = db.execute(
             "SELECT id, status FROM evolution_engine_proposals WHERE id=? AND session_id=?",
             (proposal_id, body.session_id),
@@ -734,10 +739,12 @@ def decide_evolution_proposal(proposal_id: str, body: EvolutionDecisionIn):
             raise HTTPException(404, "Предложение не найдено.")
         if row["status"] != "pending":
             raise HTTPException(409, "Решение по этому предложению уже принято.")
-        db.execute(
+        updated = db.execute(
             "UPDATE evolution_engine_proposals SET status=?, decision_note=?, decided_at=CURRENT_TIMESTAMP WHERE id=? AND session_id=? AND status='pending'",
             (new_status, body.note.strip(), proposal_id, body.session_id),
         )
+        if updated.rowcount != 1:
+            raise HTTPException(409, "Решение по этому предложению уже принято.")
         db.execute(
             "INSERT INTO evolution_engine_audit(id, session_id, event, subject_id, details_json) VALUES (?, ?, ?, ?, ?)",
             (str(_uuid.uuid4()), body.session_id, "proposal_" + new_status, proposal_id, json.dumps({"note": body.note.strip()}, ensure_ascii=False)),
