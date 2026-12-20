@@ -27,7 +27,7 @@ from .security import auth, backup_auth, router as identity_router, init_identit
 from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories, select_relevant_history
 from .dialogue_intelligence import build_dialogue_guidance, augment_history_with_semantic_context
-from .cognitive_core import (router as cognitive_core_router, build_cognitive_guidance, build_speech_control_plan, init_ai6_activation_db)
+from .cognitive_core import router as cognitive_core_router, build_cognitive_guidance, build_speech_control_plan
 from .cognitive_engine import add_cognitive_protocol
 from .intelligence_hub import router as intelligence_hub_router
 from .consciousness_core import (router as consciousness_router, init_consciousness_db,
@@ -151,7 +151,6 @@ client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 @app.on_event("startup")
 def startup():
     init_db()
-    init_ai6_activation_db()
     init_file_library_db()
     init_identity_db()
     init_device_registry_db()
