@@ -272,7 +272,7 @@ jobs:
           printf "%s" "$workflow_state" | python -c 'import json,sys; p=json.load(sys.stdin); assert p.get("current_stage")==1,p; assert len(p.get("checkpoints",[]))==1,p; print("PASS: workflow state persists and is session-scoped.")'
           checkpoint_code="000"
           for attempt in $(seq 1 12); do
-            checkpoint_code="$(curl --silent --show-error -o /tmp/versal-workflow-checkpoint.json -w "%{http_code}" -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Content-Type: application/json" --data "{\\"session_id\\":\\"$session_id\\",\\"stage\\":2,\\"artifact_id\\":\\"0\\"}" "$base_url/v1/horizons/workflows/$workflow_id/checkpoint" || true)"
+            checkpoint_code="$(curl --silent --show-error -o /tmp/versal-workflow-checkpoint.json -w "%{http_code}" -X POST -H "Authorization: Bearer $VERSAL_API_TOKEN" -H "Content-Type: application/json" --data "{\"session_id\":\"$session_id\",\"stage\":2,\"artifact_id\":\"0\"}" "$base_url/v1/horizons/workflows/$workflow_id/checkpoint" || true)"
             if [ "$checkpoint_code" = "422" ]; then
               break
             fi
