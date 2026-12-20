@@ -41,6 +41,38 @@ class AgentExecutionLoopTests(unittest.TestCase):
             "reason": "Шаг плана повреждён: ожидался объект шага.",
         }])
 
+    def test_oversized_persisted_plan_fails_closed_instead_of_truncating(self):
+        steps = [{"number": index, "capability": "research"} for index in range(1, 14)]
+        ready, blocked = select_executable_steps(steps)
+        self.assertEqual(ready, [])
+        self.assertEqual(len(blocked), 1)
+        self.assertEqual(blocked[0]["status"], "blocked")
+        self.assertIn("больше 12 шагов", blocked[0]["reason"])
+
+    def test_duplicate_or_invalid_step_numbers_fail_closed(self):
+        invalid_plans = (
+            [{"number": 1, "capability": "research"}, {"number": 1, "capability": "coding"}],
+            [{"number": True, "capability": "research"}],
+            [{"number": 0, "capability": "research"}],
+            [{"number": 13, "capability": "research"}],
+            [{"number": "1", "capability": "research"}],
+            [{"capability": "research"}],
+        )
+        for steps in invalid_plans:
+            with self.subTest(steps=steps):
+                ready, blocked = select_executable_steps(steps)
+                self.assertEqual(ready, [])
+                self.assertEqual(len(blocked), 1)
+                self.assertEqual(blocked[0]["status"], "blocked")
+                self.assertIn("Нумерация шагов", blocked[0]["reason"])
+
+    def test_empty_persisted_plan_fails_closed_with_explanation(self):
+        ready, blocked = select_executable_steps([])
+        self.assertEqual(ready, [])
+        self.assertEqual(len(blocked), 1)
+        self.assertEqual(blocked[0]["status"], "blocked")
+        self.assertIn("не содержит шагов", blocked[0]["reason"])
+
     def test_dependent_step_is_blocked_when_prerequisite_is_unsupported(self):
         ready, blocked = select_executable_steps([
             {"number": 1, "capability": "images"},
