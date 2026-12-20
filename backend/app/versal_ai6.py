@@ -136,6 +136,7 @@ _VALIDATED_ADAPTER_IDS = frozenset({
     "creative_exploration_batch",
     "execution_eligibility_review",
     "offline_document_text_extraction",
+    "collective_role_decomposition",
 })
 
 
