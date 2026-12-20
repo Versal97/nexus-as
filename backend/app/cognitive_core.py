@@ -67,6 +67,24 @@ COGNITIVE_POLICY = """VERSAL COGNITIVE CORE 1.0 — ЕДИНЫЙ ЦИКЛ МЫШ
 
 ЗАМКНУТЫЙ ЦИКЛ: восприятие → понимание → прогноз → решение/действие → проверка результата → корректировка. Не пропускай проверку результата. Приоритеты: безопасность, точность, ясность, уважение к пользователю и честность об ограничениях."""
 
+def build_ai6_routing_guidance(message: str) -> str:
+    """Build compact task-aware AI6 routing guidance without invoking modules."""
+    task = str(message or "общий запрос")[:8000]
+    plan = build_ai6_plan(task)
+    faculties = plan["active_faculties"]
+    selected = [
+        f"{item['id']} ({', '.join(item['matched_domains'])})"
+        for item in faculties
+    ]
+    return (
+        "VERSAL AI 6 TASK ROUTING — эвристический выбор направлений, не выполнение модулей. "
+        "Используй выбранные перспективы как план анализа; вызывай только реально доступные "
+        "инструменты и не утверждай, что маршрутизация сама по себе выполнила проверку. "
+        "Выбрано: " + "; ".join(selected) + ". "
+        "Безопасность и управление включены в обязательную проверку."
+    )
+
+
 def build_cognitive_guidance(message: str, has_image: bool = False, web_search: bool = False) -> str:
     """Return bounded, request-aware guidance without storing user content."""
     channels = ["текст"]
@@ -93,7 +111,8 @@ def build_cognitive_guidance(message: str, has_image: bool = False, web_search: 
         + "\n\nДОСТУПНЫЕ КАНАЛЫ ДЛЯ ТЕКУЩЕГО ЗАПРОСА: "
         + ", ".join(channels)
         + ". Не делай выводов о сигналах из недоступных каналов."
-    )
+        + "\n\n"
+        + build_ai6_routing_guidance(message)
 
 
 def build_status() -> dict:
