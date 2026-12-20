@@ -590,15 +590,23 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
                     "status": "completed",
                     "answer": "Это короткий ответ без проверяемых источников.",
                 },
-                {"provider": "remote", "status": "failed", "answer": ""},
+                {"provider": "remote", "status": "completed", "answer": "Другой ответ с альтернативным объяснением."},
+                {"provider": "fallback", "status": "failed", "answer": ""},
             ],
             review_stakes="high",
         )
         result = build_ai6_assessment(body)
         check = next(item for item in result["checks"] if item["adapter_id"] == "meta_output_audit")
         audit = check["result"]
-        self.assertEqual(check["module"], "omni_intelligence.observe_outputs")
+        self.assertEqual(check["module"], "omni_intelligence.observe_outputs+compare_outputs")
         self.assertEqual(audit["review_priority"], "high")
+        comparison = audit["cross_output_comparison"]
+        self.assertEqual(comparison["decision"], "human_review")
+        self.assertEqual(comparison["completed_provider_count"], 2)
+        self.assertEqual(len(comparison["pairwise_similarity"]), 1)
+        self.assertEqual(comparison["disagreement_signal"], "compare_pairwise_similarity_and_full_answers")
+        self.assertIn("не подтверждает истинность", comparison["reason"])
+        self.assertEqual(len(audit["comparison_limitations"]), 3)
         self.assertIn("provider_failures", audit["flags"])
         self.assertIn("human_review_required_by_risk_level", audit["flags"])
         self.assertEqual(audit["signals"][0]["source_verification"], "not_performed")
