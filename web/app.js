@@ -1621,6 +1621,34 @@ function formatRuntimeDiagnostics(data){
   return lines.join('\n');
 }
 
+async function runChatQualityReview({message,answer,waiting,server,token,stakes,signal}){
+ const headers={'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'};
+ try{
+  const response=await fetch(server+'/v1/meta-observer/audit',{
+   method:'POST',headers,
+   body:JSON.stringify({
+    task:String(message||'Проверь ответ VERSAL').slice(0,4000),
+    answers:[{provider:'versal-core',answer:String(answer||'').slice(0,12000)}],
+    stakes:['low','normal','high','critical'].includes(stakes)?stakes:'normal'
+   }),
+   cache:'no-store',signal
+  });
+  const data=await responseJson(response);
+  const quality=data.quality_review||{};
+  const reviewRequired=quality.human_review_required===true;
+  // High/critical chat stakes already produce the existing Meta-Observer warning.
+  if(reviewRequired&&waiting.textContent.includes('Meta-Observer VERSAL:'))return;
+  const note=reviewRequired
+   ?'Контроль качества VERSAL: требуется проверка человеком. Проверка фактов и источников не выполнялась.'
+   :'Контроль качества VERSAL: ограниченная эвристическая проверка завершена. Слабые сигналы являются информационными, не доказательством ошибок. Факты и источники не проверялись; вероятность истинности не рассчитывалась.';
+  waiting.textContent+=(waiting.textContent?'\\n\\n':'')+note;
+  waiting.style.whiteSpace='pre-wrap';
+ }catch(error){
+  if(error.name==='AbortError')throw error;
+  waiting.textContent+=(waiting.textContent?'\\n\\n':'')+'Контроль качества VERSAL не завершён; исходный ответ не подтверждён.';
+  waiting.style.whiteSpace='pre-wrap';
+ }
+}
 async function runAutomaticIntelligence({message,answer,waiting,server,token,requestSession,needsPlan,stakes,signal}){
  const complex=needsPlan||message.length>260||/(?:исследуй|разработай|архитектур|сравни|оптимизируй|поэтапно|комплексн|стратеги|докажи|проверь|безопасност|медицин|юридическ|финансов)/i.test(message);
  const headers={'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'};
@@ -1994,6 +2022,7 @@ async function send(){
         ? 'Содержимое передано VERSAL в сообщении'
         : 'Содержимое включено в запрос; поток завершился без подтверждения';
     }
+    if(completed)await runChatQualityReview({message,answer:assistantAnswer,waiting,server,token,stakes:chatStakesSelect?.value||'normal',signal:controller.signal});
     await runAutomaticIntelligence({message,answer:assistantAnswer,waiting,server,token,requestSession,needsPlan,stakes:chatStakesSelect?.value||'normal',signal:controller.signal});
     await speakAnswer(assistantAnswer);
   }catch(error){
