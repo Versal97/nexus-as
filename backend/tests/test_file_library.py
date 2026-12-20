@@ -144,6 +144,59 @@ class FileLibraryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             file_library.extract_stored_document_text("notes.txt", b"\xff")
 
+    def test_invalid_chat_pdf_is_rejected_before_persistence(self):
+        with self.assertRaises(HTTPException) as raised:
+            file_library.save_file_record(
+                {"type": "user", "user_id": "user-1"},
+                "session-1",
+                "broken.pdf",
+                b"not a PDF",
+                source="chat_upload",
+            )
+        self.assertEqual(raised.exception.status_code, 400)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM file_library").fetchone()[0], 0)
+
+    def test_invalid_pdf_inside_chat_zip_is_rejected_before_persistence(self):
+        zipped = io.BytesIO()
+        with zipfile.ZipFile(zipped, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("docs/broken.pdf", "not a PDF")
+        with self.assertRaises(HTTPException) as raised:
+            file_library.save_file_record(
+                {"type": "user", "user_id": "user-1"},
+                "session-1",
+                "bundle.zip",
+                zipped.getvalue(),
+                source="chat_upload",
+            )
+        self.assertEqual(raised.exception.status_code, 400)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM file_library").fetchone()[0], 0)
+
+    def test_invalid_zip_member_is_rejected_before_persistence(self):
+        with self.assertRaises(HTTPException) as raised:
+            file_library.save_file_record(
+                {"type": "user", "user_id": "user-1"},
+                "session-1",
+                "bundle.zip/docs/broken.pdf",
+                b"not a PDF",
+                source="zip_member",
+            )
+        self.assertEqual(raised.exception.status_code, 400)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM file_library").fetchone()[0], 0)
+
+    def test_valid_pdf_only_chat_zip_is_preserved(self):
+        zipped = io.BytesIO()
+        with zipfile.ZipFile(zipped, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("docs/scan.pdf", "%PDF-1.7 placeholder")
+        saved = file_library.save_file_record(
+            {"type": "user", "user_id": "user-1"},
+            "session-1",
+            "bundle.zip",
+            zipped.getvalue(),
+            source="chat_upload",
+        )
+        self.assertFalse(saved["duplicate"])
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM file_library").fetchone()[0], 1)
+
     def test_extract_endpoint_is_owner_scoped(self):
         principal = {"type": "user", "user_id": "owner-a"}
         saved = file_library.save_file_record(principal, "session-1", "notes.txt", b"private text")
