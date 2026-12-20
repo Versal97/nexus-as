@@ -32,6 +32,22 @@ class FileLibraryTests(unittest.TestCase):
         self.assertEqual(row["filename"], "docs/report.txt")
         self.assertEqual(row["content"], b"VERSAL")
 
+    def test_multipart_upload_requires_account_owned_signed_session(self):
+        principal = {"type": "user", "user_id": "user-1"}
+        with patch.object(file_library, "verify_signed_session_id", return_value=False):
+            with self.assertRaises(HTTPException) as raised:
+                file_library._validate_upload_session(principal, "forged-session")
+        self.assertEqual(raised.exception.status_code, 403)
+
+        with patch.object(file_library, "verify_signed_session_id", return_value=True) as verify:
+            file_library._validate_upload_session(principal, "owned-session")
+        verify.assert_called_once_with("owned-session", "user-1")
+
+    def test_service_token_upload_keeps_internal_session_compatibility(self):
+        with patch.object(file_library, "verify_signed_session_id") as verify:
+            file_library._validate_upload_session({"type": "service"}, "internal-session")
+        verify.assert_not_called()
+
     def test_files_are_isolated_by_owner(self):
         saved = file_library.save_file_record({"user_id": "owner-a"}, "session-1", "a.txt", b"private")
         row = self.db.execute(
