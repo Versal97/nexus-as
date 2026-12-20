@@ -11,7 +11,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 class MetaObserverChatIntegrationTests(unittest.TestCase):
-    def test_normal_chat_audit_is_silent_and_deterministic(self):
+    def test_normal_chat_audit_is_deterministic_and_reports_limited_scope(self):
         report = audit_chat_answer("Объясни задачу", "Короткий ответ без источников.", "normal")
         self.assertEqual(report["observer"], "VERSAL META-OBSERVER")
         self.assertEqual(report["mode"], "deterministic_heuristics")
