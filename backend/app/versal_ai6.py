@@ -647,9 +647,6 @@ class AI6AssessmentIn(AI6PlanIn):
 
 def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
     """Invoke existing bounded math/logic engines through typed, side-effect-free adapters."""
-    if body.collective_review is None and body.document_extract is None and body.autonomy_review is None and body.creativity is None and body.calculations is None and body.logic is None and body.dependency_steps is None and body.meta_reviews is None and body.scientific_model is None and body.epistemic_audit is None and body.genesis_plan is None:
-        raise ValueError("at_least_one_reasoning_check_required")
-
     checks = []
     if body.collective_review is not None:
         checks.append({
@@ -812,6 +809,19 @@ def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
             "module": "genesis_engine.build_genesis_plan",
             "status": "completed",
             "result": result,
+        })
+
+    # Every assessment gets a deterministic, provider-free routing pass.
+    # Explicit perspectives are honored above; otherwise use the safe defaults.
+    # This decomposes the task into review lenses but does not invoke agents.
+    if body.collective_review is None:
+        checks.append({
+            "adapter_id": "collective_role_decomposition",
+            "module": "cognitive_architecture.coordinate_task",
+            "status": "completed",
+            "result": build_ai6_collective_review(
+                body.task, AI6CollectiveReviewIn()
+            ),
         })
 
     return {
