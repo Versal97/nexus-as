@@ -19,6 +19,7 @@ from .db import connect
 from .security import auth
 
 router = APIRouter(prefix="/v1/consciousness", tags=["consciousness-core"])
+MAX_ACTIVE_GOALS = 30
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 
 
@@ -398,13 +399,15 @@ def create_goal(body: GoalIn, principal: dict = Depends(auth)):
     owner_id = _owner_id(principal)
     goal_id = uuid.uuid4().hex
     with connect() as db:
+        # Serialize the per-owner active-goal cap with insertion.
+        db.execute("BEGIN IMMEDIATE")
         active_count = db.execute(
             "SELECT COUNT(*) AS count FROM versal_consciousness_goals "
             "WHERE owner_id = ? AND status = 'active'",
             (owner_id,),
         ).fetchone()["count"]
-        if active_count >= 30:
-            raise HTTPException(409, "Достигнут лимит в 30 активных целей")
+        if active_count >= MAX_ACTIVE_GOALS:
+            raise HTTPException(409, f"Достигнут лимит в {MAX_ACTIVE_GOALS} активных целей")
         db.execute(
             "INSERT INTO versal_consciousness_goals "
             "(id, owner_id, title, description, priority, status) VALUES (?, ?, ?, ?, ?, 'active')",
@@ -438,12 +441,21 @@ def update_goal(goal_id: str, body: GoalUpdateIn, principal: dict = Depends(auth
     values.extend([goal_id, _owner_id(principal)])
     owner_id = _owner_id(principal)
     with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
         before = db.execute(
             "SELECT id, title, description, priority, status, progress, next_step, created_at, updated_at "
             "FROM versal_consciousness_goals WHERE id = ? AND owner_id = ?", (goal_id, owner_id)
         ).fetchone()
         if before is None:
             raise HTTPException(404, "Цель не найдена")
+        if body.status == "active" and before["status"] != "active":
+            active_count = db.execute(
+                "SELECT COUNT(*) AS count FROM versal_consciousness_goals "
+                "WHERE owner_id = ? AND status = 'active' AND id != ?",
+                (owner_id, goal_id),
+            ).fetchone()["count"]
+            if active_count >= MAX_ACTIVE_GOALS:
+                raise HTTPException(409, f"Достигнут лимит в {MAX_ACTIVE_GOALS} активных целей")
         cursor = db.execute(
             "UPDATE versal_consciousness_goals SET " + ", ".join(changes) +
             " WHERE id = ? AND owner_id = ?", tuple(values)

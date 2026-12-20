@@ -364,6 +364,9 @@ def write_project_file(project_id: str, body: ProjectFileCreate):
     if len(encoded) > MAX_PROJECT_FILE_BYTES:
         raise HTTPException(413, "Файл превышает лимит 128 КиБ.")
     with connect() as db:
+        # Serialize per-session quota accounting with the corresponding write.
+        # Otherwise simultaneous uploads can exceed the file-count/byte limits.
+        db.execute("BEGIN IMMEDIATE")
         _owned_project(db, project_id, body.session_id)
         existing = db.execute(
             "SELECT id, byte_size FROM project_workspace_files WHERE project_id = ? AND session_id = ? AND path = ?",

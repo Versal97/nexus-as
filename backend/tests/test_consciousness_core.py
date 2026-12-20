@@ -1,4 +1,9 @@
+import os
+import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from unittest.mock import patch
 
 from backend.app.consciousness_core import build_consciousness_state, _owner_id
 
@@ -54,6 +59,61 @@ class ConsciousnessPersistenceCrudTests(unittest.TestCase):
         self.assertEqual(state["counts"]["active_goals"], 0)
         self.assertEqual(state["counts"]["recent_experiences"], 1)
         self.assertEqual(state["recent_experiences"][0]["event_type"], "correction")
+    def test_concurrent_goal_creation_cannot_exceed_owner_limit(self):
+        from fastapi import HTTPException
+        from backend.app import db as db_module
+        from backend.app import consciousness_core
+        from backend.app.consciousness_core import GoalIn, create_goal
+
+        self.connect_patch.stop()
+        with tempfile.TemporaryDirectory() as directory:
+            database_path = os.path.join(directory, "goals.sqlite3")
+            with patch.object(db_module, "DB_PATH", database_path):
+                consciousness_core.init_consciousness_db()
+                barrier = Barrier(2)
+                principal = {"type": "user", "user_id": "concurrent-owner"}
+
+                def create(title):
+                    barrier.wait()
+                    try:
+                        return create_goal(GoalIn(title=title), principal)
+                    except HTTPException as exc:
+                        return exc.status_code
+
+                with patch.object(consciousness_core, "MAX_ACTIVE_GOALS", 1):
+                    with ThreadPoolExecutor(max_workers=2) as executor:
+                        results = list(executor.map(create, ["Goal A", "Goal B"]))
+
+                self.assertEqual(sum(isinstance(item, dict) for item in results), 1)
+                self.assertEqual(results.count(409), 1)
+                with db_module.connect() as db:
+                    count = db.execute(
+                        "SELECT COUNT(*) FROM versal_consciousness_goals "
+                        "WHERE owner_id = ? AND status = 'active'",
+                        ("user:concurrent-owner",),
+                    ).fetchone()[0]
+                self.assertEqual(count, 1)
+        self.connect_patch.start()
+
+    def test_reactivating_goal_cannot_exceed_active_goal_limit(self):
+        from fastapi import HTTPException
+        from backend.app import consciousness_core
+        from backend.app.consciousness_core import GoalIn, GoalUpdateIn, create_goal, update_goal
+
+        principal = {"type": "user", "user_id": "reactivation-owner"}
+        active = create_goal(GoalIn(title="Active goal"), principal)
+        paused = create_goal(GoalIn(title="Paused goal"), principal)
+        update_goal(paused["id"], GoalUpdateIn(status="paused"), principal)
+
+        with patch.object(consciousness_core, "MAX_ACTIVE_GOALS", 1):
+            with self.assertRaises(HTTPException) as raised:
+                update_goal(paused["id"], GoalUpdateIn(status="active"), principal)
+        self.assertEqual(raised.exception.status_code, 409)
+        goals = consciousness_core.list_goals(principal)["goals"]
+        self.assertEqual(sum(item["status"] == "active" for item in goals), 1)
+        self.assertEqual(next(item for item in goals if item["id"] == paused["id"])["status"], "paused")
+        self.assertEqual(next(item for item in goals if item["id"] == active["id"])["status"], "active")
+
     def test_sensitive_data_is_redacted_before_analysis(self):
         from backend.app.consciousness_core import _redact_sensitive_text
         value = "email user@example.com Bearer abcdefghijklmnop password=hunter2 phone +1 202 555 0199"
