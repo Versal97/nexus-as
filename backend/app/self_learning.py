@@ -558,12 +558,22 @@ def get_active_learning_instruction(session_id: str) -> Optional[str]:
 def create_learning_version_candidate(proposal_id: int, body: ProposalActionIn):
     """Create an isolated candidate from an already human-approved proposal."""
     with connect() as db:
+        # Candidate creation is idempotent per approved proposal while a
+        # candidate exists. Serialize the check and insert to prevent duplicates.
+        db.execute("BEGIN IMMEDIATE")
         proposal = db.execute(
             "SELECT content, status FROM learning_proposals "
             "WHERE id = ? AND session_id = ?", (proposal_id, body.session_id)
         ).fetchone()
         if not proposal or proposal["status"] != "approved":
             raise HTTPException(409, "Сначала необходимо одобрить предложение в этой сессии.")
+        existing = db.execute(
+            "SELECT id FROM learning_versions WHERE session_id = ? "
+            "AND proposal_id = ? AND status = 'candidate' LIMIT 1",
+            (body.session_id, proposal_id),
+        ).fetchone()
+        if existing:
+            raise HTTPException(409, "Для этого предложения уже создан кандидат.")
         content = proposal["content"]
         evaluation = _evaluate_proposal(content, "Approved learning proposal candidate.")
         if not evaluation["accepted"]:
@@ -626,6 +636,8 @@ def list_learning_versions(
 def promote_learning_version(version_id: int, body: ProposalActionIn):
     """Manually promote a fully evaluated candidate; retain the previous version for rollback."""
     with connect() as db:
+        # Serialize the candidate check and active-version swap as one transition.
+        db.execute("BEGIN IMMEDIATE")
         row = db.execute(
             "SELECT v.*, p.status AS proposal_status FROM learning_versions v "
             "JOIN learning_proposals p ON p.id = v.proposal_id "
@@ -658,6 +670,9 @@ def promote_learning_version(version_id: int, body: ProposalActionIn):
 def rollback_learning_version(body: ProposalActionIn):
     """Restore the most recently archived version for this session."""
     with connect() as db:
+        # Serialize selection and restoration so concurrent rollbacks cannot
+        # act on the same stale archived-version snapshot.
+        db.execute("BEGIN IMMEDIATE")
         previous = db.execute(
             "SELECT id FROM learning_versions WHERE session_id = ? AND status = 'archived' "
             "ORDER BY id DESC LIMIT 1", (body.session_id,)
@@ -716,6 +731,9 @@ def list_proposals(
 def approve_proposal(proposal_id: int, body: ProposalActionIn):
     """Approve a proposal only within its originating session."""
     with connect() as db:
+        # Acquire the SQLite write lock before reading status. This makes the
+        # status transition and memory insert one serialized review operation.
+        db.execute("BEGIN IMMEDIATE")
         row = db.execute(
             "SELECT content FROM learning_proposals "
             "WHERE id = ? AND session_id = ? AND status = 'pending'",
@@ -744,6 +762,9 @@ def approve_proposal(proposal_id: int, body: ProposalActionIn):
 def reject_proposal(proposal_id: int, body: ProposalActionIn):
     """Reject a proposal only within its originating session."""
     with connect() as db:
+        # Serialize review decisions so concurrent requests return a stable
+        # already-reviewed response instead of a deferred-lock upgrade error.
+        db.execute("BEGIN IMMEDIATE")
         updated = db.execute(
             "UPDATE learning_proposals SET status = 'rejected', review_note = ?, "
             "reviewed_at = CURRENT_TIMESTAMP "
