@@ -26,7 +26,6 @@ from .versal_ai6 import (
 from .ai6_activation import (
     activation_audit,
     activation_status,
-    init_ai6_activation_db,
     require_enabled_adapters,
     set_adapter_activation,
 )
