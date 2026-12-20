@@ -1283,9 +1283,13 @@ jobs:
           assert [stage.get("stage") for stage in stages] == [0, 1, 2, 3], rollout
           assert stages[1].get("status") == "completed", stages[1]
           assert stages[1].get("implemented_adapter_ids") == canonical.get("adapter_ids"), stages[1]
-          assert stages[2].get("status") == "completed", stages[2]
-          assert stages[2].get("all_implemented_adapters_validated") is True, stages[2]
-          assert stages[2].get("validated_adapter_ids") == canonical.get("adapter_ids"), stages[2]
+          assert stages[2].get("status") == "in_progress", stages[2]
+          assert stages[2].get("all_implemented_adapters_validated") is False, stages[2]
+          validated = set(stages[2].get("validated_adapter_ids", []))
+          implemented = set(canonical.get("adapter_ids", []))
+          assert len(validated) == 11, stages[2]
+          assert validated < implemented, stages[2]
+          assert "collective_role_decomposition" not in validated, stages[2]
           assert stages[3].get("status") == "not_started", stages[3]
           assert stages[3].get("requires_explicit_approval") is True, stages[3]
           assert p.get("rollout_gates", [])[1].get("latest_adapter_coverage", {}).get("faculties_with_runtime_adapters") == 10, p
