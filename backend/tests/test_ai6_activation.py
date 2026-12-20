@@ -91,7 +91,7 @@ class AI6ActivationTests(unittest.TestCase):
         body = AI6AssessmentIn(
             task="Проверь задачу",
             collective_review=AI6CollectiveReviewIn(perspectives=["risk"]),
-            calculations={"expression": "2+2"},
+            calculations={"expressions": [{"expression": "2+2"}]},
             genesis_plan={},
         )
         self.assertEqual(_assessment_adapter_ids(body), [
