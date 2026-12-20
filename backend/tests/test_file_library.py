@@ -56,6 +56,48 @@ class FileLibraryTests(unittest.TestCase):
         ).fetchone()
         self.assertIsNone(row)
 
+    def test_concurrent_uploads_cannot_exceed_session_quota(self):
+        import os
+        import tempfile
+        from concurrent.futures import ThreadPoolExecutor
+
+        with tempfile.TemporaryDirectory() as directory:
+            database_path = os.path.join(directory, "files.sqlite3")
+
+            def independent_connection():
+                connection = sqlite3.connect(database_path, timeout=10)
+                connection.row_factory = sqlite3.Row
+                return connection
+
+            with patch.object(file_library, "connect", side_effect=independent_connection):
+                file_library.init_file_library_db()
+                with patch.object(file_library, "MAX_SESSION_BYTES", 10):
+                    def upload(index):
+                        try:
+                            return file_library.save_file_record(
+                                {"type": "user", "user_id": "quota-owner"},
+                                "quota-session",
+                                f"file-{index}.txt",
+                                b"1234567",
+                            )
+                        except HTTPException as exc:
+                            return exc.status_code
+
+                    with ThreadPoolExecutor(max_workers=2) as executor:
+                        results = list(executor.map(upload, (1, 2)))
+
+                successful = [item for item in results if isinstance(item, dict)]
+                self.assertEqual(len(successful), 1)
+                self.assertEqual(results.count(413), 1)
+                with independent_connection() as db:
+                    row = db.execute(
+                        "SELECT COUNT(*) AS count, SUM(file_size) AS total "
+                        "FROM file_library WHERE owner_id=? AND session_id=?",
+                        ("quota-owner", "quota-session"),
+                    ).fetchone()
+                self.assertEqual(row["count"], 1)
+                self.assertEqual(row["total"], 7)
+
     def test_rejects_path_traversal(self):
         with self.assertRaises(Exception):
             file_library.save_file_record({"user_id": "user-1"}, "session-1", "../secret.txt", b"x")
