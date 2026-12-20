@@ -9,6 +9,36 @@ import re
 MAX_TASK_CHARS = 8000
 MAX_SELECTED_CORES = 8
 
+# English stems supplement the Russian registry keywords. These remain
+# deterministic routing hints, not semantic classification or confidence.
+ENGLISH_ROUTING_KEYWORDS = {
+    "foundational_intelligence": ["reason", "reasoning", "logic", "analyz"],
+    "memory_knowledge": ["memory", "remember", "knowledge", "context"],
+    "metacognition": ["self-review", "reflection", "quality", "inspect"],
+    "learning": ["learn", "improv", "feedback", "develop"],
+    "planning": ["plan", "step", "priority", "deadline", "schedule"],
+    "causal_reasoning": ["cause", "effect", "why", "impact", "correlation"],
+    "world_model": ["world model", "environment", "event", "object", "relation"],
+    "research": ["research", "study", "source", "verify", "investigate"],
+    "software_engineering": ["code", "software", "debug", "bug", "program", "test"],
+    "safe_self_improvement": ["self-improv", "refactor", "candidate", "rollback"],
+    "task_execution": ["execute", "execution", "perform", "autonomous", "action"],
+    "tool_intelligence": ["tool", "integration", "api", "service", "connect"],
+    "web_research": ["internet", "browser", "website", "web page", "web search"],
+    "multimodality": ["image", "picture", "voice", "audio", "video", "document"],
+    "communication": ["communication", "dialogue", "answer", "language", "explain"],
+    "user_adaptation": ["preference", "style", "adaptation", "personaliz", "user"],
+    "safety": ["safety", "risk", "threat", "secret", "permission"],
+    "governance": ["control", "approval", "policy", "audit", "rule"],
+    "mathematics": ["math", "formula", "equation", "calculat", "statistics"],
+    "creativity": ["creative", "idea", "design", "scenario", "invent"],
+    "science_engineering": ["science", "experiment", "engineering", "hypothesis", "laboratory"],
+    "strategy": ["strategy", "economic", "budget", "market", "forecast"],
+    "multi_agent": ["agent", "team", "council", "roles", "multi-agent"],
+    "reliable_autonomy": ["reliable", "retry", "recovery", "failure", "idempotent"],
+    "frontier_architecture": ["frontier", "architecture", "synthesis", "unified core", "superintelligence"],
+}
+
 CORES = [
     {"id": 1, "key": "foundational_intelligence", "name": "Фундаментальный интеллект", "status": "partial", "modules": ["cognitive_core", "cognitive_engine"], "keywords": ["интеллект", "рассуждение", "логика", "задача", "анализ"]},
     {"id": 2, "key": "memory_knowledge", "name": "Память и знания", "status": "integrated", "modules": ["hypermemory", "companion_memory", "knowledge_auditor"], "keywords": ["память", "запомни", "воспомин", "знани", "контекст"]},
@@ -78,7 +108,9 @@ def coordinate_task(task: str) -> dict:
     normalized = " ".join(task.casefold().replace("ё", "е").split())
     ranked = []
     for core in CORES:
-        hits = sorted({term for term in core["keywords"]
+        english_terms = ENGLISH_ROUTING_KEYWORDS.get(core["key"], [])
+        candidate_terms = [*core["keywords"], *english_terms]
+        hits = sorted({term for term in candidate_terms
                        if term.casefold().replace("ё", "е") in normalized})
         if hits:
             # Longer phrases carry more information than short generic stems.

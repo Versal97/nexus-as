@@ -307,6 +307,24 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertIn("POST", route.methods)
         self.assertIn("auth", str(route.dependencies[0].dependency))
 
+    def test_ten_faculties_cover_all_25_registered_domains(self):
+        from backend.app.cognitive_architecture import CORES
+
+        registered = {item["key"] for item in CORES}
+        covered = {domain for faculty in FACULTIES for domain in faculty["domains"]}
+        self.assertEqual(covered, registered)
+        science = next(item for item in FACULTIES if item["id"] == "science")
+        self.assertIn("software_engineering", science["domains"])
+        self.assertIn("engineering_workbench", science["modules"])
+        self.assertIn("project_workspaces", science["modules"])
+
+    def test_english_software_engineering_task_routes_to_science_faculty(self):
+        result = build_ai6_plan("Debug the software and test the code.")
+        science = next(item for item in result["active_faculties"] if item["id"] == "science")
+        self.assertIn("software_engineering", science["matched_domains"])
+        self.assertFalse(result["execution"]["tools_executed"])
+        self.assertEqual(result["execution"]["provider_calls"], 0)
+
     def test_plan_routes_relevant_faculties_and_keeps_mandatory_review(self):
         result = build_ai6_plan("Исследуй память и разработай стратегию безопасного улучшения кода.")
         active_ids = {item["id"] for item in result["active_faculties"]}
