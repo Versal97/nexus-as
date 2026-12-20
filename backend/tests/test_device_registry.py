@@ -68,6 +68,39 @@ class DeviceRegistryTests(unittest.TestCase):
             self._claim(pairing["pairing_code"])
         self.assertEqual(error.exception.status_code, 410)
 
+    def test_concurrent_device_approvals_issue_only_one_credential(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        pairing = registry.create_pairing(registry.PairingCreateIn(), self.owner)
+        claimed = self._claim(pairing["pairing_code"])
+        barrier = Barrier(2)
+
+        def approve():
+            barrier.wait()
+            try:
+                return registry.approve_device(
+                    claimed["device_id"],
+                    registry.DeviceApprovalIn(granted_capabilities=["status"]),
+                    self.owner,
+                )
+            except HTTPException as exc:
+                return exc.status_code
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(lambda _: approve(), range(2)))
+
+        successful = [item for item in results if isinstance(item, dict)]
+        self.assertEqual(len(successful), 1)
+        self.assertEqual(results.count(409), 1)
+        with self.connect_test() as db:
+            row = db.execute(
+                "SELECT status, token_hash FROM versal_devices WHERE id = ?",
+                (claimed["device_id"],),
+            ).fetchone()
+        self.assertEqual(row["status"], "active")
+        self.assertEqual(row["token_hash"], registry._digest(successful[0]["device_token"]))
+
     def test_device_isolation_and_revocation(self):
         pairing = registry.create_pairing(registry.PairingCreateIn(), self.owner)
         claimed = self._claim(pairing["pairing_code"])
