@@ -37,7 +37,7 @@ class CognitiveCoreTests(unittest.TestCase):
     def test_chat_guidance_includes_task_aware_ai6_routing_and_safety_lenses(self):
         guidance = cognitive_core.build_cognitive_guidance("Проверь задачу")
         self.assertIn("VERSAL AI 6 TASK ROUTING", guidance)
-        self.assertIn("metacognition (safety, governance)", guidance)
+        self.assertIn("metacognition (governance, safety)", guidance)
         self.assertIn("не выполнение модулей", guidance)
         self.assertIn("не утверждай, что маршрутизация сама по себе выполнила проверку", guidance)
 
