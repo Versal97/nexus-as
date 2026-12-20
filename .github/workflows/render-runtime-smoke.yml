@@ -830,7 +830,7 @@ jobs:
           printf '%s' "$self_awareness_status" | python -c '
           import json, sys
           payload = json.load(sys.stdin)
-          assert payload.get("version") == "1.3.0", payload
+          assert payload.get("version") == "1.4.0", payload
           assert payload.get("proves_subjective_consciousness") is False, payload
           assert payload.get("automatic_self_modification") is False, payload
           print("PASS: live self-awareness status exposes the functional audit with honest capability limits.")
@@ -843,7 +843,7 @@ jobs:
           printf '%s' "$self_awareness_live" | python -c '
           import json, sys
           payload = json.load(sys.stdin)
-          assert payload.get("version") == "1.3.0", payload
+          assert payload.get("version") == "1.4.0", payload
           assert payload.get("audit_type") == "functional_invariant_audit_not_consciousness_measurement", payload
           assert payload.get("checks_total") == 8, payload
           assert payload.get("owner_scope") == "authenticated_owner", payload
