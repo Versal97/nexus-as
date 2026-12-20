@@ -63,21 +63,15 @@ def build_chat_quality_review(report: dict) -> dict:
 
 
 def meta_observer_chat_note(report: dict) -> str:
-    """Return the shared AI6 quality summary as a concise note in normal chat."""
-    quality = build_chat_quality_review(report)
-    priority = str(report.get("review_priority", "normal"))
-    if quality.get("human_review_required"):
-        level = "критический" if priority == "critical" else "высокий"
-        note = (
-            f"Контроль качества VERSAL: {level} уровень риска — требуется проверка человеком. "
-            "Проверка основана на структурных и языковых сигналах; фактическая точность и источники не проверялись."
-        )
-    else:
-        note = (
-            "Контроль качества VERSAL: ограниченная эвристическая проверка завершена. "
-            "Слабые языковые сигналы отмечаются как информационные, а не как доказанные ошибки. "
-            "Факты и источники не проверялись; вероятность истинности не рассчитывалась."
-        )
+    """Return a concise user-facing note only when risk requires escalation."""
+    priority = report.get("review_priority", "normal")
+    if priority not in {"high", "critical"}:
+        return ""
+    level = "критический" if priority == "critical" else "высокий"
+    note = (
+        f"Meta-Observer VERSAL: {level} уровень риска — требуется проверка человеком. "
+        "Модуль оценил только структуру и языковые сигналы; фактическая точность и источники не проверялись."
+    )
     if report.get("input_truncated"):
         note += " Для аудита использована только часть ответа."
     return note
@@ -128,11 +122,15 @@ def audit_answers(body: MetaObserverAuditIn):
         for item in body.answers
     ]
     report = observe_outputs(results, body.stakes)
+    quality_report = dict(report)
+    quality_report["review_stakes"] = body.stakes
+    quality_review = build_chat_quality_review(quality_report)
     return {
         "engine": "VERSAL META-OBSERVER",
         "version": "1.2.0",
         "task": body.task,
         "audit": report,
+        "quality_review": quality_review,
         "execution": {
             "provider_calls": 0,
             "answer_retention": False,
