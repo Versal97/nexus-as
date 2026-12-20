@@ -188,7 +188,7 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertTrue(collective["integration_gate"]["runtime_invocation_verified"])
         self.assertEqual(
             collective["integration_gate"]["promotion_requirements"],
-            ["isolated_contract_tests", "quality_and_safety_evaluation"],
+            ["typed_adapter_contract", "isolated_contract_tests", "quality_and_safety_evaluation"],
         )
 
     def test_memory_adapter_uses_explicit_session_scope_and_disables_access_writes(self):
