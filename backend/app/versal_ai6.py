@@ -15,7 +15,7 @@ from .cognitive_architecture import CORES, architecture_status, coordinate_task
 from .formal_logic import LogicCheckIn, check_entailment
 from .reasoning_lab import CalculateIn, calculate
 from .plan_dependencies import normalize_plan_steps
-from .omni_intelligence import observe_outputs
+from .omni_intelligence import observe_outputs, compare_outputs
 from .scientific_lab import (
     ScenarioIn,
     SimulationIn,
@@ -966,15 +966,22 @@ def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
             })
 
     if body.meta_reviews is not None:
-        result = observe_outputs(
-            [item.model_dump() for item in body.meta_reviews],
-            body.review_stakes,
-        )
+        review_items = [item.model_dump() for item in body.meta_reviews]
+        result = observe_outputs(review_items, body.review_stakes)
+        comparison = compare_outputs(review_items, body.review_stakes)
         checks.append({
             "adapter_id": "meta_output_audit",
-            "module": "omni_intelligence.observe_outputs",
+            "module": "omni_intelligence.observe_outputs+compare_outputs",
             "status": "completed",
-            "result": result,
+            "result": {
+                **result,
+                "cross_output_comparison": comparison,
+                "comparison_limitations": [
+                    "Лексическое сходство измеряет пересечение слов, а не семантическое согласие.",
+                    "Совпадение или расхождение ответов не подтверждает истинность.",
+                    "Сравнение не является независимой экспертной проверкой.",
+                ],
+            },
         })
 
     if body.scientific_model is not None:
