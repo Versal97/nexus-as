@@ -120,6 +120,7 @@ _FACULTY_ADAPTERS = {
     "evolution": ["genesis_evolution_plan"],
     "memory": ["session_memory_retrieval", "session_context_retrieval"],
     "creativity": ["creative_exploration_batch"],
+    "collective": ["collective_role_decomposition"],
     "autonomy": ["execution_eligibility_review"],
     "universal": ["offline_document_text_extraction"],
 }

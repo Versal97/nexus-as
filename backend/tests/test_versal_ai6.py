@@ -139,24 +139,24 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(result["rollout"], "staged")
         self.assertEqual(result["existing_domain_count"], 25)
         coverage = result["canonical_adapter_coverage"]
-        self.assertEqual(coverage["faculties_with_runtime_adapters"], 9)
+        self.assertEqual(coverage["faculties_with_runtime_adapters"], 10)
         self.assertEqual(coverage["faculties_total"], 10)
-        self.assertEqual(coverage["adapter_count"], 11)
-        self.assertFalse(coverage["all_faculties_covered"])
+        self.assertEqual(coverage["adapter_count"], 12)
+        self.assertTrue(coverage["all_faculties_covered"])
         self.assertEqual(coverage["adapter_ids"], sorted(_ for faculty in result["faculties"] for _ in faculty["integration_gate"]["adapter_ids"]))
         self.assertIn("explicit typed AI6 assessment payload", coverage["basis"])
         rollout = result["canonical_rollout"]
         self.assertEqual([stage["stage"] for stage in rollout["stages"]], [0, 1, 2, 3])
         self.assertEqual(rollout["stages"][1]["status"], "in_progress")
         self.assertEqual(rollout["stages"][1]["implemented_adapter_ids"], coverage["adapter_ids"])
-        self.assertEqual(rollout["stages"][2]["status"], "completed")
-        self.assertTrue(rollout["stages"][2]["all_implemented_adapters_validated"])
-        self.assertEqual(rollout["stages"][2]["validated_adapter_ids"], coverage["adapter_ids"])
+        self.assertEqual(rollout["stages"][2]["status"], "in_progress")
+        self.assertFalse(rollout["stages"][2]["all_implemented_adapters_validated"])
+        self.assertNotEqual(rollout["stages"][2]["validated_adapter_ids"], coverage["adapter_ids"])
         self.assertEqual(rollout["stages"][3]["status"], "not_started")
         self.assertTrue(rollout["stages"][3]["requires_explicit_approval"])
         gates = result["rollout_gates"]
         self.assertEqual([gate["stage"] for gate in gates], [0, 1, 2, 3])
-        self.assertEqual([gate["status"] for gate in gates], ["active", "in_progress", "completed", "not_started"])
+        self.assertEqual([gate["status"] for gate in gates], ["active", "in_progress", "in_progress", "not_started"])
         self.assertEqual(gates[1]["faculties_with_runtime_adapters"], coverage["faculties_with_runtime_adapters"])
         self.assertEqual(gates[1]["adapter_count_current"], coverage["adapter_count"])
         self.assertEqual(gates[1]["current_adapter_coverage"], coverage)
@@ -167,9 +167,9 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
             self.assertEqual(gate["adapter_ids"], gate["adapter_ids_current"])
             self.assertFalse(gate["automatic_chat_execution"])
             if faculty["id"] == "collective":
-                self.assertEqual(gate["stage"], "inventory_only")
-                self.assertFalse(gate["runtime_invocation_verified"])
-                self.assertEqual(gate["adapter_ids"], [])
+                self.assertEqual(gate["stage"], "typed_adapter_implemented")
+                self.assertTrue(gate["runtime_invocation_verified"])
+                self.assertEqual(gate["adapter_ids"], ["collective_role_decomposition"])
             else:
                 self.assertEqual(gate["stage"], "typed_adapter_implemented")
                 self.assertTrue(gate["runtime_invocation_verified"])
@@ -184,11 +184,11 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertFalse(result["execution"]["automatic_self_modification"])
         collective = next(item for item in result["faculties"] if item["id"] == "collective")
         self.assertIn("не являются независимыми экспертами", collective["purpose"])
-        self.assertEqual(collective["integration_gate"]["stage"], "inventory_only")
-        self.assertFalse(collective["integration_gate"]["runtime_invocation_verified"])
+        self.assertEqual(collective["integration_gate"]["stage"], "typed_adapter_implemented")
+        self.assertTrue(collective["integration_gate"]["runtime_invocation_verified"])
         self.assertEqual(
             collective["integration_gate"]["promotion_requirements"],
-            ["typed_adapter_contract", "isolated_contract_tests", "quality_and_safety_evaluation"],
+            ["isolated_contract_tests", "quality_and_safety_evaluation"],
         )
 
     def test_memory_adapter_uses_explicit_session_scope_and_disables_access_writes(self):
