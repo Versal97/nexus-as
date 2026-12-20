@@ -18,6 +18,7 @@ from .versal_ai6 import (
     AI6PlanIn,
     ai6_status,
     build_ai6_assessment,
+    build_ai6_coordinated_assessment,
     build_ai6_context_retrieval,
     build_ai6_memory_retrieval,
     build_ai6_plan,
@@ -360,6 +361,15 @@ def assess_ai6_reasoning(body: AI6AssessmentIn):
     """Run typed, deterministic reasoning adapters; never invokes providers or external tools."""
     try:
         return build_ai6_assessment(body)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/ai6/coordinate", dependencies=[Depends(auth)])
+def coordinate_ai6_reasoning(body: AI6AssessmentIn):
+    """Run default safe cognitive routing without changing the legacy assess contract."""
+    try:
+        return build_ai6_coordinated_assessment(body)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
