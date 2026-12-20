@@ -59,6 +59,20 @@ def _owner_id(principal: dict) -> str:
     return str(principal["user_id"])
 
 
+def _decode_capabilities(value: object) -> list[str]:
+    """Decode persisted capability JSON fail-closed.
+
+    Corrupt, non-list, or unknown values never grant a capability.
+    """
+    try:
+        decoded = json.loads(value) if isinstance(value, str) else None
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(decoded, list):
+        return []
+    return sorted({item for item in decoded if isinstance(item, str) and item in SUPPORTED_CAPABILITIES})
+
+
 def _digest(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
@@ -172,8 +186,8 @@ def list_devices(principal: dict) -> dict:
     items = []
     for row in rows:
         item = dict(row)
-        item["requested_capabilities"] = json.loads(item["requested_capabilities"])
-        item["granted_capabilities"] = json.loads(item["granted_capabilities"])
+        item["requested_capabilities"] = _decode_capabilities(item["requested_capabilities"])
+        item["granted_capabilities"] = _decode_capabilities(item["granted_capabilities"])
         items.append(item)
     return {"items": items}
 
@@ -195,7 +209,7 @@ def approve_device(device_id: str, body: DeviceApprovalIn, principal: dict) -> d
             raise HTTPException(404, "Устройство не найдено")
         if row["status"] != "pending":
             raise HTTPException(409, "Подтвердить можно только ожидающее устройство")
-        requested = set(json.loads(row["requested_capabilities"]))
+        requested = set(_decode_capabilities(row["requested_capabilities"]))
         granted = sorted(set(body.granted_capabilities))
         if not set(granted).issubset(requested):
             raise HTTPException(422, "Нельзя выдать разрешение, которое устройство не запрашивало")
@@ -256,7 +270,7 @@ def authenticate_device_token(token: str) -> dict:
         "owner_id": row["owner_id"],
         "label": row["label"],
         "platform": row["platform"],
-        "capabilities": json.loads(row["granted_capabilities"]),
+        "capabilities": _decode_capabilities(row["granted_capabilities"]),
         "token_expires_at": row["token_expires_at"],
     }
 
