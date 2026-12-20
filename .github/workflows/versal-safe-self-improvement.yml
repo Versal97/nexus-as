@@ -48,9 +48,9 @@ jobs:
           experiment = result.get("experiment", {})
           print(
               "VERSAL safe self-improvement: "
-              f"status={result.get('status')}, "
-              f"regression={experiment.get('passed')}/{experiment.get('total')}, "
-              f"proposals={result.get('evolution', {}).get('created_count', 0)}, "
+              "status={}, ".format(result.get("status"))
+              "regression={}/{}".format(experiment.get("passed"), experiment.get("total"))
+              "proposals={}".format((result.get("evolution") or {}).get("created_count", 0))
               "provider_calls=0"
           )
           '
@@ -78,7 +78,7 @@ jobs:
           assert p.get("production_changed") is False, p
           print(
               "VERSAL open-ended capability frontier: "
-              f"cycle={p.get('cycle_number')}, tasks={p.get('frontier_size')}, "
+              "cycle={}, tasks={}".format(p.get("cycle_number"), p.get("frontier_size")) + ", "
               "provider_calls=0, production_mutation=false"
           )
           '
