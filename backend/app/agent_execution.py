@@ -22,12 +22,23 @@ class ExecutePlanIn(BaseModel):
     session_id: str = Field(min_length=1, max_length=128)
 
 
-def select_executable_steps(steps: list[dict]) -> tuple[list[dict], list[dict]]:
-    """Partition steps and fail closed when a prerequisite cannot be executed."""
+def select_executable_steps(steps: object) -> tuple[list[dict], list[dict]]:
+    """Partition steps and fail closed when persisted plan structure is invalid."""
     ready, blocked = [], []
+    if not isinstance(steps, list):
+        return ready, [{
+            "step_number": None,
+            "status": "blocked",
+            "reason": "Список шагов плана повреждён или имеет неверный формат.",
+        }]
     outcomes = {}
-    for step in steps[:12]:
+    for index, step in enumerate(steps[:12]):
         if not isinstance(step, dict):
+            blocked.append({
+                "step_number": index + 1,
+                "status": "blocked",
+                "reason": "Шаг плана повреждён: ожидался объект шага.",
+            })
             continue
         number = step.get("number")
         dependencies = step.get("depends_on", [])

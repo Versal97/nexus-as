@@ -21,6 +21,26 @@ class AgentExecutionLoopTests(unittest.TestCase):
         self.assertTrue(all(item["status"] == "blocked" for item in blocked))
 
 
+    def test_invalid_plan_container_fails_closed_instead_of_crashing(self):
+        for malformed in (None, 7, "steps", {"number": 1}):
+            with self.subTest(malformed=malformed):
+                ready, blocked = select_executable_steps(malformed)
+                self.assertEqual(ready, [])
+                self.assertEqual(len(blocked), 1)
+                self.assertEqual(blocked[0]["status"], "blocked")
+
+    def test_malformed_step_is_reported_as_blocked_not_silently_ignored(self):
+        ready, blocked = select_executable_steps([
+            {"number": 1, "capability": "research"},
+            None,
+        ])
+        self.assertEqual([step["number"] for step in ready], [1])
+        self.assertEqual(blocked, [{
+            "step_number": 2,
+            "status": "blocked",
+            "reason": "Шаг плана повреждён: ожидался объект шага.",
+        }])
+
     def test_dependent_step_is_blocked_when_prerequisite_is_unsupported(self):
         ready, blocked = select_executable_steps([
             {"number": 1, "capability": "images"},

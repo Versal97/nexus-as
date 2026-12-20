@@ -1,6 +1,6 @@
 """VERSAL HyperMemory v1: explainable, session-scoped memory retrieval."""
 from __future__ import annotations
-import json, re, uuid
+import json, math, re, uuid
 from datetime import datetime, timezone
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -41,9 +41,34 @@ def _tokens(value):
     return {w.casefold() for w in _WORDS.findall(value or "") if w.casefold() not in _STOP}
 
 def _decode(row):
+    """Decode persisted memory defensively; database rows are not trusted input."""
     item = dict(row)
-    try: item["tags"] = json.loads(item.pop("tags_json"))
-    except (TypeError, ValueError): item["tags"] = []; item.pop("tags_json", None)
+    raw_tags = item.pop("tags_json", None)
+    try:
+        tags = json.loads(raw_tags) if isinstance(raw_tags, str) else []
+    except (TypeError, ValueError):
+        tags = []
+    if not isinstance(tags, list):
+        tags = []
+    item["tags"] = [tag.strip().casefold()[:40] for tag in tags if isinstance(tag, str) and tag.strip()][:12]
+
+    content = item.get("content")
+    item["content"] = content[:4000] if isinstance(content, str) else ""
+    try:
+        importance = int(item.get("importance", 1))
+    except (TypeError, ValueError, OverflowError):
+        importance = 1
+    item["importance"] = max(1, min(5, importance))
+    try:
+        confidence = float(item.get("confidence", 0.0))
+        if not math.isfinite(confidence):
+            confidence = 0.0
+    except (TypeError, ValueError, OverflowError):
+        confidence = 0.0
+    item["confidence"] = max(0.0, min(1.0, confidence))
+    for key in ("id", "memory_type", "source", "created_at"):
+        value = item.get(key)
+        item[key] = str(value)[:128] if value is not None else ""
     return item
 
 def store_memory(body: HyperMemoryIn):
@@ -91,7 +116,10 @@ def retrieve_memories_across_sessions(session_ids: list[str], query: str, limit:
     selected_sessions = list(dict.fromkeys(value for value in session_ids if isinstance(value, str) and value.strip()))
     combined, seen = [], set()
     for session_id in selected_sessions:
-        result = retrieve_memories(HyperMemorySearchIn(session_id=session_id, query=query, limit=limit, max_chars=max_chars))
+        result = retrieve_memories(
+            HyperMemorySearchIn(session_id=session_id, query=query, limit=limit, max_chars=max_chars),
+            record_access=False,
+        )
         for item in result["items"]:
             if item["id"] not in seen:
                 seen.add(item["id"])
@@ -106,6 +134,14 @@ def retrieve_memories_across_sessions(session_ids: list[str], query: str, limit:
             continue
         output.append(item)
         used += cost
+    if output:
+        accessed_at = datetime.now(timezone.utc).isoformat()
+        with connect() as db:
+            db.executemany(
+                "UPDATE hypermemory_records SET access_count=access_count+1,last_accessed_at=? "
+                "WHERE id=? AND status='active'",
+                [(accessed_at, item["id"]) for item in output],
+            )
     return {"items": output, "count": len(output), "query": query,
             "method": "merged_lexical_tags_importance_confidence_recency",
             "scope": "explicit_authorized_sessions", "model_trained": False,

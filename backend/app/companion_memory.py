@@ -42,7 +42,7 @@ def retrieve_session_memories(db, session_id: str, query: str, *, limit: int = 6
             tags = []
         if not isinstance(tags, list):
             tags = []
-        tags = [tag[:160] for tag in tags[:64] if isinstance(tag, str)]
+        tags = [tag[:160] for tag in tags if isinstance(tag, str) and tag.strip()][:64]
         content_tokens = {word for word in _WORDS.findall(content.casefold()) if len(word) >= 3}
         tag_tokens = {word for tag in tags
                       for word in _WORDS.findall(tag.casefold()) if len(word) >= 3}

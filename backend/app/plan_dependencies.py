@@ -55,15 +55,29 @@ def _normalize_calculation(value: object) -> dict:
 def normalize_plan_steps(raw_steps: object, capabilities: set[str], limit: int = 12) -> list[dict]:
     if not isinstance(raw_steps, list):
         raise ValueError("Поле steps должно быть массивом.")
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise ValueError("Лимит шагов должен быть положительным целым числом.")
+    if len(raw_steps) > limit:
+        raise ValueError(f"Количество шагов превышает безопасный предел ({limit}).")
 
     nodes = []
     raw_to_compact = {}
-    for raw_index, item in enumerate(raw_steps[:limit], start=1):
+    for raw_index, item in enumerate(raw_steps, start=1):
         if not isinstance(item, dict):
-            continue
-        description = str(item.get("description", "")).strip()[:500]
+            raise ValueError(f"Шаг {raw_index} должен быть объектом.")
+        raw_description = item.get("description", "")
+        if not isinstance(raw_description, str):
+            raise ValueError(f"Описание шага {raw_index} должно быть строкой.")
+        if len(raw_description) > 500:
+            raise ValueError(f"Описание шага {raw_index} превышает предел в 500 символов.")
+        description = raw_description.strip()
         if not description:
-            continue
+            raise ValueError(f"Описание шага {raw_index} не может быть пустым: отсутствующий шаг нельзя использовать в зависимостях.")
+        raw_deliverable = item.get("deliverable", "")
+        if not isinstance(raw_deliverable, str):
+            raise ValueError(f"Результат шага {raw_index} должен быть строкой.")
+        if len(raw_deliverable) > 300:
+            raise ValueError(f"Результат шага {raw_index} превышает предел в 300 символов.")
         compact_number = len(nodes) + 1
         raw_to_compact[raw_index] = compact_number
         requested_capability = item.get("capability")
@@ -83,7 +97,7 @@ def normalize_plan_steps(raw_steps: object, capabilities: set[str], limit: int =
         nodes.append({
             "number": compact_number,
             "description": description,
-            "deliverable": str(item.get("deliverable", "")).strip()[:300],
+            "deliverable": raw_deliverable.strip(),
             "capability": capability,
             "requires_confirmation": requires_confirmation,
             "calculation": calculation,

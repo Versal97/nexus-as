@@ -54,12 +54,43 @@ class PlanDependencyTests(unittest.TestCase):
                 {"description": "Step two", "depends_on": [True]},
             ], CAPABILITIES)
 
-    def test_dependencies_on_skipped_empty_steps_are_rejected(self):
-        with self.assertRaisesRegex(ValueError, "отсутствующий"):
+    def test_empty_step_is_rejected_explicitly(self):
+        with self.assertRaisesRegex(ValueError, "не может быть пустым"):
             normalize_plan_steps([
                 {"description": ""},
                 {"description": "Step two", "depends_on": [1]},
             ], CAPABILITIES)
+
+    def test_non_object_step_is_rejected_instead_of_silently_dropped(self):
+        with self.assertRaisesRegex(ValueError, "должен быть объектом"):
+            normalize_plan_steps([
+                {"description": "First"},
+                ["malformed step"],
+            ], CAPABILITIES)
+
+    def test_blank_or_non_string_description_is_rejected(self):
+        for step in ({"description": "   "}, {"description": 123}):
+            with self.subTest(step=step):
+                with self.assertRaises(ValueError):
+                    normalize_plan_steps([step], CAPABILITIES)
+
+    def test_plan_over_limit_is_rejected_instead_of_truncated(self):
+        steps = [{"description": f"Step {index}"} for index in range(3)]
+        with self.assertRaisesRegex(ValueError, "превышает безопасный предел"):
+            normalize_plan_steps(steps, CAPABILITIES, limit=2)
+
+    def test_oversized_description_is_rejected_instead_of_truncated(self):
+        with self.assertRaisesRegex(ValueError, "превышает предел в 500"):
+            normalize_plan_steps([{"description": "x" * 501}], CAPABILITIES)
+
+    def test_invalid_or_oversized_deliverable_is_rejected(self):
+        for deliverable in ({"unexpected": "object"}, "x" * 301):
+            with self.subTest(deliverable_type=type(deliverable).__name__):
+                with self.assertRaises(ValueError):
+                    normalize_plan_steps(
+                        [{"description": "Valid step", "deliverable": deliverable}],
+                        CAPABILITIES,
+                    )
 
     def test_untrusted_non_string_capability_falls_back_safely(self):
         steps = normalize_plan_steps([
