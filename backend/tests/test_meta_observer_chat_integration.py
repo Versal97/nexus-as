@@ -17,9 +17,7 @@ class MetaObserverChatIntegrationTests(unittest.TestCase):
         self.assertEqual(report["mode"], "deterministic_heuristics")
         self.assertTrue(report["chat_integration"])
         self.assertEqual(report["review_priority"], "medium")
-        note = meta_observer_chat_note(report)
-        self.assertIn("ограниченная эвристическая проверка", note)
-        self.assertIn("вероятность истинности не рассчитывалась", note)
+        self.assertEqual(meta_observer_chat_note(report), "")
 
     def test_high_and_critical_risk_require_human_review(self):
         answer = " ".join(["Проверяемый ответ"] * 30)
@@ -69,10 +67,13 @@ class MetaObserverChatIntegrationTests(unittest.TestCase):
         self.assertIn("audit_chat_answer(body.message, answer, body.stakes)", main)
         self.assertIn('"meta_observer_note": observer_note', main)
         observer = (ROOT / "backend" / "app" / "meta_observer.py").read_text(encoding="utf-8")
-        self.assertIn("quality = build_chat_quality_review(report)", observer)
+        self.assertIn("quality_review = build_chat_quality_review(quality_report)", observer)
         self.assertIn('id="chatStakesSelect"', html)
         self.assertIn('stakes:chatStakesSelect?.value||"normal"', app)
         self.assertIn("data.meta_observer_note", app)
+        self.assertIn("async function runChatQualityReview", app)
+        self.assertIn("/v1/meta-observer/audit", app)
+        self.assertIn("await runChatQualityReview", app)
 
 
 if __name__ == "__main__":
