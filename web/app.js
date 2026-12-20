@@ -1641,7 +1641,7 @@ async function runChatQualityReview({message,answer,waiting,server,token,stakes,
   const note=reviewRequired
    ?'Контроль качества VERSAL: требуется проверка человеком. Проверка фактов и источников не выполнялась.'
    :'Контроль качества VERSAL: ограниченная эвристическая проверка завершена. Слабые сигналы являются информационными, не доказательством ошибок. Факты и источники не проверялись; вероятность истинности не рассчитывалась.';
-  waiting.textContent+=(waiting.textContent?'\\n\\n':'')+note;
+  waiting.textContent+=(waiting.textContent?'\n\n':'')+note;
   waiting.style.whiteSpace='pre-wrap';
  }catch(error){
   if(error.name==='AbortError')throw error;
