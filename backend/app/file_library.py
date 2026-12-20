@@ -49,6 +49,47 @@ def _safe_name(name: str) -> str:
     return value
 
 
+def _validate_chat_upload_record(filename: str, content: bytes, source: str) -> None:
+    """Validate chat attachments before persisting them in the user's library.
+
+    The chat route records uploads before handing them to the model. Keep invalid
+    PDFs, malformed office files, and broken ZIP members out of persistent storage
+    even when that route rejects the request immediately afterward.
+    """
+    if source not in {"chat_upload", "zip_member"}:
+        return
+
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if extension == "pdf":
+        if not content.startswith(b"%PDF-"):
+            raise HTTPException(400, "Файл не похож на корректный PDF: " + filename)
+        return
+
+    if source == "chat_upload" and extension == "zip":
+        try:
+            members = extract_zip_members(content)
+            attachable = False
+            for member_name, member_extension, member_data in members:
+                if member_extension == "pdf":
+                    if not member_data.startswith(b"%PDF-"):
+                        raise ValueError("Файл " + member_name + " не является корректным PDF.")
+                    attachable = True
+                    continue
+                extracted = extract_stored_document_text(member_name, member_data)
+                if extracted["text"].strip():
+                    attachable = True
+            if not attachable:
+                raise ValueError("В ZIP нет документов с доступным для анализа содержимым.")
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise HTTPException(400, "Не удалось проверить ZIP «" + filename + "»: " + str(exc)) from exc
+        return
+
+    try:
+        extract_stored_document_text(filename, content)
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
 def init_file_library_db():
     with connect() as db:
         db.execute(
@@ -69,6 +110,7 @@ def save_file_record(principal: dict, session_id: str, filename: str, content: b
     filename = _safe_name(filename)
     if not content or len(content) > MAX_FILE_BYTES:
         raise HTTPException(413, "Файл пуст или превышает лимит 40 МБ.")
+    _validate_chat_upload_record(filename, content, source)
     owner_id = _owner(principal)
     digest = hashlib.sha256(content).hexdigest()
     file_id = str(uuid.uuid4())
