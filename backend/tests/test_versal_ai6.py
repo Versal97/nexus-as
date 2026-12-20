@@ -156,7 +156,7 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertTrue(rollout["stages"][3]["requires_explicit_approval"])
         gates = result["rollout_gates"]
         self.assertEqual([gate["stage"] for gate in gates], [0, 1, 2, 3])
-        self.assertEqual([gate["status"] for gate in gates], ["active", "in_progress", "in_progress", "not_started"])
+        self.assertEqual([gate["status"] for gate in gates], ["active", "in_progress", "completed", "not_started"])
         self.assertEqual(gates[1]["faculties_with_runtime_adapters"], coverage["faculties_with_runtime_adapters"])
         self.assertEqual(gates[1]["adapter_count_current"], coverage["adapter_count"])
         self.assertEqual(gates[1]["current_adapter_coverage"], coverage)
