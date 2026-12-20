@@ -63,15 +63,21 @@ def build_chat_quality_review(report: dict) -> dict:
 
 
 def meta_observer_chat_note(report: dict) -> str:
-    """Return a concise user-facing note only when risk requires escalation."""
-    priority = report.get("review_priority", "normal")
-    if priority not in {"high", "critical"}:
-        return ""
-    level = "критический" if priority == "critical" else "высокий"
-    note = (
-        f"Meta-Observer VERSAL: {level} уровень риска — требуется проверка человеком. "
-        "Модуль оценил только структуру и языковые сигналы; фактическая точность и источники не проверялись."
-    )
+    """Return the shared AI6 quality summary as a concise note in normal chat."""
+    quality = build_chat_quality_review(report)
+    priority = str(report.get("review_priority", "normal"))
+    if quality.get("human_review_required"):
+        level = "критический" if priority == "critical" else "высокий"
+        note = (
+            f"Контроль качества VERSAL: {level} уровень риска — требуется проверка человеком. "
+            "Проверка основана на структурных и языковых сигналах; факты и источники не подтверждались."
+        )
+    else:
+        note = (
+            "Контроль качества VERSAL: ограниченная эвристическая проверка завершена. "
+            "Слабые языковые сигналы отмечаются как информационные, а не как доказанные ошибки. "
+            "Факты и источники не проверялись; вероятность истинности не рассчитывалась."
+        )
     if report.get("input_truncated"):
         note += " Для аудита использована только часть ответа."
     return note
