@@ -388,6 +388,91 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(logic["verdict"], "not_entailed")
         self.assertEqual(logic["counterexample"], {"A": True, "B": False})
 
+    def test_quality_synthesis_flags_non_entailed_logic_without_confidence_score(self):
+        from backend.app.formal_logic import LogicCheckIn
+
+        result = build_ai6_assessment(AI6AssessmentIn(
+            task="Проверь, следует ли вывод из посылки.",
+            logic=LogicCheckIn(premises=["A"], conclusion="B"),
+        ))
+        quality = result["quality_review"]
+        self.assertEqual(quality["quality_status"], "review_required")
+        self.assertTrue(quality["human_review_required"])
+        self.assertIn("not_entailed", quality["logical_verdicts"])
+        self.assertIn("logical_conclusion_not_entailed", quality["warning_codes"])
+        self.assertEqual(quality["confidence"]["status"], "not_computed")
+        self.assertFalse(quality["factual_verification"]["claims_independently_verified"])
+        self.assertEqual(quality["execution"]["provider_calls"], 0)
+
+    def test_quality_synthesis_surfaces_epistemic_temporal_conflicts(self):
+        from backend.app.versal_ai6 import AI6EpistemicAuditIn
+
+        result = build_ai6_assessment(AI6AssessmentIn(
+            task="Проверь конфликтующие записи.",
+            epistemic_audit=AI6EpistemicAuditIn(
+                observations=[{"evidence": "observed"}],
+                facts=[
+                    {
+                        "fact_key": "service_status",
+                        "fact_value": "active",
+                        "status": "active",
+                        "valid_from": "2026-01-01T00:00:00Z",
+                        "evidence": "observed",
+                    },
+                    {
+                        "fact_key": "service_status",
+                        "fact_value": "inactive",
+                        "status": "confirmed",
+                        "valid_from": "2026-01-02T00:00:00Z",
+                        "evidence": "source_supported",
+                    },
+                ],
+            ),
+        ))
+        quality = result["quality_review"]
+        self.assertEqual(quality["quality_status"], "review_required")
+        self.assertIn("epistemic_temporal_conflict", quality["warning_codes"])
+        self.assertEqual(len(quality["epistemic"]["temporal_conflicts"]), 1)
+        self.assertEqual(
+            quality["epistemic"]["evidence_label_counts"]["observations"]["observed"],
+            1,
+        )
+        self.assertFalse(quality["factual_verification"]["performed"])
+
+    def test_quality_synthesis_reports_clean_adapter_run_as_limited_not_verified(self):
+        from backend.app.formal_logic import LogicCheckIn
+
+        result = build_ai6_assessment(AI6AssessmentIn(
+            task="Проверь корректный вывод.",
+            logic=LogicCheckIn(
+                premises=["A", "implies(A, B)"],
+                conclusion="B",
+            ),
+        ))
+        quality = result["quality_review"]
+        self.assertEqual(quality["quality_status"], "limited")
+        self.assertFalse(quality["human_review_required"])
+        self.assertEqual(quality["adapter_counts"]["completed"], 1)
+        self.assertEqual(quality["logical_verdicts"], ["entailed"])
+        self.assertEqual(quality["confidence"]["status"], "not_computed")
+        self.assertFalse(quality["factual_verification"]["claims_independently_verified"])
+        self.assertTrue(quality["synthesis"]["performed"])
+        self.assertFalse(quality["synthesis"]["natural_language_claim_generation"])
+
+    def test_quality_synthesis_surfaces_rejected_adapter(self):
+        result = build_ai6_assessment(AI6AssessmentIn(
+            task="Проверь циклический план.",
+            dependency_steps=[
+                {"description": "Шаг A", "depends_on": [2]},
+                {"description": "Шаг B", "depends_on": [1]},
+            ],
+        ))
+        quality = result["quality_review"]
+        self.assertEqual(quality["adapter_counts"]["rejected"], 1)
+        self.assertEqual(quality["quality_status"], "review_required")
+        self.assertIn("adapter_rejected", quality["warning_codes"])
+        self.assertTrue(quality["human_review_required"])
+
     def test_typed_reasoning_adapter_requires_at_least_one_check(self):
         body = AI6AssessmentIn(task="Проверь аргумент.")
         with self.assertRaisesRegex(ValueError, "at_least_one_reasoning_check_required"):

@@ -645,6 +645,216 @@ class AI6AssessmentIn(AI6PlanIn):
     genesis_plan: AI6GenesisOptionsIn | None = None
 
 
+def build_ai6_quality_summary(checks: list[dict], stakes: str = "normal") -> dict:
+    """Aggregate explicit adapter outcomes without inventing factual confidence.
+
+    This is deterministic result bookkeeping: it surfaces declared failures,
+    formal-logic verdicts, and epistemic-audit warnings. It does not reinterpret
+    arbitrary prose, verify external sources, or infer truth from agreement.
+    """
+    checks = list(checks or [])
+    completed = 0
+    rejected = 0
+    other = 0
+    findings = []
+    outcomes = []
+    module_counts = {}
+    evidence_counts = {
+        "observations": {},
+        "relations": {},
+        "temporal_facts": {},
+    }
+    temporal_conflicts = []
+    epistemic_diagnostics = {
+        "orphan_relations": 0,
+        "self_relations": 0,
+        "declared_cycle_count": 0,
+    }
+    logic_verdicts = []
+    meta_priorities = []
+    scenario_rejections = 0
+    warning_codes = set()
+
+    for check in checks:
+        if not isinstance(check, dict):
+            warning_codes.add("invalid_check_record")
+            continue
+        status = str(check.get("status", "unknown"))
+        module = str(check.get("module", "unknown"))
+        adapter_id = str(check.get("adapter_id", "unknown"))
+        module_counts[module] = module_counts.get(module, 0) + 1
+        if status == "completed":
+            completed += 1
+        elif status == "rejected":
+            rejected += 1
+            warning_codes.add("adapter_rejected")
+            findings.append({"code": "adapter_rejected", "module": module})
+        else:
+            other += 1
+            warning_codes.add("adapter_not_completed")
+            findings.append({"code": "adapter_not_completed", "module": module, "status": status})
+
+        result = check.get("result")
+        result = result if isinstance(result, dict) else {}
+        outcome = {
+            "adapter_id": adapter_id,
+            "module": module,
+            "status": status,
+        }
+
+        if module == "formal_logic.check_entailment" and result:
+            verdict = str(result.get("verdict", "unknown"))
+            logic_verdicts.append(verdict)
+            outcome["logical_verdict"] = verdict
+            if verdict == "not_entailed":
+                warning_codes.add("logical_conclusion_not_entailed")
+                findings.append({"code": "logical_conclusion_not_entailed", "module": module})
+            elif verdict == "inconsistent_premises":
+                warning_codes.add("logical_premises_inconsistent")
+                findings.append({"code": "logical_premises_inconsistent", "module": module})
+
+        if module == "epistemic_audit.build_epistemic_summary" and result:
+            for category in evidence_counts:
+                distribution = result.get("evidence_distribution", {}).get(category, {})
+                if isinstance(distribution, dict):
+                    for label, count in distribution.items():
+                        evidence_counts[category][str(label)] = (
+                            evidence_counts[category].get(str(label), 0) + int(count or 0)
+                        )
+            temporal_conflicts.extend(
+                item for item in result.get("temporal_conflicts", [])
+                if isinstance(item, dict)
+            )
+            structural = result.get("structural_diagnostics", {})
+            if isinstance(structural, dict):
+                for key in epistemic_diagnostics:
+                    epistemic_diagnostics[key] += int(structural.get(key, 0) or 0)
+            if temporal_conflicts:
+                warning_codes.add("epistemic_temporal_conflict")
+                findings.append({
+                    "code": "epistemic_temporal_conflict",
+                    "count": len(temporal_conflicts),
+                })
+            for key, code in (
+                ("orphan_relations", "epistemic_orphan_relations"),
+                ("self_relations", "epistemic_self_relations"),
+                ("declared_cycle_count", "epistemic_declared_cycles"),
+            ):
+                if epistemic_diagnostics[key]:
+                    warning_codes.add(code)
+                    findings.append({"code": code, "count": epistemic_diagnostics[key]})
+            outcome["epistemic_record_counts"] = result.get("record_counts", {})
+
+        if module == "omni_intelligence.observe_outputs" and result:
+            priority = str(result.get("review_priority", "unknown"))
+            meta_priorities.append(priority)
+            outcome["review_priority"] = priority
+            for flag in result.get("flags", []):
+                warning_codes.add("meta_observer:" + str(flag))
+
+        if module == "scientific_lab._evaluate_outputs" and result:
+            rejected_scenarios = sum(
+                1 for scenario in result.get("scenarios", [])
+                if isinstance(scenario, dict) and scenario.get("status") == "rejected"
+            )
+            scenario_rejections += rejected_scenarios
+            if rejected_scenarios:
+                warning_codes.add("scientific_scenario_rejected")
+                findings.append({
+                    "code": "scientific_scenario_rejected",
+                    "count": rejected_scenarios,
+                })
+            outcome["scenario_count"] = len(result.get("scenarios", []))
+            outcome["rejected_scenario_count"] = rejected_scenarios
+
+        if module == "plan_dependencies.normalize_plan_steps" and result:
+            outcome["validated_step_count"] = int(result.get("step_count", 0) or 0)
+
+        if adapter_id == "collective_role_decomposition":
+            outcome["interpretation"] = "perspective_routing_only_not_independent_agent_execution"
+
+        outcomes.append(outcome)
+
+    duplicate_modules = sorted(
+        module for module, count in module_counts.items()
+        if module != "unknown" and count > 1
+    )
+    if duplicate_modules:
+        warning_codes.add("duplicate_adapter_module_results")
+        findings.append({
+            "code": "duplicate_adapter_module_results",
+            "modules": duplicate_modules,
+        })
+
+    if not checks:
+        warning_codes.add("no_adapter_results")
+    if completed == 0:
+        warning_codes.add("no_completed_adapter_results")
+
+    needs_review = bool(warning_codes) or stakes in {"high", "critical"}
+    quality_status = "review_required" if needs_review else "limited"
+    recommendations = []
+    if rejected or other:
+        recommendations.append("Исправить или повторить отклонённые адаптеры после проверки входных данных.")
+    if logic_verdicts and any(value != "entailed" for value in logic_verdicts):
+        recommendations.append("Пересмотреть логические посылки и контрпример; не считать вывод доказанным.")
+    if temporal_conflicts or any(epistemic_diagnostics.values()):
+        recommendations.append("Разобрать конфликты и структурные предупреждения эпистемического аудита вручную.")
+    if stakes in {"high", "critical"}:
+        recommendations.append("Обязательна проверка человеком до принятия решения или внешнего действия.")
+    if not recommendations:
+        recommendations.append("Результаты ограниченных проверок можно использовать как вход для дальнейшей проверки, но не как доказательство истинности фактов.")
+
+    return {
+        "engine": "VERSAL AI 6 DETERMINISTIC QUALITY SYNTHESIS",
+        "version": "1.0.0",
+        "mode": "structured_adapter_outcome_aggregation",
+        "quality_status": quality_status,
+        "human_review_required": needs_review,
+        "review_stakes": stakes,
+        "adapter_counts": {
+            "total": len(checks),
+            "completed": completed,
+            "rejected": rejected,
+            "other": other,
+        },
+        "outcomes": outcomes,
+        "findings": findings,
+        "warning_codes": sorted(warning_codes),
+        "logical_verdicts": logic_verdicts,
+        "epistemic": {
+            "evidence_label_counts": evidence_counts,
+            "temporal_conflicts": temporal_conflicts[:50],
+            "structural_diagnostics": epistemic_diagnostics,
+        },
+        "scientific_scenario_rejections": scenario_rejections,
+        "meta_review_priorities": meta_priorities,
+        "confidence": {
+            "status": "not_computed",
+            "is_probability": False,
+            "reason": "Нет калиброванной модели достоверности; совпадение адаптеров и эвристические сигналы не доказывают истинность.",
+        },
+        "factual_verification": {
+            "performed": False,
+            "external_sources_checked": False,
+            "claims_independently_verified": False,
+        },
+        "synthesis": {
+            "performed": True,
+            "type": "deterministic_structured_summary",
+            "natural_language_claim_generation": False,
+            "recommendations": recommendations,
+        },
+        "execution": {
+            "provider_calls": 0,
+            "memory_write": False,
+            "code_execution": False,
+            "external_actions": False,
+            "production_changes": False,
+        },
+    }
+
+
 def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
     """Invoke existing bounded math/logic engines through typed, side-effect-free adapters."""
     if body.collective_review is None and body.document_extract is None and body.autonomy_review is None and body.creativity is None and body.calculations is None and body.logic is None and body.dependency_steps is None and body.meta_reviews is None and body.scientific_model is None and body.epistemic_audit is None and body.genesis_plan is None:
@@ -819,6 +1029,7 @@ def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
         "version": "6.0.0",
         "task_plan": build_ai6_plan(body.task),
         "checks": checks,
+        "quality_review": build_ai6_quality_summary(checks, body.review_stakes),
         "execution": {
             "typed_adapters_invoked": len(checks),
             "provider_calls": 0,
