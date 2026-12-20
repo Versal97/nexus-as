@@ -8,7 +8,7 @@ const FILES=['./','./index.html','./style.css?v=61','./style.css?v=62','./style.
   './autonomous-research.js?v=2','./consciousness.css?v=3','./consciousness.js?v=7','./device-compatibility.js?v=4','./device-compatibility.css?v=1','./device-discovery-shortcut.js?v=1','./scientific-lab.css?v=1','./versal-modules.css?v=2','./versal-modules.js?v=7','./versal-universe-v70.css?v=17','./versal-universe-v70.js?v=15','./versal-avatar-3d-v90.js?v=43','./manifest.webmanifest?v=42','./icon.svg?v=42','./assets/versal-purple-girl.manifest.json'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE).then(async cache=>{
-    const appAsset='./app.js?v=166';
+    const appAsset='./app.js?v=168';
     await cache.addAll(FILES.filter(file=>file!==appAsset));
     await cache.add(new Request(appAsset,{cache:'reload'}));
   }));
