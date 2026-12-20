@@ -113,6 +113,7 @@ def build_cognitive_guidance(message: str, has_image: bool = False, web_search: 
         + ". Не делай выводов о сигналах из недоступных каналов."
         + "\n\n"
         + build_ai6_routing_guidance(message)
+    )
 
 
 def build_status() -> dict:
