@@ -116,6 +116,7 @@ def activation_status(principal: dict) -> dict:
 
 def set_adapter_activation(principal: dict, adapter_id: str, enabled: bool,
                            confirmation: str, reason: str = "") -> dict:
+    init_ai6_activation_db()
     owner_id = _owner_id(principal)
     allowed = set(validated_adapter_ids())
     if adapter_id not in allowed:
@@ -150,6 +151,7 @@ def set_adapter_activation(principal: dict, adapter_id: str, enabled: bool,
 
 def require_enabled_adapters(principal: dict, adapter_ids: list[str],
                              operation: str = "run") -> None:
+    init_ai6_activation_db()
     owner_id = _owner_id(principal)
     requested = sorted(set(adapter_ids))
     allowed = set(validated_adapter_ids())
