@@ -25,6 +25,7 @@ from .versal_ai6 import (
 )
 from .ai6_activation import (
     activation_audit,
+    enable_all_validated_adapters,
     activation_status,
     require_enabled_adapters,
     set_adapter_activation,
@@ -382,6 +383,11 @@ class AI6ActivationChangeIn(BaseModel):
     reason: str = Field(default="", max_length=300)
 
 
+
+class AI6BatchActivationIn(BaseModel):
+    confirmation: str = Field(min_length=1, max_length=80)
+    reason: str = Field(default="Owner-approved activation of all validated AI6 adapters", max_length=300)
+
 def _assessment_adapter_ids(body: AI6AssessmentIn) -> list[str]:
     requested = []
     if body.collective_review is not None:
@@ -416,6 +422,12 @@ def get_ai6_activation_status(principal: dict = Depends(auth)):
 def get_ai6_activation_audit(limit: int = 50, principal: dict = Depends(auth)):
     return activation_audit(principal, limit)
 
+
+
+@router.post("/ai6/activation/enable-all")
+def enable_all_ai6_adapters(body: AI6BatchActivationIn, principal: dict = Depends(auth)):
+    """Atomically enable all 12 validated adapters for the authenticated owner."""
+    return enable_all_validated_adapters(principal, body.confirmation, body.reason)
 
 @router.post("/ai6/activation/enable")
 def enable_ai6_adapter(body: AI6ActivationChangeIn, principal: dict = Depends(auth)):
