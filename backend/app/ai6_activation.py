@@ -72,6 +72,7 @@ def _audit(db, owner_id: str, adapter_id: str, action: str,
 
 
 def activation_status(principal: dict) -> dict:
+    init_ai6_activation_db()
     owner_id = _owner_id(principal)
     with connect() as db:
         rows = db.execute(
@@ -182,6 +183,7 @@ def require_enabled_adapters(principal: dict, adapter_ids: list[str],
 
 
 def activation_audit(principal: dict, limit: int = 50) -> dict:
+    init_ai6_activation_db()
     owner_id = _owner_id(principal)
     bounded_limit = max(1, min(int(limit), 100))
     with connect() as db:
