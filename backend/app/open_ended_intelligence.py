@@ -6,6 +6,7 @@ count, while each individual run is deliberately bounded. No model weights, sour
 code, memory, or production behavior are changed by this module.
 """
 import json
+import math
 import re
 import uuid
 from datetime import datetime, timezone
@@ -945,6 +946,8 @@ def build_candidate_evaluation(body: CandidateEvaluationIn) -> dict:
             raise HTTPException(status_code=400, detail=f"Duplicate task_id in {name}")
         if any(not item.evidence.strip() for item in items):
             raise HTTPException(status_code=400, detail=f"Evidence is required for every item in {name}")
+        if any(not math.isfinite(item.score) or not 0.0 <= item.score <= 1.0 for item in items):
+            raise HTTPException(status_code=400, detail=f"Scores in {name} must be finite numbers between 0 and 1")
 
     baseline_ids = {item.task_id for item in body.baseline}
     candidate_ids = {item.task_id for item in body.candidate}
