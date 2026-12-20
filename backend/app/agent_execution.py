@@ -31,8 +31,39 @@ def select_executable_steps(steps: object) -> tuple[list[dict], list[dict]]:
             "status": "blocked",
             "reason": "Список шагов плана повреждён или имеет неверный формат.",
         }]
+    if len(steps) > 12:
+        return ready, [{
+            "step_number": None,
+            "status": "blocked",
+            "reason": "План содержит больше 12 шагов и не может быть безопасно выполнен.",
+        }]
+    if not steps:
+        return ready, [{
+            "step_number": None,
+            "status": "blocked",
+            "reason": "Сохранённый план не содержит шагов.",
+        }]
+
+    seen_numbers = set()
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        number = step.get("number")
+        if (
+            isinstance(number, bool)
+            or not isinstance(number, int)
+            or not 1 <= number <= 12
+            or number in seen_numbers
+        ):
+            return ready, [{
+                "step_number": None,
+                "status": "blocked",
+                "reason": "Нумерация шагов плана повреждена: номера должны быть уникальными целыми числами от 1 до 12.",
+            }]
+        seen_numbers.add(number)
+
     outcomes = {}
-    for index, step in enumerate(steps[:12]):
+    for index, step in enumerate(steps):
         if not isinstance(step, dict):
             blocked.append({
                 "step_number": index + 1,
