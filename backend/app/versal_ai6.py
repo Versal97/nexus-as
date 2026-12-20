@@ -647,6 +647,9 @@ class AI6AssessmentIn(AI6PlanIn):
 
 def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
     """Invoke existing bounded math/logic engines through typed, side-effect-free adapters."""
+    if body.collective_review is None and body.document_extract is None and body.autonomy_review is None and body.creativity is None and body.calculations is None and body.logic is None and body.dependency_steps is None and body.meta_reviews is None and body.scientific_model is None and body.epistemic_audit is None and body.genesis_plan is None:
+        raise ValueError("at_least_one_reasoning_check_required")
+
     checks = []
     if body.collective_review is not None:
         checks.append({
@@ -811,19 +814,6 @@ def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
             "result": result,
         })
 
-    # Every assessment gets a deterministic, provider-free routing pass.
-    # Explicit perspectives are honored above; otherwise use the safe defaults.
-    # This decomposes the task into review lenses but does not invoke agents.
-    if body.collective_review is None:
-        checks.append({
-            "adapter_id": "collective_role_decomposition",
-            "module": "cognitive_architecture.coordinate_task",
-            "status": "completed",
-            "result": build_ai6_collective_review(
-                body.task, AI6CollectiveReviewIn()
-            ),
-        })
-
     return {
         "engine": "VERSAL AI 6 REASONING ASSESSMENT",
         "version": "6.0.0",
@@ -839,3 +829,27 @@ def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
         },
         "notice": "Проверки выполняются существующими ограниченными математическим и логическим модулями; формальная проверка не подтверждает истинность исходных фактов.",
     }
+
+
+
+def build_ai6_coordinated_assessment(body: AI6AssessmentIn) -> dict:
+    """Run the existing assessment adapters plus a default routing pass.
+
+    This is an opt-in API path; the legacy /assess contract remains unchanged.
+    The default collective adapter only decomposes perspectives and never calls
+    agents, providers, tools, memory writes, or production actions.
+    """
+    coordinated_body = body
+    if body.collective_review is None:
+        coordinated_body = body.model_copy(
+            update={"collective_review": AI6CollectiveReviewIn()}
+        )
+    result = build_ai6_assessment(coordinated_body)
+    result["coordination"] = {
+        "mode": "default_provider_free_role_decomposition",
+        "automatic_default_routing": body.collective_review is None,
+        "synthesis_performed": False,
+        "provider_calls": 0,
+        "external_actions": False,
+    }
+    return result
