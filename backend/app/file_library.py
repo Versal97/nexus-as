@@ -74,6 +74,8 @@ def save_file_record(principal: dict, session_id: str, filename: str, content: b
     file_id = str(uuid.uuid4())
     created_at = datetime.now(timezone.utc).isoformat()
     with connect() as db:
+        # Serialize deduplication and quota accounting before reading current usage.
+        db.execute("BEGIN IMMEDIATE")
         existing = db.execute(
             "SELECT id FROM file_library WHERE owner_id=? AND session_id=? AND sha256=? AND filename=?",
             (owner_id, session_id, digest, filename),
