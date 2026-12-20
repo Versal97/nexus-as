@@ -1,6 +1,6 @@
 """VERSAL HyperMemory v1: explainable, session-scoped memory retrieval."""
 from __future__ import annotations
-import json, re, uuid
+import json, math, re, uuid
 from datetime import datetime, timezone
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -41,9 +41,34 @@ def _tokens(value):
     return {w.casefold() for w in _WORDS.findall(value or "") if w.casefold() not in _STOP}
 
 def _decode(row):
+    """Decode persisted memory defensively; database rows are not trusted input."""
     item = dict(row)
-    try: item["tags"] = json.loads(item.pop("tags_json"))
-    except (TypeError, ValueError): item["tags"] = []; item.pop("tags_json", None)
+    raw_tags = item.pop("tags_json", None)
+    try:
+        tags = json.loads(raw_tags) if isinstance(raw_tags, str) else []
+    except (TypeError, ValueError):
+        tags = []
+    if not isinstance(tags, list):
+        tags = []
+    item["tags"] = [tag.strip().casefold()[:40] for tag in tags if isinstance(tag, str) and tag.strip()][:12]
+
+    content = item.get("content")
+    item["content"] = content[:4000] if isinstance(content, str) else ""
+    try:
+        importance = int(item.get("importance", 1))
+    except (TypeError, ValueError, OverflowError):
+        importance = 1
+    item["importance"] = max(1, min(5, importance))
+    try:
+        confidence = float(item.get("confidence", 0.0))
+        if not math.isfinite(confidence):
+            confidence = 0.0
+    except (TypeError, ValueError, OverflowError):
+        confidence = 0.0
+    item["confidence"] = max(0.0, min(1.0, confidence))
+    for key in ("id", "memory_type", "source", "created_at"):
+        value = item.get(key)
+        item[key] = str(value)[:128] if value is not None else ""
     return item
 
 def store_memory(body: HyperMemoryIn):
