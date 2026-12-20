@@ -6,6 +6,7 @@ from fastapi import HTTPException
 
 from backend.app.ai6_activation import (
     activation_audit,
+    enable_all_validated_adapters,
     activation_status,
     init_ai6_activation_db,
     require_enabled_adapters,
@@ -35,6 +36,25 @@ class AI6ActivationTests(unittest.TestCase):
         self.assertEqual(status["enabled_adapter_ids"], [])
         self.assertFalse(status["automatic_chat_routing"])
         self.assertEqual(len(validated_adapter_ids()), 12)
+
+    def test_batch_enable_requires_exact_confirmation_and_enables_all_12_atomically(self):
+        principal = {"type": "user", "user_id": "owner-batch"}
+        with self.assertRaises(HTTPException) as error:
+            enable_all_validated_adapters(principal, "yes")
+        self.assertEqual(error.exception.status_code, 422)
+
+        result = enable_all_validated_adapters(
+            principal, "ENABLE ALL 12 AI6 ADAPTERS", "Approved batch activation"
+        )
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["enabled_count"], 12)
+        self.assertEqual(result["validated_adapter_count"], 12)
+        status = activation_status(principal)
+        self.assertEqual(status["enabled_count"], 12)
+        self.assertEqual(len(status["enabled_adapter_ids"]), 12)
+        audit = activation_audit(principal, limit=20)
+        self.assertEqual(sum(item["action"] == "enabled" for item in audit["items"]), 12)
+        self.assertEqual(activation_status({"type": "user", "user_id": "other"})["enabled_count"], 0)
 
     def test_exact_owner_confirmation_is_required_to_enable_and_disable(self):
         principal = {"type": "user", "user_id": "owner-a"}
@@ -126,6 +146,7 @@ class AI6ActivationTests(unittest.TestCase):
         self.assertIn("/v1/cognition/ai6/activation/status", paths)
         self.assertIn("/v1/cognition/ai6/activation/audit", paths)
         self.assertIn("/v1/cognition/ai6/activation/enable", paths)
+        self.assertIn("/v1/cognition/ai6/activation/enable-all", paths)
         self.assertIn("/v1/cognition/ai6/activation/disable", paths)
         self.assertIn("/v1/cognition/ai6/run", paths)
         self.assertIn("/v1/cognition/ai6/run/memory", paths)

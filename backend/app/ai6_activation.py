@@ -149,6 +149,47 @@ def set_adapter_activation(principal: dict, adapter_id: str, enabled: bool,
     }
 
 
+
+def enable_all_validated_adapters(principal: dict, confirmation: str,
+                                  reason: str = "") -> dict:
+    """Atomically enable the complete validated AI6 adapter set for one owner."""
+    init_ai6_activation_db()
+    owner_id = _owner_id(principal)
+    adapter_ids = validated_adapter_ids()
+    if len(adapter_ids) != 12:
+        raise HTTPException(409, {
+            "error": "validated_adapter_set_mismatch",
+            "expected_count": 12,
+            "actual_count": len(adapter_ids),
+        })
+    if confirmation != "ENABLE ALL 12 AI6 ADAPTERS":
+        raise HTTPException(422, "Точное пакетное подтверждение не совпадает.")
+    with connect() as db:
+        for adapter_id in adapter_ids:
+            db.execute(
+                "INSERT INTO ai6_adapter_activation "
+                "(owner_id, adapter_id, enabled, activated_at, updated_at) "
+                "VALUES (?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) "
+                "ON CONFLICT(owner_id, adapter_id) DO UPDATE SET "
+                "enabled=1, activated_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP",
+                (owner_id, adapter_id),
+            )
+            _audit(db, owner_id, adapter_id, "enabled", _actor_type(principal), reason)
+    status = activation_status(principal)
+    if status["enabled_count"] != 12 or set(status["enabled_adapter_ids"]) != set(adapter_ids):
+        raise HTTPException(500, "Проверка пакетной активации не прошла.")
+    return {
+        "updated": True,
+        "enabled_count": status["enabled_count"],
+        "validated_adapter_count": status["validated_adapter_count"],
+        "enabled_adapter_ids": status["enabled_adapter_ids"],
+        "audit_records_created": 12,
+        "automatic_chat_routing": False,
+        "provider_calls": 0,
+        "production_changes": False,
+        "verified": True,
+    }
+
 def require_enabled_adapters(principal: dict, adapter_ids: list[str],
                              operation: str = "run") -> None:
     init_ai6_activation_db()
