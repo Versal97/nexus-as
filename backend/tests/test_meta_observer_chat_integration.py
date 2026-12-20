@@ -51,7 +51,7 @@ class MetaObserverChatIntegrationTests(unittest.TestCase):
         self.assertEqual(quality["quality_status"], "review_required")
         self.assertTrue(quality["human_review_required"])
         self.assertIn("meta_observer_high_priority", quality["warning_codes"])
-        self.assertIn("human_review_required_by_risk_level", quality["warning_codes"][0] + " " + " ".join(quality["warning_codes"]))
+        self.assertIn("meta_observer:human_review_required_by_risk_level", quality["warning_codes"])
         self.assertEqual(quality["execution"]["provider_calls"], 0)
 
     def test_chat_audit_bounds_input_without_retaining_a_copy(self):
