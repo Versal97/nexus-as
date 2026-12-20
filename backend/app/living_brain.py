@@ -48,7 +48,87 @@ def init_brain_db():
             "CREATE INDEX IF NOT EXISTS agent_step_runs_task "
             "ON agent_step_runs(task_id, step_number, created_at)"
         )
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS agent_step_execution_claims (
+                task_id TEXT NOT NULL,
+                session_id TEXT NOT NULL,
+                step_number INTEGER NOT NULL,
+                claim_token TEXT NOT NULL,
+                claimed_at INTEGER NOT NULL,
+                lease_expires_at INTEGER NOT NULL,
+                PRIMARY KEY (task_id, step_number)
+            )
+        """)
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS agent_step_execution_claims_lease "
+            "ON agent_step_execution_claims(lease_expires_at)"
+        )
 
+
+
+
+def claim_step_execution(
+    task_id: str,
+    session_id: str,
+    step_number: int,
+    *,
+    now: int | None = None,
+    lease_seconds: int = 1800,
+    connect_factory=None,
+) -> str | None:
+    """Atomically claim one task step; return a fencing token or None if busy."""
+    import time
+
+    current = int(time.time()) if now is None else int(now)
+    lease = max(60, min(int(lease_seconds), 7200))
+    token = uuid.uuid4().hex
+    connector = connect_factory or connect
+    with connector() as db:
+        db.execute("BEGIN IMMEDIATE")
+        task = db.execute(
+            "SELECT status, EXISTS(SELECT 1 FROM agent_step_runs "
+            "WHERE task_id = ? AND session_id = ? AND step_number = ? "
+            "AND status = 'completed') AS has_completed "
+            "FROM agent_tasks WHERE id = ? AND session_id = ?",
+            (task_id, session_id, step_number, task_id, session_id),
+        ).fetchone()
+        if task is None:
+            raise HTTPException(404, "Задача не найдена в этой сессии.")
+        if task["status"] != "planned":
+            raise HTTPException(409, "Эта задача уже закрыта.")
+        if "has_completed" in task.keys() and task["has_completed"]:
+            raise HTTPException(409, "Этот шаг уже успешно выполнен.")
+        existing = db.execute(
+            "SELECT claim_token, lease_expires_at FROM agent_step_execution_claims "
+            "WHERE task_id = ? AND step_number = ?",
+            (task_id, step_number),
+        ).fetchone()
+        if existing and "lease_expires_at" in existing.keys() and int(existing["lease_expires_at"]) > current:
+            return None
+        db.execute(
+            "INSERT INTO agent_step_execution_claims "
+            "(task_id, session_id, step_number, claim_token, claimed_at, lease_expires_at) "
+            "VALUES (?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(task_id, step_number) DO UPDATE SET "
+            "session_id = excluded.session_id, claim_token = excluded.claim_token, "
+            "claimed_at = excluded.claimed_at, lease_expires_at = excluded.lease_expires_at",
+            (task_id, session_id, step_number, token, current, current + lease),
+        )
+    return token
+
+
+def release_step_execution_claim(
+    task_id: str, session_id: str, step_number: int, claim_token: str,
+    connect_factory=None,
+) -> None:
+    """Release only the exact claim generation; stale workers cannot release a newer claim."""
+    connector = connect_factory or connect
+    with connector() as db:
+        db.execute(
+            "DELETE FROM agent_step_execution_claims "
+            "WHERE task_id = ? AND session_id = ? AND step_number = ? AND claim_token = ?",
+            (task_id, session_id, step_number, claim_token),
+        )
 
 def save_planned_task(session_id: str, task: str, plan: dict) -> str:
     task_id = str(uuid.uuid4())
