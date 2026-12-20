@@ -71,6 +71,39 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         self.assertFalse(second["code_executed"])
         self.assertFalse(second["production_changed"])
 
+    def test_concurrent_cycle_creation_allocates_unique_sequential_numbers(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        count = 8
+        barrier = Barrier(count)
+
+        def create(index):
+            barrier.wait()
+            return engine.create_open_ended_cycle(
+                engine.OpenEndedCycleIn(
+                    session_id="parallel-cycle-owner",
+                    objective=f"Параллельная цель {index}",
+                )
+            )
+
+        with ThreadPoolExecutor(max_workers=count) as executor:
+            cycles = list(executor.map(create, range(count)))
+
+        numbers = sorted(item["cycle_number"] for item in cycles)
+        self.assertEqual(numbers, list(range(1, count + 1)))
+        with self.connect() as db:
+            persisted = db.execute(
+                "SELECT COUNT(*), COUNT(DISTINCT cycle_number), "
+                "MIN(cycle_number), MAX(cycle_number) "
+                "FROM open_ended_intelligence_cycles WHERE session_id = ?",
+                ("parallel-cycle-owner",),
+            ).fetchone()
+        self.assertEqual(persisted[0], count)
+        self.assertEqual(persisted[1], count)
+        self.assertEqual(persisted[2], 1)
+        self.assertEqual(persisted[3], count)
+
     def test_progress_report_tracks_measured_improvement_and_session_isolation(self):
         scores = [0.2, 0.35, 0.7, 0.85]
         for score in scores:
@@ -303,6 +336,103 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
                 }])
             )
         self.assertEqual(error.exception.status_code, 404)
+
+    def test_concurrent_result_submissions_do_not_lose_other_tasks(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        cycle = engine.create_open_ended_cycle(
+            engine.OpenEndedCycleIn(session_id="parallel-results-owner")
+        )
+        task_ids = [item["task_id"] for item in cycle["frontier"][:2]]
+        barrier = Barrier(2)
+
+        def record(task_id, score):
+            barrier.wait()
+            return engine.record_open_ended_results(
+                cycle["cycle_id"],
+                engine.OpenEndedResultsIn(
+                    session_id="parallel-results-owner",
+                    results=[{
+                        "task_id": task_id,
+                        "passed": True,
+                        "score": score,
+                        "evidence": "Параллельное регрессионное доказательство",
+                    }],
+                ),
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [
+                executor.submit(record, task_ids[0], 0.8),
+                executor.submit(record, task_ids[1], 0.9),
+            ]
+            [future.result() for future in futures]
+
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT results_json FROM open_ended_intelligence_cycles "
+                "WHERE id = ? AND session_id = ?",
+                (cycle["cycle_id"], "parallel-results-owner"),
+            ).fetchone()
+        saved = {item["task_id"] for item in __import__("json").loads(row["results_json"])}
+        self.assertEqual(saved, set(task_ids))
+
+    def test_concurrent_hypothesis_decisions_are_immutable(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        hypothesis_id = "concurrent-hypothesis"
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO open_ended_hypothesis_history "
+                "(id, session_id, dimension, pattern, hypothesis_json, decision, created_at) "
+                "VALUES (?, ?, ?, ?, ?, 'pending', ?)",
+                (
+                    hypothesis_id,
+                    "decision-owner",
+                    "reasoning",
+                    "test-pattern",
+                    "{}",
+                    "2026-12-20T00:00:00+00:00",
+                ),
+            )
+
+        barrier = Barrier(2)
+
+        def decide(decision, evidence):
+            barrier.wait()
+            try:
+                return engine.decide_open_ended_hypothesis(
+                    hypothesis_id,
+                    engine.HypothesisDecisionIn(
+                        session_id="decision-owner",
+                        decision=decision,
+                        evidence=evidence,
+                    ),
+                )["decision"]
+            except HTTPException as exc:
+                return exc.status_code
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(
+                lambda item: decide(*item),
+                [
+                    ("inconclusive", "Недостаточно данных для вывода."),
+                    ("rejected", "Проверка опровергла гипотезу."),
+                ],
+            ))
+
+        self.assertEqual(sum(item in {"inconclusive", "rejected"} for item in results), 1)
+        self.assertEqual(results.count(409), 1)
+        with self.connect() as db:
+            saved = db.execute(
+                "SELECT decision, decision_evidence FROM open_ended_hypothesis_history "
+                "WHERE id = ?",
+                (hypothesis_id,),
+            ).fetchone()
+        self.assertIn(saved["decision"], {"inconclusive", "rejected"})
+        self.assertTrue(saved["decision_evidence"])
 
     def test_unknown_or_duplicate_task_results_are_rejected(self):
         cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="test"))
@@ -551,6 +681,16 @@ class OpenEndedIntelligenceTests(unittest.TestCase):
         )
         self.assertEqual(decision["decision"], "supported")
         self.assertFalse(decision["model_trained"])
+        with self.assertRaises(HTTPException) as closed:
+            engine.evaluate_open_ended_candidate(engine.CandidateEvaluationIn(
+                session_id="linked-hypothesis", dimension="reasoning",
+                hypothesis_id=hypothesis["hypothesis_id"],
+                baseline=items("dev2", [0.4, 0.4, 0.4, 0.4]),
+                candidate=items("dev2", [0.6, 0.6, 0.6, 0.6]),
+                holdout_baseline=items("hold2", [0.4, 0.4, 0.4, 0.4]),
+                holdout_candidate=items("hold2", [0.6, 0.6, 0.6, 0.6]),
+            ))
+        self.assertEqual(closed.exception.status_code, 409)
 
     def test_hypothesis_candidate_link_rejects_cross_session_and_wrong_dimension(self):
         cycle = engine.create_open_ended_cycle(engine.OpenEndedCycleIn(session_id="link-owner"))
