@@ -24,6 +24,9 @@ class CrossPlatformLayoutTests(unittest.TestCase):
         self.assertIn("env(safe-area-inset-bottom)", app)
         self.assertIn("touch-action:manipulation", app)
         self.assertIn("overflow-wrap:anywhere", app)
+        self.assertIn("if(data.meta_observer)", app)
+        self.assertIn("собственный текст ответа прочитан", app)
+        self.assertIn("Факты и источники этим проходом не подтверждаются", app)
 
 
 if __name__ == "__main__":

@@ -1970,6 +1970,10 @@ async function send(){
         chat.scrollTop=chat.scrollHeight;
       }
       if(data.verification_note){waiting.textContent+=(waiting.textContent?'\n\n':'')+data.verification_note;chat.scrollTop=chat.scrollHeight}
+      if(data.meta_observer){
+        const selfReadNote='Самонаблюдение VERSAL: собственный текст ответа прочитан и проверен по структурным и языковым сигналам. Факты и источники этим проходом не подтверждаются.';
+        waiting.textContent+=(waiting.textContent?'\n\n':'')+selfReadNote;chat.scrollTop=chat.scrollHeight;
+      }
       if(data.meta_observer_note){waiting.textContent+=(waiting.textContent?'\n\n':'')+data.meta_observer_note;chat.scrollTop=chat.scrollHeight}
       if(data.done){completed=true;assistantMessageId=data.message_id||null;}
     };
