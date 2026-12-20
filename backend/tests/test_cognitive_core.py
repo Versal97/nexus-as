@@ -34,6 +34,13 @@ class CognitiveCoreTests(unittest.TestCase):
         self.assertIn("приложенное изображение", multimodal)
         self.assertIn("результаты веб-поиска", multimodal)
 
+    def test_chat_guidance_includes_task_aware_ai6_routing_and_safety_lenses(self):
+        guidance = cognitive_core.build_cognitive_guidance("Проверь задачу")
+        self.assertIn("VERSAL AI 6 TASK ROUTING", guidance)
+        self.assertIn("metacognition (safety, governance)", guidance)
+        self.assertIn("не выполнение модулей", guidance)
+        self.assertIn("не утверждай, что маршрутизация сама по себе выполнила проверку", guidance)
+
     def test_companion_layer_is_proactive_but_respects_user_agency(self):
         guidance = cognitive_core.build_cognitive_guidance("Продолжим проект")
         self.assertIn("VERSAL COMPANION LAYER 1.1", guidance)
