@@ -746,7 +746,7 @@ def build_ai6_quality_summary(checks: list[dict], stakes: str = "normal") -> dic
                     findings.append({"code": code, "count": epistemic_diagnostics[key]})
             outcome["epistemic_record_counts"] = result.get("record_counts", {})
 
-        if module == "omni_intelligence.observe_outputs" and result:
+        if adapter_id == "meta_output_audit" and result:
             priority = str(result.get("review_priority", "unknown"))
             meta_priorities.append(priority)
             outcome["review_priority"] = priority
