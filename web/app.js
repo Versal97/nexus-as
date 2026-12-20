@@ -1645,7 +1645,7 @@ async function runChatQualityReview({message,answer,waiting,server,token,stakes,
   waiting.style.whiteSpace='pre-wrap';
  }catch(error){
   if(error.name==='AbortError')throw error;
-  waiting.textContent+=(waiting.textContent?'\\n\\n':'')+'Контроль качества VERSAL не завершён; исходный ответ не подтверждён.';
+  waiting.textContent+=(waiting.textContent?'\n\n':'')+'Контроль качества VERSAL не завершён; исходный ответ не подтверждён.';
   waiting.style.whiteSpace='pre-wrap';
  }
 }
