@@ -147,7 +147,7 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertIn("explicit typed AI6 assessment payload", coverage["basis"])
         rollout = result["canonical_rollout"]
         self.assertEqual([stage["stage"] for stage in rollout["stages"]], [0, 1, 2, 3])
-        self.assertEqual(rollout["stages"][1]["status"], "in_progress")
+        self.assertEqual(rollout["stages"][1]["status"], "completed")
         self.assertEqual(rollout["stages"][1]["implemented_adapter_ids"], coverage["adapter_ids"])
         self.assertEqual(rollout["stages"][2]["status"], "in_progress")
         self.assertFalse(rollout["stages"][2]["all_implemented_adapters_validated"])
