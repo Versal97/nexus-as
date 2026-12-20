@@ -68,7 +68,7 @@ from .cognitive_council import router as cognitive_council_router
 from .model_hub import router as model_hub_router
 from .omni_intelligence import router as omni_intelligence_router
 from .meta_observer import (router as meta_observer_router, audit_chat_answer,
-                            meta_observer_chat_note)
+                            build_chat_quality_review, meta_observer_chat_note)
 from .horizon_engine import router as horizon_engine_router
 from .horizon_workflows import router as horizon_workflows_router, init_horizon_workflows_db
 from .device_fabric import router as device_fabric_router
@@ -1003,6 +1003,7 @@ async def chat(request: Request, principal: dict = Depends(auth)):
             observer_note = ""
             try:
                 observer_report = audit_chat_answer(body.message, answer, body.stakes)
+                quality_review = build_chat_quality_review(observer_report)
                 observer_note = meta_observer_chat_note(observer_report)
                 yield "data: " + json.dumps({
                     "meta_observer": {
@@ -1010,7 +1011,8 @@ async def chat(request: Request, principal: dict = Depends(auth)):
                         "flags": observer_report.get("flags", []),
                         "input_truncated": observer_report.get("input_truncated", False),
                         "fact_checking": False,
-                    }
+                    },
+                    "quality_review": quality_review,
                 }, ensure_ascii=False) + "\n\n"
             except Exception as exc:
                 logger.warning("VERSAL Meta-Observer chat audit failed: %s", type(exc).__name__)
