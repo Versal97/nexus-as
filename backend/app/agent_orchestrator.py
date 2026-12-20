@@ -17,7 +17,10 @@ from pydantic import BaseModel, Field
 from .config import OPENAI_API_KEY, MODEL
 from .db import using_turso
 from .security import auth
-from .living_brain import save_planned_task, save_step_run, update_step_run
+from .living_brain import (
+    save_planned_task, save_step_run, update_step_run,
+    claim_step_execution, release_step_execution_claim,
+)
 from .db import connect
 from .project_workspaces import ProjectFileCreate, write_project_file, validate_project_python
 from .plan_dependencies import normalize_plan_steps
@@ -370,6 +373,21 @@ class ExecuteStepIn(BaseModel):
 
 @router.post("/execute-step", dependencies=[Depends(auth)])
 def execute_step(body: ExecuteStepIn):
+    claim_token = claim_step_execution(
+        body.task_id, body.session_id, body.step_number, connect_factory=connect
+    )
+    if claim_token is None:
+        raise HTTPException(409, "Этот шаг уже выполняется в другом запросе.")
+    try:
+        return _execute_step_claimed(body)
+    finally:
+        release_step_execution_claim(
+            body.task_id, body.session_id, body.step_number, claim_token,
+            connect_factory=connect,
+        )
+
+
+def _execute_step_claimed(body: ExecuteStepIn):
     """Run one explicitly selected, read-only AI or runtime-inspection step."""
     with connect() as db:
         task_row = db.execute(
@@ -377,6 +395,19 @@ def execute_step(body: ExecuteStepIn):
             "WHERE id = ? AND session_id = ?",
             (body.task_id, body.session_id),
         ).fetchone()
+        completed_cursor = db.execute(
+            "SELECT DISTINCT step_number FROM agent_step_runs "
+            "WHERE task_id = ? AND session_id = ? AND status = 'completed'",
+            (body.task_id, body.session_id),
+        )
+        completed_rows = (
+            completed_cursor.fetchall()
+            if hasattr(completed_cursor, "fetchall") else []
+        )
+    completed_step_numbers = {
+        int(row["step_number"]) for row in completed_rows
+        if isinstance(row["step_number"], int)
+    }
     if not task_row:
         raise HTTPException(404, "Задача не найдена в этой сессии.")
     if task_row["status"] != "planned":
@@ -392,6 +423,19 @@ def execute_step(body: ExecuteStepIn):
     )
     if not step:
         raise HTTPException(404, "Шаг не найден в сохранённом плане.")
+    dependencies = step.get("depends_on", [])
+    if isinstance(dependencies, list):
+        unmet = [
+            dependency for dependency in dependencies
+            if isinstance(dependency, int) and not isinstance(dependency, bool)
+            and dependency not in completed_step_numbers
+        ]
+        if unmet:
+            raise HTTPException(
+                409,
+                "Сначала выполни необходимые шаги: "
+                + ", ".join(str(number) for number in unmet),
+            )
     block_reason = execution_block_reason(step)
     if block_reason:
         raise HTTPException(409, block_reason + " Шаг оставлен в плане без имитации выполнения.")
