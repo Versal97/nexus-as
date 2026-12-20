@@ -67,8 +67,8 @@ FACULTIES = [
     {
         "id": "science",
         "name": "Научный и инженерный разум",
-        "domains": ["research", "science_engineering", "mathematics"],
-        "modules": ["scientific_lab", "reasoning_lab", "formal_logic", "engineering_workbench"],
+        "domains": ["research", "science_engineering", "mathematics", "software_engineering"],
+        "modules": ["scientific_lab", "reasoning_lab", "formal_logic", "engineering_workbench", "agent_orchestrator", "project_workspaces"],
         "purpose": "Гипотезы, эксперименты, доказательства и инженерная проверка.",
     },
     {
