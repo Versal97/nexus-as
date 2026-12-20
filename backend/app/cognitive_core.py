@@ -23,6 +23,12 @@ from .versal_ai6 import (
     build_ai6_memory_retrieval,
     build_ai6_plan,
 )
+from .ai6_activation import (
+    activation_audit,
+    activation_status,
+    require_enabled_adapters,
+    set_adapter_activation,
+)
 
 router = APIRouter(prefix="/v1/cognition", tags=["cognitive-core"])
 
@@ -368,6 +374,94 @@ def build_speech_control_plan(
 def get_ai6_status():
     """Expose the staged VERSAL AI 6 capability map through the existing core router."""
     return ai6_status()
+
+
+class AI6ActivationChangeIn(BaseModel):
+    adapter_id: str = Field(min_length=1, max_length=100)
+    confirmation: str = Field(min_length=1, max_length=120)
+    reason: str = Field(default="", max_length=300)
+
+
+def _assessment_adapter_ids(body: AI6AssessmentIn) -> list[str]:
+    requested = []
+    if body.collective_review is not None:
+        requested.append("collective_role_decomposition")
+    if body.document_extract is not None:
+        requested.append("offline_document_text_extraction")
+    if body.autonomy_review is not None:
+        requested.append("execution_eligibility_review")
+    if body.creativity is not None:
+        requested.append("creative_exploration_batch")
+    if body.calculations is not None or body.logic is not None:
+        requested.append("deterministic_reasoning")
+    if body.dependency_steps is not None:
+        requested.append("dependency_plan_validation")
+    if body.meta_reviews is not None:
+        requested.append("meta_output_audit")
+    if body.scientific_model is not None:
+        requested.append("scientific_scenario_model")
+    if body.epistemic_audit is not None:
+        requested.append("epistemic_integrity_audit")
+    if body.genesis_plan is not None:
+        requested.append("genesis_evolution_plan")
+    return sorted(set(requested))
+
+
+@router.get("/ai6/activation/status")
+def get_ai6_activation_status(principal: dict = Depends(auth)):
+    return activation_status(principal)
+
+
+@router.get("/ai6/activation/audit")
+def get_ai6_activation_audit(limit: int = 50, principal: dict = Depends(auth)):
+    return activation_audit(principal, limit)
+
+
+@router.post("/ai6/activation/enable")
+def enable_ai6_adapter(body: AI6ActivationChangeIn, principal: dict = Depends(auth)):
+    return set_adapter_activation(
+        principal, body.adapter_id, True, body.confirmation, body.reason
+    )
+
+
+@router.post("/ai6/activation/disable")
+def disable_ai6_adapter(body: AI6ActivationChangeIn, principal: dict = Depends(auth)):
+    return set_adapter_activation(
+        principal, body.adapter_id, False, body.confirmation, body.reason
+    )
+
+
+@router.post("/ai6/run")
+def run_activated_ai6_adapters(body: AI6AssessmentIn, principal: dict = Depends(auth)):
+    """Run only adapters explicitly enabled for this authenticated owner."""
+    requested = _assessment_adapter_ids(body)
+    require_enabled_adapters(principal, requested, "assessment")
+    try:
+        result = build_ai6_assessment(body)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    result["activation"] = {
+        "mode": "owner_scoped_explicit",
+        "authorized_adapter_ids": requested,
+        "automatic_chat_routing": False,
+    }
+    return result
+
+
+@router.post("/ai6/run/memory")
+def run_activated_ai6_memory(body: AI6MemoryQueryIn, principal: dict = Depends(auth)):
+    require_enabled_adapters(principal, ["session_memory_retrieval"], "memory_retrieval")
+    result = build_ai6_memory_retrieval(body)
+    result["activation"] = {"mode": "owner_scoped_explicit", "adapter_id": "session_memory_retrieval"}
+    return result
+
+
+@router.post("/ai6/run/context")
+def run_activated_ai6_context(body: AI6ContextQueryIn, principal: dict = Depends(auth)):
+    require_enabled_adapters(principal, ["session_context_retrieval"], "context_retrieval")
+    result = build_ai6_context_retrieval(body)
+    result["activation"] = {"mode": "owner_scoped_explicit", "adapter_id": "session_context_retrieval"}
+    return result
 
 
 @router.post("/ai6/plan", dependencies=[Depends(auth)])
