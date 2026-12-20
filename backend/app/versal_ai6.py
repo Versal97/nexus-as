@@ -829,3 +829,27 @@ def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
         },
         "notice": "Проверки выполняются существующими ограниченными математическим и логическим модулями; формальная проверка не подтверждает истинность исходных фактов.",
     }
+
+
+
+def build_ai6_coordinated_assessment(body: AI6AssessmentIn) -> dict:
+    """Run the existing assessment adapters plus a default routing pass.
+
+    This is an opt-in API path; the legacy /assess contract remains unchanged.
+    The default collective adapter only decomposes perspectives and never calls
+    agents, providers, tools, memory writes, or production actions.
+    """
+    coordinated_body = body
+    if body.collective_review is None:
+        coordinated_body = body.model_copy(
+            update={"collective_review": AI6CollectiveReviewIn()}
+        )
+    result = build_ai6_assessment(coordinated_body)
+    result["coordination"] = {
+        "mode": "default_provider_free_role_decomposition",
+        "automatic_default_routing": body.collective_review is None,
+        "synthesis_performed": False,
+        "provider_calls": 0,
+        "external_actions": False,
+    }
+    return result

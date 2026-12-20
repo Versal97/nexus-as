@@ -12,6 +12,7 @@ from backend.app.versal_ai6 import (
     FACULTIES,
     ai6_status,
     build_ai6_assessment,
+    build_ai6_coordinated_assessment,
     build_ai6_collective_review,
     build_ai6_document_extract,
     build_ai6_autonomy_review,
@@ -374,6 +375,35 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "at_least_one_reasoning_check_required"):
             build_ai6_assessment(body)
 
+    def test_opt_in_coordinated_assessment_runs_safe_default_routing(self):
+        result = build_ai6_coordinated_assessment(
+            AI6AssessmentIn(task="Проверь архитектуру, риски и влияние на пользователя.")
+        )
+        self.assertEqual(len(result["checks"]), 1)
+        check = result["checks"][0]
+        self.assertEqual(check["adapter_id"], "collective_role_decomposition")
+        self.assertEqual(check["status"], "completed")
+        self.assertEqual([item["role"] for item in check["result"]["roles"]], [
+            "technical", "risk", "user_impact"
+        ])
+        selected = {item["key"] for item in check["result"]["routing"]["selected_cores"]}
+        self.assertIn("safety", selected)
+        self.assertIn("governance", selected)
+        self.assertFalse(check["result"]["synthesis_performed"])
+        self.assertTrue(result["coordination"]["automatic_default_routing"])
+        self.assertEqual(result["execution"]["provider_calls"], 0)
+        self.assertFalse(result["execution"]["external_actions"])
+        self.assertFalse(result["execution"]["memory_write"])
+        self.assertFalse(result["execution"]["production_changes"])
+
+    def test_opt_in_coordinated_assessment_preserves_explicit_perspectives(self):
+        result = build_ai6_coordinated_assessment(AI6AssessmentIn(
+            task="Проверь риск.",
+            collective_review=AI6CollectiveReviewIn(perspectives=["risk"]),
+        ))
+        self.assertEqual([item["role"] for item in result["checks"][0]["result"]["roles"]], ["risk"])
+        self.assertFalse(result["coordination"]["automatic_default_routing"])
+
     def test_strategic_adapter_orders_dependencies_before_dependents(self):
         body = AI6AssessmentIn(
             task="Проверь порядок этапов стратегии.",
@@ -564,6 +594,7 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertIn("/v1/cognition/ai6/status", paths)
         self.assertIn("/v1/cognition/ai6/plan", paths)
         self.assertIn("/v1/cognition/ai6/assess", paths)
+        self.assertIn("/v1/cognition/ai6/coordinate", paths)
 
 
 if __name__ == "__main__":
