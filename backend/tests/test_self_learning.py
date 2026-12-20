@@ -77,6 +77,62 @@ class SelfLearningTests(unittest.TestCase):
             learning.approve_proposal(proposal_id, body)
         self.assertEqual(raised.exception.status_code, 404)
 
+    def test_concurrent_approval_is_serialized_and_creates_one_memory(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        proposal_id = self.add_proposal()
+        body = learning.ProposalActionIn(session_id="session-a")
+        barrier = Barrier(2)
+
+        def approve():
+            barrier.wait()
+            try:
+                return learning.approve_proposal(proposal_id, body)["approved"]
+            except HTTPException as exc:
+                return exc.status_code
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(lambda _: approve(), range(2)))
+
+        self.assertEqual(results.count(True), 1)
+        self.assertEqual(results.count(404), 1)
+        with self.connect() as db:
+            status = db.execute(
+                "SELECT status FROM learning_proposals WHERE id = ?", (proposal_id,)
+            ).fetchone()["status"]
+            memories = db.execute(
+                "SELECT COUNT(*) FROM memories WHERE session_id = ?", ("session-a",)
+            ).fetchone()[0]
+        self.assertEqual(status, "approved")
+        self.assertEqual(memories, 1)
+
+    def test_concurrent_rejection_is_serialized(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        proposal_id = self.add_proposal()
+        body = learning.ProposalActionIn(session_id="session-a")
+        barrier = Barrier(2)
+
+        def reject():
+            barrier.wait()
+            try:
+                return learning.reject_proposal(proposal_id, body)["rejected"]
+            except HTTPException as exc:
+                return exc.status_code
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(lambda _: reject(), range(2)))
+
+        self.assertEqual(results.count(True), 1)
+        self.assertEqual(results.count(404), 1)
+        with self.connect() as db:
+            status = db.execute(
+                "SELECT status FROM learning_proposals WHERE id = ?", (proposal_id,)
+            ).fetchone()["status"]
+        self.assertEqual(status, "rejected")
+
     def test_reject_is_session_scoped(self):
         proposal_id = self.add_proposal()
         result = learning.reject_proposal(
@@ -299,6 +355,69 @@ class SelfLearningTests(unittest.TestCase):
         self.assertEqual(candidate["status"], "candidate")
         self.assertFalse(candidate["production_changed"])
         self.assertIsNone(learning.get_active_learning_instruction("session-a"))
+        with self.assertRaises(HTTPException) as duplicate:
+            learning.create_learning_version_candidate(proposal_id, body)
+        self.assertEqual(duplicate.exception.status_code, 409)
+
+    def test_concurrent_candidate_creation_is_single_winner(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        proposal_id = self.add_proposal()
+        body = learning.ProposalActionIn(session_id="session-a")
+        learning.approve_proposal(proposal_id, body)
+        barrier = Barrier(2)
+
+        def create():
+            barrier.wait()
+            try:
+                return learning.create_learning_version_candidate(proposal_id, body)
+            except HTTPException as exc:
+                return exc.status_code
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(lambda _: create(), range(2)))
+
+        successful = [item for item in results if isinstance(item, dict)]
+        self.assertEqual(len(successful), 1)
+        self.assertEqual(results.count(409), 1)
+        with self.connect() as db:
+            count = db.execute(
+                "SELECT COUNT(*) FROM learning_versions "
+                "WHERE session_id = ? AND proposal_id = ? AND status = 'candidate'",
+                ("session-a", proposal_id),
+            ).fetchone()[0]
+        self.assertEqual(count, 1)
+
+    def test_concurrent_promotions_keep_exactly_one_active_version(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        body = learning.ProposalActionIn(session_id="session-a")
+        version_ids = []
+        for _ in range(2):
+            proposal_id = self.add_proposal()
+            learning.approve_proposal(proposal_id, body)
+            candidate = learning.create_learning_version_candidate(proposal_id, body)
+            version_ids.append(candidate["version_id"])
+
+        barrier = Barrier(2)
+
+        def promote(version_id):
+            barrier.wait()
+            return learning.promote_learning_version(version_id, body)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(promote, version_ids))
+
+        self.assertEqual(len(results), 2)
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT id, status FROM learning_versions WHERE session_id = ?",
+                ("session-a",),
+            ).fetchall()
+        self.assertEqual(sum(row["status"] == "active" for row in rows), 1)
+        self.assertEqual(sum(row["status"] == "archived" for row in rows), 1)
 
     def test_promote_and_rollback_are_session_scoped(self):
         body = learning.ProposalActionIn(session_id="session-a")
