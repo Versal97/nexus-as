@@ -79,7 +79,8 @@ class AI6CollectiveIsolationTests(unittest.TestCase):
                 task="review",
                 collective_review=AI6CollectiveReviewIn(perspectives=["technical"]),
             ))
-        self.assertEqual(route.call_count, 1)
+        # Assessment performs its normal plan routing plus the explicitly requested collective routing.
+        self.assertEqual(route.call_count, 2)
         self.assertEqual(len(result["checks"]), 1)
         self.assertEqual(
             result["checks"][0]["adapter_id"], "collective_role_decomposition"
