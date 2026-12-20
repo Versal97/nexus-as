@@ -112,6 +112,34 @@ _CORE_BY_KEY = {item["key"]: item for item in CORES}
 _MODULE_DIR = Path(__file__).resolve().parent
 
 
+_FACULTY_ADAPTERS = {
+    "neural_reasoning": ["deterministic_reasoning"],
+    "strategic": ["dependency_plan_validation"],
+    "metacognition": ["meta_output_audit", "epistemic_integrity_audit"],
+    "science": ["scientific_scenario_model"],
+    "evolution": ["genesis_evolution_plan"],
+    "memory": ["session_memory_retrieval", "session_context_retrieval"],
+    "creativity": ["creative_exploration_batch"],
+    "collective": ["collective_role_decomposition"],
+    "autonomy": ["execution_eligibility_review"],
+    "universal": ["offline_document_text_extraction"],
+}
+_VALIDATED_ADAPTER_IDS = frozenset({
+    "deterministic_reasoning",
+    "dependency_plan_validation",
+    "meta_output_audit",
+    "scientific_scenario_model",
+    "epistemic_integrity_audit",
+    "genesis_evolution_plan",
+    "session_memory_retrieval",
+    "session_context_retrieval",
+    "creative_exploration_batch",
+    "execution_eligibility_review",
+    "offline_document_text_extraction",
+    "collective_role_decomposition",
+})
+
+
 def _faculty_status(faculty: dict) -> dict:
     domain_records = [_CORE_BY_KEY[key] for key in faculty["domains"]]
     available_modules = [
@@ -125,6 +153,9 @@ def _faculty_status(faculty: dict) -> dict:
         maturity = "partial"
     else:
         maturity = "planned"
+    adapter_ids = list(_FACULTY_ADAPTERS.get(faculty["id"], []))
+    adapter_available = bool(adapter_ids)
+    integration_stage = "typed_adapter_implemented" if adapter_available else "inventory_only"
     return {
         "id": faculty["id"],
         "name": faculty["name"],
@@ -139,14 +170,16 @@ def _faculty_status(faculty: dict) -> dict:
         ],
         "purpose": faculty["purpose"],
         "integration_gate": {
-            "stage": "inventory_only" if faculty["id"] == "collective" else "typed_adapter_implemented" if faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science", "evolution", "memory", "creativity", "autonomy", "universal"} else "inventory_only",
-            "stage_current": "typed_adapter_implemented" if faculty["id"] == "collective" else ("typed_adapter_implemented" if faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science", "evolution", "memory", "creativity", "autonomy", "universal"} else "inventory_only"),
+            "stage": integration_stage,
+            "stage_current": integration_stage,
             "module_files_found": bool(available_modules),
             "all_referenced_modules_found": len(available_modules) == len(faculty["modules"]),
-            "runtime_invocation_verified": faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science", "evolution", "memory", "creativity", "autonomy", "universal"},
-            "runtime_invocation_verified_current": faculty["id"] in {"neural_reasoning", "strategic", "metacognition", "science", "evolution", "memory", "creativity", "autonomy", "universal", "collective"},
-            "adapter_ids": ([] if faculty["id"] == "collective" else ["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else ["dependency_plan_validation"] if faculty["id"] == "strategic" else ["meta_output_audit", "epistemic_integrity_audit"] if faculty["id"] == "metacognition" else ["scientific_scenario_model"] if faculty["id"] == "science" else ["genesis_evolution_plan"] if faculty["id"] == "evolution" else ["session_memory_retrieval", "session_context_retrieval"] if faculty["id"] == "memory" else ["creative_exploration_batch"] if faculty["id"] == "creativity" else ["execution_eligibility_review"] if faculty["id"] == "autonomy" else ["offline_document_text_extraction"] if faculty["id"] == "universal" else []),
-            "adapter_ids_current": (["collective_role_decomposition"] if faculty["id"] == "collective" else (["deterministic_reasoning"] if faculty["id"] == "neural_reasoning" else ["dependency_plan_validation"] if faculty["id"] == "strategic" else ["meta_output_audit", "epistemic_integrity_audit"] if faculty["id"] == "metacognition" else ["scientific_scenario_model"] if faculty["id"] == "science" else ["genesis_evolution_plan"] if faculty["id"] == "evolution" else ["session_memory_retrieval", "session_context_retrieval"] if faculty["id"] == "memory" else ["creative_exploration_batch"] if faculty["id"] == "creativity" else ["execution_eligibility_review"] if faculty["id"] == "autonomy" else ["offline_document_text_extraction"] if faculty["id"] == "universal" else [])),
+            "runtime_invocation_verified": adapter_available,
+            "runtime_invocation_verified_current": adapter_available,
+            "adapter_ids": adapter_ids,
+            "adapter_ids_current": adapter_ids,
+            "invocation_scope": "explicit_ai6_assess_or_coordinate_payload",
+            "automatic_chat_execution": False,
             "promotion_requirements": [
                 "typed_adapter_contract",
                 "isolated_contract_tests",
@@ -157,92 +190,106 @@ def _faculty_status(faculty: dict) -> dict:
 
 
 def ai6_status() -> dict:
-    """Describe the ten faculties using the existing registry and real files."""
+    """Describe typed AI6 adapters from one registry and keep rollout gates consistent."""
     registry = architecture_status()
     faculties = [_faculty_status(item) for item in FACULTIES]
     counts = {
         level: sum(1 for item in faculties if item["maturity"] == level)
         for level in ("integrated", "partial", "planned")
     }
-    # Keep historical compatibility counters intact, but provide one canonical
-    # coverage view computed from the current per-faculty adapter declarations.
-    verified_faculties = [
-        item for item in faculties
-        if item["integration_gate"].get("runtime_invocation_verified_current") is True
-        and item["integration_gate"].get("adapter_ids_current")
-    ]
-    verified_adapter_ids = sorted({
+    faculty_adapter_ids = {
         adapter_id
-        for item in verified_faculties
-        for adapter_id in item["integration_gate"]["adapter_ids_current"]
-    })
-    canonical_adapter_coverage = {
-        "faculties_with_runtime_adapters": len(verified_faculties),
-        "faculties_total": len(faculties),
-        "adapter_count": len(verified_adapter_ids),
-        "adapter_ids": verified_adapter_ids,
-        "all_faculties_covered": len(verified_faculties) == len(faculties),
-        "basis": "current_per_faculty_runtime_adapter_declarations",
+        for item in faculties
+        for adapter_id in item["integration_gate"]["adapter_ids"]
     }
-    validated_ids = sorted({
-        "deterministic_reasoning",
-        "dependency_plan_validation",
-        "meta_output_audit",
-        "scientific_scenario_model",
-        "epistemic_integrity_audit",
-        "genesis_evolution_plan",
-        "session_memory_retrieval",
-        "session_context_retrieval",
-        "creative_exploration_batch",
-        "execution_eligibility_review",
-        "offline_document_text_extraction",
-        "collective_role_decomposition",
-    })
-    adapter_ids_match = set(validated_ids) == set(verified_adapter_ids)
-    typed_adapters_complete = (
-        canonical_adapter_coverage["all_faculties_covered"]
-        and canonical_adapter_coverage["adapter_count"] == len(verified_adapter_ids)
-        and bool(verified_adapter_ids)
-    )
+    adapter_ids = sorted(faculty_adapter_ids)
+    validated_ids = sorted(_VALIDATED_ADAPTER_IDS)
+    covered_faculties = [
+        item for item in faculties
+        if item["integration_gate"]["adapter_ids"]
+    ]
+    adapters_match_validation = faculty_adapter_ids == _VALIDATED_ADAPTER_IDS
+    all_faculties_covered = len(covered_faculties) == len(faculties)
+    typed_adapters_complete = all_faculties_covered and adapters_match_validation
+    coverage = {
+        "faculties_with_runtime_adapters": len(covered_faculties),
+        "faculties_total": len(faculties),
+        "adapter_count": len(adapter_ids),
+        "adapter_ids": adapter_ids,
+        "all_faculties_covered": all_faculties_covered,
+        "basis": "single_faculty_adapter_registry; invocation requires explicit typed AI6 assessment payload",
+    }
     canonical_rollout = {
         "mode": "staged",
         "stages": [
             {"stage": 0, "name": "inventory", "status": "active"},
             {
-                "stage": 1, "name": "typed_adapters",
+                "stage": 1,
+                "name": "typed_adapters",
                 "status": "completed" if typed_adapters_complete else "in_progress",
-                "implemented_adapter_ids": verified_adapter_ids,
+                "implemented_adapter_ids": adapter_ids,
             },
             {
-                "stage": 2, "name": "isolated_validation",
-                "status": "completed" if typed_adapters_complete and adapter_ids_match else "in_progress",
+                "stage": 2,
+                "name": "isolated_validation",
+                "status": "completed" if typed_adapters_complete else "in_progress",
                 "validated_adapter_ids": validated_ids,
-                "all_implemented_adapters_validated": typed_adapters_complete and adapter_ids_match,
+                "all_implemented_adapters_validated": typed_adapters_complete,
                 "validation_scope": "all_implemented_adapters",
             },
             {
-                "stage": 3, "name": "controlled_activation",
+                "stage": 3,
+                "name": "controlled_activation",
                 "status": "not_started",
                 "requires_explicit_approval": True,
             },
         ],
-        "source": "canonical_adapter_coverage_and_validation_registry",
+        "source": "single_faculty_adapter_registry_and_validation_registry",
     }
+    # Keep the legacy response shape, but derive every counter/status from the
+    # canonical records so clients cannot receive contradictory rollout states.
+    legacy_gates = [
+        {
+            **canonical_rollout["stages"][0],
+            "exit_criteria": "Inventory is reported from the current domain registry.",
+        },
+        {
+            **canonical_rollout["stages"][1],
+            "progress_status": canonical_rollout["stages"][1]["status"],
+            "implementation_status": canonical_rollout["stages"][1]["status"],
+            "completion_status": canonical_rollout["stages"][1]["status"],
+            "implemented": adapter_ids,
+            "faculties_with_runtime_adapters": len(covered_faculties),
+            "faculties_with_runtime_adapters_current": len(covered_faculties),
+            "faculties_with_runtime_adapters_latest": len(covered_faculties),
+            "adapter_count_current": len(adapter_ids),
+            "current_adapter_coverage": coverage,
+            "latest_adapter_coverage": coverage,
+            "faculties_total": len(faculties),
+            "exit_criteria": "Every faculty has a typed adapter and all adapters match the validation registry.",
+        },
+        {
+            **canonical_rollout["stages"][2],
+            "progress_status": canonical_rollout["stages"][2]["status"],
+            "completion_status": canonical_rollout["stages"][2]["status"],
+            "validation_scope_current": "all_implemented_adapters",
+            "exit_criteria": "Every declared adapter is represented in the isolated validation registry.",
+        },
+        {
+            **canonical_rollout["stages"][3],
+            "exit_criteria": "Only reviewed adapters are activated; production changes remain separately authorized and reversible.",
+        },
+    ]
     return {
         "engine": "VERSAL AI 6 STAGED COORDINATOR",
         "version": "6.0.0",
         "rollout": "staged",
         "faculty_count": len(faculties),
         "faculty_maturity_counts": counts,
-        "canonical_adapter_coverage": canonical_adapter_coverage,
+        "canonical_adapter_coverage": coverage,
         "canonical_rollout": canonical_rollout,
         "faculties": faculties,
-        "rollout_gates": [
-            {"stage": 0, "name": "inventory", "status": "active", "exit_criteria": "Existing modules and domain maturity are reported without claiming runtime integration."},
-            {"stage": 1, "name": "typed_adapters", "status": "not_started", "progress_status": "in_progress", "implementation_status": "in_progress", "completion_status": "completed", "implemented": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review", "offline_document_text_extraction", "collective_role_decomposition"], "faculties_with_runtime_adapters": 6, "faculties_with_runtime_adapters_current": 7, "faculties_with_runtime_adapters_latest": 8, "adapter_count_current": 10, "current_adapter_coverage": {"faculties_with_runtime_adapters": 9, "adapter_count": 11, "adapter_ids": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review", "offline_document_text_extraction"]}, "latest_adapter_coverage": {"faculties_with_runtime_adapters": 10, "adapter_count": 12, "adapter_ids": ["deterministic_reasoning", "dependency_plan_validation", "meta_output_audit", "scientific_scenario_model", "epistemic_integrity_audit", "genesis_evolution_plan", "session_memory_retrieval", "session_context_retrieval", "creative_exploration_batch", "execution_eligibility_review", "offline_document_text_extraction", "collective_role_decomposition"]}, "compatibility_note": "Legacy count fields and current_adapter_coverage are stable compatibility snapshots; use latest_adapter_coverage for current release counts.", "faculties_total": 10, "exit_criteria": "All ten faculties have a narrow typed adapter to existing modules; no duplicate subsystem is created."},
-            {"stage": 2, "name": "isolated_validation", "status": "not_started", "progress_status": "in_progress", "completion_status": "completed", "validated_adapter_ids": validated_ids, "validation_scope": "implemented_adapters_only", "validation_scope_current": "all_implemented_adapters", "exit_criteria": "All ten faculties have typed adapters and all contracts, regressions, safety, and quality tests pass in an isolated candidate environment."},
-            {"stage": 3, "name": "controlled_activation", "status": "not_started", "exit_criteria": "Only reviewed adapters are activated; production changes remain separately authorized and reversible."},
-        ],
+        "rollout_gates": legacy_gates,
         "source_of_truth": "existing_25_domain_cognitive_architecture",
         "existing_domain_count": registry["domain_count"],
         "execution": {
@@ -258,6 +305,7 @@ def ai6_status() -> dict:
             "Это слой координации и инвентаризации, а не новая базовая языковая модель.",
             "Зрелость отражает состояние связанных доменов и наличие файлов, а не качество интеллекта.",
             "Наличие модуля не означает, что он вызывается в каждом запросе.",
+            "Typed adapters вызываются только при передаче соответствующих полей в AI6 assess/coordinate; обычный чат использует отдельную эвристическую маршрутизацию и Meta-Observer.",
             "Многоагентные роли могут использовать одну и ту же модель и не являются независимыми экспертами.",
             "Планирование не запускает инструменты и не подтверждает выполнение задачи.",
         ],
