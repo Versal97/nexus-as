@@ -230,9 +230,9 @@ def ai6_status() -> dict:
             {
                 "stage": 2,
                 "name": "isolated_validation",
-                "status": "completed" if typed_adapters_complete else "in_progress",
+                "status": "completed" if adapters_match_validation else "in_progress",
                 "validated_adapter_ids": validated_ids,
-                "all_implemented_adapters_validated": typed_adapters_complete,
+                "all_implemented_adapters_validated": adapters_match_validation,
                 "validation_scope": "all_implemented_adapters",
             },
             {

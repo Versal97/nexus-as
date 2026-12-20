@@ -149,7 +149,7 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual([stage["stage"] for stage in rollout["stages"]], [0, 1, 2, 3])
         self.assertEqual(rollout["stages"][1]["status"], "in_progress")
         self.assertEqual(rollout["stages"][1]["implemented_adapter_ids"], coverage["adapter_ids"])
-        self.assertEqual(rollout["stages"][2]["status"], "in_progress")
+        self.assertEqual(rollout["stages"][2]["status"], "completed")
         self.assertTrue(rollout["stages"][2]["all_implemented_adapters_validated"])
         self.assertEqual(rollout["stages"][2]["validated_adapter_ids"], coverage["adapter_ids"])
         self.assertEqual(rollout["stages"][3]["status"], "not_started")
