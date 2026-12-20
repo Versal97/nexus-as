@@ -598,7 +598,8 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         result = build_ai6_assessment(body)
         check = next(item for item in result["checks"] if item["adapter_id"] == "meta_output_audit")
         audit = check["result"]
-        self.assertEqual(check["module"], "omni_intelligence.observe_outputs+compare_outputs")
+        self.assertEqual(check["module"], "omni_intelligence.observe_outputs")
+        self.assertEqual(check["comparison_module"], "omni_intelligence.compare_outputs")
         self.assertEqual(audit["review_priority"], "high")
         comparison = audit["cross_output_comparison"]
         self.assertEqual(comparison["decision"], "human_review")
