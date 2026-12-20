@@ -244,6 +244,32 @@ def evaluate_idea_skill(body: EvaluateIdeaSkillIn):
     report["evaluation_id"] = evaluation_id
     report["created_at"] = created_at
     with connect() as db:
+        # Revalidate under a write lock: two concurrent evaluations can both
+        # pass the earlier read-only check before either creates a candidate.
+        db.execute("BEGIN IMMEDIATE")
+        link = db.execute(
+            "SELECT dimension, proposal_id FROM million_idea_skill_links "
+            "WHERE session_id = ? AND idea_id = ?",
+            (body.session_id, body.idea_id),
+        ).fetchone()
+        proposal = db.execute(
+            "SELECT content, status FROM learning_proposals "
+            "WHERE id = ? AND session_id = ?",
+            (body.proposal_id, body.session_id),
+        ).fetchone()
+        if not link or link["proposal_id"] != body.proposal_id:
+            raise HTTPException(404, "Связь идеи с предложением не найдена в этой сессии.")
+        if link["dimension"] != body.dimension:
+            raise HTTPException(400, "Измерение не совпадает с подготовленным навыком.")
+        if not proposal or proposal["status"] != "approved":
+            raise HTTPException(409, "Сначала вручную одобрите предложение навыка.")
+        existing = db.execute(
+            "SELECT id FROM learning_versions WHERE session_id = ? AND proposal_id = ? "
+            "AND status = 'candidate'",
+            (body.session_id, body.proposal_id),
+        ).fetchone()
+        if existing:
+            raise HTTPException(409, "Для этого предложения уже существует кандидат.")
         db.execute(
             "INSERT INTO open_ended_candidate_evaluations "
             "(id, session_id, dimension, decision, report_json, created_at) "

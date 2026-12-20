@@ -787,6 +787,9 @@ def decide_open_ended_hypothesis(
     init_open_ended_db()
     decided_at = datetime.now(timezone.utc).isoformat()
     with connect() as db:
+        # Make human decisions immutable under concurrency: lock before reading
+        # and condition the final update on the pending state.
+        db.execute("BEGIN IMMEDIATE")
         row = db.execute(
             "SELECT dimension, pattern, decision FROM open_ended_hypothesis_history "
             "WHERE id = ? AND session_id = ?",
@@ -811,11 +814,14 @@ def decide_open_ended_hypothesis(
                 raise HTTPException(409, "Гипотеза не подтверждена: последняя оценка candidate отклонена.")
         if body.decision == "rejected" and linked is not None and linked["decision"] != "rejected":
             raise HTTPException(409, "Для отклонения гипотезы последняя оценка должна быть отклонена.")
-        db.execute(
+        updated = db.execute(
             "UPDATE open_ended_hypothesis_history SET decision = ?, "
-            "decision_evidence = ?, decided_at = ? WHERE id = ? AND session_id = ?",
+            "decision_evidence = ?, decided_at = ? "
+            "WHERE id = ? AND session_id = ? AND decision = 'pending'",
             (body.decision, body.evidence.strip(), decided_at, hypothesis_id, body.session_id),
         )
+        if updated.rowcount != 1:
+            raise HTTPException(409, "Решение по этой гипотезе уже сохранено.")
     return {
         "hypothesis_id": hypothesis_id,
         "session_id": body.session_id,
@@ -1015,19 +1021,6 @@ def build_candidate_evaluation(body: CandidateEvaluationIn) -> dict:
 @router.post("/evaluate-candidate", dependencies=[Depends(auth)])
 def evaluate_open_ended_candidate(body: CandidateEvaluationIn):
     init_open_ended_db()
-    if body.hypothesis_id:
-        with connect() as db:
-            hypothesis = db.execute(
-                "SELECT dimension, decision FROM open_ended_hypothesis_history "
-                "WHERE id = ? AND session_id = ?",
-                (body.hypothesis_id, body.session_id),
-            ).fetchone()
-        if hypothesis is None:
-            raise HTTPException(404, "Гипотеза не найдена в этой сессии.")
-        if hypothesis["decision"] != "pending":
-            raise HTTPException(409, "Нельзя привязать оценку к уже закрытой гипотезе.")
-        if hypothesis["dimension"] != body.dimension:
-            raise HTTPException(400, "Измерение оценки должно совпадать с измерением гипотезы.")
     report = build_candidate_evaluation(body)
     report["hypothesis_id"] = body.hypothesis_id
     evaluation_id = str(uuid.uuid4())
@@ -1035,6 +1028,22 @@ def evaluate_open_ended_candidate(body: CandidateEvaluationIn):
     report["evaluation_id"] = evaluation_id
     report["created_at"] = created_at
     with connect() as db:
+        # Serialize the hypothesis state check with the final evaluation insert.
+        # Otherwise a concurrent human decision could close the hypothesis after
+        # validation but before this linked evaluation is persisted.
+        db.execute("BEGIN IMMEDIATE")
+        if body.hypothesis_id:
+            hypothesis = db.execute(
+                "SELECT dimension, decision FROM open_ended_hypothesis_history "
+                "WHERE id = ? AND session_id = ?",
+                (body.hypothesis_id, body.session_id),
+            ).fetchone()
+            if hypothesis is None:
+                raise HTTPException(404, "Гипотеза не найдена в этой сессии.")
+            if hypothesis["decision"] != "pending":
+                raise HTTPException(409, "Нельзя привязать оценку к уже закрытой гипотезе.")
+            if hypothesis["dimension"] != body.dimension:
+                raise HTTPException(400, "Измерение оценки должно совпадать с измерением гипотезы.")
         db.execute(
             "INSERT INTO open_ended_candidate_evaluations "
             "(id, session_id, dimension, decision, report_json, created_at) "
@@ -1139,6 +1148,9 @@ def open_ended_status(session_id: str = Query(default="default", min_length=1, m
 def create_open_ended_cycle(body: OpenEndedCycleIn):
     init_open_ended_db()
     with connect() as db:
+        # Serialize cycle-number allocation and insertion. Without acquiring the
+        # write lock first, concurrent requests can read the same MAX(cycle_number).
+        db.execute("BEGIN IMMEDIATE")
         row = db.execute(
             "SELECT COALESCE(MAX(cycle_number), 0) AS latest "
             "FROM open_ended_intelligence_cycles WHERE session_id = ?",
@@ -1182,6 +1194,9 @@ def create_open_ended_cycle(body: OpenEndedCycleIn):
 def record_open_ended_results(cycle_id: str, body: OpenEndedResultsIn):
     init_open_ended_db()
     with connect() as db:
+        # Serialize read-merge-write so simultaneous submissions for different
+        # tasks cannot overwrite one another's previously recorded results.
+        db.execute("BEGIN IMMEDIATE")
         row = db.execute(
             "SELECT report_json, results_json FROM open_ended_intelligence_cycles "
             "WHERE id = ? AND session_id = ?",

@@ -108,6 +108,9 @@ class DeterministicMathExecutionTests(unittest.TestCase):
             def fetchone(self):
                 return row
 
+            def fetchall(self):
+                return []
+
         class Database:
             def __enter__(self):
                 return self
@@ -119,12 +122,57 @@ class DeterministicMathExecutionTests(unittest.TestCase):
                 return Cursor()
 
         with patch("backend.app.agent_orchestrator.connect", return_value=Database()), \
+             patch("backend.app.agent_orchestrator.claim_step_execution", return_value="claim-token"), \
+             patch("backend.app.agent_orchestrator.release_step_execution_claim"), \
              patch("backend.app.agent_orchestrator.save_step_run", return_value="run-math-1"), \
              patch("backend.app.agent_orchestrator.update_step_run") as update:
             result = execute_step(ExecuteStepIn(
                 task_id="task-math-1", step_number=1, session_id="session-math"
             ))
         return result, update
+
+    def test_step_with_unmet_dependencies_is_not_executed(self):
+        row = {
+            "task": "Проверить зависимости",
+            "plan_json": json.dumps({"steps": [{
+                "number": 2,
+                "description": "Второй шаг",
+                "deliverable": "Результат",
+                "capability": "mathematical_reasoning",
+                "requires_confirmation": False,
+                "depends_on": [1],
+                "calculation": {"expression": "2 + 2", "variables": {}, "expected": 4},
+            }]}),
+            "status": "planned",
+        }
+
+        class Cursor:
+            def fetchone(self):
+                return row
+
+            def fetchall(self):
+                return []
+
+        class Database:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def execute(self, *args):
+                return Cursor()
+
+        with patch("backend.app.agent_orchestrator.connect", return_value=Database()), \
+             patch("backend.app.agent_orchestrator.claim_step_execution", return_value="claim-token"), \
+             patch("backend.app.agent_orchestrator.release_step_execution_claim"), \
+             patch("backend.app.agent_orchestrator.save_step_run") as save_run:
+            with self.assertRaises(Exception) as raised:
+                execute_step(ExecuteStepIn(
+                    task_id="task-dependency", step_number=2, session_id="session-dependency"
+                ))
+        self.assertEqual(getattr(raised.exception, "status_code", None), 409)
+        save_run.assert_not_called()
 
     def test_mathematical_step_executes_without_model_provider(self):
         self.assertIn("mathematical_reasoning", DETERMINISTIC_EXECUTABLE_CAPABILITIES)
