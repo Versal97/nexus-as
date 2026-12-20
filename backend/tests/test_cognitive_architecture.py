@@ -27,6 +27,24 @@ class CognitiveArchitectureTests(unittest.TestCase):
         self.assertFalse(result["execution_performed"])
         self.assertEqual(result["provider_calls"], 0)
 
+    def test_router_supports_english_tasks_and_reports_matched_terms(self):
+        result = coordinate_task(
+            "Research memory and debug software; analyze causes and verify safety."
+        )
+        by_key = {item["key"]: item for item in result["selected_cores"]}
+        for key in ("research", "memory_knowledge", "software_engineering", "causal_reasoning", "safety", "governance"):
+            self.assertIn(key, by_key)
+        self.assertIn("debug", by_key["software_engineering"]["matched_terms"])
+        self.assertIn("memory", by_key["memory_knowledge"]["matched_terms"])
+        self.assertFalse(result["routing_diagnostics"]["unmatched_task"])
+        self.assertFalse(result["execution_performed"])
+        self.assertEqual(result["provider_calls"], 0)
+
+    def test_router_english_matching_is_case_and_whitespace_normalized(self):
+        first = coordinate_task("DEBUG software")
+        second = coordinate_task("  debug   SOFTWARE  ")
+        self.assertEqual(first["selected_cores"], second["selected_cores"])
+
     def test_safety_and_governance_are_reserved_when_many_domains_match(self):
         task = " ".join(term for core in CORES for term in core["keywords"])
         result = coordinate_task(task)
