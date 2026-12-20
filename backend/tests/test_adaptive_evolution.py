@@ -3,6 +3,8 @@ import os
 import sqlite3
 import tempfile
 import unittest
+
+from fastapi import HTTPException
 from unittest.mock import patch
 
 from backend.app import evolution_lab as lab
@@ -122,6 +124,77 @@ class AdaptiveEvolutionTests(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(s1_count, 1)
         self.assertEqual(s2_count, 0)
+
+    def test_concurrent_cycles_do_not_duplicate_session_proposals(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        self.add_signals("parallel-owner")
+        barrier = Barrier(2)
+        inventory = {
+            "session_id": "parallel-owner", "chat_messages": 0, "memories": 0,
+            "tasks": 0, "learning_proposals_pending": 0, "benchmark_runs": 1,
+        }
+
+        def run():
+            barrier.wait()
+            return lab.run_evolution_cycle(
+                lab.EvolutionCycleIn(session_id="parallel-owner")
+            )
+
+        with patch.object(lab, "_evolution_inventory", return_value=inventory):
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                results = list(executor.map(lambda _: run(), range(2)))
+
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT proposal_key, COUNT(*) AS n FROM evolution_engine_proposals "
+                "WHERE session_id = ? GROUP BY proposal_key",
+                ("parallel-owner",),
+            ).fetchall()
+        self.assertTrue(rows)
+        self.assertTrue(all(row["n"] == 1 for row in rows))
+        self.assertEqual(sum(item["created_count"] for item in results), len(rows))
+
+    def test_concurrent_proposal_decisions_are_serialized_and_audited_once(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        proposal = self.run_cycle("decision-owner")["created_proposals"][0]
+        barrier = Barrier(2)
+
+        def decide(decision):
+            barrier.wait()
+            try:
+                return lab.decide_evolution_proposal(
+                    proposal["id"],
+                    lab.EvolutionDecisionIn(
+                        session_id="decision-owner",
+                        decision=decision,
+                        note="Проверено владельцем.",
+                    ),
+                )["status"]
+            except HTTPException as exc:
+                return exc.status_code
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(decide, ["approve", "reject"]))
+
+        self.assertEqual(sum(item in {"approved", "rejected"} for item in results), 1)
+        self.assertEqual(results.count(409), 1)
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT status FROM evolution_engine_proposals WHERE id = ?",
+                (proposal["id"],),
+            ).fetchone()
+            audits = db.execute(
+                "SELECT COUNT(*) FROM evolution_engine_audit "
+                "WHERE session_id = ? AND subject_id = ? "
+                "AND event IN ('proposal_approved', 'proposal_rejected')",
+                ("decision-owner", proposal["id"]),
+            ).fetchone()[0]
+        self.assertIn(row["status"], {"approved", "rejected"})
+        self.assertEqual(audits, 1)
 
     def test_new_score_band_can_create_a_new_versioned_hypothesis(self):
         self.add_signals("s1", benchmark_score=0.5, clarity=50)
