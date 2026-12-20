@@ -12,7 +12,7 @@ from backend.app.ai6_activation import (
     set_adapter_activation,
     validated_adapter_ids,
 )
-from backend.app.cognitive_core import _assessment_adapter_ids, router
+from backend.app.cognitive_core import _assessment_adapter_ids, router, run_activated_ai6_adapters
 from backend.app.versal_ai6 import AI6AssessmentIn, AI6CollectiveReviewIn
 
 
@@ -86,6 +86,27 @@ class AI6ActivationTests(unittest.TestCase):
                 "ENABLE arbitrary_code_execution"
             )
         self.assertEqual(error.exception.status_code, 422)
+
+    def test_gated_run_blocks_until_enabled_then_calls_only_explicit_assessment(self):
+        principal = {"type": "user", "user_id": "owner-run"}
+        body = AI6AssessmentIn(
+            task="Проверь риск",
+            collective_review=AI6CollectiveReviewIn(perspectives=["risk"]),
+        )
+        with patch("backend.app.cognitive_core.build_ai6_assessment") as builder:
+            with self.assertRaises(HTTPException) as blocked:
+                run_activated_ai6_adapters(body, principal)
+            self.assertEqual(blocked.exception.status_code, 409)
+            builder.assert_not_called()
+
+            adapter_id = "collective_role_decomposition"
+            set_adapter_activation(principal, adapter_id, True, "ENABLE " + adapter_id)
+            builder.return_value = {"checks": [], "execution": {"provider_calls": 0}}
+            result = run_activated_ai6_adapters(body, principal)
+
+        builder.assert_called_once_with(body)
+        self.assertEqual(result["activation"]["authorized_adapter_ids"], [adapter_id])
+        self.assertFalse(result["activation"]["automatic_chat_routing"])
 
     def test_assessment_gate_maps_each_explicit_typed_adapter(self):
         body = AI6AssessmentIn(
