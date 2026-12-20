@@ -388,6 +388,47 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(logic["verdict"], "not_entailed")
         self.assertEqual(logic["counterexample"], {"A": True, "B": False})
 
+    def test_quality_synthesis_keeps_medium_observer_signals_informational(self):
+        from backend.app.versal_ai6 import build_ai6_quality_summary
+
+        quality = build_ai6_quality_summary([{
+            "adapter_id": "chat_post_generation_meta_observer",
+            "module": "omni_intelligence.observe_outputs",
+            "status": "completed",
+            "result": {
+                "review_priority": "medium",
+                "flags": [
+                    "single_provider_only",
+                    "no_source_language:versal-core",
+                    "no_explicit_uncertainty_marker:versal-core",
+                ],
+            },
+        }], "normal")
+        self.assertEqual(quality["quality_status"], "limited")
+        self.assertFalse(quality["human_review_required"])
+        self.assertEqual(quality["warning_codes"], [])
+        self.assertEqual(len(quality["informational_signals"]), 3)
+
+    def test_quality_synthesis_escalates_high_observer_priority(self):
+        from backend.app.versal_ai6 import build_ai6_quality_summary
+
+        quality = build_ai6_quality_summary([{
+            "adapter_id": "chat_post_generation_meta_observer",
+            "module": "omni_intelligence.observe_outputs",
+            "status": "completed",
+            "result": {
+                "review_priority": "high",
+                "flags": ["human_review_required_by_risk_level"],
+            },
+        }], "high")
+        self.assertEqual(quality["quality_status"], "review_required")
+        self.assertTrue(quality["human_review_required"])
+        self.assertIn("meta_observer_high_priority", quality["warning_codes"])
+        self.assertIn(
+            "meta_observer:human_review_required_by_risk_level",
+            quality["warning_codes"],
+        )
+
     def test_quality_synthesis_flags_non_entailed_logic_without_confidence_score(self):
         from backend.app.formal_logic import LogicCheckIn
 

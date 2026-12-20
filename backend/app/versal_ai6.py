@@ -674,6 +674,7 @@ def build_ai6_quality_summary(checks: list[dict], stakes: str = "normal") -> dic
     meta_priorities = []
     scenario_rejections = 0
     warning_codes = set()
+    informational_signals = []
 
     for check in checks:
         if not isinstance(check, dict):
@@ -749,8 +750,30 @@ def build_ai6_quality_summary(checks: list[dict], stakes: str = "normal") -> dic
             priority = str(result.get("review_priority", "unknown"))
             meta_priorities.append(priority)
             outcome["review_priority"] = priority
-            for flag in result.get("flags", []):
-                warning_codes.add("meta_observer:" + str(flag))
+            flags = [str(flag) for flag in result.get("flags", [])]
+            outcome["meta_observer_flags"] = flags
+            # Weak language/presentation signals are informational, not proof of
+            # a defect. Escalate only explicit risk/failure signals or high priority.
+            hard_flags = {
+                "human_review_required_by_risk_level",
+                "provider_failures",
+                "no_completed_answers",
+            }
+            for flag in flags:
+                if flag in hard_flags:
+                    warning_codes.add("meta_observer:" + flag)
+                    findings.append({"code": "meta_observer:" + flag, "module": module})
+                else:
+                    informational_signals.append({
+                        "module": module,
+                        "signal": flag,
+                    })
+            if priority in {"high", "critical"}:
+                warning_codes.add("meta_observer_high_priority")
+                findings.append({
+                    "code": "meta_observer_high_priority",
+                    "priority": priority,
+                })
 
         if module == "scientific_lab._evaluate_outputs" and result:
             rejected_scenarios = sum(
@@ -820,6 +843,7 @@ def build_ai6_quality_summary(checks: list[dict], stakes: str = "normal") -> dic
         },
         "outcomes": outcomes,
         "findings": findings,
+        "informational_signals": informational_signals[:100],
         "warning_codes": sorted(warning_codes),
         "logical_verdicts": logic_verdicts,
         "epistemic": {

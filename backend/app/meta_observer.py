@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from .omni_intelligence import observe_outputs
+from .versal_ai6 import build_ai6_quality_summary
 from .security import auth
 
 MAX_CHAT_AUDIT_CHARS = 12000
@@ -25,7 +26,40 @@ def audit_chat_answer(task: str, answer: str, stakes: str = "normal") -> dict:
     }], stakes)
     report["input_truncated"] = len(text) > MAX_CHAT_AUDIT_CHARS
     report["chat_integration"] = True
+    report["review_stakes"] = stakes
     return report
+
+
+def build_chat_quality_review(report: dict) -> dict:
+    """Adapt the local post-generation observer into the shared AI6 quality schema.
+
+    No model/provider call is made here. Medium-priority presentation signals
+    remain informational; high/critical risk and explicit failures require review.
+    """
+    check = {
+        "adapter_id": "chat_post_generation_meta_observer",
+        "module": "omni_intelligence.observe_outputs",
+        "status": "completed",
+        "result": report if isinstance(report, dict) else {},
+    }
+    quality = build_ai6_quality_summary(
+        [check],
+        str(report.get("review_stakes", "normal")) if isinstance(report, dict) else "normal",
+    )
+    quality["mode"] = "post_generation_chat_review"
+    quality["factual_verification"] = {
+        "performed": False,
+        "external_sources_checked": False,
+        "claims_independently_verified": False,
+    }
+    quality["execution"] = {
+        "provider_calls": 0,
+        "memory_write": False,
+        "code_execution": False,
+        "external_actions": False,
+        "production_changes": False,
+    }
+    return quality
 
 
 def meta_observer_chat_note(report: dict) -> str:
@@ -88,11 +122,15 @@ def audit_answers(body: MetaObserverAuditIn):
         for item in body.answers
     ]
     report = observe_outputs(results, body.stakes)
+    quality_report = dict(report)
+    quality_report["review_stakes"] = body.stakes
+    quality_review = build_chat_quality_review(quality_report)
     return {
         "engine": "VERSAL META-OBSERVER",
         "version": "1.2.0",
         "task": body.task,
         "audit": report,
+        "quality_review": quality_review,
         "execution": {
             "provider_calls": 0,
             "answer_retention": False,
