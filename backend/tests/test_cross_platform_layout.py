@@ -11,7 +11,7 @@ class CrossPlatformLayoutTests(unittest.TestCase):
         worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
         self.assertIn('app.js?v=166', page)
-        self.assertIn("nexus-pwa-v237", worker)
+        self.assertIn("nexus-pwa-v238", worker)
         self.assertIn("const appAsset='./app.js?v=166';", worker)
         self.assertIn("@media(min-width:900px)", app)
         self.assertIn("@media(min-width:1440px)", app)

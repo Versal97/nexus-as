@@ -2022,8 +2022,8 @@ async function send(){
         ? 'Содержимое передано VERSAL в сообщении'
         : 'Содержимое включено в запрос; поток завершился без подтверждения';
     }
-    if(completed)await runChatQualityReview({message,answer:assistantAnswer,waiting,server,token,stakes:chatStakesSelect?.value||'normal',signal:controller.signal});
     await runAutomaticIntelligence({message,answer:assistantAnswer,waiting,server,token,requestSession,needsPlan,stakes:chatStakesSelect?.value||'normal',signal:controller.signal});
+    if(completed)await runChatQualityReview({message,answer:assistantAnswer,waiting,server,token,stakes:chatStakesSelect?.value||'normal',signal:controller.signal});
     await speakAnswer(assistantAnswer);
   }catch(error){
     if(error.name==='AbortError'){

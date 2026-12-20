@@ -74,6 +74,10 @@ class MetaObserverChatIntegrationTests(unittest.TestCase):
         self.assertIn("async function runChatQualityReview", app)
         self.assertIn("/v1/meta-observer/audit", app)
         self.assertIn("await runChatQualityReview", app)
+        self.assertLess(
+            app.index("await runAutomaticIntelligence("),
+            app.index("await runChatQualityReview("),
+        )
 
 
 if __name__ == "__main__":
