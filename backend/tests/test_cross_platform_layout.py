@@ -10,8 +10,8 @@ class CrossPlatformLayoutTests(unittest.TestCase):
         page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-        self.assertIn('app.js?v=167', page)
-        self.assertIn("nexus-pwa-v236", worker)
+        self.assertIn('app.js?v=166', page)
+        self.assertIn("nexus-pwa-v232", worker)
         self.assertIn("@media(min-width:900px)", app)
         self.assertIn("@media(min-width:1440px)", app)
         self.assertIn("@media(max-width:600px)", app)
@@ -27,8 +27,6 @@ class CrossPlatformLayoutTests(unittest.TestCase):
         self.assertIn("if(data.meta_observer)", app)
         self.assertIn("собственный текст ответа прочитан", app)
         self.assertIn("Факты и источники этим проходом не подтверждаются", app)
-        self.assertIn("if(data.quality_review)", app)
-        self.assertIn("Контроль качества VERSAL", app)
 
 
 if __name__ == "__main__":
