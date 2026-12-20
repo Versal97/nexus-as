@@ -1974,13 +1974,6 @@ async function send(){
         const selfReadNote='Самонаблюдение VERSAL: собственный текст ответа прочитан и проверен по структурным и языковым сигналам. Факты и источники этим проходом не подтверждаются.';
         waiting.textContent+=(waiting.textContent?'\n\n':'')+selfReadNote;chat.scrollTop=chat.scrollHeight;
       }
-      if(data.quality_review){
-        const quality=data.quality_review;
-        const reviewRequired=quality.human_review_required===true;
-        const status=reviewRequired?'требуется проверка человеком':'ограниченная проверка завершена';
-        const qualityNote='Контроль качества VERSAL: '+status+'. Проверка фактов и источников не выполнялась; оценка вероятности истинности не рассчитывалась.';
-        waiting.textContent+=(waiting.textContent?'\n\n':'')+qualityNote;chat.scrollTop=chat.scrollHeight;
-      }
       if(data.meta_observer_note){waiting.textContent+=(waiting.textContent?'\n\n':'')+data.meta_observer_note;chat.scrollTop=chat.scrollHeight}
       if(data.done){completed=true;assistantMessageId=data.message_id||null;}
     };
