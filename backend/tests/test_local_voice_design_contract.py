@@ -42,10 +42,10 @@ class LocalVoiceDesignContractTests(unittest.TestCase):
         self.assertIn('id="voiceDeviceSelect"', page)
         self.assertIn('id="voiceVisionAuto"', page)
         self.assertIn('id="voiceVisionSnapshot"', page)
-        self.assertIn("voiceVisionAuto.checked=storageGet(voiceVisionAutoKey)==='true'", app)
+        self.assertIn("voiceVisionAuto.checked=storageGet(voiceVisionAutoKey)!=='false'", app)
         self.assertIn("setInterval(analyzeVoiceVisionFrame,20000)", app)
         self.assertIn("if(!voiceVisionAuto?.checked)return false", app)
-        self.assertIn("Date.now()-voiceVisionLastAt<5*60*1000", app)
+        self.assertIn("Date.now()-voiceVisionLastAt<2*60*1000", app)
         self.assertIn("app.js?v=159", page)
         self.assertIn("nexus-pwa-v221", worker)
 
