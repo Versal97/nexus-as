@@ -395,7 +395,7 @@ window.VERSALVoiceKernel=Object.freeze({
 function applyVersalRussianTimbre(){
  if(voiceSelect){voiceSelect.value='shimmer';storageSet(voiceChoiceKey,'shimmer');}
  if(voiceAccentMode)voiceAccentMode.value='multilingual';
- if(voiceMiniMaxVoice)voiceMiniMaxVoice.value='Friendly_Person';
+ if(voiceMiniMaxVoice&&[...voiceMiniMaxVoice.options].some(option=>option.value==='Calm_Woman'))voiceMiniMaxVoice.value='Calm_Woman';
  // Не меняем выбранный движок: русский профиль настраивает тембр, а не провайдера.
  if(voiceTimbre)voiceTimbre.value='-12';
  if(voicePitch)voicePitch.value='-2';
