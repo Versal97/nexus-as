@@ -172,7 +172,7 @@ function unlockVoiceAudio(){
   if(voiceAudioContext.state==='suspended')voiceAudioContext.resume().catch(()=>{});
  }catch(error){console.warn('Не удалось подготовить аудиовывод:',error)}
 }
-voiceSelect?.addEventListener('change',()=>{storageSet(voiceChoiceKey,voiceSelect.value);const profile=voiceSelect.value.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===voiceSelect.value):null;if(profile)applyVoiceProfile(profile);else if(voiceEngineSelect){voiceEngineSelect.value='browser';updateVoiceSettingsLabels()}});
+voiceSelect?.addEventListener('change',()=>{storageSet(voiceChoiceKey,voiceSelect.value);const profile=voiceSelect.value.startsWith('custom:')?customVoiceProfiles.find(item=>'custom:'+item.id===voiceSelect.value):null;if(profile)applyVoiceProfile(profile);else updateVoiceSettingsLabels()});
 
 const localVoiceProfilesKey='versal_custom_voice_profiles_v1';
 function readLocalVoiceProfiles(){
@@ -396,7 +396,7 @@ function applyVersalRussianTimbre(){
  if(voiceSelect){voiceSelect.value='shimmer';storageSet(voiceChoiceKey,'shimmer');}
  if(voiceAccentMode)voiceAccentMode.value='multilingual';
  if(voiceMiniMaxVoice)voiceMiniMaxVoice.value='Friendly_Person';
- if(voiceEngineSelect)voiceEngineSelect.value='browser';
+ // Не меняем выбранный движок: русский профиль настраивает тембр, а не провайдера.
  if(voiceTimbre)voiceTimbre.value='-12';
  if(voicePitch)voicePitch.value='-2';
  if(voiceIntensity)voiceIntensity.value='-8';
@@ -427,8 +427,8 @@ refreshCustomVoiceProfiles();
 try{
  const saved=JSON.parse(storageGet(voiceAdvancedKey)||'null');
  if(saved&&typeof saved==='object'){
-  if(voiceEngineSelect)voiceEngineSelect.value='browser';
-  if(voiceMiniMaxVoice&&saved.minimax_voice_id)voiceMiniMaxVoice.value=saved.minimax_voice_id;
+  if(voiceEngineSelect&&['browser','openai','elevenlabs','minimax'].includes(saved.engine))voiceEngineSelect.value=saved.engine;
+  if(voiceMiniMaxVoice&&saved.minimax_voice_id&&[...voiceMiniMaxVoice.options].some(option=>option.value===saved.minimax_voice_id))voiceMiniMaxVoice.value=saved.minimax_voice_id;
   if(voiceTimbre)voiceTimbre.value=String(Math.max(-100,Math.min(100,Number(saved.timbre)||0)));
   if(voicePitch)voicePitch.value=String(Math.max(-12,Math.min(12,Number(saved.pitch)||0)));
   if(voiceIntensity)voiceIntensity.value=String(Math.max(-100,Math.min(100,Number(saved.intensity)||0)));
@@ -483,7 +483,7 @@ async function refreshAudioProviders(){
    storageSet(minimaxDefaultKey,'1');
   }
   if(voiceEngineStatus)voiceEngineStatus.textContent=enabled.length?'Доступны облачные движки: '+enabled.join(', ')+'. Они могут расходовать баланс; перед каждым использованием требуется отдельное согласие в этом сеансе.':'Бесплатный синтез iPhone/Safari активен. Облачные движки выключены или не настроены.';
- }catch(error){if(voiceEngineStatus)voiceEngineStatus.textContent='Не удалось проверить расширенный движок. Стандартное озвучивание остаётся доступным.';}
+ }catch(error){if(voiceEngineStatus)voiceEngineStatus.textContent='Не удалось проверить доступность облачных движков (авторизация или соединение). Выбор MiniMax сохранён; перед синтезом сервер повторно проверит доступность. Бесплатный голос остаётся доступным.';}
 }
 refreshAudioProviders();
 const voicePreviewButton=$('#voicePreviewButton');
