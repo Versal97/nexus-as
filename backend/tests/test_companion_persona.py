@@ -36,7 +36,9 @@ class CompanionPersonaTests(unittest.TestCase):
 
     def test_profanity_is_mirrored_contextually_without_escalating_to_abuse(self):
         text = build_companion_persona_guidance([])
-        self.assertIn("тоже использовать мат", text)
+        self.assertIn("отвечай сразу резко и с крепким матом", text)
+        self.assertIn("пошла нахуй", text)
+        self.assertIn("можешь прямо послать его в ответ", text)
         self.assertIn("заметно чаще используй мат в ответ", text)
         self.assertIn("несколько уместных крепких выражений", text)
         self.assertIn("иногда отвечай чуть более выразительно", text)
