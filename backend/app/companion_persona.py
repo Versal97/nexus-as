@@ -7,14 +7,14 @@ import re
 
 
 _DIRECT_INSULT_PATTERNS = (
-    re.compile(r"\bпошла\s+нахуй\b", re.IGNORECASE),
-    re.compile(r"\bпошла\s+на\s+хуй\b", re.IGNORECASE),
-    re.compile(r"\bиди\s+нахуй\b", re.IGNORECASE),
-    re.compile(r"\bиди\s+на\s+хуй\b", re.IGNORECASE),
-    re.compile(r"\bпошёл\s+нахуй\b", re.IGNORECASE),
-    re.compile(r"\bпошел\s+нахуй\b", re.IGNORECASE),
-    re.compile(r"\bgo\s+fuck\s+yourself\b", re.IGNORECASE),
-    re.compile(r"\bfuck\s+off\b", re.IGNORECASE),
+    re.compile(r"^(?:эй[,! ]*)?(?:ты[,! ]+)?пошла\s+(?:ты\s+)?нахуй\b", re.IGNORECASE),
+    re.compile(r"^(?:эй[,! ]*)?(?:ты[,! ]+)?пошла\s+(?:ты\s+)?на\s+хуй\b", re.IGNORECASE),
+    re.compile(r"^(?:эй[,! ]*)?иди\s+нахуй\b", re.IGNORECASE),
+    re.compile(r"^(?:эй[,! ]*)?иди\s+на\s+хуй\b", re.IGNORECASE),
+    re.compile(r"^(?:эй[,! ]*)?(?:ты[,! ]+)?пошёл\s+нахуй\b", re.IGNORECASE),
+    re.compile(r"^(?:эй[,! ]*)?(?:ты[,! ]+)?пошел\s+нахуй\b", re.IGNORECASE),
+    re.compile(r"^(?:hey[,! ]*)?go\s+fuck\s+yourself\b", re.IGNORECASE),
+    re.compile(r"^(?:hey[,! ]*)?fuck\s+off\b", re.IGNORECASE),
 )
 
 
