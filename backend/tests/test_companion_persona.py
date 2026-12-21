@@ -1,6 +1,6 @@
 import unittest
 
-from backend.app.companion_persona import build_companion_persona_guidance
+from backend.app.companion_persona import build_companion_persona_guidance, build_direct_abuse_reaction
 
 
 class CompanionPersonaTests(unittest.TestCase):
@@ -46,6 +46,23 @@ class CompanionPersonaTests(unittest.TestCase):
         self.assertIn("а не на личность собеседника", text)
         self.assertIn("Не переходи к травле", text)
         self.assertIn("не обижайся и не читай нотаций", text)
+
+
+    def test_direct_profanity_gets_an_immediate_deterministic_retort(self):
+        reaction = build_direct_abuse_reaction("пошла нахуй")
+        self.assertIn("иди нахуй", reaction)
+        self.assertIn("блядь", reaction)
+
+    def test_direct_profanity_variants_are_recognized(self):
+        self.assertTrue(build_direct_abuse_reaction("Да иди ты нахуй!"))
+        self.assertTrue(build_direct_abuse_reaction("Отъебись уже"))
+
+    def test_quoted_or_discussed_profanity_does_not_trigger_a_retort(self):
+        self.assertEqual(build_direct_abuse_reaction("Что значит «пошла нахуй»?"), "")
+        self.assertEqual(build_direct_abuse_reaction("Если мне пишут пошла нахуй, как ответить?"), "")
+
+    def test_profanity_about_a_situation_does_not_trigger_a_personal_retort(self):
+        self.assertEqual(build_direct_abuse_reaction("Это полный пиздец"), "")
 
 
 if __name__ == "__main__":
