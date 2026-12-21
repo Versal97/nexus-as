@@ -73,7 +73,7 @@ let voiceMonitorTimer=null, voiceAnalyser=null, voiceAnalyserSource=null, voiceA
 // Camera vision is explicit opt-in. Single-frame analysis is available on demand;
 // continuous scans run only while enabled by the user and a voice session is active.
 let voiceVisionStream=null,voiceVisionVideo=null,voiceVisionTimer=null,voiceVisionBusy=false,voiceVisionLastDescription='',voiceVisionLastAt=0;
-if(voiceVisionAuto){voiceVisionAuto.checked=storageGet(voiceVisionAutoKey)==='true';voiceVisionAuto.addEventListener('change',async()=>{
+if(voiceVisionAuto){voiceVisionAuto.checked=storageGet(voiceVisionAutoKey)!=='false';voiceVisionAuto.addEventListener('change',async()=>{
  storageSet(voiceVisionAutoKey,String(voiceVisionAuto.checked));
  if(!voiceVisionAuto.checked){stopVoiceVision();if(voiceVisionStatus)voiceVisionStatus.textContent='Камера выключена.';return;}
  if(voiceSessionActive){const ok=await startVoiceVision();if(voiceVisionStatus)voiceVisionStatus.textContent=ok?'Автозрение включено · кадр примерно раз в 20 секунд.':'Не удалось включить камеру. Проверь разрешение Safari.';}
@@ -107,7 +107,7 @@ async function captureVoiceVisionOnce(){
  voiceVisionBusy=true;let stream=null,video=null;
  try{
   if(voiceVisionStatus)voiceVisionStatus.textContent='Запрашиваю доступ к камере…';
-  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:540}},audio:false});
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'user'},width:{ideal:960},height:{ideal:540}},audio:false});
   video=document.createElement('video');video.muted=true;video.playsInline=true;video.autoplay=true;video.srcObject=stream;
   voiceVisionStream=stream;voiceVisionVideo=video;await video.play();
   if(video.readyState<2)await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(new Error('Камера не передала кадр вовремя.')),5000);video.addEventListener('loadeddata',()=>{clearTimeout(timeout);resolve();},{once:true});});
@@ -123,7 +123,7 @@ voiceVisionSnapshot?.addEventListener('click',captureVoiceVisionOnce);
 async function startVoiceVision(){
  if(!voiceVisionAuto?.checked)return false;if(voiceVisionStream)return true;if(!navigator.mediaDevices?.getUserMedia)return false;
  try{
-  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:540}},audio:false});
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'user'},width:{ideal:960},height:{ideal:540}},audio:false});
   if(!voiceSessionActive||!voiceVisionAuto?.checked){stream.getTracks().forEach(track=>track.stop());return false;}
   voiceVisionStream=stream;voiceVisionVideo=document.createElement('video');voiceVisionVideo.muted=true;voiceVisionVideo.playsInline=true;voiceVisionVideo.autoplay=true;voiceVisionVideo.srcObject=stream;
   await voiceVisionVideo.play();await analyzeVoiceVisionFrame();voiceVisionTimer=setInterval(analyzeVoiceVisionFrame,20000);
@@ -2339,7 +2339,7 @@ visionStart?.addEventListener('click',async()=>{
  try{
   visionStart.disabled=true;
   setVisionStatus('Запрашиваю разрешение на камеру…');
-  visionStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+  visionStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'user'},width:{ideal:1280},height:{ideal:720}},audio:false});
   visionVideo.srcObject=visionStream;
   await visionVideo.play();
   visionStop.disabled=false;
