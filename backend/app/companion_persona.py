@@ -7,8 +7,8 @@ import re
 
 
 _DIRECT_ABUSE_PATTERNS = (
-    re.compile(r"\\b(?:пошла|пошёл|пошел|пошли|иди|идите|вали|валите)\\s+(?:ты\\s+)?(?:нахуй|на\\s+хуй)\\b", re.IGNORECASE),
-    re.compile(r"\\b(?:отъебись|отъебитесь|отвали|отвалите)\\b", re.IGNORECASE),
+    re.compile(r"\b(?:пошла|пошёл|пошел|пошли|иди|идите|вали|валите)\s+(?:ты\s+)?(?:нахуй|на\s+хуй)\b", re.IGNORECASE),
+    re.compile(r"\b(?:отъебись|отъебитесь|отвали|отвалите)\b", re.IGNORECASE),
 )
 
 _META_MENTION_MARKERS = (
