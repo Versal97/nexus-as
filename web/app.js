@@ -2339,7 +2339,7 @@ visionStart?.addEventListener('click',async()=>{
  try{
   visionStart.disabled=true;
   setVisionStatus('Запрашиваю разрешение на камеру…');
-  visionStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'user'},width:{ideal:1280},height:{ideal:720}},audio:false});
+  visionStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
   visionVideo.srcObject=visionStream;
   await visionVideo.play();
   visionStop.disabled=false;
