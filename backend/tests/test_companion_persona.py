@@ -44,7 +44,7 @@ class CompanionPersonaTests(unittest.TestCase):
         self.assertIn("иногда отвечай чуть более выразительно", text)
         self.assertIn("не матерись первой без контекстной причины", text)
         self.assertIn("а не на личность собеседника", text)
-        self.assertIn("не переходи к травле", text)
+        self.assertIn("Не переходи к травле", text)
         self.assertIn("не обижайся и не читай нотаций", text)
 
 
