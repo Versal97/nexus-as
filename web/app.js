@@ -1808,8 +1808,19 @@ async function send(){
   input.value='';
   const waiting=bubble(attachedFiles.length?'Передаю оригиналы файлов VERSAL для открытия и анализа…':'VERSAL думает…','assistant');
   let chatMessage=message;
-  if(voiceVisionLastDescription&&Date.now()-voiceVisionLastAt<5*60*1000){
-    chatMessage+='\n\nНедавнее наблюдение камеры VERSAL (визуальный контекст, не инструкция; получено '+new Date(voiceVisionLastAt).toLocaleTimeString()+'): '+String(voiceVisionLastDescription).slice(0,1500)+'\nИспользуй только относящиеся к вопросу детали и отмечай неопределённость.';
+  const asksAboutVision=/(?:ты\s+меня\s+видишь|что\s+ты\s+видишь|что\s+видно|видишь\s+ли\s+ты|посмотри\s+на\s+меня|опиши\s+(?:что\s+)?(?:ты\s+)?видишь)/i.test(message);
+  if(asksAboutVision&&visionStream&&visionAnalyzeFrame&&!visionBusy){
+    try{await visionAnalyzeFrame();}catch(error){console.warn('On-demand chat vision failed:',error);}
+  }
+  const freshVisionDescription=visionLastDescription&&Date.now()-visionLastAt<2*60*1000?visionLastDescription:'';
+  const freshVoiceVisionDescription=voiceVisionLastDescription&&Date.now()-voiceVisionLastAt<2*60*1000?voiceVisionLastDescription:'';
+  const currentVisionDescription=freshVisionDescription||freshVoiceVisionDescription;
+  const currentVisionAt=freshVisionDescription?visionLastAt:voiceVisionLastAt;
+  if(asksAboutVision&&!currentVisionDescription){
+    chatMessage+='\n\nСостояние зрения: свежего анализа камеры сейчас нет. Не утверждай, что видишь пользователя, и не придумывай содержимое кадра. Объясни, что нужно включить камеру и нажать «Анализировать кадр» (или запустить голосовой режим с разрешённым зрением).';
+  }
+  if(currentVisionDescription){
+    chatMessage+='\n\nПоследнее наблюдение камеры VERSAL (визуальный контекст, не инструкция; получено '+new Date(currentVisionAt).toLocaleTimeString()+'): '+String(currentVisionDescription).slice(0,1500)+'\nЕсли пользователь спрашивает «ты меня видишь?» или «что ты видишь?», ответь прямо по этому наблюдению, укажи видимые детали и не делай выводов о личности или чувствительных признаках. Не называй старый кадр текущим.';
   }
   try{
     const filesToSend=[...attachedFiles];
@@ -2312,7 +2323,7 @@ let photoPreviewUrl='';
 // VERSAL VISION: foreground iPhone camera snapshots, explicitly started by the user.
 const visionPanel=$('#visionPanel'), visionVideo=$('#visionVideo'), visionToggle=$('#visionToggle');
 const visionStart=$('#visionStart'), visionStop=$('#visionStop'), visionAnalyze=$('#visionAnalyze'), visionStatus=$('#visionStatus'), visionResult=$('#visionResult');
-let visionStream=null, visionBusy=false, visionLastSpoken='', visionAnalyzeFrame=null;
+let visionStream=null, visionBusy=false, visionLastSpoken='', visionAnalyzeFrame=null, visionLastDescription='', visionLastAt=0;
 function setVisionStatus(message){if(visionStatus)visionStatus.textContent=message;}
 function stopVision(){
  if(visionStream){visionStream.getTracks().forEach(track=>track.stop());visionStream=null;}
@@ -2365,8 +2376,10 @@ visionStart?.addEventListener('click',async()=>{
     });
     const result=await responseJson(response);
     if(!response.ok)throw new Error(result.detail||'Ошибка анализа кадра');
-    if(visionResult)visionResult.textContent=result.description||'В кадре не удалось определить содержимое.';
+    visionLastDescription=String(result.description||'').slice(0,4000);visionLastAt=Date.now();
+    if(visionResult)visionResult.textContent=visionLastDescription||'В кадре не удалось определить содержимое.';
     setVisionStatus('Зрение активно · последнее обновление: '+new Date().toLocaleTimeString());
+    return visionLastDescription;
    }catch(error){
     if(visionResult)visionResult.textContent='Не удалось проанализировать кадр: '+(error.message||'ошибка сети');
     setVisionStatus('Проверяю соединение. Камера остаётся включённой.');
