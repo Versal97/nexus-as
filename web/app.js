@@ -473,6 +473,15 @@ async function refreshAudioProviders(){
   for(const [provider,option] of Object.entries(options))if(option)option.disabled=!(data.cloud_tts_enabled===true&&available[provider]===true);
   if(voiceEngineSelect?.selectedOptions?.[0]?.disabled)voiceEngineSelect.value='browser';
   const enabled=Object.entries(options).filter(([provider,option])=>option&&!option.disabled).map(([provider])=>provider);
+  // One-time migration to the user's explicitly requested female MiniMax voice.
+  // The paid-use consent checkbox is intentionally never checked by code.
+  const minimaxDefaultKey='versal_minimax_calm_woman_default_v1';
+  if(data.cloud_tts_enabled===true&&available.minimax===true&&!storageGet(minimaxDefaultKey)){
+   if(voiceEngineSelect)voiceEngineSelect.value='minimax';
+   if(voiceMiniMaxVoice&&[...voiceMiniMaxVoice.options].some(option=>option.value==='Calm_Woman'))voiceMiniMaxVoice.value='Calm_Woman';
+   updateVoiceSettingsLabels();
+   storageSet(minimaxDefaultKey,'1');
+  }
   if(voiceEngineStatus)voiceEngineStatus.textContent=enabled.length?'Доступны облачные движки: '+enabled.join(', ')+'. Они могут расходовать баланс; перед каждым использованием требуется отдельное согласие в этом сеансе.':'Бесплатный синтез iPhone/Safari активен. Облачные движки выключены или не настроены.';
  }catch(error){if(voiceEngineStatus)voiceEngineStatus.textContent='Не удалось проверить расширенный движок. Стандартное озвучивание остаётся доступным.';}
 }
