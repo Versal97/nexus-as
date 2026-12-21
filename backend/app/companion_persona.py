@@ -3,6 +3,34 @@
 This is a communication policy, not a claim that the system is human or conscious.
 """
 
+import re
+
+
+_DIRECT_ABUSE_PATTERNS = (
+    re.compile(r"\\b(?:пошла|пошёл|пошел|пошли|иди|идите|вали|валите)\\s+(?:ты\\s+)?(?:нахуй|на\\s+хуй)\\b", re.IGNORECASE),
+    re.compile(r"\\b(?:отъебись|отъебитесь|отвали|отвалите)\\b", re.IGNORECASE),
+)
+
+_META_MENTION_MARKERS = (
+    "если мне пишут", "когда мне пишут", "например", "пример", "фраза",
+    "переведи", "что значит", "как ответить", "напиши", "объясни",
+    "проверь", "тест", "цитата", "пользователь пишет",
+)
+
+
+def build_direct_abuse_reaction(message):
+    """Return a short deterministic retort only for direct profanity aimed at VERSAL."""
+    if not isinstance(message, str) or not message.strip():
+        return ""
+    normalized = " ".join(message.lower().split())
+    if any(marker in normalized for marker in _META_MENTION_MARKERS):
+        return ""
+    if any(char in message for char in ("«", "»", "“", "”")):
+        return ""
+    if not any(pattern.search(normalized) for pattern in _DIRECT_ABUSE_PATTERNS):
+        return ""
+    return "Сам иди нахуй, блядь. Не надо мне хамить — говори по делу."
+
 
 def build_companion_persona_guidance(preferences=None):
     """Return bounded companion guidance informed by explicit owner feedback."""
