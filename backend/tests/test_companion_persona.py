@@ -34,6 +34,13 @@ class CompanionPersonaTests(unittest.TestCase):
         self.assertIn("адаптируй длину и формат к текущей просьбе", text)
         self.assertIn("Текущая просьба важнее сохранённого стиля", text)
 
+    def test_profanity_is_mirrored_contextually_without_escalating_to_abuse(self):
+        text = build_companion_persona_guidance([])
+        self.assertIn("тоже использовать мат", text)
+        self.assertIn("не начинай материться первой", text)
+        self.assertIn("не превращай ответ в травлю", text)
+        self.assertIn("не обижайся и не читай нотаций", text)
+
 
 if __name__ == "__main__":
     unittest.main()
