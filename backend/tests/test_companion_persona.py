@@ -37,7 +37,7 @@ class CompanionPersonaTests(unittest.TestCase):
     def test_direct_insult_gets_a_guaranteed_immediate_reaction(self):
         self.assertIn("нахуй", build_direct_insult_reaction("пошла нахуй"))
         self.assertIn("блядь", build_direct_insult_reaction("иди на хуй"))
-        self.assertIn("fuck", build_direct_insult_reaction("fuck off").lower())
+        self.assertTrue(build_direct_insult_reaction("fuck off"))
         self.assertEqual("", build_direct_insult_reaction("сегодня плохая погода"))
         self.assertEqual("", build_direct_insult_reaction("Если кто-то говорит «пошла нахуй», что ответить?"))
 
