@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from .meta_intelligence import DeliberateIn, deliberate, classify_task_details
 from .meta_learning import LearningObservationIn, RecommendationIn, record_observation, recommend_strategy
+from . import open_ended_intelligence as open_ended
 
 
 LEVELS = {
@@ -57,6 +58,11 @@ class MissionIn(BaseModel):
     domain: Literal["general", "research", "engineering", "science", "planning", "decision"] = "general"
     constraints: list[str] = Field(default_factory=list, max_length=20)
     risk_level: Literal["low", "normal", "high", "critical"] = "normal"
+
+
+class ResearchCycleIn(BaseModel):
+    session_id: str = Field(default="default", min_length=1, max_length=128)
+    objective: str = Field(default="Проверяемое улучшение способностей VERSAL AI", min_length=3, max_length=800)
 
 
 class ExperimentGateIn(BaseModel):
@@ -374,3 +380,77 @@ def recommend_omega_strategy(body: RecommendationIn, principal: dict) -> dict:
     result["model_weights_changed"] = False
     result["human_review_required"] = result.get("status") == "recommendation_ready"
     return result
+
+
+def prepare_research_cycle(body: ResearchCycleIn) -> dict:
+    """Prepare an evidence-led hypothesis and benchmark cycle using existing durable subsystems."""
+    session_id = body.session_id.strip()
+    diagnostics = open_ended.build_open_ended_diagnostics(session_id)
+    recommendation = open_ended.build_next_experiment_recommendation(session_id)["recommendation"]
+    next_hypothesis = open_ended.build_next_open_ended_hypothesis(session_id)["hypothesis"]
+
+    hypothesis_record = None
+    if next_hypothesis is not None:
+        history = open_ended.list_open_ended_hypotheses(session_id, limit=100)
+        hypothesis_record = next((
+            item for item in history["items"]
+            if item["decision"] == "pending"
+            and item["dimension"] == next_hypothesis["dimension"]
+            and item["pattern"] == next_hypothesis["pattern"]
+        ), None)
+        if hypothesis_record is None:
+            hypothesis_record = open_ended.record_open_ended_hypothesis(session_id)
+
+    objective = f"{body.objective.strip()}: {recommendation['name']}. {recommendation['objective']}"
+    gap = recommendation["observed_gap"]
+    cycle = open_ended.create_open_ended_cycle(open_ended.OpenEndedCycleIn(
+        session_id=session_id,
+        objective=objective[:800],
+        observed_gaps=[gap],
+    ))
+    hypothesis = (
+        hypothesis_record.get("hypothesis") if hypothesis_record else None
+    )
+    return {
+        "engine": "VERSAL OMEGA RESEARCH CYCLE",
+        "status": "hypothesis_ready" if hypothesis else "evidence_collection_required",
+        "session_id": session_id,
+        "diagnostics": {
+            "cycles_analyzed": diagnostics["cycles_analyzed"],
+            "hypothesis_count": diagnostics["hypothesis_count"],
+            "dimensions_analyzed": diagnostics["dimensions_analyzed"],
+        },
+        "priority": recommendation,
+        "hypothesis_record": hypothesis_record,
+        "hypothesis": hypothesis,
+        "cycle": cycle,
+        "experiment_protocol": {
+            "development_set_minimum": 4,
+            "independent_holdout_minimum": 4,
+            "paired_task_ids_required": True,
+            "holdout_must_not_be_used_for_tuning": True,
+            "record_actual_evidence_for_each_result": True,
+            "candidate_must_not_regress_pass_rate": True,
+            "candidate_must_not_have_large_single_task_regression": True,
+            "hypothesis_must_be_falsifiable": True,
+        },
+        "next_api_steps": [
+            "/v1/open-ended/cycle/{cycle_id}/results",
+            "/v1/open-ended/evaluate-candidate",
+            "/v1/open-ended/hypotheses/{hypothesis_id}/decision",
+        ],
+        "execution": {
+            "hypothesis_generated_from_saved_evidence": hypothesis is not None,
+            "benchmark_tasks_executed": False,
+            "candidate_code_executed": False,
+            "model_weights_changed": False,
+            "production_changed": False,
+            "provider_calls": 0,
+            "human_approval_required": True,
+        },
+        "limitations": [
+            "Цикл формирует гипотезу и план испытаний, но не запускает сами benchmark-задачи.",
+            "Оценки должны поступить из фактического независимого запуска; фиктивные результаты недопустимы.",
+            "Рекомендация и гипотеза не доказывают AGI или причинность.",
+        ],
+    }
