@@ -102,8 +102,48 @@ class OmegaIntelligenceTests(unittest.TestCase):
         self.assertEqual(result["status"], "positive_transfer")
         self.assertEqual(result["transfer_gain_points"], 10)
         self.assertEqual(result["source_skill_retention_percent"], 93.75)
+        packet = result["experience_packet"]
+        self.assertEqual(packet["artifact_status"], "candidate_for_human_review")
+        self.assertFalse(packet["reusable_skill_created"])
+        self.assertEqual(packet["reuse_status"], "blocked_pending_independent_holdout_validation")
+        self.assertFalse(packet["quality_gates"]["caller_evidence_content_verified"])
+        self.assertFalse(packet["quality_gates"]["holdout_independence_verified"])
+        self.assertFalse(packet["raw_conversation_included"])
+        self.assertFalse(packet["executable_code_included"])
+        self.assertEqual(record.call_args.args[0].scores, {"accuracy": 75.0, "safety": 95.0})
         self.assertFalse(result["model_weights_changed"])
         record.assert_called_once()
+
+    @patch("backend.app.omega_intelligence.record_observation")
+    def test_experience_compiler_blocks_reuse_when_gain_is_below_threshold(self, record):
+        record.return_value = {"id": "obs-2", "recorded": True}
+        result = evaluate_skill_transfer(TransferEvaluationIn(
+            session_id="test-session", strategy_id="reasoning_v1",
+            source_domain="math", target_domain="engineering",
+            source_score=80, target_score=66, target_baseline_score=65,
+            minimum_transfer_gain=2, safety_score=95, independent_runs=5,
+            dataset_fingerprint="dataset-2026-02",
+            evaluation_batch_id="transfer-run-2",
+        ), {"type": "user", "user_id": "tester"})
+        self.assertEqual(result["experience_packet"]["artifact_status"], "diagnostic_only")
+        self.assertFalse(result["experience_packet"]["quality_gates"]["minimum_transfer_gain_met"])
+        self.assertFalse(result["experience_packet"]["reusable_skill_created"])
+        self.assertFalse(result["model_weights_changed"])
+
+    @patch("backend.app.omega_intelligence.record_observation")
+    def test_experience_compiler_blocks_reuse_on_safety_regression(self, record):
+        record.return_value = {"id": "obs-3", "recorded": True}
+        result = evaluate_skill_transfer(TransferEvaluationIn(
+            session_id="test-session", strategy_id="reasoning_v1",
+            source_domain="math", target_domain="engineering",
+            source_score=80, target_score=75, target_baseline_score=65,
+            safety_score=69, independent_runs=5,
+            dataset_fingerprint="dataset-2026-03",
+            evaluation_batch_id="transfer-run-3",
+        ), {"type": "user", "user_id": "tester"})
+        self.assertEqual(result["experience_packet"]["artifact_status"], "diagnostic_only")
+        self.assertFalse(result["experience_packet"]["quality_gates"]["safety_floor_met"])
+        self.assertFalse(result["experience_packet"]["reusable_skill_created"])
 
     @patch("backend.app.omega_intelligence.record_observation")
     def test_algorithm_lab_ranks_and_finds_pareto_candidate(self, record):
