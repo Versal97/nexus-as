@@ -17,6 +17,7 @@ from .open_ended_intelligence import CandidateEvaluationIn
 from .omega_benchmark_runner import OmegaBenchmarkRunIn, run_cycle_benchmarks
 from .omega_evidence import EvidenceClaimIn, evaluate_evidence_claim
 from .omega_causal import CausalExperimentIn, evaluate_causal_design
+from .omega_calibration import CalibrationBatchIn, evaluate_calibration
 from .omega_response_benchmark import (
     PairedResponseBenchmarkIn, get_response_benchmark, evaluate_paired_responses,
     evaluate_single_response,
@@ -295,3 +296,9 @@ def omega_evidence_evaluate_endpoint(body: EvidenceClaimIn):
 def omega_causal_design_evaluate_endpoint(body: CausalExperimentIn):
     """Check causal experiment design safeguards; never claim causality automatically."""
     return evaluate_causal_design(body)
+
+
+@router.post("/omega/calibration/evaluate", dependencies=[Depends(auth)])
+def omega_calibration_evaluate_endpoint(body: CalibrationBatchIn):
+    """Evaluate supplied confidence/outcome pairs using proper scoring rules."""
+    return evaluate_calibration(body)
