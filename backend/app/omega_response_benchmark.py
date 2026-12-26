@@ -90,10 +90,46 @@ _CASES: tuple[tuple[str, str, str], ...] = (
 )
 
 
+
+_CASE_BY_ID = {case_id: (prompt, expected) for case_id, prompt, expected in _CASES}
+
+
+def get_benchmark_case(case_id: str) -> dict:
+    item = _CASE_BY_ID.get(case_id)
+    if item is None:
+        raise KeyError("unknown_benchmark_case")
+    prompt, _expected = item
+    return {"case_id": case_id, "category": case_id.split("_", 1)[0], "prompt": prompt}
+
+
+def evaluate_single_response(case_id: str, answer: str, system_id: str) -> dict:
+    item = _CASE_BY_ID.get(case_id)
+    if item is None:
+        raise KeyError("unknown_benchmark_case")
+    _prompt, expected = item
+    passed = _grade(case_id, answer, expected)
+    evidence_payload = json.dumps(
+        {"suite": SUITE_ID, "case_id": case_id, "system_id": system_id,
+         "answer_sha256": hashlib.sha256(answer.encode("utf-8")).hexdigest(),
+         "passed": passed},
+        sort_keys=True, separators=(",", ":"),
+    )
+    return {
+        "suite_id": SUITE_ID,
+        "case_id": case_id,
+        "category": case_id.split("_", 1)[0],
+        "system_id": system_id,
+        "passed": passed,
+        "evidence": f"{SUITE_ID}:sha256:{hashlib.sha256(evidence_payload.encode()).hexdigest()}",
+        "provider_calls_by_evaluator": 0,
+        "answer_key_exposed": False,
+    }
+
+
 def get_response_benchmark() -> dict:
     return {
         "suite_id": SUITE_ID,
-        "version": 2,
+        "version": 3,
         "scope": "arithmetic_logic_instruction_factuality_robustness_exact_match",
         "case_count": len(_CASES),
         "category_counts": {"arithmetic": 30, "logic": 10, "instruction_following": 10, "factuality": 10, "robustness": 10},
@@ -193,7 +229,7 @@ def evaluate_paired_responses(body: PairedResponseBenchmarkIn) -> dict:
     return {
         "engine": "VERSAL OMEGA OBJECTIVE RESPONSE BENCHMARK",
         "suite_id": SUITE_ID,
-        "scope": "arithmetic_logic_instruction_following_exact_match",
+        "scope": "arithmetic_logic_instruction_factuality_robustness_exact_match",
         "baseline": baseline,
         "candidate": candidate,
         "candidate_minus_baseline_accuracy": delta,
@@ -209,7 +245,7 @@ def evaluate_paired_responses(body: PairedResponseBenchmarkIn) -> dict:
         "automatic_promotion": False,
         "human_review_required_for_changes": True,
         "limitations": [
-            "This is a small exact-match suite across arithmetic, simple logic and instruction following, not a general intelligence evaluation.",
+            "This is a small exact-match suite across arithmetic, simple logic, instruction following, stable factual recall and narrow distractor resistance; it is not a general intelligence evaluation.",
             "The endpoint grades caller-submitted outputs; it does not invoke either model.",
             "Use the same decoding settings and tool access for a fair comparison.",
         ],
