@@ -2,7 +2,7 @@ import unittest
 
 from backend.app.omega_intelligence import (
     ExperimentGateIn, MissionIn, build_mission_plan,
-    evaluate_experiment_gate, omega_status,
+    evaluate_experiment_gate, omega_status, review_candidate_answer, DeliberateIn,
 )
 from backend.app.unified_core import router as unified_core_router
 
@@ -54,10 +54,24 @@ class OmegaIntelligenceTests(unittest.TestCase):
             "/v1/unified-core/omega/status",
             "/v1/unified-core/omega/plan",
             "/v1/unified-core/omega/experiment-gate",
+            "/v1/unified-core/omega/deliberate",
         }
         self.assertTrue(expected.issubset(routes))
         for path in expected:
             self.assertTrue(routes[path].dependant.dependencies)
+
+    def test_omega_deliberation_uses_existing_meta_intelligence_roles(self):
+        result = review_candidate_answer(DeliberateIn(
+            task="Проверить инженерное решение",
+            candidate_answer="Решение может быть полезным, но требует тестов.",
+            evidence=["Тестовый отчёт содержит результаты."],
+            stakes="high",
+        ))
+        self.assertEqual(result["integration"], "meta_intelligence.deliberate")
+        self.assertFalse(result["execution_started"])
+        self.assertTrue(result["human_review_required"])
+        roles = result["review"].get("roles", [])
+        self.assertGreaterEqual(len(roles), 4)
 
     def test_lower_is_better_metric_is_supported(self):
         result = evaluate_experiment_gate(ExperimentGateIn(
