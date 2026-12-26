@@ -29,6 +29,17 @@ class CalibrationBatchIn(BaseModel):
     observations: list[CalibrationObservation] = Field(min_length=10, max_length=10000)
     bin_count: int = Field(default=10, ge=2, le=20)
 
+    @field_validator("system_id", "batch_id")
+    @classmethod
+    def identifiers_are_nonblank(cls, value):
+        if value is None:
+            return value
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("System and batch identifiers cannot be blank.")
+        return cleaned
+
+
 
 def evaluate_calibration(body: CalibrationBatchIn) -> dict:
     rows = body.observations
