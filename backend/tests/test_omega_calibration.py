@@ -17,6 +17,29 @@ class OmegaCalibrationTests(unittest.TestCase):
         self.assertEqual(result["log_loss"], 0.0)
         self.assertEqual(result["provider_calls"], 0)
 
+    def test_calibration_bins_cover_zero_and_one_without_boundary_loss(self):
+        rows = [
+            {"probability": 0.0, "outcome": False},
+            {"probability": 1.0, "outcome": True},
+        ] * 5
+        result = evaluate_calibration(CalibrationBatchIn(
+            observations=rows, bin_count=2
+        ))
+        self.assertEqual([item["count"] for item in result["bins"]], [5, 5])
+        self.assertEqual(result["expected_calibration_error"], 0.0)
+        self.assertEqual(result["bins"][0]["mean_confidence"], 0.0)
+        self.assertEqual(result["bins"][1]["mean_confidence"], 1.0)
+
+    def test_calibration_error_reflects_miscalibrated_groups(self):
+        rows = [
+            {"probability": 0.8, "outcome": True},
+            {"probability": 0.2, "outcome": False},
+        ] * 5
+        result = evaluate_calibration(CalibrationBatchIn(
+            observations=rows, bin_count=2
+        ))
+        self.assertEqual(result["expected_calibration_error"], 0.2)
+
     def test_base_rate_forecast_has_zero_skill(self):
         rows = [
             {"probability": 0.5, "outcome": True},
