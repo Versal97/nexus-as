@@ -650,7 +650,13 @@ def validate_local_ollama_url(base_url: str) -> str:
 
 
 def ollama_chat(base_url: str, model: str, prompt: str, timeout: int = 120) -> str:
-    from urllib.request import Request, urlopen
+    from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+    class _RejectRedirects(HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            # A loopback-only URL must remain loopback-only after the request.
+            # Never follow a redirect to a remote host or a different local port.
+            return None
 
     endpoint = validate_local_ollama_url(base_url) + "/api/chat"
     payload = {
@@ -666,7 +672,8 @@ def ollama_chat(base_url: str, model: str, prompt: str, timeout: int = 120) -> s
         method="POST",
     )
     try:
-        with urlopen(request, timeout=timeout) as response:
+        opener = build_opener(_RejectRedirects())
+        with opener.open(request, timeout=timeout) as response:
             result = json.loads(response.read().decode("utf-8"))
     except Exception as exc:
         raise RuntimeError(f"Local Ollama request failed for model {model!r}: {type(exc).__name__}") from exc
