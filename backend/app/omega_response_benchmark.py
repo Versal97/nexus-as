@@ -127,12 +127,14 @@ class PairedResponseBenchmarkIn(BaseModel):
 
 
 def _grade(case_id: str, answer: str, expected: str) -> bool:
-    # Strict output contract: a single signed integer, optionally comma-grouped.
     raw = answer.strip()
-    if not re.fullmatch(r"[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)", raw):
-        return False
-    normalized = raw.replace(",", "")
-    return normalized == expected
+    if case_id.startswith("arith_"):
+        # Arithmetic requires a single signed integer, optionally comma-grouped.
+        if not re.fullmatch(r"[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)", raw):
+            return False
+        return raw.replace(",", "") == expected
+    # Logic and instruction cases require the exact requested output.
+    return raw == expected
 
 
 def _score(item: ModelResponsesIn) -> dict:
@@ -141,6 +143,14 @@ def _score(item: ModelResponsesIn) -> dict:
         passed = _grade(case_id, item.responses[case_id], expected)
         details.append({"case_id": case_id, "passed": passed})
     passed_count = sum(row["passed"] for row in details)
+    category_scores = {}
+    for category in ("arith", "logic", "instr"):
+        category_rows = [row for row in details if row["case_id"].startswith(category + "_")]
+        category_passed = sum(row["passed"] for row in category_rows)
+        category_scores[{"arith": "arithmetic", "logic": "logic", "instr": "instruction_following"}[category]] = {
+            "passed": category_passed, "total": len(category_rows),
+            "accuracy": round(category_passed / len(category_rows), 6),
+        }
     canonical = json.dumps(
         {"suite": SUITE_ID, "system": item.system_id, "results": details},
         sort_keys=True, separators=(",", ":"),
