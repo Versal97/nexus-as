@@ -160,6 +160,7 @@ def _score(item: ModelResponsesIn) -> dict:
         "passed": passed_count,
         "total": len(_CASES),
         "accuracy": round(passed_count / len(_CASES), 6),
+        "category_scores": category_scores,
         "case_results": details,
         "evidence": f"{SUITE_ID}:sha256:{hashlib.sha256(canonical.encode()).hexdigest()}",
     }
