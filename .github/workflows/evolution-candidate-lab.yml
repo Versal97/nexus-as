@@ -266,3 +266,85 @@ jobs:
             exit 1
           fi
           echo "PASS: candidate passed all tests; baseline result was separately recorded."
+
+  ollama-blind-model-comparison:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install minimal runner dependency
+        run: python -m pip install --disable-pip-version-check "pydantic>=2,<3"
+
+      - name: Install Ollama runtime
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          echo "OLLAMA_HOST=127.0.0.1:11434" >> "$GITHUB_ENV"
+          nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then
+              echo "Ollama is ready."
+              exit 0
+            fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/ollama.log"
+          echo "Ollama did not become ready."
+          exit 1
+
+      - name: Download two small open-weight models
+        run: |
+          ollama pull qwen2.5:0.5b
+          ollama pull smollm2:360m-instruct-q4_0
+          ollama list
+
+      - name: Run 12-prompt paired blind comparison
+        run: |
+          python -m backend.app.omega_response_benchmark \
+            --ollama-url http://127.0.0.1:11434 \
+            --baseline-model qwen2.5:0.5b \
+            --candidate-model smollm2:360m-instruct-q4_0 \
+            --timeout 180 \
+            --output versal-omega-blind-run.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("versal-omega-blind-run.json").read_text(encoding="utf-8"))
+          metadata = report["run_metadata"]
+          assert len(report["cases"]) == 12
+          assert metadata["model_calls"] == 24
+          assert metadata["cloud_provider_calls"] == 0
+          assert metadata["api_keys_required"] is False
+          print(json.dumps({
+              "status": "completed",
+              "session_id": report["session_id"],
+              "baseline_model": metadata["baseline_model"],
+              "candidate_model": metadata["candidate_model"],
+              "prompt_count": metadata["prompt_count"],
+              "model_calls": metadata["model_calls"],
+              "cloud_provider_calls": metadata["cloud_provider_calls"],
+              "api_keys_required": metadata["api_keys_required"]
+          }, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Upload real model responses
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: versal-omega-real-blind-model-responses
+          path: versal-omega-blind-run.json
+          if-no-files-found: ignore
+          retention-days: 7
+
