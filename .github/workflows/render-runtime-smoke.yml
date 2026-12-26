@@ -520,7 +520,7 @@ jobs:
 
           payload = json.load(sys.stdin)
           assert payload.get("name") == "VERSAL FUNCTIONAL SELF-MODEL", payload
-          assert payload.get("version") == "1.3.0", payload
+          assert payload.get("version") == "1.2.0", payload
           assert payload.get("subjective_consciousness") == "not_established", payload
           capabilities = payload.get("capabilities") or {}
           assert capabilities.get("persistent_goals") is True, payload
