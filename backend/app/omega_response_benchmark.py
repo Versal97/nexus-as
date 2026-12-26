@@ -537,3 +537,134 @@ def evaluate_blind_review(body: BlindReviewEvaluationIn) -> dict:
             "The evaluator does not call either model and does not change model weights or production settings.",
         ],
     }
+
+
+# Optional local-only runner. It talks to an Ollama instance bound to loopback;
+# no cloud provider, API key, production endpoint, or model-weight mutation.
+def validate_local_ollama_url(base_url: str) -> str:
+    from ipaddress import ip_address
+    from urllib.parse import urlsplit
+
+    parsed = urlsplit(base_url.strip())
+    if parsed.scheme != "http" or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("Ollama URL must be a plain local http URL.")
+    host = parsed.hostname.lower()
+    try:
+        is_loopback = ip_address(host).is_loopback
+    except ValueError:
+        is_loopback = host == "localhost"
+    if not is_loopback or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
+        raise ValueError("Ollama must be reachable through localhost or a loopback IP only.")
+    return f"http://{host}:{parsed.port or 11434}"
+
+
+def ollama_chat(base_url: str, model: str, prompt: str, timeout: int = 120) -> str:
+    from urllib.request import Request, urlopen
+
+    endpoint = validate_local_ollama_url(base_url) + "/api/chat"
+    payload = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "stream": False,
+        "options": {"temperature": 0, "seed": 42, "num_predict": 1200},
+    }
+    request = Request(
+        endpoint,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except Exception as exc:
+        raise RuntimeError(f"Local Ollama request failed for model {model!r}: {type(exc).__name__}") from exc
+    answer = result.get("message", {}).get("content")
+    if not isinstance(answer, str) or not answer.strip():
+        raise RuntimeError(f"Local Ollama returned an empty or malformed answer for model {model!r}.")
+    answer = answer.strip()
+    if len(answer) > 8000:
+        raise RuntimeError(f"Local Ollama answer exceeded 8000 characters for model {model!r}.")
+    return answer
+
+
+def run_ollama_blind_benchmark(
+    base_url: str, baseline_model: str, candidate_model: str, timeout: int = 120,
+) -> dict:
+    from uuid import uuid4
+
+    endpoint = validate_local_ollama_url(base_url)
+    baseline_model = baseline_model.strip()
+    candidate_model = candidate_model.strip()
+    if not baseline_model or not candidate_model or baseline_model == candidate_model:
+        raise ValueError("Provide two different, non-empty Ollama model names.")
+    if not 1 <= timeout <= 600:
+        raise ValueError("timeout must be between 1 and 600 seconds.")
+
+    cases = []
+    for case_id, _category, prompt in _BLIND_REVIEW_CASES:
+        baseline_answer = ollama_chat(endpoint, baseline_model, prompt, timeout)
+        candidate_answer = ollama_chat(endpoint, candidate_model, prompt, timeout)
+        cases.append({
+            "case_id": case_id,
+            "prompt": prompt,
+            "baseline_response": baseline_answer,
+            "candidate_response": candidate_answer,
+        })
+    return {
+        "session_id": f"ollama-{uuid4().hex}",
+        "cases": cases,
+        "run_metadata": {
+            "runner": "VERSAL OMEGA LOCAL OLLAMA",
+            "endpoint": endpoint,
+            "baseline_model": baseline_model,
+            "candidate_model": candidate_model,
+            "prompt_count": len(cases),
+            "model_calls": len(cases) * 2,
+            "generation": {"temperature": 0, "seed": 42, "num_predict": 1200},
+            "cloud_provider_calls": 0,
+            "api_keys_required": False,
+            "production_modified": False,
+            "model_weights_changed": False,
+            "limitations": [
+                "Both models must already be installed in the local Ollama instance.",
+                "Equal generation settings do not guarantee identical tokenization or model capabilities.",
+                "This output is an input packet for the authenticated blind/prepare endpoint; it is not itself a quality verdict.",
+            ],
+        },
+    }
+
+
+def main() -> int:
+    import argparse
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(
+        description="Run VERSAL OMEGA's 12-prompt blind comparison against two local Ollama models."
+    )
+    parser.add_argument("--ollama-url", default="http://127.0.0.1:11434")
+    parser.add_argument("--baseline-model", required=True)
+    parser.add_argument("--candidate-model", required=True)
+    parser.add_argument("--timeout", type=int, default=120)
+    parser.add_argument("--output", default="versal-omega-blind-run.json")
+    args = parser.parse_args()
+    try:
+        result = run_ollama_blind_benchmark(
+            args.ollama_url, args.baseline_model, args.candidate_model, args.timeout
+        )
+        output_path = Path(args.output)
+        output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    except (ValueError, RuntimeError, OSError) as exc:
+        parser.error(str(exc))
+    print(json.dumps({
+        "status": "completed",
+        "output": str(output_path),
+        "prompt_count": result["run_metadata"]["prompt_count"],
+        "model_calls": result["run_metadata"]["model_calls"],
+        "cloud_provider_calls": 0,
+    }, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
