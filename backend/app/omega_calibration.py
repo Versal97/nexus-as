@@ -77,6 +77,7 @@ def evaluate_calibration(body: CalibrationBatchIn) -> dict:
                 "count": 0,
                 "mean_confidence": None,
                 "observed_frequency": None,
+                "observed_frequency_wilson_95": None,
                 "absolute_gap": None,
             })
             continue
