@@ -44,6 +44,37 @@ class OmegaTransferMatrixTests(unittest.TestCase):
         self.assertFalse(result["model_weights_changed"])
         self.assertEqual(result["provider_calls"], 0)
 
+    def test_transfer_matrix_compiles_non_executable_experience_packet(self):
+        result = evaluate_transfer_matrix(TransferMatrixIn(
+            hypothesis_id="transfer-experience-1",
+            source_domain="programming",
+            domains=[make_domain("mathematics"), make_domain("analysis", 1.0)],
+        ))
+        packet = result["experience_packet"]
+        self.assertEqual(packet["schema_version"], "1.1")
+        self.assertEqual(packet["artifact_status"], "candidate_for_human_review")
+        self.assertTrue(packet["artifact_id"].startswith("exp-sha256:"))
+        self.assertFalse(packet["reusable_skill_created"])
+        self.assertEqual(packet["reuse_status"], "blocked_pending_human_review_and_evidence_verification")
+        self.assertTrue(packet["quality_gates"]["all_target_domains_passed"])
+        self.assertTrue(packet["quality_gates"]["all_holdout_fingerprints_unique"])
+        self.assertFalse(packet["quality_gates"]["caller_evidence_content_verified"])
+        self.assertFalse(packet["executable_code_included"])
+        self.assertFalse(packet["raw_conversation_included"])
+        self.assertFalse(result["model_weights_changed"])
+        self.assertFalse(result["automatic_promotion"])
+
+    def test_failed_transfer_matrix_compiles_diagnostic_only_packet(self):
+        result = evaluate_transfer_matrix(TransferMatrixIn(
+            hypothesis_id="transfer-experience-2",
+            source_domain="programming",
+            domains=[make_domain("mathematics"), make_domain("analysis", -5.0)],
+        ))
+        packet = result["experience_packet"]
+        self.assertEqual(packet["artifact_status"], "diagnostic_only")
+        self.assertFalse(packet["quality_gates"]["all_target_domains_passed"])
+        self.assertFalse(packet["reusable_skill_created"])
+
     def test_one_regressing_domain_blocks_transfer_claim(self):
         weak = make_domain("analysis", -4.0)
         result = evaluate_transfer_matrix(TransferMatrixIn(
