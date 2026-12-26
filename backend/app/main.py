@@ -79,7 +79,6 @@ from .companion_cycle import router as companion_cycle_router
 from .mind_forge import router as mind_forge_router, init_mind_forge_db
 from .research_cycle import router as research_cycle_router
 from .reasoning_lab import router as reasoning_lab_router
-from .local_math_audit import audit_arithmetic_text, router as local_math_audit_router
 from .formal_logic import router as formal_logic_router
 from .engineering_workbench import router as engineering_workbench_router
 from .scientific_lab import router as scientific_lab_router, init_scientific_lab_db
@@ -234,7 +233,6 @@ app.include_router(companion_cycle_router)
 app.include_router(mind_forge_router)
 app.include_router(research_cycle_router)
 app.include_router(reasoning_lab_router)
-app.include_router(local_math_audit_router)
 app.include_router(formal_logic_router)
 app.include_router(engineering_workbench_router)
 app.include_router(scientific_lab_router)
@@ -1002,30 +1000,6 @@ async def chat(request: Request, principal: dict = Depends(auth)):
                     answer += section
                     yield "data: " + json.dumps({"delta": section}, ensure_ascii=False) + "\n\n"
                     yield "data: " + json.dumps({"dual_model_review": {"model": ASTRA_MODEL, "status": "unavailable"}}, ensure_ascii=False) + "\n\n"
-            # Free local arithmetic check: only standalone numeric equalities are inspected.
-            try:
-                math_audit = audit_arithmetic_text(answer)
-                if math_audit.get("mismatches"):
-                    equations = "; ".join(
-                        item.get("equation", "") for item in math_audit["mismatches"][:3]
-                    )
-                    math_note = (
-                        "Локальная математическая проверка VERSAL обнаружила возможную "
-                        "ошибку в вычислениях: " + equations
-                        + ". Проверьте этот шаг; остальные факты и доказательства не проверялись."
-                    )
-                    answer += "\n\n" + math_note
-                    yield "data: " + json.dumps({
-                        "math_audit": {
-                            "status": "issues_detected",
-                            "equations_checked": math_audit.get("equations_checked", 0),
-                            "mismatches": math_audit["mismatches"][:3],
-                            "provider_requests": 0,
-                        },
-                        "delta": "\n\n" + math_note,
-                    }, ensure_ascii=False) + "\n\n"
-            except Exception as exc:
-                logger.warning("VERSAL local math audit failed: %s", type(exc).__name__)
             observer_note = ""
             try:
                 observer_report = audit_chat_answer(body.message, answer, body.stakes)
