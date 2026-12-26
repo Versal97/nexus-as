@@ -73,7 +73,7 @@ let voiceMonitorTimer=null, voiceAnalyser=null, voiceAnalyserSource=null, voiceA
 // Camera vision is explicit opt-in. Single-frame analysis is available on demand;
 // continuous scans run only while enabled by the user and a voice session is active.
 let voiceVisionStream=null,voiceVisionVideo=null,voiceVisionTimer=null,voiceVisionBusy=false,voiceVisionLastDescription='',voiceVisionLastAt=0;
-if(voiceVisionAuto){voiceVisionAuto.checked=storageGet(voiceVisionAutoKey)!=='false';voiceVisionAuto.addEventListener('change',async()=>{
+if(voiceVisionAuto){voiceVisionAuto.checked=storageGet(voiceVisionAutoKey)==='true';voiceVisionAuto.addEventListener('change',async()=>{
  storageSet(voiceVisionAutoKey,String(voiceVisionAuto.checked));
  if(!voiceVisionAuto.checked){stopVoiceVision();if(voiceVisionStatus)voiceVisionStatus.textContent='Камера выключена.';return;}
  if(voiceSessionActive){const ok=await startVoiceVision();if(voiceVisionStatus)voiceVisionStatus.textContent=ok?'Автозрение включено · кадр примерно раз в 20 секунд.':'Не удалось включить камеру. Проверь разрешение Safari.';}
