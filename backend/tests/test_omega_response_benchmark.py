@@ -245,5 +245,81 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
                 "http://localhost:11434", "same-model", "same-model"
             )
 
+
+    def _valid_local_ollama_run(self):
+        from backend.app.omega_response_benchmark import _BLIND_REVIEW_CASES
+        return {
+            "session_id": "ollama-session-123",
+            "cases": [
+                {"case_id": case_id, "prompt": prompt,
+                 "baseline_response": f"baseline output {case_id}",
+                 "candidate_response": f"candidate output {case_id}"}
+                for case_id, _category, prompt in _BLIND_REVIEW_CASES
+            ],
+            "run_metadata": {
+                "runner": "VERSAL OMEGA LOCAL OLLAMA",
+                "endpoint": "http://127.0.0.1:11434",
+                "baseline_model": "local-base",
+                "candidate_model": "local-candidate",
+                "prompt_count": 12,
+                "model_calls": 24,
+                "generation": {"temperature": 0, "seed": 42, "num_predict": 1200},
+                "cloud_provider_calls": 0,
+                "api_keys_required": False,
+                "production_modified": False,
+                "model_weights_changed": False,
+            },
+        }
+
+    def test_local_run_validator_exports_api_compatible_blind_payload(self):
+        from backend.app.omega_response_benchmark import validate_ollama_blind_run
+        result = validate_ollama_blind_run(self._valid_local_ollama_run())
+        self.assertEqual(result["validation_report"]["status"], "valid")
+        self.assertEqual(result["validation_report"]["metadata_provenance"], "self_reported_unverified")
+        self.assertEqual(result["validation_report"]["network_requests_made"], 0)
+        self.assertEqual(len(result["payload"]["cases"]), 12)
+        self.assertEqual(set(result["payload"]), {"session_id", "cases"})
+        self.assertEqual(result["payload"]["cases"][0]["case_id"], "open_001")
+        self.assertNotIn("baseline_model", str(result["payload"]))
+        self.assertNotIn("candidate_model", str(result["payload"]))
+
+    def test_local_run_validator_rejects_prompt_tampering_and_missing_outputs(self):
+        from backend.app.omega_response_benchmark import validate_ollama_blind_run
+        changed_prompt = self._valid_local_ollama_run()
+        changed_prompt["cases"][0]["prompt"] = "altered prompt"
+        with self.assertRaises(ValueError):
+            validate_ollama_blind_run(changed_prompt)
+        empty_answer = self._valid_local_ollama_run()
+        empty_answer["cases"][0]["candidate_response"] = "  "
+        with self.assertRaises(ValueError):
+            validate_ollama_blind_run(empty_answer)
+
+    def test_local_run_validator_rejects_false_cloud_metadata_and_bad_case_sets(self):
+        from backend.app.omega_response_benchmark import validate_ollama_blind_run
+        cloud_claim = self._valid_local_ollama_run()
+        cloud_claim["run_metadata"]["cloud_provider_calls"] = 1
+        with self.assertRaises(ValueError):
+            validate_ollama_blind_run(cloud_claim)
+        duplicate = self._valid_local_ollama_run()
+        duplicate["cases"][-1]["case_id"] = duplicate["cases"][0]["case_id"]
+        with self.assertRaises(ValueError):
+            validate_ollama_blind_run(duplicate)
+
+    def test_local_run_file_processor_writes_only_blind_prepare_body(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from backend.app.omega_response_benchmark import process_ollama_blind_run_file
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "run.json"
+            target = Path(temp_dir) / "prepare.json"
+            source.write_text(json.dumps(self._valid_local_ollama_run()), encoding="utf-8")
+            result = process_ollama_blind_run_file(str(source), str(target))
+            payload = json.loads(target.read_text(encoding="utf-8"))
+        self.assertEqual(result["validation_report"]["status"], "valid")
+        self.assertEqual(len(payload["cases"]), 12)
+        self.assertEqual(set(payload), {"session_id", "cases"})
+
 if __name__ == "__main__":
     unittest.main()
