@@ -1,5 +1,6 @@
 """VERSAL Unified Core 2.1: live, evidence-backed capability coordination."""
 from fastapi import APIRouter, Depends, Request, HTTPException
+from pydantic import BaseModel, Field, field_validator
 
 from .capability_registry import build_capability_registry
 from .config import OPENAI_API_KEY
@@ -16,6 +17,7 @@ from .open_ended_intelligence import CandidateEvaluationIn
 from .omega_benchmark_runner import OmegaBenchmarkRunIn, run_cycle_benchmarks
 from .omega_response_benchmark import (
     PairedResponseBenchmarkIn, get_response_benchmark, evaluate_paired_responses,
+    evaluate_single_response,
 )
 
 router = APIRouter(prefix="/v1/unified-core", tags=["unified-core"])
@@ -245,6 +247,20 @@ def omega_research_cycle_run_benchmarks_endpoint(body: OmegaBenchmarkRunIn):
     return run_cycle_benchmarks(body)
 
 
+class LiveResponseBenchmarkIn(BaseModel):
+    case_id: str = Field(pattern=r"^(arith|logic|instr|fact|robust)_\\d{3}$")
+    answer: str = Field(min_length=1, max_length=4000)
+    system_id: str = Field(min_length=1, max_length=80)
+
+    @field_validator("system_id")
+    @classmethod
+    def clean_system_id(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("system_id cannot be blank")
+        return value
+
+
 @router.get("/omega/response-benchmark", dependencies=[Depends(auth)])
 def omega_response_benchmark_dataset_endpoint():
     """Return fixed benchmark prompts without exposing the answer key."""
@@ -255,3 +271,13 @@ def omega_response_benchmark_dataset_endpoint():
 def omega_response_benchmark_evaluate_endpoint(body: PairedResponseBenchmarkIn):
     """Grade paired model outputs with deterministic server-side answer keys."""
     return evaluate_paired_responses(body)
+
+
+
+@router.post("/omega/response-benchmark/evaluate-single", dependencies=[Depends(auth)])
+def omega_response_benchmark_evaluate_single_endpoint(body: LiveResponseBenchmarkIn):
+    """Score one actual response captured from the normal VERSAL chat stream; never calls a model."""
+    try:
+        return evaluate_single_response(body.case_id, body.answer, body.system_id)
+    except KeyError as exc:
+        raise HTTPException(422, "Unknown benchmark case ID.") from exc
