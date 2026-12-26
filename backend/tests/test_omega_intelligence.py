@@ -6,6 +6,7 @@ from backend.app.omega_intelligence import (
     evaluate_experiment_gate, omega_status, review_candidate_answer, DeliberateIn,
     TransferEvaluationIn, AlgorithmCandidateIn, AlgorithmLabIn,
     evaluate_skill_transfer, run_algorithm_lab, recommend_omega_strategy,
+    ResearchCycleIn, prepare_research_cycle,
 )
 from backend.app.meta_learning import RecommendationIn
 from backend.app.unified_core import router as unified_core_router
@@ -62,6 +63,7 @@ class OmegaIntelligenceTests(unittest.TestCase):
             "/v1/unified-core/omega/transfer/evaluate",
             "/v1/unified-core/omega/algorithm-lab",
             "/v1/unified-core/omega/learning/recommendation",
+            "/v1/unified-core/omega/research-cycle",
         }
         self.assertTrue(expected.issubset(routes))
         for path in expected:
@@ -158,6 +160,78 @@ class OmegaIntelligenceTests(unittest.TestCase):
             AlgorithmCandidateIn(strategy_id="bad_score",
                 domain_scores={"math": 120, "engineering": 80},
                 safety_score=90, efficiency_score=80, compute_cost=20, independent_runs=3)
+
+    @patch("backend.app.omega_intelligence.open_ended.create_open_ended_cycle")
+    @patch("backend.app.omega_intelligence.open_ended.record_open_ended_hypothesis")
+    @patch("backend.app.omega_intelligence.open_ended.list_open_ended_hypotheses")
+    @patch("backend.app.omega_intelligence.open_ended.build_next_open_ended_hypothesis")
+    @patch("backend.app.omega_intelligence.open_ended.build_next_experiment_recommendation")
+    @patch("backend.app.omega_intelligence.open_ended.build_open_ended_diagnostics")
+    def test_research_cycle_reuses_existing_hypothesis_and_schedules_frontier(
+        self, diagnostics, recommendation, next_hypothesis, history, record, create_cycle
+    ):
+        diagnostics.return_value = {"cycles_analyzed": 3, "hypothesis_count": 1, "dimensions_analyzed": 7}
+        priority = {
+            "dimension": "reasoning", "name": "Многошаговое рассуждение",
+            "objective": "Проверять цепочки вывода", "observed_gap": "Недостаточно независимых доказательств",
+            "reason": "collect_more_evidence",
+        }
+        recommendation.return_value = {"recommendation": priority}
+        hypothesis = {"dimension": "reasoning", "pattern": "low_scores", "statement": "Проверяемая гипотеза"}
+        next_hypothesis.return_value = {"hypothesis": hypothesis}
+        history.return_value = {"items": [{
+            "hypothesis_id": "hyp-1", "decision": "pending", "dimension": "reasoning",
+            "pattern": "low_scores", "hypothesis": hypothesis,
+        }]}
+        create_cycle.return_value = {"cycle_id": "cycle-1", "status": "frontier_created"}
+        result = prepare_research_cycle(ResearchCycleIn(session_id="session-1"))
+        self.assertEqual(result["status"], "hypothesis_ready")
+        self.assertEqual(result["hypothesis_record"]["hypothesis_id"], "hyp-1")
+        self.assertEqual(result["cycle"]["cycle_id"], "cycle-1")
+        self.assertEqual(result["experiment_protocol"]["independent_holdout_minimum"], 4)
+        self.assertFalse(result["execution"]["benchmark_tasks_executed"])
+        self.assertFalse(result["execution"]["production_changed"])
+        record.assert_not_called()
+
+    @patch("backend.app.omega_intelligence.open_ended.create_open_ended_cycle")
+    @patch("backend.app.omega_intelligence.open_ended.record_open_ended_hypothesis")
+    @patch("backend.app.omega_intelligence.open_ended.list_open_ended_hypotheses")
+    @patch("backend.app.omega_intelligence.open_ended.build_next_open_ended_hypothesis")
+    @patch("backend.app.omega_intelligence.open_ended.build_next_experiment_recommendation")
+    @patch("backend.app.omega_intelligence.open_ended.build_open_ended_diagnostics")
+    def test_research_cycle_creates_durable_hypothesis_when_evidence_supports_one(
+        self, diagnostics, recommendation, next_hypothesis, history, record, create_cycle
+    ):
+        diagnostics.return_value = {"cycles_analyzed": 1, "hypothesis_count": 1, "dimensions_analyzed": 7}
+        recommendation.return_value = {"recommendation": {
+            "dimension": "transfer", "name": "Перенос знаний",
+            "objective": "Проверить перенос", "observed_gap": "Нужны новые тесты",
+            "reason": "measured_weakness",
+        }}
+        hypothesis = {"dimension": "transfer", "pattern": "repeated_failures"}
+        next_hypothesis.return_value = {"hypothesis": hypothesis}
+        history.return_value = {"items": []}
+        record.return_value = {"hypothesis_id": "hyp-2", "hypothesis": hypothesis, "decision": "pending"}
+        create_cycle.return_value = {"cycle_id": "cycle-2"}
+        result = prepare_research_cycle(ResearchCycleIn(session_id="session-2"))
+        self.assertEqual(result["hypothesis_record"]["hypothesis_id"], "hyp-2")
+        record.assert_called_once_with("session-2")
+
+    def test_research_cycle_does_not_invent_hypothesis_without_evidence(self):
+        with patch("backend.app.omega_intelligence.open_ended.build_open_ended_diagnostics", return_value={
+            "cycles_analyzed": 0, "hypothesis_count": 0, "dimensions_analyzed": 7
+        }), patch("backend.app.omega_intelligence.open_ended.build_next_experiment_recommendation", return_value={
+            "recommendation": {"dimension": "reasoning", "name": "Рассуждение",
+                "objective": "Собрать baseline", "observed_gap": "Нет измерений", "reason": "collect_more_evidence"}
+        }), patch("backend.app.omega_intelligence.open_ended.build_next_open_ended_hypothesis", return_value={
+            "hypothesis": None
+        }), patch("backend.app.omega_intelligence.open_ended.create_open_ended_cycle", return_value={
+            "cycle_id": "cycle-3"
+        }):
+            result = prepare_research_cycle(ResearchCycleIn(session_id="session-3"))
+        self.assertEqual(result["status"], "evidence_collection_required")
+        self.assertIsNone(result["hypothesis"])
+        self.assertFalse(result["execution"]["benchmark_tasks_executed"])
 
     def test_lower_is_better_metric_is_supported(self):
         result = evaluate_experiment_gate(ExperimentGateIn(
