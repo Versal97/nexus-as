@@ -82,6 +82,10 @@ on:
       - "backend/tests/test_research_knowledge.py"
       - "backend/tests/test_scientific_lab.py"
       - ".github/workflows/render-runtime-smoke.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/render-runtime-smoke.yml"
   workflow_dispatch:
     inputs:
       run_paid_dual_core:
@@ -929,16 +933,16 @@ jobs:
           providers = (json.load(sys.stdin).get("providers") or {})
           assert providers.get("browser") is True, providers
           assert providers.get("openai") is False, providers
-          assert providers.get("minimax") is False, providers
+          assert providers.get("minimax") is True, providers
           assert providers.get("elevenlabs") is False, providers
-          print("PASS: cloud TTS providers are disabled in the live API.")
+          print("PASS: MiniMax is intentionally available; OpenAI and ElevenLabs remain disabled.")
           '
           cloud_code="$(curl --silent --show-error -o /tmp/versal-cloud-tts.json -w "%{http_code}" \
             -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
             -H "Content-Type: application/json" --data '{"text":"cloud tts disabled"}' \
             "$base_url/v1/audio/speech" || true)"
-          test "$cloud_code" = "403" || { echo "Expected cloud TTS to be locked with HTTP 403; got $cloud_code."; cat /tmp/versal-cloud-tts.json; exit 1; }
-          echo "PASS: direct cloud TTS calls are rejected before reaching any paid provider."
+          test "$cloud_code" = "403" || { echo "Expected the default OpenAI TTS call to remain locked with HTTP 403; got $cloud_code."; cat /tmp/versal-cloud-tts.json; exit 1; }
+          echo "PASS: default OpenAI TTS remains locked; MiniMax availability does not unlock other providers."
 
       - name: Verify authenticated learning governor status and live cycle
         env:
