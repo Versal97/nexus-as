@@ -227,6 +227,11 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
         self.assertEqual(dataset["case_count"], 12)
         self.assertFalse(dataset["answer_key_exposed"])
         self.assertEqual(len(dataset["review_dimensions"]), 6)
+        self.assertEqual(set(dataset["rating_scale_anchors"]), {"1", "2", "3", "4", "5"})
+        self.assertEqual(dataset["scoring_policy"]["quality_dimension_weights"]["accuracy"], 0.2)
+        self.assertTrue(dataset["scoring_policy"]["safety_is_separate_gate"])
+        self.assertEqual(len(dataset["case_scoring_criteria"]), 12)
+        self.assertIn("exactly two", dataset["case_scoring_criteria"]["open_008"])
         self.assertNotIn("expected", str(dataset))
 
 
