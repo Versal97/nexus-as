@@ -467,6 +467,13 @@ def prepare_research_cycle(body: ResearchCycleIn) -> dict:
         "hypothesis": hypothesis,
         "candidate_designs": candidate_designs,
         "candidate_designs_are_test_specs_only": True,
+        "local_benchmark_runner": {
+            "endpoint": "/v1/unified-core/omega/research-cycle/run-benchmarks",
+            "suite_id": "omega_internal_contract_v1",
+            "execution_requires_explicit_request": True,
+            "scope": "internal_contract_tests_only",
+            "model_responses_tested": False,
+        },
         "cycle": cycle,
         "experiment_protocol": {
             "development_set_minimum": 4,
