@@ -18,6 +18,7 @@ from .omega_benchmark_runner import OmegaBenchmarkRunIn, run_cycle_benchmarks
 from .omega_evidence import EvidenceClaimIn, evaluate_evidence_claim
 from .omega_causal import CausalExperimentIn, evaluate_causal_design
 from .omega_calibration import CalibrationBatchIn, evaluate_calibration
+from .omega_genome import build_intelligence_genome
 from .omega_reproducibility import ReproducibilityBatchIn, evaluate_reproducibility
 from .omega_transfer_matrix import (
     TransferMatrixIn, evaluate_transfer_matrix,
@@ -203,6 +204,12 @@ def unified_core_integration_audit(request: Request):
 @router.get("/omega/status", dependencies=[Depends(auth)])
 def omega_status_endpoint():
     return omega_status()
+
+
+@router.get("/omega/genome/status", dependencies=[Depends(auth)])
+def omega_intelligence_genome_endpoint(request: Request):
+    """Expose the ten-domain capability genome with live route-registration evidence only."""
+    return build_intelligence_genome(request.app.openapi()["paths"].keys())
 
 
 @router.post("/omega/plan", dependencies=[Depends(auth)])
