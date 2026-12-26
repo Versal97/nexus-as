@@ -597,24 +597,42 @@ def build_intelligence_genome(routes: Iterable[str]) -> dict:
         expected = list(item["evidence_routes"])
         present = [path for path in expected if path in registered]
         missing = [path for path in expected if path not in registered]
+        coverage = len(present) / len(expected)
+        registration_status = (
+            "registered" if not missing else
+            "partially_registered" if present else "unregistered"
+        )
         domains.append({
             "id": item["id"], "name": item["name"], "maturity": item["maturity"],
             "purpose": item["purpose"],
+            "registration_status": registration_status,
             "evidence": {
                 "type": "api_route_registration_only",
                 "expected_routes": expected, "registered_routes": present,
                 "missing_routes": missing,
-                "route_coverage": round(len(present) / len(expected), 4),
+                "registered_route_count": len(present),
+                "expected_route_count": len(expected),
+                "route_coverage": round(coverage, 4),
             },
             "missing_evidence": list(item["missing_evidence"]),
             "end_to_end_verified": False,
         })
     counts = {state: sum(x["maturity"] == state for x in domains)
               for state in ("available", "partial", "conditional", "planned")}
+    registration_counts = {
+        state: sum(x["registration_status"] == state for x in domains)
+        for state in ("registered", "partially_registered", "unregistered")
+    }
+    expected_total = sum(len(item["evidence_routes"]) for item in CAPABILITY_GENOME)
+    registered_total = sum(len(x["evidence"]["registered_routes"]) for x in domains)
     return {
         "engine": "VERSAL OMEGA INTELLIGENCE GENOME", "version": GENOME_VERSION,
         "mode": "read_only_route_registration_audit", "domains": domains,
         "domain_count": len(domains), "maturity_counts": counts,
+        "registration_counts": registration_counts,
+        "route_coverage": round(registered_total / expected_total, 4),
+        "registered_route_count": registered_total,
+        "expected_route_count": expected_total,
         "checks": {
             "all_ten_domains_declared": len(domains) == 10,
             "provider_calls": 0, "paid_services_required": False,
