@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from .omni_intelligence import observe_outputs
 from .versal_ai6 import build_ai6_quality_summary
 from .security import auth
+from .local_math_audit import audit_arithmetic_text
 
 MAX_CHAT_AUDIT_CHARS = 12000
 
@@ -25,6 +26,7 @@ def audit_chat_answer(task: str, answer: str, stakes: str = "normal") -> dict:
         "answer": text[:MAX_CHAT_AUDIT_CHARS],
     }], stakes)
     report["input_truncated"] = len(text) > MAX_CHAT_AUDIT_CHARS
+    report["math_audit"] = audit_arithmetic_text(text[:MAX_CHAT_AUDIT_CHARS])
     report["chat_integration"] = True
     report["review_stakes"] = stakes
     return report
@@ -63,18 +65,31 @@ def build_chat_quality_review(report: dict) -> dict:
 
 
 def meta_observer_chat_note(report: dict) -> str:
-    """Return a concise user-facing note only when risk requires escalation."""
+    """Return a note for arithmetic mismatches and/or elevated risk."""
+    notes = []
+    math_audit = report.get("math_audit", {})
+    mismatches = math_audit.get("mismatches", []) if isinstance(math_audit, dict) else []
+    if mismatches:
+        equations = "; ".join(
+            str(item.get("equation", ""))[:220]
+            for item in mismatches[:3]
+            if isinstance(item, dict)
+        )
+        notes.append(
+            "Локальная математическая проверка VERSAL обнаружила возможное "
+            "расхождение: " + equations
+            + ". Проверьте вычисление; остальные факты и доказательства не проверялись."
+        )
     priority = report.get("review_priority", "normal")
-    if priority not in {"high", "critical"}:
-        return ""
-    level = "критический" if priority == "critical" else "высокий"
-    note = (
-        f"Meta-Observer VERSAL: {level} уровень риска — требуется проверка человеком. "
-        "Модуль оценил только структуру и языковые сигналы; фактическая точность и источники не проверялись."
-    )
+    if priority in {"high", "critical"}:
+        level = "критический" if priority == "critical" else "высокий"
+        notes.append(
+            f"Meta-Observer VERSAL: {level} уровень риска — требуется проверка человеком. "
+            "Модуль оценил только структуру и языковые сигналы; фактическая точность и источники не проверялись."
+        )
     if report.get("input_truncated"):
-        note += " Для аудита использована только часть ответа."
-    return note
+        notes.append("Для аудита использована только часть ответа.")
+    return " ".join(notes)
 
 router = APIRouter(prefix="/v1/meta-observer", tags=["VERSAL Meta-Observer"])
 
@@ -94,13 +109,14 @@ class MetaObserverAuditIn(BaseModel):
 def meta_observer_status():
     return {
         "engine": "VERSAL META-OBSERVER",
-        "version": "1.2.0",
+        "version": "1.3.0",
         "available": True,
         "chat_integration": True,
         "integration_scope": "main_chat_post_generation_audit",
         "mode": "deterministic_heuristics",
         "checks": [
             "answer_length_signal",
+            "standalone_numeric_equality_check",
             "explicit_uncertainty_language",
             "source_language_presence",
             "provider_failure_and_missing_answer",
