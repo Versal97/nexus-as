@@ -26,7 +26,7 @@ from .omega_transfer_matrix import (
 from .omega_response_benchmark import (
     PairedResponseBenchmarkIn, get_response_benchmark, evaluate_paired_responses,
     evaluate_single_response, BlindComparisonIn, BlindReviewEvaluationIn,
-    prepare_blind_comparison, evaluate_blind_review,
+    get_blind_review_dataset, prepare_blind_comparison, evaluate_blind_review,
 )
 
 router = APIRouter(prefix="/v1/unified-core", tags=["unified-core"])
@@ -293,6 +293,12 @@ def omega_response_benchmark_evaluate_endpoint(body: PairedResponseBenchmarkIn):
     """Grade paired model outputs with deterministic server-side answer keys."""
     return evaluate_paired_responses(body)
 
+
+
+@router.get("/omega/response-benchmark/blind/dataset", dependencies=[Depends(auth)])
+def omega_blind_response_dataset_endpoint():
+    """Return fixed open-ended prompts and reviewer rubric without answer keys."""
+    return get_blind_review_dataset()
 
 
 @router.post("/omega/response-benchmark/blind/prepare", dependencies=[Depends(auth)])
