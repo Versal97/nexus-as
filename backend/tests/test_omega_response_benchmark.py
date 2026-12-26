@@ -49,6 +49,16 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
         result = evaluate_paired_responses(body)
         self.assertEqual(result["candidate"]["passed"], 29)
 
+    def test_malformed_thousands_separators_are_rejected(self):
+        answers = response_map(True)
+        answers["arith_001"] = "4,2"
+        body = PairedResponseBenchmarkIn(
+            baseline=ModelResponsesIn(system_id="baseline-v1", responses=response_map(True)),
+            candidate=ModelResponsesIn(system_id="candidate-v1", responses=answers),
+        )
+        result = evaluate_paired_responses(body)
+        self.assertEqual(result["candidate"]["passed"], 29)
+
     def test_incomplete_or_unknown_case_sets_are_rejected(self):
         answers = response_map(True)
         answers.pop("arith_001")
