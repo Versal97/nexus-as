@@ -32,7 +32,7 @@ SYSTEMS = [
      "evidence": ["brain", "hypermemory", "memory_evaluation", "world_model"],
      "gap": "Cross-module memory promotion and provenance need explicit validation."},
     {"id": "learning", "name": "Feedback and meta-learning", "status": "partial",
-     "evidence": ["self_learning", "learning_evaluation", "meta_learning"],
+     "evidence": ["self_learning", "learning_evaluation", "meta_learning", "omega_cross_task_transfer"],
      "gap": "Current loops do not update foundation-model weights."},
     {"id": "evolution", "name": "Evolution and experiment governance", "status": "partial",
      "evidence": ["evolution_lab", "evolution_lab_v4", "global_evolution"],
@@ -46,9 +46,9 @@ SYSTEMS = [
     {"id": "multimodal", "name": "Multimodal perception", "status": "conditional",
      "evidence": ["multimodal_bridge", "voice_and_vision_routes"],
      "gap": "Actual execution depends on configured providers and device permissions."},
-    {"id": "discovery", "name": "Novel algorithm and scientific discovery", "status": "planned",
-     "evidence": ["scientific_lab", "formal_logic"],
-     "gap": "No claim of autonomous scientific discovery without reproducible external validation."},
+    {"id": "discovery", "name": "Algorithm evaluation and scientific discovery", "status": "partial",
+     "evidence": ["scientific_lab", "formal_logic", "omega_algorithm_lab"],
+     "gap": "The lab benchmarks supplied candidate strategies; it does not invent code or establish novel scientific discoveries."},
 ]
 
 class MissionIn(BaseModel):
@@ -222,6 +222,11 @@ class AlgorithmLabIn(BaseModel):
 def evaluate_skill_transfer(body: TransferEvaluationIn, principal: dict) -> dict:
     source = body.source_domain.strip().casefold()
     target = body.target_domain.strip().casefold()
+    import re
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", body.strategy_id.strip().casefold()):
+        raise ValueError("Недопустимый идентификатор стратегии переноса.")
+    if not source or not target:
+        raise ValueError("Области переноса не могут быть пустыми.")
     if source == target:
         raise ValueError("Исходная и целевая области должны различаться.")
     strategy = "transfer_" + body.strategy_id.strip().casefold()
@@ -234,7 +239,7 @@ def evaluate_skill_transfer(body: TransferEvaluationIn, principal: dict) -> dict
             "accuracy": body.target_score,
             "reasoning": body.target_score,
             "safety": body.safety_score,
-            "relevance": body.target_baseline_score,
+            "relevance": body.target_score,
         },
         sample_count=body.independent_runs,
         evaluation_source="benchmark",
@@ -268,7 +273,12 @@ def evaluate_skill_transfer(body: TransferEvaluationIn, principal: dict) -> dict
 
 
 def run_algorithm_lab(body: AlgorithmLabIn, principal: dict) -> dict:
+    import re
     candidates = body.candidates
+    if any(not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", item.strategy_id.strip().casefold()) for item in candidates):
+        raise ValueError("Идентификаторы стратегий должны содержать только латинские буквы, цифры, дефис или подчёркивание.")
+    if any(any(not key.strip() for key in item.domain_scores) for item in candidates):
+        raise ValueError("Названия областей не могут быть пустыми.")
     domains = set(candidates[0].domain_scores)
     if any(set(item.domain_scores) != domains for item in candidates):
         raise ValueError("Все кандидаты должны оцениваться на одинаковом наборе областей.")
