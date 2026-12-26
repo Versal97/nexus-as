@@ -72,6 +72,7 @@ jobs:
               ".github/workflows/versal-safe-self-improvement.yml",
               ".github/workflows/lora-campaign-tests.yml",
               "docs/NEURAL_TRAINING_RU.md",
+              "docs/VERSAL_COGNITIVE_EVOLUTION_ARCHITECTURE.md",
           }
           forbidden_parts = {".github", "migrations", "secrets", "infra", "deploy"}
           suffixes = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".json"}
