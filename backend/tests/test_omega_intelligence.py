@@ -70,7 +70,7 @@ class OmegaIntelligenceTests(unittest.TestCase):
         self.assertEqual(result["integration"], "meta_intelligence.deliberate")
         self.assertFalse(result["execution_started"])
         self.assertTrue(result["human_review_required"])
-        roles = result["review"].get("roles", [])
+        roles = result["review"].get("roles_executed", [])
         self.assertGreaterEqual(len(roles), 4)
 
     def test_lower_is_better_metric_is_supported(self):
