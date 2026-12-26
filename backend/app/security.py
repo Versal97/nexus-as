@@ -17,6 +17,8 @@ from .config import API_TOKEN, NEXUS_BACKUP_TOKEN, VERSAL_AUTH_SECRET, VERSAL_RE
 bearer_scheme = HTTPBearer(auto_error=False)
 router = APIRouter(prefix="/v1/auth", tags=["account-authentication"])
 PASSWORD_ITERATIONS = 310_000
+MIN_PASSWORD_VERIFY_ITERATIONS = 100_000
+MAX_PASSWORD_VERIFY_ITERATIONS = 2_000_000
 ACCESS_TOKEN_TTL_SECONDS = 12 * 60 * 60
 LOGIN_FAILURE_LIMIT = 5
 LOGIN_FAILURE_WINDOW_SECONDS = 15 * 60
@@ -98,13 +100,24 @@ def _hash_password(password: str, salt: Optional[bytes] = None) -> str:
 
 def _verify_password(password: str, encoded: str) -> bool:
     try:
-        algorithm, iterations, salt_hex, digest_hex = encoded.split("$", 3)
-        if algorithm != "pbkdf2_sha256":
+        algorithm, iterations_text, salt_hex, digest_hex = encoded.split("$", 3)
+        if (
+            algorithm != "pbkdf2_sha256"
+            or not iterations_text.isascii()
+            or not iterations_text.isdecimal()
+            or not re.fullmatch(r"[0-9a-fA-F]{32}", salt_hex)
+            or not re.fullmatch(r"[0-9a-fA-F]{64}", digest_hex)
+        ):
+            return False
+        iterations = int(iterations_text)
+        # Stored hashes are database input. Bound the work factor before invoking
+        # PBKDF2 so a corrupt row cannot request effectively unbounded CPU time.
+        if not MIN_PASSWORD_VERIFY_ITERATIONS <= iterations <= MAX_PASSWORD_VERIFY_ITERATIONS:
             return False
         digest = hashlib.pbkdf2_hmac(
-            "sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), int(iterations)
+            "sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), iterations
         )
-        return hmac.compare_digest(digest.hex(), digest_hex)
+        return hmac.compare_digest(digest.hex(), digest_hex.lower())
     except (ValueError, TypeError):
         return False
 

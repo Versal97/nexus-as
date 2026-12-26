@@ -43,6 +43,23 @@ class IdentitySecurityTests(unittest.TestCase):
         self.assertTrue(security._verify_password("correct horse battery staple", first))
         self.assertFalse(security._verify_password("wrong password", first))
 
+    def test_password_verification_rejects_unbounded_or_invalid_hash_parameters(self):
+        salt = "00" * 16
+        digest = "00" * 32
+        invalid_hashes = (
+            f"pbkdf2_sha256$999999999999999999999999${salt}${digest}",
+            f"pbkdf2_sha256$1${salt}${digest}",
+            f"pbkdf2_sha256$310000$not-hex${digest}",
+            f"pbkdf2_sha256$310000${salt}$not-hex",
+        )
+        for encoded in invalid_hashes:
+            with self.subTest(encoded=encoded):
+                self.assertFalse(security._verify_password("password", encoded))
+
+    def test_password_verification_rejects_work_factor_above_configured_bound_without_pbkdf2(self):
+        encoded = "pbkdf2_sha256$2000001$" + ("00" * 16) + "$" + ("00" * 32)
+        with patch.object(security.hashlib, "pbkdf2_hmac", side_effect=AssertionError("PBKDF2 must not run")):
+            self.assertFalse(security._verify_password("password", encoded))
     def test_signed_session_is_bound_to_exact_account_and_tamper_evident(self):
         session_id = security.create_signed_session_id("user-a")
         self.assertLessEqual(len(session_id), 128)
