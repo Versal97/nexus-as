@@ -1,9 +1,33 @@
 """VERSAL Unified Core 2.1: live, evidence-backed capability coordination."""
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, HTTPException
+from pydantic import BaseModel, Field, field_validator
 
 from .capability_registry import build_capability_registry
 from .config import OPENAI_API_KEY
 from .security import auth
+from .meta_learning import RecommendationIn
+from .omega_intelligence import (
+    MissionIn, ExperimentGateIn, DeliberateIn, omega_status, build_mission_plan,
+    evaluate_experiment_gate, review_candidate_answer,
+    TransferEvaluationIn, AlgorithmLabIn, evaluate_skill_transfer, run_algorithm_lab,
+    recommend_omega_strategy, ResearchCycleIn, prepare_research_cycle,
+    evaluate_research_cycle_candidate,
+)
+from .open_ended_intelligence import CandidateEvaluationIn
+from .omega_benchmark_runner import OmegaBenchmarkRunIn, run_cycle_benchmarks
+from .omega_evidence import EvidenceClaimIn, evaluate_evidence_claim
+from .omega_causal import CausalExperimentIn, evaluate_causal_design
+from .omega_calibration import CalibrationBatchIn, evaluate_calibration
+from .omega_reproducibility import ReproducibilityBatchIn, evaluate_reproducibility
+from .omega_transfer_matrix import (
+    TransferMatrixIn, evaluate_transfer_matrix,
+    RobustnessEvaluationIn, evaluate_distribution_robustness,
+)
+from .omega_response_benchmark import (
+    PairedResponseBenchmarkIn, get_response_benchmark, evaluate_paired_responses,
+    evaluate_single_response, BlindComparisonIn, BlindReviewEvaluationIn,
+    get_blind_review_dataset, prepare_blind_comparison, evaluate_blind_review,
+)
 
 router = APIRouter(prefix="/v1/unified-core", tags=["unified-core"])
 VERSION = "2.1.0"
@@ -173,3 +197,150 @@ def unified_core_integration_audit(request: Request):
     """Expose a free, deterministic, read-only integration audit."""
     routes = request.app.openapi()["paths"].keys()
     return build_integration_audit(routes, provider_configured=bool(OPENAI_API_KEY))
+
+
+# OMEGA routes are mounted through the existing, already-registered unified core.
+@router.get("/omega/status", dependencies=[Depends(auth)])
+def omega_status_endpoint():
+    return omega_status()
+
+
+@router.post("/omega/plan", dependencies=[Depends(auth)])
+def omega_plan_endpoint(body: MissionIn):
+    return build_mission_plan(body)
+
+
+@router.post("/omega/experiment-gate", dependencies=[Depends(auth)])
+def omega_experiment_gate_endpoint(body: ExperimentGateIn):
+    return evaluate_experiment_gate(body)
+
+
+@router.post("/omega/deliberate", dependencies=[Depends(auth)])
+def omega_deliberate_endpoint(body: DeliberateIn):
+    return review_candidate_answer(body)
+
+
+@router.post("/omega/transfer/matrix/evaluate", dependencies=[Depends(auth)])
+def omega_transfer_matrix_evaluate_endpoint(body: TransferMatrixIn):
+    """Evaluate transfer consistency across multiple independently held-out domains."""
+    return evaluate_transfer_matrix(body)
+
+
+@router.post("/omega/robustness/distribution-shift/evaluate", dependencies=[Depends(auth)])
+def omega_distribution_shift_robustness_endpoint(body: RobustnessEvaluationIn):
+    """Compare baseline and candidate robustness across independently shifted holdouts."""
+    return evaluate_distribution_robustness(body)
+
+
+@router.post("/omega/transfer/evaluate", dependencies=[Depends(auth)])
+def omega_transfer_evaluate_endpoint(body: TransferEvaluationIn, principal: dict = Depends(auth)):
+    try:
+        return evaluate_skill_transfer(body, principal)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/omega/algorithm-lab", dependencies=[Depends(auth)])
+def omega_algorithm_lab_endpoint(body: AlgorithmLabIn, principal: dict = Depends(auth)):
+    try:
+        return run_algorithm_lab(body, principal)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/omega/learning/recommendation", dependencies=[Depends(auth)])
+def omega_learning_recommendation_endpoint(body: RecommendationIn, principal: dict = Depends(auth)):
+    return recommend_omega_strategy(body, principal)
+
+
+@router.post("/omega/research-cycle", dependencies=[Depends(auth)])
+def omega_research_cycle_endpoint(body: ResearchCycleIn):
+    return prepare_research_cycle(body)
+
+
+@router.post("/omega/research-cycle/evaluate", dependencies=[Depends(auth)])
+def omega_research_cycle_evaluate_endpoint(body: CandidateEvaluationIn):
+    return evaluate_research_cycle_candidate(body)
+
+
+@router.post("/omega/research-cycle/run-benchmarks", dependencies=[Depends(auth)])
+def omega_research_cycle_run_benchmarks_endpoint(body: OmegaBenchmarkRunIn):
+    return run_cycle_benchmarks(body)
+
+
+class LiveResponseBenchmarkIn(BaseModel):
+    case_id: str = Field(pattern=r"^(arith|logic|instr|fact|robust)_\d{3}$")
+    answer: str = Field(min_length=1, max_length=4000)
+    system_id: str = Field(min_length=1, max_length=80)
+
+    @field_validator("system_id")
+    @classmethod
+    def clean_system_id(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("system_id cannot be blank")
+        return value
+
+
+@router.get("/omega/response-benchmark", dependencies=[Depends(auth)])
+def omega_response_benchmark_dataset_endpoint():
+    """Return fixed benchmark prompts without exposing the answer key."""
+    return get_response_benchmark()
+
+
+@router.post("/omega/response-benchmark/evaluate", dependencies=[Depends(auth)])
+def omega_response_benchmark_evaluate_endpoint(body: PairedResponseBenchmarkIn):
+    """Grade paired model outputs with deterministic server-side answer keys."""
+    return evaluate_paired_responses(body)
+
+
+
+@router.get("/omega/response-benchmark/blind/dataset", dependencies=[Depends(auth)])
+def omega_blind_response_dataset_endpoint():
+    """Return fixed open-ended prompts and reviewer rubric without answer keys."""
+    return get_blind_review_dataset()
+
+
+@router.post("/omega/response-benchmark/blind/prepare", dependencies=[Depends(auth)])
+def omega_blind_response_prepare_endpoint(body: BlindComparisonIn):
+    """Prepare a pseudorandomized A/B packet for human review; no model is called."""
+    return prepare_blind_comparison(body)
+
+
+@router.post("/omega/response-benchmark/blind/evaluate", dependencies=[Depends(auth)])
+def omega_blind_response_evaluate_endpoint(body: BlindReviewEvaluationIn):
+    """Aggregate blind human ratings and gate positive findings for human review."""
+    return evaluate_blind_review(body)
+
+
+@router.post("/omega/response-benchmark/evaluate-single", dependencies=[Depends(auth)])
+def omega_response_benchmark_evaluate_single_endpoint(body: LiveResponseBenchmarkIn):
+    """Score one actual response captured from the normal VERSAL chat stream; never calls a model."""
+    try:
+        return evaluate_single_response(body.case_id, body.answer, body.system_id)
+    except KeyError as exc:
+        raise HTTPException(422, "Unknown benchmark case ID.") from exc
+
+
+@router.post("/omega/reproducibility/evaluate", dependencies=[Depends(auth)])
+def omega_reproducibility_evaluate_endpoint(body: ReproducibilityBatchIn):
+    """Check repeated independent holdout runs; never auto-approve a hypothesis."""
+    return evaluate_reproducibility(body)
+
+
+@router.post("/omega/evidence/evaluate", dependencies=[Depends(auth)])
+def omega_evidence_evaluate_endpoint(body: EvidenceClaimIn):
+    """Assess supplied evidence provenance and conflict without asserting truth."""
+    return evaluate_evidence_claim(body)
+
+
+@router.post("/omega/causal-design/evaluate", dependencies=[Depends(auth)])
+def omega_causal_design_evaluate_endpoint(body: CausalExperimentIn):
+    """Check causal experiment design safeguards; never claim causality automatically."""
+    return evaluate_causal_design(body)
+
+
+@router.post("/omega/calibration/evaluate", dependencies=[Depends(auth)])
+def omega_calibration_evaluate_endpoint(body: CalibrationBatchIn):
+    """Evaluate supplied confidence/outcome pairs using proper scoring rules."""
+    return evaluate_calibration(body)

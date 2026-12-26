@@ -18,6 +18,29 @@ const chat=$('#chat'), input=$('#message'), sendBtn=$('#send'), imageBtn=$('#gen
 sendBtn?.addEventListener('click',event=>{event.preventDefault();send()});
 const documentInput=$('#documentFile'), imageInput=$('#imageInput'), analyzeDocumentBtn=$('#analyzeDocument'), dlg=$('#settings');
 const chatFileInput=$('#chatFileInput');
+let omegaBenchmarkCasesCache=null;
+let omegaBenchmarkCasesPromise=null;
+async function matchOmegaBenchmarkPrompt(message,server,token,signal){
+  if(!omegaBenchmarkCasesCache){
+    if(!omegaBenchmarkCasesPromise){
+      omegaBenchmarkCasesPromise=fetch(server+'/v1/unified-core/omega/response-benchmark',{
+        headers:{'Authorization':'Bearer '+token,'Accept':'application/json'},
+        cache:'no-store',signal
+      }).then(async response=>{
+        if(!response.ok)throw new Error('OMEGA benchmark dataset unavailable');
+        const data=await response.json();
+        omegaBenchmarkCasesCache=Array.isArray(data.cases)?data.cases:[];
+        return omegaBenchmarkCasesCache;
+      }).catch(error=>{
+        omegaBenchmarkCasesPromise=null;
+        throw error;
+      });
+    }
+    await omegaBenchmarkCasesPromise;
+  }
+  return omegaBenchmarkCasesCache.find(item=>item.prompt===message)||null;
+}
+
 
 const modelSelect=$('#modelSelect'), reasoningSelect=$('#reasoningSelect');
 const webSearchToggle=$('#webSearchEnabled'),webSearchKey='versal_web_search_v1';
@@ -73,7 +96,7 @@ let voiceMonitorTimer=null, voiceAnalyser=null, voiceAnalyserSource=null, voiceA
 // Camera vision is explicit opt-in. Single-frame analysis is available on demand;
 // continuous scans run only while enabled by the user and a voice session is active.
 let voiceVisionStream=null,voiceVisionVideo=null,voiceVisionTimer=null,voiceVisionBusy=false,voiceVisionLastDescription='',voiceVisionLastAt=0;
-if(voiceVisionAuto){voiceVisionAuto.checked=storageGet(voiceVisionAutoKey)!=='false';voiceVisionAuto.addEventListener('change',async()=>{
+if(voiceVisionAuto){voiceVisionAuto.checked=storageGet(voiceVisionAutoKey)==='true';voiceVisionAuto.addEventListener('change',async()=>{
  storageSet(voiceVisionAutoKey,String(voiceVisionAuto.checked));
  if(!voiceVisionAuto.checked){stopVoiceVision();if(voiceVisionStatus)voiceVisionStatus.textContent='Камера выключена.';return;}
  if(voiceSessionActive){const ok=await startVoiceVision();if(voiceVisionStatus)voiceVisionStatus.textContent=ok?'Автозрение включено · кадр примерно раз в 20 секунд.':'Не удалось включить камеру. Проверь разрешение Safari.';}
@@ -1967,6 +1990,17 @@ async function send(){
     }
     const includeRuntimeDiagnostics = /(?:living brain|диагностик|саморазвити|(?:проверь|покажи|сообщи).{0,60}(?:статус|состояни|возможност|задач|ядр|модул)|(?:статус|состояни|возможност|список задач|мои задачи).{0,60}(?:living brain|ядр|версал|модул|задач))/i.test(message);
     const chatPayload={message:chatMessage,image_data:imageData,session_id:requestSession,project_id:storageGet("versal_active_project_"+requestSession)||null,model:modelSelect.value,reasoning_effort:reasoningSelect.value,memory:readMemoryItems().map(item=>item.content),feedback_preferences:readFeedbackPreferences(),web_search:webSearchToggle?.checked===true,verify_answer:verifyAnswerToggle?.checked===true,stakes:chatStakesSelect?.value||"normal",include_runtime_diagnostics:includeRuntimeDiagnostics};
+    let matchedBenchmarkCase=null;
+    const benchmarkEligible=!imageData&&!filesToSend.length&&chatMessage===message
+      &&!storageGet("versal_active_project_"+requestSession)
+      &&!chatPayload.web_search&&!chatPayload.verify_answer
+      &&!chatPayload.memory.length&&!chatPayload.feedback_preferences.length
+      &&!chatPayload.include_runtime_diagnostics&&chatPayload.stakes==="normal";
+    if(benchmarkEligible){
+      try{matchedBenchmarkCase=await matchOmegaBenchmarkPrompt(chatMessage,server,token,controller.signal);}
+      catch(error){if(error.name==="AbortError")throw error;console.warn("OMEGA live benchmark lookup skipped:",error);}
+    }
+
     let requestBody=JSON.stringify(chatPayload);
     const requestHeaders={'Authorization':'Bearer '+token,'Accept':'text/event-stream'};
     if(filesToSend.length){
@@ -2026,6 +2060,26 @@ async function send(){
     if(buffer.trim())consumeBlock(buffer);
     if(!started)throw new Error('Модель не вернула текст. Проверь доступность модели и лимиты API.');
     if(!completed)console.warn('Поток завершился без маркера done; текст ответа сохранён.');
+    if(matchedBenchmarkCase&&completed&&assistantAnswer){
+      try{
+        const scoreResponse=await fetch(server+'/v1/unified-core/omega/response-benchmark/evaluate-single',{
+          method:'POST',
+          headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'application/json'},
+          body:JSON.stringify({
+            case_id:matchedBenchmarkCase.case_id,
+            answer:assistantAnswer,
+            system_id:modelSelect.value+':'+reasoningSelect.value
+          }),
+          signal:controller.signal
+        });
+        const score=await responseJson(scoreResponse);
+        waiting.textContent+='\n\nOMEGA benchmark · '+(score.passed?'задание пройдено':'задание не пройдено')+' · '+matchedBenchmarkCase.case_id;
+      }catch(error){
+        if(error.name==='AbortError')throw error;
+        console.warn('OMEGA live response scoring unavailable:',error);
+      }
+    }
+
     for(const attachment of attachmentCards){
       if(attachment.state)attachment.state.textContent=completed
         ? 'Содержимое передано VERSAL в сообщении'
