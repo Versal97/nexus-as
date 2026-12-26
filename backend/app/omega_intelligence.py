@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from .meta_intelligence import DeliberateIn, deliberate, classify_task_details
+from .meta_learning import LearningObservationIn, record_observation
 
 
 LEVELS = {
@@ -184,5 +185,158 @@ def review_candidate_answer(body: DeliberateIn) -> dict:
             "Это детерминированная эвристическая проверка, а не доказательство истинности.",
             "Результат зависит от переданных ответа и свидетельств.",
             "Проверка не выполняет внешние действия и не меняет модель."
+        ],
+    }
+
+
+class TransferEvaluationIn(BaseModel):
+    session_id: str = Field(min_length=1, max_length=128)
+    strategy_id: str = Field(min_length=1, max_length=40)
+    source_domain: str = Field(min_length=2, max_length=60)
+    target_domain: str = Field(min_length=2, max_length=60)
+    source_score: float = Field(ge=0, le=100)
+    target_score: float = Field(ge=0, le=100)
+    target_baseline_score: float = Field(ge=0, le=100)
+    safety_score: float = Field(default=100, ge=0, le=100)
+    independent_runs: int = Field(ge=3, le=100)
+    dataset_fingerprint: str = Field(min_length=8, max_length=128)
+    evaluation_batch_id: str = Field(min_length=1, max_length=128)
+
+
+class AlgorithmCandidateIn(BaseModel):
+    strategy_id: str = Field(min_length=1, max_length=40)
+    domain_scores: dict[str, float] = Field(min_length=2, max_length=8)
+    safety_score: float = Field(ge=0, le=100)
+    efficiency_score: float = Field(ge=0, le=100)
+    compute_cost: float = Field(ge=0, le=100)
+    independent_runs: int = Field(ge=3, le=100)
+
+
+class AlgorithmLabIn(BaseModel):
+    session_id: str = Field(min_length=1, max_length=128)
+    dataset_fingerprint: str = Field(min_length=8, max_length=128)
+    evaluation_batch_id: str = Field(min_length=1, max_length=128)
+    candidates: list[AlgorithmCandidateIn] = Field(min_length=2, max_length=12)
+
+
+def evaluate_skill_transfer(body: TransferEvaluationIn, principal: dict) -> dict:
+    source = body.source_domain.strip().casefold()
+    target = body.target_domain.strip().casefold()
+    if source == target:
+        raise ValueError("Исходная и целевая области должны различаться.")
+    strategy = "transfer_" + body.strategy_id.strip().casefold()
+    # Persist only aggregate benchmark metrics through the existing owner-scoped
+    # Meta-Learning store; no prompts, conversations, or model weights are stored.
+    saved = record_observation(LearningObservationIn(
+        session_id=body.session_id,
+        strategy_id=strategy[:48],
+        scores={
+            "accuracy": body.target_score,
+            "reasoning": body.target_score,
+            "safety": body.safety_score,
+            "relevance": body.target_baseline_score,
+        },
+        sample_count=body.independent_runs,
+        evaluation_source="benchmark",
+        dataset_fingerprint=body.dataset_fingerprint,
+        evaluation_batch_id=body.evaluation_batch_id,
+    ), principal)
+    gain = body.target_score - body.target_baseline_score
+    retention = (body.target_score / body.source_score * 100) if body.source_score > 0 else None
+    return {
+        "engine": "VERSAL OMEGA CROSS-TASK TRANSFER",
+        "status": "positive_transfer" if gain > 0 else "negative_transfer" if gain < 0 else "neutral_transfer",
+        "source_domain": source,
+        "target_domain": target,
+        "source_score": body.source_score,
+        "target_score": body.target_score,
+        "target_baseline_score": body.target_baseline_score,
+        "transfer_gain_points": round(gain, 3),
+        "source_skill_retention_percent": round(retention, 3) if retention is not None else None,
+        "independent_runs": body.independent_runs,
+        "dataset_fingerprint": body.dataset_fingerprint,
+        "meta_learning_observation": saved,
+        "model_weights_changed": False,
+        "automatic_strategy_promotion": False,
+        "human_review_required": True,
+        "limitations": [
+            "Результат основан на переданных агрегированных оценках; OMEGA не запускает исходные задачи.",
+            "Сопоставимость зависит от честного использования одного benchmark-набора.",
+            "Retention — описательная метрика, а не доказательство переноса общего интеллекта.",
+        ],
+    }
+
+
+def run_algorithm_lab(body: AlgorithmLabIn, principal: dict) -> dict:
+    candidates = body.candidates
+    domains = set(candidates[0].domain_scores)
+    if any(set(item.domain_scores) != domains for item in candidates):
+        raise ValueError("Все кандидаты должны оцениваться на одинаковом наборе областей.")
+    if len({item.strategy_id.casefold() for item in candidates}) != len(candidates):
+        raise ValueError("Идентификаторы кандидатов должны быть уникальными.")
+    scored = []
+    for item in candidates:
+        values = list(item.domain_scores.values())
+        mean = sum(values) / len(values)
+        worst = min(values)
+        spread = (sum((x - mean) ** 2 for x in values) / len(values)) ** 0.5
+        raw = 0.4 * mean + 0.3 * worst + 0.2 * item.safety_score + 0.1 * item.efficiency_score
+        if item.safety_score < 70:
+            raw = min(raw, 49.0)
+        conservative = raw - 0.5 * spread
+        score = {
+            "strategy_id": item.strategy_id.casefold(),
+            "mean_domain_score": round(mean, 3),
+            "worst_domain_score": round(worst, 3),
+            "domain_spread": round(spread, 3),
+            "safety_score": item.safety_score,
+            "efficiency_score": item.efficiency_score,
+            "compute_cost": item.compute_cost,
+            "composite_score": round(raw, 3),
+            "conservative_score": round(conservative, 3),
+            "domain_scores": item.domain_scores,
+            "independent_runs": item.independent_runs,
+        }
+        scored.append((item, score))
+    def dominates(a, b):
+        av = (a["mean_domain_score"], a["worst_domain_score"], a["safety_score"], a["efficiency_score"], -a["compute_cost"])
+        bv = (b["mean_domain_score"], b["worst_domain_score"], b["safety_score"], b["efficiency_score"], -b["compute_cost"])
+        return all(x >= y for x, y in zip(av, bv)) and any(x > y for x, y in zip(av, bv))
+    public_scores = [score for _, score in scored]
+    for score in public_scores:
+        score["pareto_optimal"] = not any(dominates(other, score) for other in public_scores if other is not score)
+    for item, score in scored:
+        record_observation(LearningObservationIn(
+            session_id=body.session_id,
+            strategy_id=item.strategy_id.casefold(),
+            scores={
+                "accuracy": score["mean_domain_score"],
+                "reasoning": score["worst_domain_score"],
+                "safety": item.safety_score,
+                "relevance": item.efficiency_score,
+            },
+            sample_count=item.independent_runs,
+            evaluation_source="benchmark",
+            dataset_fingerprint=body.dataset_fingerprint,
+            evaluation_batch_id=body.evaluation_batch_id,
+        ), principal)
+    public_scores.sort(key=lambda x: (-x["conservative_score"], -x["safety_score"], x["compute_cost"], x["strategy_id"]))
+    return {
+        "engine": "VERSAL OMEGA ALGORITHM LAB",
+        "status": "evaluated",
+        "method": "bounded_multi_objective_benchmark_ranking",
+        "domains": sorted(domains),
+        "dataset_fingerprint": body.dataset_fingerprint,
+        "candidates": public_scores,
+        "recommended_for_human_review": next((x["strategy_id"] for x in public_scores if x["pareto_optimal"]), None),
+        "all_candidates_persisted_to_meta_learning": True,
+        "model_weights_changed": False,
+        "code_executed": False,
+        "automatic_promotion": False,
+        "human_review_required": True,
+        "limitations": [
+            "Лаборатория сравнивает предоставленные реализации/стратегии; она не генерирует и не запускает произвольный код.",
+            "Составной рейтинг — эвристика, а не универсальная мера интеллекта.",
+            "Победитель допускается только к рассмотрению человеком; production не меняется.",
         ],
     }
