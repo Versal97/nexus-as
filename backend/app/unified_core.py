@@ -9,8 +9,7 @@ from .omega_intelligence import (
     MissionIn, ExperimentGateIn, DeliberateIn, omega_status, build_mission_plan,
     evaluate_experiment_gate, review_candidate_answer,
     TransferEvaluationIn, AlgorithmLabIn, evaluate_skill_transfer, run_algorithm_lab,
-    recommend_omega_strategy,
-
+    recommend_omega_strategy, ResearchCycleIn, prepare_research_cycle,
 )
 
 router = APIRouter(prefix="/v1/unified-core", tags=["unified-core"])
