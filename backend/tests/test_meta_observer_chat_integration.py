@@ -71,6 +71,8 @@ class MetaObserverChatIntegrationTests(unittest.TestCase):
     def test_chat_audit_bounds_input_without_retaining_a_copy(self):
         report = audit_chat_answer("Проверь", "x" * 12001, "normal")
         self.assertTrue(report["input_truncated"])
+        self.assertTrue(report["math_audit"]["input_truncated"])
+        self.assertEqual(report["math_audit"]["characters_considered"], 12000)
         self.assertEqual(report["signals"][0]["word_count"], 1)
 
     def test_main_chat_and_iphone_ui_are_wired_to_observer(self):
