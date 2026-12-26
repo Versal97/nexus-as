@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, field_validator
 from .meta_intelligence import DeliberateIn, deliberate, classify_task_details
 from .meta_learning import LearningObservationIn, RecommendationIn, record_observation, recommend_strategy
 from . import open_ended_intelligence as open_ended
+from .open_ended_intelligence import CandidateEvaluationIn
 
 
 LEVELS = {
@@ -479,7 +480,7 @@ def prepare_research_cycle(body: ResearchCycleIn) -> dict:
         },
         "next_api_steps": [
             "/v1/open-ended/cycle/{cycle_id}/results",
-            "/v1/open-ended/evaluate-candidate",
+            "/v1/unified-core/omega/research-cycle/evaluate",
             "/v1/open-ended/hypotheses/{hypothesis_id}/decision",
         ],
         "execution": {
@@ -497,3 +498,13 @@ def prepare_research_cycle(body: ResearchCycleIn) -> dict:
             "Рекомендация и гипотеза не доказывают AGI или причинность.",
         ],
     }
+
+
+def evaluate_research_cycle_candidate(body: CandidateEvaluationIn) -> dict:
+    """Persist paired development and independent holdout evidence via the canonical evaluator."""
+    result = open_ended.evaluate_open_ended_candidate(body)
+    result["engine"] = "VERSAL OMEGA RESEARCH CYCLE"
+    result["research_cycle_integration"] = "open_ended_candidate_evaluations"
+    result["automatic_approval"] = False
+    result["model_weights_changed"] = False
+    return result
