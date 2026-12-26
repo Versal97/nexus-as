@@ -555,7 +555,7 @@ def validate_local_ollama_url(base_url: str) -> str:
         is_loopback = host == "localhost"
     if not is_loopback or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
         raise ValueError("Ollama must be reachable through localhost or a loopback IP only.")
-    return f"http://{host}:{parsed.port or 11434}"
+    return f"http://[{host}]:{parsed.port or 11434}" if ":" in host else f"http://{host}:{parsed.port or 11434}"
 
 
 def ollama_chat(base_url: str, model: str, prompt: str, timeout: int = 120) -> str:
@@ -653,7 +653,7 @@ def main() -> int:
             args.ollama_url, args.baseline_model, args.candidate_model, args.timeout
         )
         output_path = Path(args.output)
-        output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+        output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     except (ValueError, RuntimeError, OSError) as exc:
         parser.error(str(exc))
     print(json.dumps({
