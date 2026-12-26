@@ -20,6 +20,7 @@ from .omega_causal import CausalExperimentIn, evaluate_causal_design
 from .omega_calibration import CalibrationBatchIn, evaluate_calibration
 from .omega_reproducibility import ReproducibilityBatchIn, evaluate_reproducibility
 from .omega_transfer_matrix import TransferMatrixIn, evaluate_transfer_matrix
+from .omega_robustness import RobustnessEvaluationIn, evaluate_distribution_robustness
 from .omega_response_benchmark import (
     PairedResponseBenchmarkIn, get_response_benchmark, evaluate_paired_responses,
     evaluate_single_response,
@@ -220,6 +221,12 @@ def omega_deliberate_endpoint(body: DeliberateIn):
 def omega_transfer_matrix_evaluate_endpoint(body: TransferMatrixIn):
     """Evaluate transfer consistency across multiple independently held-out domains."""
     return evaluate_transfer_matrix(body)
+
+
+@router.post("/omega/robustness/distribution-shift/evaluate", dependencies=[Depends(auth)])
+def omega_distribution_shift_robustness_endpoint(body: RobustnessEvaluationIn):
+    """Compare baseline and candidate robustness across independently shifted holdouts."""
+    return evaluate_distribution_robustness(body)
 
 
 @router.post("/omega/transfer/evaluate", dependencies=[Depends(auth)])
