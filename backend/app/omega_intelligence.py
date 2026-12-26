@@ -623,8 +623,10 @@ def build_intelligence_genome(routes: Iterable[str]) -> dict:
         state: sum(x["registration_status"] == state for x in domains)
         for state in ("registered", "partially_registered", "unregistered")
     }
-    expected_total = sum(len(item["evidence_routes"]) for item in CAPABILITY_GENOME)
-    registered_total = sum(len(x["evidence"]["registered_routes"]) for x in domains)
+    expected_route_set = {route for item in CAPABILITY_GENOME for route in item["evidence_routes"]}
+    registered_route_set = expected_route_set.intersection(registered)
+    expected_total = len(expected_route_set)
+    registered_total = len(registered_route_set)
     return {
         "engine": "VERSAL OMEGA INTELLIGENCE GENOME", "version": GENOME_VERSION,
         "mode": "read_only_route_registration_audit", "domains": domains,
