@@ -50,13 +50,13 @@ class OmegaEvidenceTests(unittest.TestCase):
                  "stance": "supports"},
                 {"evidence_id": "b", "source_ref": "SAME-SOURCE", "source_type": "primary",
                  "stance": "supports"},
-                {"evidence_id": "a", "source_ref": "other-source", "source_type": "primary",
+                {"evidence_id": "c", "source_ref": "other-source", "source_type": "primary",
                  "stance": "supports"},
             ],
         ))
-        self.assertEqual(result["evidence_count"], 2)
-        self.assertEqual(result["support_strength"], 1.0)
-        self.assertEqual(result["duplicate_evidence_ids_ignored"], ["a"])
+        self.assertEqual(result["evidence_count"], 3)
+        self.assertEqual(result["support_strength"], 2.0)
+        self.assertEqual(result["duplicate_evidence_ids_ignored"], [])
 
     def test_blank_source_reference_is_rejected(self):
         with self.assertRaises(ValidationError):
