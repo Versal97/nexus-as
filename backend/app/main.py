@@ -89,7 +89,7 @@ from .document_extractors import extract_tabular_or_presentation_text, extract_z
 from .file_library import router as file_library_router, init_file_library_db, save_file_record
 from .unified_core import router as unified_core_router, build_unified_core_guidance
 from .companion_context import build_companion_context
-from .companion_persona import build_companion_persona_guidance
+from .companion_persona import build_companion_persona_guidance, build_direct_abuse_reaction
 from .self_awareness_benchmark import router as self_awareness_router
 
 logger = logging.getLogger(__name__)
@@ -746,7 +746,7 @@ async def chat(request: Request, principal: dict = Depends(auth)):
                             if member_text.strip():
                                 attachment_content.append({
                                     "type": "input_text",
-                                    "text": "Содержимое файла из архива " + filename + " / " + safe_name + ":\\n" + member_text[:100000],
+                                    "text": "Содержимое файла из архива " + filename + " / " + safe_name + ":\n" + member_text[:100000],
                                 })
                     if not attachment_content:
                         raise ValueError("В архиве не найдено поддерживаемых файлов.")
@@ -894,10 +894,10 @@ async def chat(request: Request, principal: dict = Depends(auth)):
     approved_learning = get_active_learning_instruction(body.session_id)
     if approved_learning:
         instructions += (
-            "\\n\\nОДОБРЕННАЯ ВЕРСИЯ ПОВЕДЕНИЯ VERSAL\\n"
+            "\n\nОДОБРЕННАЯ ВЕРСИЯ ПОВЕДЕНИЯ VERSAL\n"
             "Следующее правило было отдельно проверено и вручную включено владельцем "
             "этой сессии. Применяй его только если оно не противоречит текущему запросу, "
-            "фактам, системным правилам или требованиям безопасности:\\n- "
+            "фактам, системным правилам или требованиям безопасности:\n- "
             + approved_learning
         )
     if body.web_search:
@@ -913,6 +913,15 @@ async def chat(request: Request, principal: dict = Depends(auth)):
     user_content.extend(attachment_content)
     input_messages.append({"role": "user", "content": user_content if (body.image_data or attachment_content) else body.message})
 
+    direct_abuse_reaction = build_direct_abuse_reaction(body.message)
+    if direct_abuse_reaction:
+        instructions += (
+            "\n\nПРЯМОЙ ОТВЕТ НА АДРЕСНОЕ ХАМСТВО УЖЕ ОТПРАВЛЕН\n"
+            "Короткая резкая реплика уже показана пользователю перед твоим ответом. "
+            "Не повторяй её и не извиняйся за неё. Продолжай естественно и по существу; "
+            "если в сообщении нет отдельной задачи, не выдумывай её."
+        )
+
     def events():
         answer_parts = []
         message_id = str(uuid.uuid4())
@@ -927,6 +936,10 @@ async def chat(request: Request, principal: dict = Depends(auth)):
                 stream=True,
                 store=False,
             )
+            if direct_abuse_reaction:
+                reaction_chunk = direct_abuse_reaction + "\n\n"
+                answer_parts.append(reaction_chunk)
+                yield "data: " + json.dumps({"delta": reaction_chunk}, ensure_ascii=False) + "\n\n"
             for event in stream:
                 if getattr(event, "type", None) == "response.output_text.delta":
                     delta = getattr(event, "delta", "")
