@@ -16,6 +16,7 @@ from .omega_intelligence import (
 from .open_ended_intelligence import CandidateEvaluationIn
 from .omega_benchmark_runner import OmegaBenchmarkRunIn, run_cycle_benchmarks
 from .omega_evidence import EvidenceClaimIn, evaluate_evidence_claim
+from .omega_causal import CausalExperimentIn, evaluate_causal_design
 from .omega_response_benchmark import (
     PairedResponseBenchmarkIn, get_response_benchmark, evaluate_paired_responses,
     evaluate_single_response,
@@ -288,3 +289,9 @@ def omega_response_benchmark_evaluate_single_endpoint(body: LiveResponseBenchmar
 def omega_evidence_evaluate_endpoint(body: EvidenceClaimIn):
     """Assess supplied evidence provenance and conflict without asserting truth."""
     return evaluate_evidence_claim(body)
+
+
+@router.post("/omega/causal-design/evaluate", dependencies=[Depends(auth)])
+def omega_causal_design_evaluate_endpoint(body: CausalExperimentIn):
+    """Check causal experiment design safeguards; never claim causality automatically."""
+    return evaluate_causal_design(body)
