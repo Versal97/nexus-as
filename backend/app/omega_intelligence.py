@@ -411,6 +411,39 @@ def prepare_research_cycle(body: ResearchCycleIn) -> dict:
     hypothesis = (
         hypothesis_record.get("hypothesis") if hypothesis_record else None
     )
+    candidate_designs = []
+    if hypothesis is not None:
+        dimension = hypothesis["dimension"]
+        statement = hypothesis["statement"]
+        candidate_designs = [
+            {
+                "candidate_id": f"{dimension}_conservative",
+                "approach": "conservative",
+                "proposal": "Изменить только один узкий фактор, связанный с наблюдаемым паттерном.",
+                "prediction": statement,
+                "validation": "Парное сравнение с baseline на development и независимом holdout.",
+                "risk": "Низкий радиус изменений; возможен небольшой прирост.",
+                "executable_code_generated": False,
+            },
+            {
+                "candidate_id": f"{dimension}_balanced",
+                "approach": "balanced",
+                "proposal": "Проверить ограниченную комбинацию двух взаимодополняющих факторов.",
+                "prediction": "Комбинация улучшит среднюю оценку без ухудшения pass rate и worst-case holdout.",
+                "validation": "Те же задачи, рубрика, независимый holdout и повторные прогоны.",
+                "risk": "Вклад отдельных факторов может быть сложнее изолировать.",
+                "executable_code_generated": False,
+            },
+            {
+                "candidate_id": f"{dimension}_robustness",
+                "approach": "robustness",
+                "proposal": "Проверить устойчивость к сложным и пограничным вариантам задач.",
+                "prediction": "Candidate сохранит качество при усложнении контекста и неполных данных.",
+                "validation": "Отдельный stress/edge-case набор, не использованный при настройке.",
+                "risk": "Слишком сложный набор может снизить сопоставимость с baseline.",
+                "executable_code_generated": False,
+            },
+        ]
     return {
         "engine": "VERSAL OMEGA RESEARCH CYCLE",
         "status": "hypothesis_ready" if hypothesis else "evidence_collection_required",
@@ -423,6 +456,8 @@ def prepare_research_cycle(body: ResearchCycleIn) -> dict:
         "priority": recommendation,
         "hypothesis_record": hypothesis_record,
         "hypothesis": hypothesis,
+        "candidate_designs": candidate_designs,
+        "candidate_designs_are_test_specs_only": True,
         "cycle": cycle,
         "experiment_protocol": {
             "development_set_minimum": 4,
