@@ -2,6 +2,9 @@ import os
 import sqlite3
 import tempfile
 import unittest
+import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 from unittest.mock import patch
 
 from backend.app import security
@@ -56,7 +59,7 @@ class IdentitySecurityTests(unittest.TestCase):
             password="a-very-long-password",
         )
         with patch.object(security, "VERSAL_REGISTRATION_ENABLED", True):
-            created = security.register_account(body)
+            created = security.register_account(body, self.request_from())
         self.assertEqual(created["user"]["email"], "user@example.com")
         user_id = security._decode_access_token(created["access_token"])
         self.assertEqual(user_id, created["user"]["id"])
@@ -104,6 +107,40 @@ class IdentitySecurityTests(unittest.TestCase):
         self.assertNotIn("target@example.com", " ".join(row["attempt_key"] for row in rows))
         self.assertNotIn("203.0.113.77", " ".join(row["attempt_key"] for row in rows))
 
+    def test_concurrent_login_attempts_are_reserved_before_password_hashing(self):
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO versal_users(id, email, password_hash) VALUES (?, ?, ?)",
+                ("concurrent-user", "concurrent@example.com", "test-hash"),
+            )
+        body = security.AccountCredentials(
+            email="concurrent@example.com", password="wrong-password"
+        )
+        request = self.request_from("203.0.113.211")
+        calls = []
+        calls_lock = Lock()
+
+        def verify_slowly(*_args):
+            with calls_lock:
+                calls.append(True)
+            time.sleep(0.02)
+            return False
+
+        def attempt(_):
+            try:
+                security.login_account(body, request)
+                return 200
+            except Exception as exc:
+                return getattr(exc, "status_code", 500)
+
+        with patch.object(security, "_verify_password", side_effect=verify_slowly):
+            with ThreadPoolExecutor(max_workers=20) as executor:
+                statuses = list(executor.map(attempt, range(20)))
+
+        self.assertEqual(statuses.count(401), security.LOGIN_FAILURE_LIMIT)
+        self.assertEqual(statuses.count(429), 20 - security.LOGIN_FAILURE_LIMIT)
+        self.assertEqual(len(calls), security.LOGIN_FAILURE_LIMIT)
+
     def test_successful_login_clears_account_and_ip_failure_buckets(self):
         with self.connect() as db:
             db.execute(
@@ -142,13 +179,68 @@ class IdentitySecurityTests(unittest.TestCase):
             asyncio.run(security.user_auth(credentials))
         self.assertEqual(getattr(raised.exception, "status_code", None), 401)
 
+    def test_registration_rate_limit_bounds_distinct_account_creation_per_ip(self):
+        request = self.request_from("203.0.113.201")
+        with patch.object(security, "_hash_password", return_value="test-hash"):
+            for index in range(security.REGISTRATION_IP_LIMIT):
+                result = security.register_account(
+                    security.AccountCredentials(
+                        email=f"new-{index}@example.com",
+                        password="long-enough-password",
+                    ),
+                    request,
+                )
+                self.assertTrue(result["access_token"])
+            with self.assertRaises(Exception) as raised:
+                security.register_account(
+                    security.AccountCredentials(
+                        email="one-more@example.com",
+                        password="long-enough-password",
+                    ),
+                    request,
+                )
+            self.assertEqual(getattr(raised.exception, "status_code", None), 429)
+            self.assertGreater(int(raised.exception.headers["Retry-After"]), 0)
+
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT attempt_key, failures, blocked_until FROM versal_login_attempts"
+            ).fetchall()
+            user_count = db.execute("SELECT COUNT(*) FROM versal_users").fetchone()[0]
+        self.assertEqual(user_count, security.REGISTRATION_IP_LIMIT)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["failures"], security.REGISTRATION_IP_LIMIT)
+        self.assertGreater(rows[0]["blocked_until"], 0)
+        self.assertEqual(len(rows[0]["attempt_key"]), 64)
+        self.assertNotIn("203.0.113.201", rows[0]["attempt_key"])
+
+    def test_registration_rate_limit_is_scoped_per_ip(self):
+        with patch.object(security, "_hash_password", return_value="test-hash"):
+            for index in range(security.REGISTRATION_IP_LIMIT):
+                security.register_account(
+                    security.AccountCredentials(
+                        email=f"ip-a-{index}@example.com",
+                        password="long-enough-password",
+                    ),
+                    self.request_from("198.51.100.10"),
+                )
+            result = security.register_account(
+                security.AccountCredentials(
+                    email="ip-b@example.com",
+                    password="long-enough-password",
+                ),
+                self.request_from("198.51.100.11"),
+            )
+        self.assertTrue(result["access_token"])
+
     def test_registration_rejects_short_password(self):
         with self.assertRaises(Exception):
             security.register_account(
                 security.AccountCredentials(
                     email="short@example.com",
                     password="short",
-                )
+                ),
+                self.request_from(),
             )
 
     def test_profile_memory_session_is_stable_and_account_specific(self):
@@ -306,6 +398,20 @@ class IdentitySecurityTests(unittest.TestCase):
         with self.assertRaises(Exception) as raised:
             security.login_account(next_body, request)
         self.assertEqual(getattr(raised.exception, "status_code", None), 429)
+
+    def test_login_lockout_duration_starts_at_last_allowed_attempt(self):
+        keys = security._login_rate_keys("late-window@example.com", "192.0.2.245")
+        start = 1_800_100_000
+        for _ in range(security.LOGIN_FAILURE_LIMIT - 1):
+            self.assertEqual(security._reserve_login_attempts(keys, start), 0)
+        final_attempt = start + security.LOGIN_FAILURE_WINDOW_SECONDS - 60
+        self.assertEqual(security._reserve_login_attempts(keys, final_attempt), 0)
+        still_blocked_at_window_end = start + security.LOGIN_FAILURE_WINDOW_SECONDS + 1
+        blocked_until = security._reserve_login_attempts(keys, still_blocked_at_window_end)
+        self.assertEqual(
+            blocked_until,
+            final_attempt + security.LOGIN_BLOCK_SECONDS,
+        )
 
     def test_account_lockout_expires_and_failure_window_restarts(self):
         body = security.AccountCredentials(
