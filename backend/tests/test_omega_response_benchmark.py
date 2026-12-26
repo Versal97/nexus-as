@@ -195,5 +195,51 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
 
 
 
+
+    def test_local_ollama_runner_builds_real_blind_payload_without_cloud_calls(self):
+        from unittest.mock import patch
+        from backend.app.omega_response_benchmark import run_ollama_blind_benchmark
+
+        with patch(
+            "backend.app.omega_response_benchmark.ollama_chat",
+            side_effect=lambda url, model, prompt, timeout: f"{model} response to {prompt[:20]}",
+        ) as mocked:
+            result = run_ollama_blind_benchmark(
+                "http://127.0.0.1:11434", "baseline-local", "candidate-local"
+            )
+        self.assertEqual(len(result["cases"]), 12)
+        self.assertEqual(mocked.call_count, 24)
+        self.assertEqual(result["run_metadata"]["cloud_provider_calls"], 0)
+        self.assertEqual(result["run_metadata"]["model_calls"], 24)
+        self.assertEqual(result["cases"][0]["case_id"], "open_001")
+        self.assertIn("baseline_response", result["cases"][0])
+        self.assertIn("candidate_response", result["cases"][0])
+        self.assertNotIn("expected", str(result))
+
+    def test_local_ollama_runner_rejects_remote_or_non_http_endpoints(self):
+        from backend.app.omega_response_benchmark import validate_local_ollama_url
+
+        self.assertEqual(
+            validate_local_ollama_url("http://localhost:11434"),
+            "http://localhost:11434",
+        )
+        for url in (
+            "https://localhost:11434",
+            "http://example.com:11434",
+            "http://127.0.0.1:11434/api",
+            "http://user:pass@localhost:11434",
+        ):
+            with self.subTest(url=url):
+                with self.assertRaises(ValueError):
+                    validate_local_ollama_url(url)
+
+    def test_local_ollama_runner_rejects_same_model_for_both_sides(self):
+        from backend.app.omega_response_benchmark import run_ollama_blind_benchmark
+
+        with self.assertRaises(ValueError):
+            run_ollama_blind_benchmark(
+                "http://localhost:11434", "same-model", "same-model"
+            )
+
 if __name__ == "__main__":
     unittest.main()
