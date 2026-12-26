@@ -12,7 +12,6 @@ from typing import Any
 
 from .reasoning_lab import evaluate_expression
 
-router = APIRouter(prefix="/v1/reasoning/math-audit", tags=["local-math-audit"])
 
 MAX_TEXT_CHARS = 12000
 MAX_LINES = 30
