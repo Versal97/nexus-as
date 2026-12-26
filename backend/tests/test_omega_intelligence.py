@@ -63,6 +63,7 @@ class OmegaIntelligenceTests(unittest.TestCase):
             "/v1/unified-core/omega/deliberate",
             "/v1/unified-core/omega/transfer/evaluate",
             "/v1/unified-core/omega/transfer/matrix/evaluate",
+            "/v1/unified-core/omega/robustness/distribution-shift/evaluate",
             "/v1/unified-core/omega/algorithm-lab",
             "/v1/unified-core/omega/learning/recommendation",
             "/v1/unified-core/omega/research-cycle",
