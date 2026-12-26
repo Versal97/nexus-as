@@ -83,13 +83,15 @@ def evaluate_evidence_claim(body: EvidenceClaimIn) -> dict:
     def strength(stance: str) -> float:
         values = []
         for items in eligible.values():
-            item = items[0]
-            if item.stance != stance:
+            if items[0].stance != stance:
                 continue
-            weight = SOURCE_WEIGHTS[item.source_type]
-            if item.independently_verified:
-                weight *= 1.15
-            values.append(min(weight, 1.0))
+            # A source contributes once; retain its strongest supplied provenance
+            # descriptor without making the result depend on input ordering.
+            source_weights = [
+                SOURCE_WEIGHTS[item.source_type] * (1.15 if item.independently_verified else 1.0)
+                for item in items
+            ]
+            values.append(min(max(source_weights), 1.0))
         return round(sum(values), 3)
 
     support_strength = strength("supports")
