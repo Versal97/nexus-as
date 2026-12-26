@@ -10,7 +10,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from .meta_intelligence import DeliberateIn, deliberate, classify_task_details
-from .meta_learning import LearningObservationIn, record_observation
+from .meta_learning import LearningObservationIn, RecommendationIn, record_observation, recommend_strategy
 
 
 LEVELS = {
@@ -350,3 +350,13 @@ def run_algorithm_lab(body: AlgorithmLabIn, principal: dict) -> dict:
             "Победитель допускается только к рассмотрению человеком; production не меняется.",
         ],
     }
+
+
+def recommend_omega_strategy(body: RecommendationIn, principal: dict) -> dict:
+    """Reuse owner-scoped Meta-Learning to recommend, never auto-promote, a strategy."""
+    result = recommend_strategy(body, principal)
+    result["engine"] = "VERSAL OMEGA META-LEARNING"
+    result["automatic_strategy_change"] = False
+    result["model_weights_changed"] = False
+    result["human_review_required"] = result.get("status") == "recommendation_ready"
+    return result
