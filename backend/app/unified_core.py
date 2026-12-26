@@ -1,5 +1,5 @@
 """VERSAL Unified Core 2.1: live, evidence-backed capability coordination."""
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, HTTPException
 
 from .capability_registry import build_capability_registry
 from .config import OPENAI_API_KEY
@@ -7,6 +7,7 @@ from .security import auth
 from .omega_intelligence import (
     MissionIn, ExperimentGateIn, DeliberateIn, omega_status, build_mission_plan,
     evaluate_experiment_gate, review_candidate_answer,
+    TransferEvaluationIn, AlgorithmLabIn, evaluate_skill_transfer, run_algorithm_lab,
 )
 
 router = APIRouter(prefix="/v1/unified-core", tags=["unified-core"])
@@ -198,3 +199,19 @@ def omega_experiment_gate_endpoint(body: ExperimentGateIn):
 @router.post("/omega/deliberate", dependencies=[Depends(auth)])
 def omega_deliberate_endpoint(body: DeliberateIn):
     return review_candidate_answer(body)
+
+
+@router.post("/omega/transfer/evaluate", dependencies=[Depends(auth)])
+def omega_transfer_evaluate_endpoint(body: TransferEvaluationIn, principal: dict = Depends(auth)):
+    try:
+        return evaluate_skill_transfer(body, principal)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/omega/algorithm-lab", dependencies=[Depends(auth)])
+def omega_algorithm_lab_endpoint(body: AlgorithmLabIn, principal: dict = Depends(auth)):
+    try:
+        return run_algorithm_lab(body, principal)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
