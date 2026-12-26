@@ -15,6 +15,41 @@ from .security import auth
 from .local_math_audit import audit_arithmetic_text
 
 MAX_CHAT_AUDIT_CHARS = 12000
+META_OBSERVER_VERSION = "1.3.0"
+
+
+def _aggregate_math_audits(answer_audits: list[dict]) -> dict:
+    """Aggregate bounded per-answer arithmetic checks without retaining answers."""
+    checks = []
+    mismatches = []
+    for item in answer_audits:
+        provider = str(item.get("provider", "unknown"))[:80]
+        audit = item.get("audit", {})
+        if not isinstance(audit, dict):
+            continue
+        for check in audit.get("checks", []):
+            if isinstance(check, dict):
+                checks.append(check)
+        for mismatch in audit.get("mismatches", []):
+            if isinstance(mismatch, dict):
+                mismatches.append({"provider": provider, **mismatch})
+    equations_checked = len(checks)
+    return {
+        "engine": "VERSAL LOCAL MATHEMATICAL AUDITOR",
+        "version": "1.0.0",
+        "status": (
+            "issues_detected" if mismatches
+            else "clear" if equations_checked
+            else "no_equations_found"
+        ),
+        "answers_audited": len(answer_audits),
+        "equations_checked": equations_checked,
+        "matched": sum(item.get("status") == "matched" for item in checks),
+        "mismatches": mismatches,
+        "provider_requests": 0,
+        "memory_write": False,
+        "answer_modified": False,
+    }
 
 
 def audit_chat_answer(task: str, answer: str, stakes: str = "normal") -> dict:
@@ -36,7 +71,7 @@ def build_chat_quality_review(report: dict) -> dict:
     """Adapt the local post-generation observer into the shared AI6 quality schema.
 
     No model/provider call is made here. Medium-priority presentation signals
-    remain informational; high/critical risk and explicit failures require review.
+    remain informational; high/critical risk and arithmetic mismatches require review.
     """
     check = {
         "adapter_id": "chat_post_generation_meta_observer",
@@ -48,6 +83,25 @@ def build_chat_quality_review(report: dict) -> dict:
         [check],
         str(report.get("review_stakes", "normal")) if isinstance(report, dict) else "normal",
     )
+    math_audit = report.get("math_audit", {}) if isinstance(report, dict) else {}
+    mismatches = math_audit.get("mismatches", []) if isinstance(math_audit, dict) else []
+    if mismatches:
+        warning_codes = set(quality.get("warning_codes", []))
+        warning_codes.add("local_arithmetic_mismatch")
+        quality["warning_codes"] = sorted(warning_codes)
+        quality.setdefault("findings", []).append({
+            "code": "local_arithmetic_mismatch",
+            "mismatch_count": len(mismatches),
+            "provider_review_required": True,
+        })
+        quality["quality_status"] = "review_required"
+        quality["human_review_required"] = True
+        synthesis = quality.setdefault("synthesis", {})
+        recommendations = synthesis.setdefault("recommendations", [])
+        recommendations.insert(
+            0,
+            "Проверить обнаруженные арифметические расхождения до использования ответа.",
+        )
     quality["mode"] = "post_generation_chat_review"
     quality["factual_verification"] = {
         "performed": False,
@@ -91,6 +145,7 @@ def meta_observer_chat_note(report: dict) -> str:
         notes.append("Для аудита использована только часть ответа.")
     return " ".join(notes)
 
+
 router = APIRouter(prefix="/v1/meta-observer", tags=["VERSAL Meta-Observer"])
 
 
@@ -109,10 +164,10 @@ class MetaObserverAuditIn(BaseModel):
 def meta_observer_status():
     return {
         "engine": "VERSAL META-OBSERVER",
-        "version": "1.3.0",
+        "version": META_OBSERVER_VERSION,
         "available": True,
         "chat_integration": True,
-        "integration_scope": "main_chat_post_generation_audit",
+        "integration_scope": "main_chat_and_standalone_audit",
         "mode": "deterministic_heuristics",
         "checks": [
             "answer_length_signal",
@@ -138,14 +193,23 @@ def audit_answers(body: MetaObserverAuditIn):
         for item in body.answers
     ]
     report = observe_outputs(results, body.stakes)
+    answer_math_audits = [
+        {
+            "provider": item.provider,
+            "audit": audit_arithmetic_text(item.answer[:MAX_CHAT_AUDIT_CHARS]),
+        }
+        for item in body.answers
+    ]
+    report["math_audit"] = _aggregate_math_audits(answer_math_audits)
     quality_report = dict(report)
     quality_report["review_stakes"] = body.stakes
     quality_review = build_chat_quality_review(quality_report)
     return {
         "engine": "VERSAL META-OBSERVER",
-        "version": "1.2.0",
+        "version": META_OBSERVER_VERSION,
         "task": body.task,
         "audit": report,
+        "math_audits": answer_math_audits,
         "quality_review": quality_review,
         "execution": {
             "provider_calls": 0,
@@ -156,7 +220,8 @@ def audit_answers(body: MetaObserverAuditIn):
             "production_changes": False,
         },
         "notice": (
-            "Это эвристический аудит структуры и языковых сигналов. "
-            "Он не подтверждает истинность ответа и не проверяет источники."
+            "Это эвристический аудит структуры и языковых сигналов и ограниченная "
+            "локальная проверка отдельных числовых равенств. Он не подтверждает "
+            "истинность ответа и не проверяет источники."
         ),
     }
