@@ -1,0 +1,15 @@
+.hypermemory-panel{margin:12px 0;padding:14px;border:1px solid #9a8bff3d;border-radius:16px;background:linear-gradient(145deg,#17152f,#0a1427)}
+.hypermemory-panel h3{margin:0 0 7px;color:#f0edff;font-size:16px}
+.hypermemory-field{display:block;margin:10px 0;color:#d9d4ff;font-size:12px;font-weight:650}
+.hypermemory-field textarea,.hypermemory-controls input,.hypermemory-controls select,.hypermemory-search input{display:block;width:100%;min-width:0;margin-top:6px;padding:11px;border:1px solid #a69aff55;border-radius:11px;background:#080f22;color:#f5f3ff;font:inherit;font-weight:400}
+.hypermemory-field textarea{min-height:76px;resize:vertical;line-height:1.45}
+.hypermemory-controls{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:10px 0}
+.hypermemory-controls label{min-width:0;color:#b8b2d8;font-size:11px}
+.hypermemory-controls select{min-height:40px}
+.hypermemory-consent{align-items:flex-start!important;line-height:1.45}
+.hypermemory-consent input{flex:none;margin-top:1px}
+.hypermemory-search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.hypermemory-search input{margin:0;min-height:40px}
+.hypermemory-panel .learning-content{white-space:pre-wrap;overflow-wrap:anywhere}
+.hypermemory-panel .learning-toolbar{margin-top:12px}
+@media(max-width:420px){.hypermemory-controls{grid-template-columns:1fr}.hypermemory-search{grid-template-columns:1fr}}
