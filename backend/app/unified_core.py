@@ -18,6 +18,7 @@ from .omega_benchmark_runner import OmegaBenchmarkRunIn, run_cycle_benchmarks
 from .omega_evidence import EvidenceClaimIn, evaluate_evidence_claim
 from .omega_causal import CausalExperimentIn, evaluate_causal_design
 from .omega_calibration import CalibrationBatchIn, evaluate_calibration
+from .omega_reproducibility import ReproducibilityBatchIn, evaluate_reproducibility
 from .omega_response_benchmark import (
     PairedResponseBenchmarkIn, get_response_benchmark, evaluate_paired_responses,
     evaluate_single_response,
@@ -284,6 +285,12 @@ def omega_response_benchmark_evaluate_single_endpoint(body: LiveResponseBenchmar
         return evaluate_single_response(body.case_id, body.answer, body.system_id)
     except KeyError as exc:
         raise HTTPException(422, "Unknown benchmark case ID.") from exc
+
+
+@router.post("/omega/reproducibility/evaluate", dependencies=[Depends(auth)])
+def omega_reproducibility_evaluate_endpoint(body: ReproducibilityBatchIn):
+    """Check repeated independent holdout runs; never auto-approve a hypothesis."""
+    return evaluate_reproducibility(body)
 
 
 @router.post("/omega/evidence/evaluate", dependencies=[Depends(auth)])
