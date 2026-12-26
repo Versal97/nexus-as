@@ -9,6 +9,12 @@ import hashlib
 import json
 from typing import Callable
 
+from pydantic import BaseModel, Field
+
+from .db import connect
+from . import open_ended_intelligence as open_ended
+from .open_ended_intelligence import OpenEndedResultsIn, init_open_ended_db
+
 from .model_benchmark import CaseScore, compare_paired_systems
 from .omega_intelligence import (
     ExperimentGateIn,
@@ -170,3 +176,68 @@ def run_builtin_contract_suite() -> list[dict]:
             "details": details,
         })
     return results
+
+
+class OmegaBenchmarkRunIn(BaseModel):
+    session_id: str = Field(min_length=1, max_length=128)
+    cycle_id: str = Field(min_length=1, max_length=64)
+
+
+def run_cycle_benchmarks(body: OmegaBenchmarkRunIn) -> dict:
+    """Run the fixed local suite and persist its results to an owned research cycle."""
+    init_open_ended_db()
+    with connect() as db:
+        row = db.execute(
+            "SELECT report_json FROM open_ended_intelligence_cycles "
+            "WHERE id = ? AND session_id = ?",
+            (body.cycle_id, body.session_id),
+        ).fetchone()
+    if row is None:
+        from fastapi import HTTPException
+        raise HTTPException(404, "Цикл не найден в этой сессии.")
+    report = json.loads(row["report_json"])
+    task_by_dimension = {
+        item.get("dimension"): item.get("task_id")
+        for item in report.get("frontier", [])
+        if item.get("dimension") in DIMENSIONS
+    }
+    suite_results = run_builtin_contract_suite()
+    missing = [item["dimension"] for item in suite_results if item["dimension"] not in task_by_dimension]
+    if missing:
+        from fastapi import HTTPException
+        raise HTTPException(409, f"В цикле отсутствуют задачи для проверок: {', '.join(missing)}")
+    recorded = open_ended.record_open_ended_results(
+        body.cycle_id,
+        OpenEndedResultsIn(
+            session_id=body.session_id,
+            results=[
+                {
+                    "task_id": task_by_dimension[item["dimension"]],
+                    "passed": item["passed"],
+                    "score": item["score"],
+                    "evidence": item["evidence"],
+                }
+                for item in suite_results
+            ],
+        ),
+    )
+    return {
+        "engine": "VERSAL OMEGA LOCAL BENCHMARK RUNNER",
+        "suite_id": SUITE_ID,
+        "execution": "completed",
+        "scope": "internal_contract_tests_only",
+        "results": suite_results,
+        "persistence": recorded,
+        "model_responses_tested": False,
+        "user_code_executed": False,
+        "provider_calls": 0,
+        "model_weights_changed": False,
+        "production_changed": False,
+        "automatic_approval": False,
+        "human_review_required_for_changes": True,
+        "limitations": [
+            "Проверяются детерминированные контракты внутренних модулей OMEGA, а не качество ответов языковой модели.",
+            "Для оценки реальных ответов VERSAL нужен отдельный разрешённый model adapter и независимый набор задач.",
+            "Успешные проверки не доказывают AGI, сознание или общее интеллектуальное превосходство.",
+        ],
+    }
