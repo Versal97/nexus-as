@@ -1,4 +1,6 @@
+import os
 import unittest
+from unittest.mock import patch
 
 from pydantic import ValidationError
 
@@ -21,6 +23,14 @@ def response_map(correct=True):
 
 
 class OmegaResponseBenchmarkTests(unittest.TestCase):
+    def setUp(self):
+        self._blind_secret_patch = patch.dict(
+            os.environ,
+            {"VERSAL_OMEGA_BLIND_SECRET": "test-only-blind-review-secret-32-bytes-minimum"},
+        )
+        self._blind_secret_patch.start()
+        self.addCleanup(self._blind_secret_patch.stop)
+
     def test_dataset_does_not_expose_answer_key(self):
         dataset = get_response_benchmark()
         self.assertEqual(dataset["case_count"], 70)
@@ -178,6 +188,28 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
             reviewers=reviewers,
         )
         return evaluate_blind_review(body)
+
+    def test_blind_randomization_uses_server_secret_not_public_sha(self):
+        import hashlib
+        from backend.app.omega_response_benchmark import _candidate_is_response_a
+
+        session_id, case_id = "public-session-identifier", "open_001"
+        public_guess = bool(hashlib.sha256(f"{session_id}:{case_id}".encode()).digest()[0] & 1)
+        self.assertNotEqual(_candidate_is_response_a(session_id, case_id), public_guess)
+
+    def test_blind_randomization_fails_closed_without_a_strong_secret(self):
+        from backend.app.omega_response_benchmark import _candidate_is_response_a
+
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "Blind review is disabled"):
+                _candidate_is_response_a("session-123456", "open_001")
+
+    def test_blind_assignment_is_stable_for_the_same_secret_and_ids(self):
+        from backend.app.omega_response_benchmark import _candidate_is_response_a
+
+        first = _candidate_is_response_a("session-stable-123", "open_001")
+        second = _candidate_is_response_a("session-stable-123", "open_001")
+        self.assertEqual(first, second)
 
     def test_blind_comparison_hides_system_names_and_balances_order(self):
         from backend.app.omega_response_benchmark import BlindComparisonIn, prepare_blind_comparison
