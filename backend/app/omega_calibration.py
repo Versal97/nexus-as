@@ -80,16 +80,35 @@ def evaluate_calibration(body: CalibrationBatchIn) -> dict:
                 "absolute_gap": None,
             })
             continue
-        confidence = sum(item.probability for item in selected) / len(selected)
-        frequency = sum(int(item.outcome) for item in selected) / len(selected)
+        selected_count = len(selected)
+        confidence = sum(item.probability for item in selected) / selected_count
+        successes = sum(int(item.outcome) for item in selected)
+        frequency = successes / selected_count
         gap = abs(confidence - frequency)
-        weighted_gap += len(selected) / count * gap
+        weighted_gap += selected_count / count * gap
+
+        # Wilson score interval communicates sampling uncertainty in the
+        # observed outcome rate; it is not a confidence interval for model truth.
+        z = 1.959963984540054
+        z_squared = z * z
+        denominator = 1.0 + z_squared / selected_count
+        center = (frequency + z_squared / (2.0 * selected_count)) / denominator
+        margin = (
+            z * math.sqrt(
+                frequency * (1.0 - frequency) / selected_count
+                + z_squared / (4.0 * selected_count * selected_count)
+            ) / denominator
+        )
         bins.append({
             "lower_bound": round(lower, 3),
             "upper_bound": round(upper, 3),
-            "count": len(selected),
+            "count": selected_count,
             "mean_confidence": round(confidence, 6),
             "observed_frequency": round(frequency, 6),
+            "observed_frequency_wilson_95": {
+                "low": round(max(0.0, center - margin), 6),
+                "high": round(min(1.0, center + margin), 6),
+            },
             "absolute_gap": round(gap, 6),
         })
 
@@ -118,6 +137,8 @@ def evaluate_calibration(body: CalibrationBatchIn) -> dict:
         "limitations": [
             "Результат зависит от качества и репрезентативности переданных меток.",
             "ECE чувствителен к числу интервалов и размеру выборки.",
+            "Wilson-интервалы отражают выборочную неопределённость частоты исходов внутри интервала, а не истинность прогнозов.",
+            "Широкий интервал при малом числе наблюдений означает, что частота исходов оценена неточно.",
             "Небольшая выборка не доказывает устойчивую калибровку.",
             "Нельзя сравнивать системы на разных выборках или разных правилах разметки.",
             "Метрики не измеряют общий интеллект и не подтверждают истинность отдельных ответов.",
