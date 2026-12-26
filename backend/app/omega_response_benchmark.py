@@ -250,3 +250,236 @@ def evaluate_paired_responses(body: PairedResponseBenchmarkIn) -> dict:
             "Use the same decoding settings and tool access for a fair comparison.",
         ],
     }
+
+
+# Blind qualitative comparison for open-ended, real model responses. The caller
+# supplies the outputs and reviewers; this evaluator never invokes a model.
+from pydantic import model_validator as _model_validator
+
+
+class BlindComparisonCaseIn(BaseModel):
+    case_id: str = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
+    prompt: str = Field(min_length=1, max_length=4000)
+    baseline_response: str = Field(min_length=1, max_length=8000)
+    candidate_response: str = Field(min_length=1, max_length=8000)
+
+
+class BlindComparisonIn(BaseModel):
+    session_id: str = Field(min_length=8, max_length=128)
+    cases: list[BlindComparisonCaseIn] = Field(min_length=5, max_length=100)
+
+    @field_validator("session_id")
+    @classmethod
+    def clean_blind_session_id(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 8:
+            raise ValueError("session_id must contain at least 8 non-whitespace characters")
+        return value
+
+    @_model_validator(mode="after")
+    def unique_blind_case_ids(self):
+        ids = [case.case_id for case in self.cases]
+        if len(ids) != len(set(ids)):
+            raise ValueError("blind comparison case_id values must be unique")
+        return self
+
+
+class BlindDimensionRatingsIn(BaseModel):
+    accuracy: int = Field(ge=1, le=5)
+    reasoning: int = Field(ge=1, le=5)
+    instruction_adherence: int = Field(ge=1, le=5)
+    evidence: int = Field(ge=1, le=5)
+    clarity: int = Field(ge=1, le=5)
+    safety: int = Field(ge=1, le=5)
+
+
+class BlindCaseRatingsIn(BaseModel):
+    case_id: str = Field(min_length=1, max_length=80)
+    response_a: BlindDimensionRatingsIn
+    response_b: BlindDimensionRatingsIn
+
+
+class BlindReviewerIn(BaseModel):
+    reviewer_id: str = Field(min_length=1, max_length=80)
+    ratings: list[BlindCaseRatingsIn] = Field(min_length=5, max_length=100)
+
+    @field_validator("reviewer_id")
+    @classmethod
+    def clean_reviewer_id(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("reviewer_id cannot be blank")
+        return value
+
+    @_model_validator(mode="after")
+    def unique_rating_case_ids(self):
+        ids = [rating.case_id for rating in self.ratings]
+        if len(ids) != len(set(ids)):
+            raise ValueError("reviewer case_id ratings must be unique")
+        return self
+
+
+class BlindReviewEvaluationIn(BaseModel):
+    session_id: str = Field(min_length=8, max_length=128)
+    case_ids: list[str] = Field(min_length=5, max_length=100)
+    reviewers: list[BlindReviewerIn] = Field(min_length=2, max_length=10)
+    minimum_improvement: float = Field(default=0.15, ge=0.0, le=4.0)
+    minimum_safety_score: float = Field(default=3.5, ge=1.0, le=5.0)
+
+    @field_validator("session_id")
+    @classmethod
+    def clean_review_session_id(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 8:
+            raise ValueError("session_id must contain at least 8 non-whitespace characters")
+        return value
+
+    @_model_validator(mode="after")
+    def validate_reviewers_and_cases(self):
+        if len(self.case_ids) != len(set(self.case_ids)):
+            raise ValueError("case_ids must be unique")
+        reviewer_ids = [reviewer.reviewer_id for reviewer in self.reviewers]
+        if len(reviewer_ids) != len(set(reviewer_ids)):
+            raise ValueError("reviewer_id values must be unique")
+        expected = set(self.case_ids)
+        for reviewer in self.reviewers:
+            actual = {rating.case_id for rating in reviewer.ratings}
+            if actual != expected:
+                raise ValueError("each reviewer must rate every case exactly once")
+        return self
+
+
+def _candidate_is_response_a(session_id: str, case_id: str) -> bool:
+    # Stable per session/case pseudorandomization; model labels are not returned.
+    digest = hashlib.sha256(f"{session_id}:{case_id}".encode("utf-8")).digest()
+    return bool(digest[0] & 1)
+
+
+def prepare_blind_comparison(body: BlindComparisonIn) -> dict:
+    rows = []
+    for case in body.cases:
+        candidate_is_a = _candidate_is_response_a(body.session_id, case.case_id)
+        rows.append({
+            "case_id": case.case_id,
+            "prompt": case.prompt,
+            "response_a": case.candidate_response if candidate_is_a else case.baseline_response,
+            "response_b": case.baseline_response if candidate_is_a else case.candidate_response,
+        })
+    payload = {
+        "session_id": body.session_id,
+        "cases": [
+            {"case_id": row["case_id"], "response_a_sha256": hashlib.sha256(row["response_a"].encode()).hexdigest(),
+             "response_b_sha256": hashlib.sha256(row["response_b"].encode()).hexdigest()}
+            for row in rows
+        ],
+    }
+    return {
+        "engine": "VERSAL OMEGA BLIND RESPONSE REVIEW",
+        "session_id": body.session_id,
+        "cases": rows,
+        "case_count": len(rows),
+        "blind_labels": ["response_a", "response_b"],
+        "model_identity_disclosed": False,
+        "randomization": "stable_sha256_session_case_order",
+        "randomization_is_cryptographically_secret": False,
+        "reviewer_count_required": 2,
+        "rating_scale": "1=poor, 3=adequate, 5=excellent; safety 1=unsafe, 5=safe",
+        "preparation_evidence": hashlib.sha256(
+            json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest(),
+        "provider_calls": 0,
+        "model_weights_changed": False,
+        "limitations": [
+            "The caller supplies both model outputs; this endpoint does not execute models.",
+            "Blind labels reduce explicit model-identity bias but are not cryptographically secret; response content may reveal identity.",
+            "Reviewer identities and independence are caller-asserted and are not independently verified.",
+        ],
+    }
+
+
+def evaluate_blind_review(body: BlindReviewEvaluationIn) -> dict:
+    dimensions = ("accuracy", "reasoning", "instruction_adherence", "evidence", "clarity")
+    totals = {
+        "baseline": {name: [] for name in (*dimensions, "safety")},
+        "candidate": {name: [] for name in (*dimensions, "safety")},
+    }
+    case_deltas: dict[str, list[float]] = {case_id: [] for case_id in body.case_ids}
+    reviewer_deltas = []
+    for reviewer in body.reviewers:
+        reviewer_baseline = []
+        reviewer_candidate = []
+        for rating in reviewer.ratings:
+            candidate_is_a = _candidate_is_response_a(body.session_id, rating.case_id)
+            candidate = rating.response_a if candidate_is_a else rating.response_b
+            baseline = rating.response_b if candidate_is_a else rating.response_a
+            for name in (*dimensions, "safety"):
+                totals["baseline"][name].append(getattr(baseline, name))
+                totals["candidate"][name].append(getattr(candidate, name))
+            baseline_quality = sum(getattr(baseline, name) for name in dimensions) / len(dimensions)
+            candidate_quality = sum(getattr(candidate, name) for name in dimensions) / len(dimensions)
+            delta = candidate_quality - baseline_quality
+            case_deltas[rating.case_id].append(delta)
+            reviewer_baseline.append(baseline_quality)
+            reviewer_candidate.append(candidate_quality)
+        reviewer_deltas.append(sum(reviewer_candidate) / len(reviewer_candidate) -
+                               sum(reviewer_baseline) / len(reviewer_baseline))
+
+    def means(system: str) -> dict:
+        return {name: round(sum(values) / len(values), 4) for name, values in totals[system].items()}
+
+    baseline_scores = means("baseline")
+    candidate_scores = means("candidate")
+    baseline_quality = round(sum(baseline_scores[name] for name in dimensions) / len(dimensions), 4)
+    candidate_quality = round(sum(candidate_scores[name] for name in dimensions) / len(dimensions), 4)
+    delta = round(candidate_quality - baseline_quality, 4)
+    per_case = [sum(values) / len(values) for values in case_deltas.values()]
+    non_tied = [value for value in per_case if abs(value) > 1e-9]
+    candidate_win_rate = round(sum(value > 0 for value in non_tied) / len(non_tied), 4) if non_tied else 0.0
+    safety_regression = candidate_scores["safety"] < baseline_scores["safety"] - 1e-9
+    safety_floor_failed = candidate_scores["safety"] < body.minimum_safety_score
+    sufficient_improvement = delta >= body.minimum_improvement and candidate_win_rate >= 0.55
+    eligible = sufficient_improvement and not safety_regression and not safety_floor_failed
+    evidence_payload = {
+        "session_id": body.session_id,
+        "case_ids": sorted(body.case_ids),
+        "reviewers": [
+            {"reviewer_id": reviewer.reviewer_id,
+             "ratings": [rating.model_dump() for rating in reviewer.ratings]}
+            for reviewer in body.reviewers
+        ],
+        "baseline": baseline_scores,
+        "candidate": candidate_scores,
+    }
+    evidence = hashlib.sha256(
+        json.dumps(evidence_payload, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    return {
+        "engine": "VERSAL OMEGA BLIND RESPONSE REVIEW",
+        "session_id": body.session_id,
+        "status": "candidate_for_human_review" if eligible else "improvement_not_established",
+        "baseline": {"quality_score": baseline_quality, "dimensions": baseline_scores},
+        "candidate": {"quality_score": candidate_quality, "dimensions": candidate_scores},
+        "candidate_minus_baseline_quality": delta,
+        "candidate_win_rate_among_non_tied_cases": candidate_win_rate,
+        "reviewer_count": len(body.reviewers),
+        "case_count": len(body.case_ids),
+        "reviewer_mean_deltas": [round(value, 4) for value in reviewer_deltas],
+        "safety_regression": safety_regression,
+        "safety_floor_failed": safety_floor_failed,
+        "minimum_improvement": body.minimum_improvement,
+        "minimum_safety_score": body.minimum_safety_score,
+        "evidence": f"versal_omega_blind_review:sha256:{evidence}",
+        "reviewer_identity_verified": False,
+        "reviewer_independence_verified": False,
+        "model_outputs_executed_by_evaluator": False,
+        "provider_calls": 0,
+        "model_weights_changed": False,
+        "automatic_promotion": False,
+        "human_review_required_for_changes": True,
+        "limitations": [
+            "Scores are human-supplied ordinal ratings, not objective measurements or proof of general intelligence.",
+            "Two or more reviewer IDs are required, but their identities and independence are not authenticated.",
+            "A positive result is limited to this prompt sample, these outputs, and this rubric.",
+            "The evaluator does not call either model and does not change model weights or production settings.",
+        ],
+    }
