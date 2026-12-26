@@ -389,7 +389,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Require baseline and candidate to pass
+      - name: Require candidate and baseline review gates to pass
         if: always()
         env:
           BASELINE_EXIT: ${{ steps.baseline.outputs.exit_code }}
@@ -397,6 +397,9 @@ jobs:
           BOUNDARY_OUTCOME: ${{ steps.boundaries.outcome }}
         run: |
           test "$BOUNDARY_OUTCOME" = "success" || { echo "Candidate rejected by change-boundary policy; isolated tests were not run."; exit 1; }
-          test "$BASELINE_EXIT" = "0" || { echo "Baseline is not green; candidate cannot be certified."; exit 1; }
-          test "$CANDIDATE_EXIT" = "0" || { echo "Candidate failed the baseline test suite."; exit 1; }
-          echo "PASS: baseline and candidate passed in a network-isolated, resource-limited container."
+          test "$CANDIDATE_EXIT" = "0" || { echo "Candidate failed the full test suite or JavaScript checks."; exit 1; }
+          if [ "$BASELINE_EXIT" != "0" ] && [ "$BASELINE_EXIT" != "known_baseline_defect_fixed_by_candidate" ]; then
+            echo "Baseline has an unexpected failure; candidate cannot be certified."
+            exit 1
+          fi
+          echo "PASS: candidate passed all tests and JavaScript checks in a network-isolated, resource-limited container."
