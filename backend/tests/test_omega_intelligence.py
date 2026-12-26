@@ -6,8 +6,9 @@ from backend.app.omega_intelligence import (
     evaluate_experiment_gate, omega_status, review_candidate_answer, DeliberateIn,
     TransferEvaluationIn, AlgorithmCandidateIn, AlgorithmLabIn,
     evaluate_skill_transfer, run_algorithm_lab, recommend_omega_strategy,
-    ResearchCycleIn, prepare_research_cycle,
+    ResearchCycleIn, prepare_research_cycle, evaluate_research_cycle_candidate,
 )
+from backend.app.open_ended_intelligence import CandidateEvaluationIn
 from backend.app.meta_learning import RecommendationIn
 from backend.app.unified_core import router as unified_core_router
 
@@ -64,6 +65,7 @@ class OmegaIntelligenceTests(unittest.TestCase):
             "/v1/unified-core/omega/algorithm-lab",
             "/v1/unified-core/omega/learning/recommendation",
             "/v1/unified-core/omega/research-cycle",
+            "/v1/unified-core/omega/research-cycle/evaluate",
         }
         self.assertTrue(expected.issubset(routes))
         for path in expected:
@@ -235,6 +237,25 @@ class OmegaIntelligenceTests(unittest.TestCase):
         self.assertEqual(result["status"], "evidence_collection_required")
         self.assertIsNone(result["hypothesis"])
         self.assertFalse(result["execution"]["benchmark_tasks_executed"])
+
+    @patch("backend.app.omega_intelligence.open_ended.evaluate_open_ended_candidate")
+    def test_research_cycle_candidate_evaluation_reuses_persistent_gate(self, evaluate):
+        evaluate.return_value = {
+            "decision": "eligible_for_human_review",
+            "evaluation_id": "evaluation-1",
+            "hypothesis_id": "hypothesis-1",
+            "execution": {"automatic_approval": False},
+        }
+        result = evaluate_research_cycle_candidate(CandidateEvaluationIn(
+            session_id="session-1", dimension="reasoning",
+            hypothesis_id="hypothesis-1",
+            baseline=[], candidate=[], holdout_baseline=[], holdout_candidate=[],
+        ))
+        self.assertEqual(result["engine"], "VERSAL OMEGA RESEARCH CYCLE")
+        self.assertEqual(result["research_cycle_integration"], "open_ended_candidate_evaluations")
+        self.assertFalse(result["automatic_approval"])
+        self.assertFalse(result["model_weights_changed"])
+        evaluate.assert_called_once()
 
     def test_lower_is_better_metric_is_supported(self):
         result = evaluate_experiment_gate(ExperimentGateIn(
