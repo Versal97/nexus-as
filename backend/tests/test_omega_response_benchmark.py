@@ -7,6 +7,8 @@ from backend.app.omega_response_benchmark import (
     ModelResponsesIn,
     PairedResponseBenchmarkIn,
     evaluate_paired_responses,
+    evaluate_single_response,
+    get_benchmark_case,
     get_response_benchmark,
 )
 
@@ -76,6 +78,21 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
         self.assertEqual(result["suite_id"], "versal_objective_response_v3")
         self.assertEqual(result["candidate"]["category_scores"]["factuality"]["total"], 10)
         self.assertEqual(result["candidate"]["category_scores"]["robustness"]["total"], 10)
+
+    def test_live_response_scoring_uses_actual_model_output(self):
+        case = get_benchmark_case("logic_001")
+        self.assertNotIn("expected", case)
+        self.assertEqual(case["prompt"], _CASES[30][1])
+        result = evaluate_single_response("logic_001", "Yes", "gpt-6-luna:high")
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["system_id"], "gpt-6-luna:high")
+        self.assertEqual(result["provider_calls_by_evaluator"], 0)
+        self.assertFalse(result["answer_key_exposed"])
+        self.assertTrue(result["evidence"].startswith("versal_objective_response_v3:sha256:"))
+
+    def test_live_response_scoring_rejects_unknown_case(self):
+        with self.assertRaises(KeyError):
+            evaluate_single_response("unknown_999", "answer", "test-model")
 
     def test_incomplete_or_unknown_case_sets_are_rejected(self):
         answers = response_map(True)
