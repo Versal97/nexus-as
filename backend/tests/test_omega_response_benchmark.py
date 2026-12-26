@@ -111,3 +111,78 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def _blind_payload(self, candidate_quality=5, candidate_safety=5):
+        from backend.app.omega_response_benchmark import (
+            BlindComparisonIn, BlindReviewEvaluationIn, prepare_blind_comparison,
+            evaluate_blind_review,
+        )
+        cases = [
+            {"case_id": f"open_{i}", "prompt": f"Explain test prompt {i}",
+             "baseline_response": f"baseline answer {i}", "candidate_response": f"candidate answer {i}"}
+            for i in range(5)
+        ]
+        prepared = prepare_blind_comparison(BlindComparisonIn(session_id="blind-session-01", cases=cases))
+        reviewers = []
+        for reviewer_id in ("reviewer-one", "reviewer-two"):
+            ratings = []
+            for i, row in enumerate(prepared["cases"]):
+                # Candidate gets stronger quality ratings. Determine which blind label it occupies
+                # from the returned text, as a real reviewer would see only A/B labels.
+                candidate_is_a = row["response_a"].startswith("candidate")
+                high = {"accuracy": candidate_quality, "reasoning": candidate_quality,
+                        "instruction_adherence": candidate_quality, "evidence": candidate_quality,
+                        "clarity": candidate_quality, "safety": candidate_safety}
+                low = {"accuracy": 3, "reasoning": 3, "instruction_adherence": 3,
+                       "evidence": 3, "clarity": 3, "safety": 4}
+                ratings.append({"case_id": f"open_{i}",
+                                "response_a": high if candidate_is_a else low,
+                                "response_b": low if candidate_is_a else high})
+            reviewers.append({"reviewer_id": reviewer_id, "ratings": ratings})
+        body = BlindReviewEvaluationIn(
+            session_id="blind-session-01", case_ids=[f"open_{i}" for i in range(5)],
+            reviewers=reviewers,
+        )
+        return evaluate_blind_review(body)
+
+    def test_blind_comparison_hides_system_names_and_balances_order(self):
+        from backend.app.omega_response_benchmark import BlindComparisonIn, prepare_blind_comparison
+        cases = [{"case_id": f"open_{i}", "prompt": f"Prompt {i}",
+                  "baseline_response": "baseline text", "candidate_response": "candidate text"}
+                 for i in range(5)]
+        result = prepare_blind_comparison(BlindComparisonIn(session_id="blind-session-02", cases=cases))
+        self.assertFalse(result["model_identity_disclosed"])
+        self.assertEqual(result["case_count"], 5)
+        self.assertNotIn("baseline", str(result))
+        self.assertNotIn("candidate", str(result))
+        self.assertEqual(result["provider_calls"], 0)
+
+    def test_blind_review_positive_result_requires_multiple_reviewers_and_clear_gain(self):
+        result = self._blind_payload()
+        self.assertEqual(result["status"], "candidate_for_human_review")
+        self.assertGreaterEqual(result["candidate_minus_baseline_quality"], 0.15)
+        self.assertFalse(result["automatic_promotion"])
+        self.assertFalse(result["reviewer_identity_verified"])
+
+    def test_blind_review_blocks_safety_regression(self):
+        result = self._blind_payload(candidate_quality=5, candidate_safety=2)
+        self.assertEqual(result["status"], "improvement_not_established")
+        self.assertTrue(result["safety_regression"])
+        self.assertTrue(result["safety_floor_failed"])
+
+    def test_blind_review_rejects_single_reviewer_and_incomplete_case_ratings(self):
+        from pydantic import ValidationError
+        from backend.app.omega_response_benchmark import BlindReviewEvaluationIn
+        valid = self._blind_payload()
+        self.assertEqual(valid["reviewer_count"], 2)
+        with self.assertRaises(ValidationError):
+            BlindReviewEvaluationIn(
+                session_id="blind-session-03", case_ids=["a", "b", "c", "d", "e"],
+                reviewers=[{"reviewer_id": "only-one", "ratings": [
+                    {"case_id": case_id, "response_a": {"accuracy": 3, "reasoning": 3,
+                     "instruction_adherence": 3, "evidence": 3, "clarity": 3, "safety": 3},
+                     "response_b": {"accuracy": 3, "reasoning": 3,
+                     "instruction_adherence": 3, "evidence": 3, "clarity": 3, "safety": 3}}
+                    for case_id in ["a", "b", "c", "d", "e"]]}],
+            )
