@@ -94,7 +94,7 @@ class OmegaEvidenceTests(unittest.TestCase):
                  "stance": "contradicts"},
             ],
         ))
-        self.assertEqual(result["status"], "insufficient_evidence")
+        self.assertEqual(result["status"], "conflicted_evidence")
         self.assertEqual(result["evidence_count"], 0)
         self.assertEqual(result["conflicting_evidence_ids_excluded"], ["same-id"])
         self.assertEqual(result["support_strength"], 0.0)
