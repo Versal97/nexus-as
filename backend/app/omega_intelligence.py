@@ -5,9 +5,10 @@ provider-free, does not execute plans, mutate model weights, or promote changes.
 """
 from __future__ import annotations
 
+import math
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from .meta_intelligence import DeliberateIn, deliberate, classify_task_details
 from .meta_learning import LearningObservationIn, RecommendationIn, record_observation, recommend_strategy
@@ -210,6 +211,19 @@ class AlgorithmCandidateIn(BaseModel):
     efficiency_score: float = Field(ge=0, le=100)
     compute_cost: float = Field(ge=0, le=100)
     independent_runs: int = Field(ge=3, le=100)
+
+    @field_validator("domain_scores")
+    @classmethod
+    def validate_domain_scores(cls, values):
+        clean = {}
+        for name, value in values.items():
+            key = name.strip().casefold()
+            if not key or not math.isfinite(value) or not 0 <= value <= 100:
+                raise ValueError("Оценки по областям должны быть конечными числами от 0 до 100.")
+            if key in clean:
+                raise ValueError("Названия областей должны быть уникальны без учёта регистра.")
+            clean[key] = value
+        return clean
 
 
 class AlgorithmLabIn(BaseModel):
