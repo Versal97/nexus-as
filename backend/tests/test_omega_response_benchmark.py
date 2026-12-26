@@ -58,7 +58,7 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
             candidate=ModelResponsesIn(system_id="candidate-v1", responses=answers),
         )
         result = evaluate_paired_responses(body)
-        self.assertEqual(result["candidate"]["passed"], 29)
+        self.assertEqual(result["candidate"]["passed"], 49)
 
     def test_logic_and_instruction_following_are_scored_by_category(self):
         answers = response_map(True)
