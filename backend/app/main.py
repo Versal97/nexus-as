@@ -253,7 +253,7 @@ class ChatIn(BaseModel):
     project_id: Optional[str] = Field(default=None, max_length=64)
     verify_answer: bool = False
     stakes: Literal["low", "normal", "high", "critical"] = "normal"
-    benchmark_case_id: Optional[str] = Field(default=None, pattern=r"^(arith|logic|instr|fact|robust)_\\d{3}$")
+    benchmark_case_id: Optional[str] = Field(default=None, pattern=r"^(arith|logic|instr|fact|robust)_\d{3}$")
 def validate_benchmark_chat_request(body: ChatIn):
     if not body.benchmark_case_id:
         return
@@ -727,6 +727,8 @@ async def chat(request: Request, principal: dict = Depends(auth)):
             raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.")
         validate_benchmark_chat_request(body)
         incoming_files = form.getlist("files")
+        if body.benchmark_case_id and incoming_files:
+            raise HTTPException(400, "Benchmark-запрос не принимает вложения.")
         if len(incoming_files) > 5:
             raise HTTPException(413, "В одном сообщении можно отправить не более 5 файлов.")
         for incoming in incoming_files:
