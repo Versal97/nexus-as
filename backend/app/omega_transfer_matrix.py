@@ -78,12 +78,21 @@ class TransferMatrixIn(BaseModel):
         return value.strip().casefold()
 
     @model_validator(mode="after")
-    def distinct_domains(self):
+    def distinct_domains_and_global_run_identity(self):
         names = [item.domain for item in self.domains]
         if len(names) != len(set(names)):
             raise ValueError("Целевые области должны быть уникальны.")
         if self.source_domain in names:
             raise ValueError("Целевая область не может совпадать с исходной.")
+
+        # A run or evidence reference cannot be counted twice under different
+        # target-domain labels. Holdout collisions remain a scored gate failure
+        # so callers receive an explicit non-reproduction result.
+        all_runs = [run for batch in self.domains for run in batch.runs]
+        for field in ("run_id", "evidence_ref"):
+            values = [getattr(run, field) for run in all_runs]
+            if len(values) != len(set(values)):
+                raise ValueError(f"Поле {field} должно быть уникальным во всей матрице.")
         return self
 
 
