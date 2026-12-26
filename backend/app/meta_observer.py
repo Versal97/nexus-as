@@ -61,7 +61,7 @@ def audit_chat_answer(task: str, answer: str, stakes: str = "normal") -> dict:
         "answer": text[:MAX_CHAT_AUDIT_CHARS],
     }], stakes)
     report["input_truncated"] = len(text) > MAX_CHAT_AUDIT_CHARS
-    report["math_audit"] = audit_arithmetic_text(text[:MAX_CHAT_AUDIT_CHARS])
+    report["math_audit"] = audit_arithmetic_text(text)
     report["chat_integration"] = True
     report["review_stakes"] = stakes
     return report
