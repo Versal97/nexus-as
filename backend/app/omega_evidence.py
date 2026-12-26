@@ -100,18 +100,18 @@ def evaluate_evidence_claim(body: EvidenceClaimIn) -> dict:
     contradiction_sources = sum(1 for items in eligible.values() if items[0].stance == "contradicts")
     verified_count = sum(1 for item in unique.values() if item.independently_verified)
 
-    if not unique and not (conflicting_ids or conflicted_sources):
-        status = "insufficient_evidence"
-    elif conflicting_ids or conflicted_sources:
-        status = "conflicted_evidence" if not (support_strength or contradiction_strength) else "mixed_evidence"
+    if not unique:
+        status = "conflicted_evidence" if (conflicting_ids or conflicted_sources) else "insufficient_evidence"
     elif support_strength > 0 and contradiction_strength > 0:
         status = "mixed_evidence"
     elif support_strength > 0:
         status = "evidence_supports_claim"
     elif contradiction_strength > 0:
         status = "evidence_contradicts_claim"
-    else:
+    elif conflicting_ids or conflicted_sources:
         status = "conflicted_evidence"
+    else:
+        status = "insufficient_evidence"
 
     total = support_strength + contradiction_strength
     balance = (abs(support_strength - contradiction_strength) / total) if total else 0.0
