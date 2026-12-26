@@ -9,7 +9,7 @@ class MetaObserverServiceTests(unittest.TestCase):
         status = meta_observer_status()
         self.assertEqual(status["version"], "1.3.0")
         self.assertTrue(status["chat_integration"])
-        self.assertEqual(status["integration_scope"], "main_chat_post_generation_audit")
+        self.assertEqual(status["integration_scope"], "main_chat_and_standalone_audit")
         self.assertTrue(status["available"])
         self.assertFalse(status["fact_checking"])
         self.assertFalse(status["source_verification"])
@@ -47,6 +47,33 @@ class MetaObserverServiceTests(unittest.TestCase):
             [{"provider": "local", "status": "completed", "answer": "Текст ответа."}],
             "high",
         )
+
+    def test_standalone_audit_version_matches_status_and_checks_arithmetic(self):
+        body = MetaObserverAuditIn(
+            task="Проверь вычисление",
+            answers=[{"provider": "local", "answer": "2 + 2 = 5"}],
+        )
+        result = audit_answers(body)
+        self.assertEqual(result["version"], meta_observer_status()["version"])
+        self.assertEqual(result["audit"]["math_audit"]["status"], "issues_detected")
+        self.assertEqual(result["audit"]["math_audit"]["mismatches"][0]["provider"], "local")
+        self.assertEqual(result["math_audits"][0]["audit"]["mismatches"][0]["equation"], "2 + 2 = 5")
+        self.assertEqual(result["quality_review"]["quality_status"], "review_required")
+        self.assertTrue(result["quality_review"]["human_review_required"])
+        self.assertIn("local_arithmetic_mismatch", result["quality_review"]["warning_codes"])
+        self.assertEqual(result["execution"]["provider_calls"], 0)
+        self.assertFalse(result["execution"]["memory_write"])
+        self.assertFalse(result["execution"]["answer_retention"])
+
+    def test_standalone_correct_arithmetic_does_not_escalate_by_itself(self):
+        body = MetaObserverAuditIn(
+            task="Проверь вычисление",
+            answers=[{"provider": "local", "answer": "2 + 2 = 4"}],
+        )
+        result = audit_answers(body)
+        self.assertEqual(result["audit"]["math_audit"]["status"], "clear")
+        self.assertFalse(result["quality_review"]["human_review_required"])
+        self.assertNotIn("local_arithmetic_mismatch", result["quality_review"]["warning_codes"])
 
 
 if __name__ == "__main__":
