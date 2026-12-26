@@ -267,18 +267,72 @@ def _route_requires_session(request: Request) -> bool:
     return False
 
 
-async def _request_session_id(request: Request) -> Optional[str]:
-    value = request.query_params.get("session_id")
-    if value:
-        return value
-    if request.method in {"POST", "PUT", "PATCH"}:
+async def _request_session_ids(request: Request) -> list[str]:
+    """Collect every session identifier the route actually consumes.
+
+    Never let a query parameter stand in for a session_id carried by the JSON
+    body (or vice versa). If a route declares more than one source, all of
+    them must be present and independently belong to the authenticated user.
+    """
+    route = request.scope.get("route")
+    dependant = getattr(route, "dependant", None)
+    query_required = False
+    path_required = False
+    body_required = False
+
+    if dependant is not None:
+        query_required = any(
+            getattr(parameter, "name", None) == "session_id"
+            for parameter in getattr(dependant, "query_params", [])
+        )
+        path_required = any(
+            getattr(parameter, "name", None) == "session_id"
+            for parameter in getattr(dependant, "path_params", [])
+        )
+        body_required = any(
+            _model_has_session_field(getattr(parameter, "type_", None))
+            for parameter in getattr(dependant, "body_params", [])
+        )
+    else:
+        endpoint = getattr(route, "endpoint", None)
+        if endpoint is not None:
+            try:
+                parameters = inspect.signature(endpoint).parameters.values()
+            except (TypeError, ValueError):
+                parameters = ()
+            for parameter in parameters:
+                if parameter.name == "session_id":
+                    query_required = True
+                if _model_has_session_field(parameter.annotation):
+                    body_required = True
+
+    session_ids: list[str] = []
+    if query_required:
+        query_values = request.query_params.getlist("session_id")
+        if not query_values or any(
+            not isinstance(value, str) or not value for value in query_values
+        ):
+            return []
+        session_ids.extend(query_values)
+    if path_required:
+        value = request.path_params.get("session_id")
+        if not isinstance(value, str) or not value:
+            return []
+        session_ids.append(value)
+    if body_required:
+        if request.method not in {"POST", "PUT", "PATCH"}:
+            return []
         try:
             body = await request.json()
-            if isinstance(body, dict):
-                value = body.get("session_id")
         except Exception:
-            value = None
-    return value if isinstance(value, str) and value else None
+            return []
+        if not isinstance(body, dict):
+            return []
+        value = body.get("session_id")
+        if not isinstance(value, str) or not value:
+            return []
+        session_ids.append(value)
+    return session_ids
 
 
 async def user_auth(
@@ -338,9 +392,10 @@ async def auth(
     ):
         raise HTTPException(403, "Это действие доступно только служебной авторизации владельца")
     if _route_requires_session(request):
-        session_id = await _request_session_id(request)
-        if not session_id or not verify_signed_session_id(
-            session_id, principal["user_id"]
+        session_ids = await _request_session_ids(request)
+        if not session_ids or any(
+            not verify_signed_session_id(session_id, principal["user_id"])
+            for session_id in session_ids
         ):
             raise HTTPException(
                 403,
