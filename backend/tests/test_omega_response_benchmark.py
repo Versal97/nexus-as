@@ -21,7 +21,8 @@ def response_map(correct=True):
 class OmegaResponseBenchmarkTests(unittest.TestCase):
     def test_dataset_does_not_expose_answer_key(self):
         dataset = get_response_benchmark()
-        self.assertEqual(dataset["case_count"], 30)
+        self.assertEqual(dataset["case_count"], 50)
+        self.assertEqual(dataset["category_counts"], {"arithmetic": 30, "logic": 10, "instruction_following": 10})
         self.assertFalse(dataset["answer_key_exposed"])
         self.assertNotIn("expected", str(dataset))
 
@@ -47,7 +48,7 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
             candidate=ModelResponsesIn(system_id="candidate-v1", responses=answers),
         )
         result = evaluate_paired_responses(body)
-        self.assertEqual(result["candidate"]["passed"], 29)
+        self.assertEqual(result["candidate"]["passed"], 49)
 
     def test_malformed_thousands_separators_are_rejected(self):
         answers = response_map(True)
@@ -58,6 +59,21 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
         )
         result = evaluate_paired_responses(body)
         self.assertEqual(result["candidate"]["passed"], 29)
+
+    def test_logic_and_instruction_following_are_scored_by_category(self):
+        answers = response_map(True)
+        answers["logic_001"] = "No"
+        answers["instr_001"] = "red blue green"
+        body = PairedResponseBenchmarkIn(
+            baseline=ModelResponsesIn(system_id="baseline-v1", responses=response_map(False)),
+            candidate=ModelResponsesIn(system_id="candidate-v1", responses=answers),
+        )
+        result = evaluate_paired_responses(body)
+        self.assertEqual(result["candidate"]["passed"], 48)
+        self.assertEqual(result["candidate"]["category_scores"]["arithmetic"]["accuracy"], 1.0)
+        self.assertEqual(result["candidate"]["category_scores"]["logic"]["passed"], 9)
+        self.assertEqual(result["candidate"]["category_scores"]["instruction_following"]["passed"], 9)
+        self.assertEqual(result["suite_id"], "versal_objective_response_v2")
 
     def test_incomplete_or_unknown_case_sets_are_rejected(self):
         answers = response_map(True)
