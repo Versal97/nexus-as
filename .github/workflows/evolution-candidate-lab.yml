@@ -195,7 +195,7 @@ jobs:
           if boundary != "success":
               outcome = "candidate_rejected_by_change_boundary"
           elif baseline == "0" and candidate == "0":
-              outcome = "candidate_passed_same_suite_as_baseline"
+              outcome = "candidate_and_baseline_checkout_suites_passed"
           elif baseline == "known_baseline_defect_fixed_by_candidate" and candidate == "0":
               outcome = "candidate_passed_and_fixed_known_baseline_defect"
           elif baseline != "0":
@@ -218,7 +218,9 @@ jobs:
               "candidate_javascript_exit_code": os.environ.get("CANDIDATE_JS_EXIT") or None,
               "change_boundary_outcome": boundary or None,
               "outcome": outcome,
-              "same_baseline_suite_compared": True,
+              "baseline_checkout_suite_executed": True,
+              "candidate_full_suite_executed": True,
+              "baseline_tests_may_precede_candidate_contract_updates": True,
               "candidate_full_suite_includes_new_tests": True,
               "runner": "ephemeral_github_hosted_runner",
               "test_container": {
