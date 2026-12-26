@@ -11,14 +11,13 @@ from .omega_intelligence import (
     evaluate_experiment_gate, review_candidate_answer,
     TransferEvaluationIn, AlgorithmLabIn, evaluate_skill_transfer, run_algorithm_lab,
     recommend_omega_strategy, ResearchCycleIn, prepare_research_cycle,
-    evaluate_research_cycle_candidate,
+    evaluate_research_cycle_candidate, build_intelligence_genome,
 )
 from .open_ended_intelligence import CandidateEvaluationIn
 from .omega_benchmark_runner import OmegaBenchmarkRunIn, run_cycle_benchmarks
 from .omega_evidence import EvidenceClaimIn, evaluate_evidence_claim
 from .omega_causal import CausalExperimentIn, evaluate_causal_design
 from .omega_calibration import CalibrationBatchIn, evaluate_calibration
-from .omega_genome import build_intelligence_genome
 from .omega_reproducibility import ReproducibilityBatchIn, evaluate_reproducibility
 from .omega_transfer_matrix import (
     TransferMatrixIn, evaluate_transfer_matrix,
