@@ -223,6 +223,10 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
             validate_local_ollama_url("http://localhost:11434"),
             "http://localhost:11434",
         )
+        self.assertEqual(
+            validate_local_ollama_url("http://[::1]:11434"),
+            "http://[::1]:11434",
+        )
         for url in (
             "https://localhost:11434",
             "http://example.com:11434",
