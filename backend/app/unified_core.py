@@ -14,6 +14,9 @@ from .omega_intelligence import (
 )
 from .open_ended_intelligence import CandidateEvaluationIn
 from .omega_benchmark_runner import OmegaBenchmarkRunIn, run_cycle_benchmarks
+from .omega_response_benchmark import (
+    PairedResponseBenchmarkIn, get_response_benchmark, evaluate_paired_responses,
+)
 
 router = APIRouter(prefix="/v1/unified-core", tags=["unified-core"])
 VERSION = "2.1.0"
@@ -240,3 +243,15 @@ def omega_research_cycle_evaluate_endpoint(body: CandidateEvaluationIn):
 @router.post("/omega/research-cycle/run-benchmarks", dependencies=[Depends(auth)])
 def omega_research_cycle_run_benchmarks_endpoint(body: OmegaBenchmarkRunIn):
     return run_cycle_benchmarks(body)
+
+
+@router.get("/omega/response-benchmark", dependencies=[Depends(auth)])
+def omega_response_benchmark_dataset_endpoint():
+    """Return fixed benchmark prompts without exposing the answer key."""
+    return get_response_benchmark()
+
+
+@router.post("/omega/response-benchmark/evaluate", dependencies=[Depends(auth)])
+def omega_response_benchmark_evaluate_endpoint(body: PairedResponseBenchmarkIn):
+    """Grade paired model outputs with deterministic server-side answer keys."""
+    return evaluate_paired_responses(body)
