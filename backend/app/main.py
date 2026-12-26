@@ -1065,7 +1065,7 @@ async def chat(request: Request, principal: dict = Depends(auth)):
                 body.benchmark_case_id, answer, body.model + ":" + body.reasoning_effort
             )
             yield "data: " + json.dumps({"response_benchmark": benchmark_result}, ensure_ascii=False) + "\n\n"
-        if answer:
+        if answer and not body.benchmark_case_id:
             with connect() as db:
                 db.executemany(
                     "INSERT INTO chat_messages(session_id, role, content, message_id) VALUES (?, ?, ?, ?)",
