@@ -680,7 +680,7 @@ jobs:
           assert execution.get("memory_write") is False, payload
           assert execution.get("code_execution") is False, payload
           assert execution.get("production_changes") is False, payload
-          print("PASS: live Meta-Observer audit route flags critical-risk answers without provider calls or side effects.")
+          print("PASS: live Meta-Observer audit route flags arithmetic mismatches for human review without provider calls or side effects.")
           '
 
 
