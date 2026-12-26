@@ -124,7 +124,6 @@ class OmegaEvidenceTests(unittest.TestCase):
         self.assertEqual(result["evidence_count"], 1)
         self.assertEqual(result["duplicate_evidence_ids_ignored"], ["same"])
         self.assertEqual(result["conflicting_evidence_ids_excluded"], [])
-\n
 
     def test_conflicted_source_is_excluded_but_independent_opposition_remains(self):
         result = evaluate_evidence_claim(EvidenceClaimIn(
@@ -142,4 +141,3 @@ class OmegaEvidenceTests(unittest.TestCase):
         self.assertEqual(result["conflicted_sources_excluded"], ["same-source"])
         self.assertEqual(result["support_strength"], 0.0)
         self.assertEqual(result["contradiction_strength"], 0.7)
-
