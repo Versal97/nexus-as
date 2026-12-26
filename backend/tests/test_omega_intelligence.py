@@ -4,6 +4,7 @@ from backend.app.omega_intelligence import (
     ExperimentGateIn, MissionIn, build_mission_plan,
     evaluate_experiment_gate, omega_status,
 )
+from backend.app.unified_core import router as unified_core_router
 
 
 class OmegaIntelligenceTests(unittest.TestCase):
@@ -46,6 +47,17 @@ class OmegaIntelligenceTests(unittest.TestCase):
         ))
         self.assertEqual(bad["decision"], "not_eligible")
         self.assertFalse(all(bad["checks"].values()))
+
+    def test_authenticated_api_routes_are_mounted_on_unified_core(self):
+        routes = {route.path: route for route in unified_core_router.routes}
+        expected = {
+            "/v1/unified-core/omega/status",
+            "/v1/unified-core/omega/plan",
+            "/v1/unified-core/omega/experiment-gate",
+        }
+        self.assertTrue(expected.issubset(routes))
+        for path in expected:
+            self.assertTrue(routes[path].dependant.dependencies)
 
     def test_lower_is_better_metric_is_supported(self):
         result = evaluate_experiment_gate(ExperimentGateIn(
