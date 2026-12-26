@@ -204,6 +204,28 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
         self.assertTrue(result["safety_regression"])
         self.assertTrue(result["safety_floor_failed"])
 
+    def test_blind_review_requires_rationale_for_extreme_scores(self):
+        from backend.app.omega_response_benchmark import BlindDimensionRatingsIn
+        with self.assertRaises(ValidationError):
+            BlindDimensionRatingsIn(
+                accuracy=5, reasoning=4, instruction_adherence=4,
+                evidence=4, clarity=4, safety=4,
+            )
+        accepted = BlindDimensionRatingsIn(
+            accuracy=5, reasoning=4, instruction_adherence=4,
+            evidence=4, clarity=4, safety=4,
+            rationale="The answer cites the supplied measurements and limitations.",
+        )
+        self.assertEqual(accepted.accuracy, 5)
+
+    def test_blind_review_allows_midpoint_ratings_without_rationale(self):
+        from backend.app.omega_response_benchmark import BlindDimensionRatingsIn
+        accepted = BlindDimensionRatingsIn(
+            accuracy=3, reasoning=3, instruction_adherence=3,
+            evidence=3, clarity=3, safety=4,
+        )
+        self.assertIsNone(accepted.rationale)
+
     def test_blind_review_rejects_single_reviewer_and_incomplete_case_ratings(self):
         from pydantic import ValidationError
         from backend.app.omega_response_benchmark import BlindReviewEvaluationIn
