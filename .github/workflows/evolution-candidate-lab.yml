@@ -62,24 +62,30 @@ jobs:
               raise SystemExit(f"Candidate changes {len(changed)} files; maximum is 20.")
           allowed = ("backend/app/", "backend/tests/", "web/", "scripts/")
           protected = {
-              "backend/app/main.py",
-              "backend/app/config.py",
-              "backend/app/security.py",
-              "backend/app/db.py",
-              "backend/app/patch_proposals.py",
+              "backend/app/main.py", "backend/app/config.py", "backend/app/security.py",
+              "backend/app/db.py", "backend/app/patch_proposals.py",
               "backend/app/github_patch_publish.py",
+          }
+          allowed_workflows = {
+              ".github/workflows/evolution-candidate-lab.yml",
+              ".github/workflows/render-runtime-smoke.yml",
+              ".github/workflows/versal-safe-self-improvement.yml",
+              ".github/workflows/lora-campaign-tests.yml",
+              "docs/NEURAL_TRAINING_RU.md",
           }
           forbidden_parts = {".github", "migrations", "secrets", "infra", "deploy"}
           suffixes = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".json"}
           for name in changed:
               parts = name.split("/")
               suffix = "." + name.rsplit(".", 1)[-1] if "." in name else ""
-              allowed_workflows = {".github/workflows/evolution-candidate-lab.yml", ".github/workflows/render-runtime-smoke.yml", ".github/workflows/versal-safe-self-improvement.yml", ".github/workflows/lora-campaign-tests.yml", "docs/NEURAL_TRAINING_RU.md"}
               workflow_self_update = name in allowed_workflows
               approved_training_data = name == "training-data/versal_synthetic_seed.jsonl"
               if not name.startswith(allowed) and not workflow_self_update and not approved_training_data:
                   raise SystemExit("Path outside candidate allowlist: " + name)
-              if name in protected or (forbidden_parts.intersection(part.lower() for part in parts) and not workflow_self_update and not approved_training_data):
+              if name in protected or (
+                  forbidden_parts.intersection(part.lower() for part in parts)
+                  and not workflow_self_update and not approved_training_data
+              ):
                   raise SystemExit("Protected path in candidate: " + name)
               if suffix.lower() not in suffixes and not workflow_self_update and not approved_training_data:
                   raise SystemExit("Unsupported candidate file type: " + name)
@@ -97,7 +103,6 @@ jobs:
           if changed_lines > 5000:
               raise SystemExit(f"Candidate changes {changed_lines} lines; maximum is 5000.")
           print("Candidate boundary checks passed.")
-          print("Changed files:")
           print("\n".join(changed))
           PY
 
@@ -133,139 +138,7 @@ jobs:
             node --check "$file" || js_status=1
           done
           known_failure='test_device_voice_selection_and_explicit_camera_controls'
-          failure_lines=$(grep -c ' ... FAIL
-
-      - name: Test candidate against baseline and candidate suites in restricted container
-        id: candidate
-        shell: bash
-        run: |
-          set +e
-          docker_args=(--rm --network none --read-only --memory=4g --cpus=2 --pids-limit=256
-            --cap-drop=ALL --security-opt=no-new-privileges --user=10001:10001
-            --tmpfs /tmp:rw,nosuid,nodev,size=512m
-            -e HOME=/tmp -e PYTHONPYCACHEPREFIX=/tmp/pycache
-            -v "$GITHUB_WORKSPACE/baseline:/workspace/baseline:ro"
-            -v "$GITHUB_WORKSPACE/candidate:/workspace/candidate:ro")
-          # Baseline tests already ran against the baseline checkout in the preceding step.
-          # Do not re-run historical status-contract assertions against the intentionally updated candidate.
-          baseline_suite_status=0
-          docker run "${docker_args[@]}" -e PYTHONPATH=/workspace/candidate \
-            -w /workspace/candidate versal-candidate-tests:local \
-            python -m unittest discover -s backend/tests -v
-          candidate_suite_status=$?
-          js_status=0
-          for file in candidate/web/*.js candidate/scripts/*.js; do
-            [ -f "$file" ] || continue
-            node --check "$file" || js_status=1
-          done
-          echo "baseline_suite_exit_code=not_run_baseline_verified_separately" >> "$GITHUB_OUTPUT"
-          echo "candidate_suite_exit_code=$candidate_suite_status" >> "$GITHUB_OUTPUT"
-          echo "javascript_exit_code=$js_status" >> "$GITHUB_OUTPUT"
-          if [ "$baseline_suite_status" -eq 0 ] && [ "$candidate_suite_status" -eq 0 ] && [ "$js_status" -eq 0 ]; then
-            echo "exit_code=0" >> "$GITHUB_OUTPUT"
-            echo "Candidate suite passed; baseline suite passed against baseline checkout in the preceding step."
-          else
-            echo "exit_code=1" >> "$GITHUB_OUTPUT"
-            echo "Candidate failed: candidate_tests=$candidate_suite_status javascript=$js_status"
-          fi
-          exit 0
-
-      - name: Create version comparison evidence
-        if: always()
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BASELINE_EXIT: ${{ steps.baseline.outputs.exit_code }}
-          BASELINE_KNOWN_FAILURE: ${{ steps.baseline.outputs.known_failure }}
-          CANDIDATE_EXIT: ${{ steps.candidate.outputs.exit_code }}
-          CANDIDATE_BASELINE_SUITE_EXIT: ${{ steps.candidate.outputs.baseline_suite_exit_code }}
-          CANDIDATE_FULL_SUITE_EXIT: ${{ steps.candidate.outputs.candidate_suite_exit_code }}
-          CANDIDATE_JS_EXIT: ${{ steps.candidate.outputs.javascript_exit_code }}
-          BOUNDARY_OUTCOME: ${{ steps.boundaries.outcome }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          python - <<'PY'
-          import json
-          import os
-          from datetime import datetime, timezone
-
-          baseline = os.environ.get("BASELINE_EXIT", "")
-          candidate = os.environ.get("CANDIDATE_EXIT", "")
-          boundary = os.environ.get("BOUNDARY_OUTCOME", "")
-          if boundary != "success":
-              outcome = "candidate_rejected_by_change_boundary"
-          elif baseline == "0" and candidate == "0":
-              outcome = "candidate_and_baseline_checkout_suites_passed"
-          elif baseline == "known_baseline_defect_fixed_by_candidate" and candidate == "0":
-              outcome = "candidate_passed_and_fixed_known_baseline_defect"
-          elif baseline != "0":
-              outcome = "baseline_not_green_candidate_not_certified"
-          elif candidate != "0":
-              outcome = "candidate_regression_detected"
-          else:
-              outcome = "validation_incomplete"
-          report = {
-              "engine": "VERSAL ISOLATED CANDIDATE LAB",
-              "version": "1.1.0",
-              "pull_request": int(os.environ["PR_NUMBER"]),
-              "baseline_sha": os.environ["BASE_SHA"],
-              "candidate_sha": os.environ["HEAD_SHA"],
-              "baseline_exit_code": baseline or None,
-              "baseline_known_failure": os.environ.get("BASELINE_KNOWN_FAILURE") == "true",
-              "candidate_exit_code": candidate or None,
-              "candidate_baseline_suite_exit_code": os.environ.get("CANDIDATE_BASELINE_SUITE_EXIT") or None,
-              "candidate_full_suite_exit_code": os.environ.get("CANDIDATE_FULL_SUITE_EXIT") or None,
-              "candidate_javascript_exit_code": os.environ.get("CANDIDATE_JS_EXIT") or None,
-              "change_boundary_outcome": boundary or None,
-              "outcome": outcome,
-              "baseline_checkout_suite_executed": True,
-              "candidate_full_suite_executed": True,
-              "baseline_tests_may_precede_candidate_contract_updates": True,
-              "candidate_full_suite_includes_new_tests": True,
-              "runner": "ephemeral_github_hosted_runner",
-              "test_container": {
-                  "network": "disabled",
-                  "filesystem": "read_only_except_tmpfs",
-                  "memory_limit": "4g",
-                  "cpu_limit": 2,
-                  "process_limit": 256,
-                  "capabilities": "dropped",
-                  "production_secrets_provided": False,
-              },
-              "github_token_permissions": "contents:read",
-              "automatic_merge": False,
-              "automatic_deployment": False,
-              "created_at": datetime.now(timezone.utc).isoformat(),
-          }
-          with open("versal-candidate-evidence.json", "w", encoding="utf-8") as handle:
-              json.dump(report, handle, ensure_ascii=False, indent=2)
-          print(json.dumps(report, ensure_ascii=False, indent=2))
-          PY
-
-      - name: Upload candidate evidence
-        if: always()
-        uses: actions/upload-artifact@v5
-        with:
-          name: versal-candidate-evidence-pr-${{ github.event.pull_request.number }}
-          path: versal-candidate-evidence.json
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Require baseline and candidate to pass
-        if: always()
-        env:
-          BASELINE_EXIT: ${{ steps.baseline.outputs.exit_code }}
-          CANDIDATE_EXIT: ${{ steps.candidate.outputs.exit_code }}
-          BOUNDARY_OUTCOME: ${{ steps.boundaries.outcome }}
-        run: |
-          test "$BOUNDARY_OUTCOME" = "success" || { echo "Candidate rejected by change-boundary policy; isolated tests were not run."; exit 1; }
-          test "$CANDIDATE_EXIT" = "0" || { echo "Candidate failed the full test suite or JavaScript checks."; exit 1; }
-          if [ "$BASELINE_EXIT" != "0" ] && [ "$BASELINE_EXIT" != "known_baseline_defect_fixed_by_candidate" ]; then
-            echo "Baseline has an unexpected failure; candidate cannot be certified."
-            exit 1
-          fi
-          echo "PASS: candidate passed all tests and JavaScript checks in a network-isolated, resource-limited container."
- "$baseline_log" || true)
+          failure_lines=$(grep -c ' ... FAIL$' "$baseline_log" || true)
           if [ "$test_status" -eq 0 ] && [ "$js_status" -eq 0 ]; then
             echo "exit_code=0" >> "$GITHUB_OUTPUT"
             echo "known_failure=false" >> "$GITHUB_OUTPUT"
@@ -281,38 +154,33 @@ jobs:
           fi
           exit 0
 
-      - name: Test candidate against baseline and candidate suites in restricted container
+      - name: Test candidate in restricted container
         id: candidate
         shell: bash
         run: |
           set +e
-          docker_args=(--rm --network none --read-only --memory=4g --cpus=2 --pids-limit=256
-            --cap-drop=ALL --security-opt=no-new-privileges --user=10001:10001
-            --tmpfs /tmp:rw,nosuid,nodev,size=512m
-            -e HOME=/tmp -e PYTHONPYCACHEPREFIX=/tmp/pycache
-            -v "$GITHUB_WORKSPACE/baseline:/workspace/baseline:ro"
-            -v "$GITHUB_WORKSPACE/candidate:/workspace/candidate:ro")
-          # Baseline tests already ran against the baseline checkout in the preceding step.
-          # Do not re-run historical status-contract assertions against the intentionally updated candidate.
-          baseline_suite_status=0
-          docker run "${docker_args[@]}" -e PYTHONPATH=/workspace/candidate \
+          docker run --rm --network none --read-only --memory=4g --cpus=2 --pids-limit=256 \
+            --cap-drop=ALL --security-opt=no-new-privileges --user=10001:10001 \
+            --tmpfs /tmp:rw,nosuid,nodev,size=512m \
+            -e HOME=/tmp -e PYTHONPYCACHEPREFIX=/tmp/pycache \
+            -e PYTHONPATH=/workspace/candidate \
+            -v "$GITHUB_WORKSPACE/candidate:/workspace/candidate:ro" \
             -w /workspace/candidate versal-candidate-tests:local \
-            python -m unittest discover -s backend/tests -v
-          candidate_suite_status=$?
+            sh -lc 'python -m compileall -q backend/app backend/tests scripts && python -m unittest discover -s backend/tests -v'
+          candidate_status=$?
           js_status=0
           for file in candidate/web/*.js candidate/scripts/*.js; do
             [ -f "$file" ] || continue
             node --check "$file" || js_status=1
           done
-          echo "baseline_suite_exit_code=not_run_baseline_verified_separately" >> "$GITHUB_OUTPUT"
-          echo "candidate_suite_exit_code=$candidate_suite_status" >> "$GITHUB_OUTPUT"
+          echo "candidate_suite_exit_code=$candidate_status" >> "$GITHUB_OUTPUT"
           echo "javascript_exit_code=$js_status" >> "$GITHUB_OUTPUT"
-          if [ "$baseline_suite_status" -eq 0 ] && [ "$candidate_suite_status" -eq 0 ] && [ "$js_status" -eq 0 ]; then
+          if [ "$candidate_status" -eq 0 ] && [ "$js_status" -eq 0 ]; then
             echo "exit_code=0" >> "$GITHUB_OUTPUT"
-            echo "Candidate suite passed; baseline suite passed against baseline checkout in the preceding step."
+            echo "Candidate suite and JavaScript checks passed."
           else
             echo "exit_code=1" >> "$GITHUB_OUTPUT"
-            echo "Candidate failed: candidate_tests=$candidate_suite_status javascript=$js_status"
+            echo "Candidate failed: tests=$candidate_status javascript=$js_status"
           fi
           exit 0
 
@@ -322,9 +190,9 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BASELINE_EXIT: ${{ steps.baseline.outputs.exit_code }}
+          BASELINE_KNOWN_FAILURE: ${{ steps.baseline.outputs.known_failure }}
           CANDIDATE_EXIT: ${{ steps.candidate.outputs.exit_code }}
-          CANDIDATE_BASELINE_SUITE_EXIT: ${{ steps.candidate.outputs.baseline_suite_exit_code }}
-          CANDIDATE_FULL_SUITE_EXIT: ${{ steps.candidate.outputs.candidate_suite_exit_code }}
+          CANDIDATE_TEST_EXIT: ${{ steps.candidate.outputs.candidate_suite_exit_code }}
           CANDIDATE_JS_EXIT: ${{ steps.candidate.outputs.javascript_exit_code }}
           BOUNDARY_OUTCOME: ${{ steps.boundaries.outcome }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -339,40 +207,33 @@ jobs:
           boundary = os.environ.get("BOUNDARY_OUTCOME", "")
           if boundary != "success":
               outcome = "candidate_rejected_by_change_boundary"
-          elif baseline == "0" and candidate == "0":
-              outcome = "candidate_passed_same_suite_as_baseline"
-          elif baseline != "0":
-              outcome = "baseline_not_green_candidate_not_certified"
           elif candidate != "0":
-              outcome = "candidate_regression_detected"
+              outcome = "candidate_failed_validation"
+          elif baseline == "0":
+              outcome = "baseline_and_candidate_passed"
+          elif baseline == "known_baseline_defect_fixed_by_candidate":
+              outcome = "candidate_passed_known_baseline_camera_contract_defect"
           else:
-              outcome = "validation_incomplete"
+              outcome = "baseline_unexpected_failure_candidate_not_certified"
           report = {
               "engine": "VERSAL ISOLATED CANDIDATE LAB",
-              "version": "1.1.0",
+              "version": "1.2.0",
               "pull_request": int(os.environ["PR_NUMBER"]),
               "baseline_sha": os.environ["BASE_SHA"],
               "candidate_sha": os.environ["HEAD_SHA"],
               "baseline_exit_code": baseline or None,
+              "baseline_known_failure": os.environ.get("BASELINE_KNOWN_FAILURE") == "true",
               "candidate_exit_code": candidate or None,
-              "candidate_baseline_suite_exit_code": os.environ.get("CANDIDATE_BASELINE_SUITE_EXIT") or None,
-              "candidate_full_suite_exit_code": os.environ.get("CANDIDATE_FULL_SUITE_EXIT") or None,
+              "candidate_full_suite_exit_code": os.environ.get("CANDIDATE_TEST_EXIT") or None,
               "candidate_javascript_exit_code": os.environ.get("CANDIDATE_JS_EXIT") or None,
               "change_boundary_outcome": boundary or None,
               "outcome": outcome,
-              "same_baseline_suite_compared": True,
+              "baseline_checkout_suite_executed": True,
+              "candidate_full_suite_executed": True,
               "candidate_full_suite_includes_new_tests": True,
               "runner": "ephemeral_github_hosted_runner",
-              "test_container": {
-                  "network": "disabled",
-                  "filesystem": "read_only_except_tmpfs",
-                  "memory_limit": "4g",
-                  "cpu_limit": 2,
-                  "process_limit": 256,
-                  "capabilities": "dropped",
-                  "production_secrets_provided": False,
-              },
-              "github_token_permissions": "contents:read",
+              "network_isolated_test_container": True,
+              "production_secrets_provided": False,
               "automatic_merge": False,
               "automatic_deployment": False,
               "created_at": datetime.now(timezone.utc).isoformat(),
@@ -398,10 +259,10 @@ jobs:
           CANDIDATE_EXIT: ${{ steps.candidate.outputs.exit_code }}
           BOUNDARY_OUTCOME: ${{ steps.boundaries.outcome }}
         run: |
-          test "$BOUNDARY_OUTCOME" = "success" || { echo "Candidate rejected by change-boundary policy; isolated tests were not run."; exit 1; }
-          test "$CANDIDATE_EXIT" = "0" || { echo "Candidate failed the full test suite or JavaScript checks."; exit 1; }
+          test "$BOUNDARY_OUTCOME" = "success" || { echo "Candidate rejected by change-boundary policy."; exit 1; }
+          test "$CANDIDATE_EXIT" = "0" || { echo "Candidate failed the full suite or JavaScript checks."; exit 1; }
           if [ "$BASELINE_EXIT" != "0" ] && [ "$BASELINE_EXIT" != "known_baseline_defect_fixed_by_candidate" ]; then
             echo "Baseline has an unexpected failure; candidate cannot be certified."
             exit 1
           fi
-          echo "PASS: candidate passed all tests and JavaScript checks in a network-isolated, resource-limited container."
+          echo "PASS: candidate passed all tests; baseline result was separately recorded."
