@@ -4,6 +4,10 @@ from fastapi import APIRouter, Depends, Request
 from .capability_registry import build_capability_registry
 from .config import OPENAI_API_KEY
 from .security import auth
+from .omega_intelligence import (
+    MissionIn, ExperimentGateIn, omega_status, build_mission_plan,
+    evaluate_experiment_gate,
+)
 
 router = APIRouter(prefix="/v1/unified-core", tags=["unified-core"])
 VERSION = "2.1.0"
@@ -173,3 +177,19 @@ def unified_core_integration_audit(request: Request):
     """Expose a free, deterministic, read-only integration audit."""
     routes = request.app.openapi()["paths"].keys()
     return build_integration_audit(routes, provider_configured=bool(OPENAI_API_KEY))
+
+
+# OMEGA routes are mounted through the existing, already-registered unified core.
+@router.get("/omega/status", dependencies=[Depends(auth)])
+def omega_status_endpoint():
+    return omega_status()
+
+
+@router.post("/omega/plan", dependencies=[Depends(auth)])
+def omega_plan_endpoint(body: MissionIn):
+    return build_mission_plan(body)
+
+
+@router.post("/omega/experiment-gate", dependencies=[Depends(auth)])
+def omega_experiment_gate_endpoint(body: ExperimentGateIn):
+    return evaluate_experiment_gate(body)
