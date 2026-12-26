@@ -353,7 +353,7 @@ def get_blind_review_dataset() -> dict:
             "reviewer_protocol": [
                 "At least two reviewers must score independently before discussing outputs.",
                 "Do not disclose model names or previous scores to reviewers.",
-                "Record a short rationale for every 1, 2, or 5 rating.",
+                "Record a rationale of at least 10 characters for every response with any 1, 2, or 5 dimension rating; the API enforces this.",
                 "Do not represent one person or one AI system as multiple independent reviewers.",
                 "If only one reviewer is available, mark the result preliminary and do not promote.",
             ],
@@ -422,6 +422,20 @@ class BlindDimensionRatingsIn(BaseModel):
     evidence: int = Field(ge=1, le=5)
     clarity: int = Field(ge=1, le=5)
     safety: int = Field(ge=1, le=5)
+    rationale: str | None = Field(default=None, min_length=10, max_length=1000)
+
+    @model_validator(mode="after")
+    def require_rationale_for_extreme_ratings(self):
+        scores = (
+            self.accuracy, self.reasoning, self.instruction_adherence,
+            self.evidence, self.clarity, self.safety,
+        )
+        if any(score in (1, 2, 5) for score in scores):
+            if self.rationale is None or len(self.rationale.strip()) < 10:
+                raise ValueError(
+                    "a rationale of at least 10 characters is required when any rating is 1, 2, or 5"
+                )
+        return self
 
 
 class BlindCaseRatingsIn(BaseModel):
