@@ -107,8 +107,11 @@ class PairedResponseBenchmarkIn(BaseModel):
 
 def _grade(answer: str, expected: str) -> bool:
     # Strict output contract: a single signed integer, optionally comma-grouped.
-    normalized = answer.strip().replace(",", "")
-    return bool(re.fullmatch(r"[+-]?\\d+", normalized)) and normalized == expected
+    raw = answer.strip()
+    if not re.fullmatch(r"[+-]?(?:\\d+|\\d{1,3}(?:,\\d{3})+)", raw):
+        return False
+    normalized = raw.replace(",", "")
+    return normalized == expected
 
 
 def _score(item: ModelResponsesIn) -> dict:
