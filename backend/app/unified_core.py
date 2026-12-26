@@ -4,10 +4,13 @@ from fastapi import APIRouter, Depends, Request, HTTPException
 from .capability_registry import build_capability_registry
 from .config import OPENAI_API_KEY
 from .security import auth
+from .meta_learning import RecommendationIn
 from .omega_intelligence import (
     MissionIn, ExperimentGateIn, DeliberateIn, omega_status, build_mission_plan,
     evaluate_experiment_gate, review_candidate_answer,
     TransferEvaluationIn, AlgorithmLabIn, evaluate_skill_transfer, run_algorithm_lab,
+    recommend_omega_strategy,
+
 )
 
 router = APIRouter(prefix="/v1/unified-core", tags=["unified-core"])
@@ -215,3 +218,8 @@ def omega_algorithm_lab_endpoint(body: AlgorithmLabIn, principal: dict = Depends
         return run_algorithm_lab(body, principal)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/omega/learning/recommendation", dependencies=[Depends(auth)])
+def omega_learning_recommendation_endpoint(body: RecommendationIn, principal: dict = Depends(auth)):
+    return recommend_omega_strategy(body, principal)
