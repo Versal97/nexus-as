@@ -21,8 +21,8 @@ def response_map(correct=True):
 class OmegaResponseBenchmarkTests(unittest.TestCase):
     def test_dataset_does_not_expose_answer_key(self):
         dataset = get_response_benchmark()
-        self.assertEqual(dataset["case_count"], 50)
-        self.assertEqual(dataset["category_counts"], {"arithmetic": 30, "logic": 10, "instruction_following": 10})
+        self.assertEqual(dataset["case_count"], 70)
+        self.assertEqual(dataset["category_counts"], {"arithmetic": 30, "logic": 10, "instruction_following": 10, "factuality": 10, "robustness": 10})
         self.assertFalse(dataset["answer_key_exposed"])
         self.assertNotIn("expected", str(dataset))
 
@@ -73,7 +73,9 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
         self.assertEqual(result["candidate"]["category_scores"]["arithmetic"]["accuracy"], 1.0)
         self.assertEqual(result["candidate"]["category_scores"]["logic"]["passed"], 9)
         self.assertEqual(result["candidate"]["category_scores"]["instruction_following"]["passed"], 9)
-        self.assertEqual(result["suite_id"], "versal_objective_response_v2")
+        self.assertEqual(result["suite_id"], "versal_objective_response_v3")
+        self.assertEqual(result["candidate"]["category_scores"]["factuality"]["total"], 10)
+        self.assertEqual(result["candidate"]["category_scores"]["robustness"]["total"], 10)
 
     def test_incomplete_or_unknown_case_sets_are_rejected(self):
         answers = response_map(True)
