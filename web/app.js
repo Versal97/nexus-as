@@ -726,6 +726,7 @@ async function startVoiceCapture(){
    voiceBusy=true;setVoiceStatus('Распознаю речь…');
    const {server,token}=voiceConfig(),form=new FormData();
    form.append('file',audioBlob,'voice.'+extension);
+   form.append('session_id',sessionId);
    const controller=new AbortController();voiceTranscribeController=controller;
    const response=await fetch(server+'/v1/audio/transcribe',{method:'POST',headers:{Authorization:'Bearer '+token},body:form,signal:controller.signal});
    if(!response.ok){let detail='Ошибка распознавания: HTTP '+response.status;try{detail=(await response.json()).detail||detail}catch{}throw new Error(detail)}
