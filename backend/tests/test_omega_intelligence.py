@@ -246,10 +246,15 @@ class OmegaIntelligenceTests(unittest.TestCase):
             "hypothesis_id": "hypothesis-1",
             "execution": {"automatic_approval": False},
         }
+        dev = [{"task_id": f"dev-{i}", "passed": True, "score": 0.6, "evidence": f"dev-evidence-{i}"} for i in range(4)]
+        dev_candidate = [{"task_id": f"dev-{i}", "passed": True, "score": 0.7, "evidence": f"dev-candidate-{i}"} for i in range(4)]
+        holdout = [{"task_id": f"holdout-{i}", "passed": True, "score": 0.6, "evidence": f"holdout-evidence-{i}"} for i in range(4)]
+        holdout_candidate = [{"task_id": f"holdout-{i}", "passed": True, "score": 0.7, "evidence": f"holdout-candidate-{i}"} for i in range(4)]
         result = evaluate_research_cycle_candidate(CandidateEvaluationIn(
             session_id="session-1", dimension="reasoning",
             hypothesis_id="hypothesis-1",
-            baseline=[], candidate=[], holdout_baseline=[], holdout_candidate=[],
+            baseline=dev, candidate=dev_candidate,
+            holdout_baseline=holdout, holdout_candidate=holdout_candidate,
         ))
         self.assertEqual(result["engine"], "VERSAL OMEGA RESEARCH CYCLE")
         self.assertEqual(result["research_cycle_integration"], "open_ended_candidate_evaluations")
