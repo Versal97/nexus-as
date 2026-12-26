@@ -248,7 +248,7 @@ def omega_research_cycle_run_benchmarks_endpoint(body: OmegaBenchmarkRunIn):
 
 
 class LiveResponseBenchmarkIn(BaseModel):
-    case_id: str = Field(pattern=r"^(arith|logic|instr|fact|robust)_\\d{3}$")
+    case_id: str = Field(pattern=r"^(arith|logic|instr|fact|robust)_\d{3}$")
     answer: str = Field(min_length=1, max_length=4000)
     system_id: str = Field(min_length=1, max_length=80)
 
