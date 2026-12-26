@@ -35,7 +35,7 @@ def audit_arithmetic_text(text: str) -> dict[str, Any]:
     skipped = 0
     for raw_line in source.splitlines()[:MAX_LINES]:
         line = raw_line.strip().strip("`").strip()
-        line = re.sub(r"^(?:[-*+]\\s+|\\d+[.)]\\s+)", "", line)
+        line = re.sub(r"^(?:[-*+]\s+|\d+[.)]\s+)", "", line)
         if line.count("=") != 1:
             continue
         left, right = (part.strip() for part in line.split("=", 1))
