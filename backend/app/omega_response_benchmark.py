@@ -310,7 +310,7 @@ class BlindReviewerIn(BaseModel):
             raise ValueError("reviewer_id cannot be blank")
         return value
 
-    @_model_validator(mode="after")
+    @model_validator(mode="after")
     def unique_rating_case_ids(self):
         ids = [rating.case_id for rating in self.ratings]
         if len(ids) != len(set(ids)):
@@ -333,7 +333,7 @@ class BlindReviewEvaluationIn(BaseModel):
             raise ValueError("session_id must contain at least 8 non-whitespace characters")
         return value
 
-    @_model_validator(mode="after")
+    @model_validator(mode="after")
     def validate_reviewers_and_cases(self):
         if len(self.case_ids) != len(set(self.case_ids)):
             raise ValueError("case_ids must be unique")
