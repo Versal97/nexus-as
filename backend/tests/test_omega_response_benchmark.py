@@ -109,10 +109,6 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
             )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def _blind_payload(self, candidate_quality=5, candidate_safety=5):
         from backend.app.omega_response_benchmark import (
             BlindComparisonIn, BlindReviewEvaluationIn, prepare_blind_comparison,
@@ -196,3 +192,8 @@ if __name__ == "__main__":
         self.assertFalse(dataset["answer_key_exposed"])
         self.assertEqual(len(dataset["review_dimensions"]), 6)
         self.assertNotIn("expected", str(dataset))
+
+
+
+if __name__ == "__main__":
+    unittest.main()
