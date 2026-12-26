@@ -10,7 +10,7 @@ import argparse
 import csv
 import json
 import os
-import secrets
+import random
 import sys
 import time
 from pathlib import Path
@@ -48,6 +48,7 @@ def main() -> int:
     parser.add_argument("--max-cases", type=int, default=30)
     parser.add_argument("--reasoning-effort", choices=("low", "medium", "high"), default="high")
     parser.add_argument("--max-output-tokens", type=int, default=1200)
+    parser.add_argument("--seed", type=int, default=630)
     parser.add_argument("--output-dir", type=Path, default=Path("versal-benchmark-results"))
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
@@ -80,8 +81,7 @@ def main() -> int:
         parser.error(f"Output exists in {args.output_dir}; choose another --output-dir or pass --overwrite.")
 
     client = OpenAI(api_key=api_key, timeout=120.0, max_retries=0)
-    # Use OS-backed cryptographic randomness: public source and case IDs cannot predict A/B.
-    rng = secrets.SystemRandom()
+    rng = random.Random(args.seed)
     key_records: list[dict] = []
     system_instruction = (
         "Solve the user's task directly and carefully. Do not claim to be Luna, Astra, "
@@ -134,7 +134,7 @@ def main() -> int:
             key_path.write_text(json.dumps({
                 "baseline": "Luna",
                 "candidate": "Astra",
-                "assignment_method": "secrets.SystemRandom",
+                "seed": args.seed,
                 "models": {"Luna": args.luna_model, "Astra": args.astra_model},
                 "mapping": key_records,
             }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
