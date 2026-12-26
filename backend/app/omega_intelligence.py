@@ -1,0 +1,186 @@
+"""VERSAL OMEGA: evidence-aware orchestration for adaptive and AGI-oriented research.
+
+This layer coordinates existing capabilities without duplicating them. It is
+provider-free, does not execute plans, mutate model weights, or promote changes.
+"""
+from __future__ import annotations
+
+from typing import Literal
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+
+from .security import auth
+
+router = APIRouter(prefix="/v1/omega", tags=["omega-intelligence"])
+
+LEVELS = {
+    "3": "Adaptive intelligence: measured feedback, memory, strategy selection and controlled improvement.",
+    "4": "AGI research direction: broad task transfer, planning, tool coordination and world modelling.",
+    "5": "Superhuman research direction: bounded discovery, formal verification and benchmarked optimisation.",
+}
+
+# Statuses describe the implementation evidence inspected in this repository.
+# "partial" is deliberately not promoted to "available" merely because a module exists.
+SYSTEMS = [
+    {"id": "reasoning", "name": "Reasoning and verification", "status": "partial",
+     "evidence": ["reasoning_lab", "formal_logic", "answer_verification", "meta_intelligence"],
+     "gap": "No universal proof of correctness; domain-specific validation remains necessary."},
+    {"id": "agents", "name": "Agent orchestration", "status": "partial",
+     "evidence": ["agent_orchestrator", "agent_execution", "cognitive_council"],
+     "gap": "Execution is capability-gated; unsupported actions must remain blocked."},
+    {"id": "memory", "name": "Persistent and hyper memory", "status": "partial",
+     "evidence": ["brain", "hypermemory", "memory_evaluation", "world_model"],
+     "gap": "Cross-module memory promotion and provenance need explicit validation."},
+    {"id": "learning", "name": "Feedback and meta-learning", "status": "partial",
+     "evidence": ["self_learning", "learning_evaluation", "meta_learning"],
+     "gap": "Current loops do not update foundation-model weights."},
+    {"id": "evolution", "name": "Evolution and experiment governance", "status": "partial",
+     "evidence": ["evolution_lab", "evolution_lab_v4", "global_evolution"],
+     "gap": "Production promotion and code execution require separate human approval."},
+    {"id": "world_model", "name": "World model and causal reasoning", "status": "partial",
+     "evidence": ["world_model", "multimodal_bridge"],
+     "gap": "Stored relations and observations do not establish causation automatically."},
+    {"id": "research", "name": "Research and knowledge", "status": "partial",
+     "evidence": ["research_knowledge", "research_cycle", "knowledge_auditor", "scientific_lab"],
+     "gap": "External evidence quality and source freshness must be checked per task."},
+    {"id": "multimodal", "name": "Multimodal perception", "status": "conditional",
+     "evidence": ["multimodal_bridge", "voice_and_vision_routes"],
+     "gap": "Actual execution depends on configured providers and device permissions."},
+    {"id": "discovery", "name": "Novel algorithm and scientific discovery", "status": "planned",
+     "evidence": ["scientific_lab", "formal_logic"],
+     "gap": "No claim of autonomous scientific discovery without reproducible external validation."},
+]
+
+class MissionIn(BaseModel):
+    objective: str = Field(min_length=8, max_length=4000)
+    domain: Literal["general", "research", "engineering", "science", "planning", "decision"] = "general"
+    constraints: list[str] = Field(default_factory=list, max_length=20)
+    risk_level: Literal["low", "normal", "high", "critical"] = "normal"
+
+
+class ExperimentGateIn(BaseModel):
+    baseline_score: float = Field(ge=0, le=100)
+    candidate_score: float = Field(ge=0, le=100)
+    direction: Literal["higher", "lower"] = "higher"
+    minimum_improvement: float = Field(default=1.0, ge=0, le=50)
+    independent_runs: int = Field(ge=1, le=100)
+    evidence_refs: list[str] = Field(default_factory=list, max_length=30)
+    safety_regressions: list[str] = Field(default_factory=list, max_length=30)
+    regression_tests_passed: bool
+    reproducible: bool
+
+
+def omega_status() -> dict:
+    statuses = {key: sum(item["status"] == key for item in SYSTEMS)
+                for key in ("available", "partial", "conditional", "planned")}
+    return {
+        "engine": "VERSAL OMEGA",
+        "version": "0.1.0",
+        "objective": "Evidence-aware coordination of adaptive, AGI-oriented and advanced research capabilities.",
+        "target_levels": LEVELS,
+        "provider_calls": 0,
+        "paid_services_required": False,
+        "automatic_code_execution": False,
+        "automatic_model_weight_updates": False,
+        "automatic_production_promotion": False,
+        "human_approval_required_for_changes": True,
+        "systems": SYSTEMS,
+        "system_counts": statuses,
+        "limitations": [
+            "This architecture does not establish AGI, consciousness, or superhuman general intelligence.",
+            "A module's presence is not proof that its capability is operational end-to-end.",
+            "No plan generated by this API is executed automatically.",
+            "Model-weight training requires a separate dataset, compute pipeline, evaluation and approval.",
+        ],
+    }
+
+
+def build_mission_plan(body: MissionIn) -> dict:
+    high_stakes = body.risk_level in {"high", "critical"}
+    steps = [
+        {"step": 1, "stage": "scope", "action": "Определить цель, критерии успеха, ограничения и исходный уровень.",
+         "deliverable": "Проверяемая постановка задачи", "requires_human_review": False},
+        {"step": 2, "stage": "evidence", "action": "Собрать источники и данные; отделить факты, допущения и гипотезы.",
+         "deliverable": "Реестр доказательств с происхождением", "requires_human_review": False},
+        {"step": 3, "stage": "design", "action": "Сформировать несколько стратегий и независимый критический разбор.",
+         "deliverable": "Сравнение стратегий и рисков", "requires_human_review": False},
+        {"step": 4, "stage": "experiment", "action": "Проверить минимальные гипотезы в изолированной среде на воспроизводимом наборе тестов.",
+         "deliverable": "Результаты экспериментов и регрессионные тесты", "requires_human_review": high_stakes},
+        {"step": 5, "stage": "evaluate", "action": "Сравнить результат с базовой линией, оценить неопределённость и побочные эффекты.",
+         "deliverable": "Отчёт качества, ограничений и неопределённости", "requires_human_review": high_stakes},
+        {"step": 6, "stage": "proposal", "action": "Подготовить минимальное изменение как отдельное предложение; ничего не внедрять автоматически.",
+         "deliverable": "Предложение для одобрения владельцем", "requires_human_review": True},
+    ]
+    return {
+        "engine": "VERSAL OMEGA",
+        "plan_only": True,
+        "execution_started": False,
+        "objective": body.objective.strip(),
+        "domain": body.domain,
+        "risk_level": body.risk_level,
+        "constraints": [item.strip()[:300] for item in body.constraints if item.strip()],
+        "steps": steps,
+        "stop_conditions": [
+            "Недостаточно проверяемых доказательств.",
+            "Обнаружена неустранённая проблема безопасности или приватности.",
+            "Регрессионные тесты не пройдены.",
+            "Результат не превосходит базовую линию по заранее заданной метрике.",
+            "Нет явного одобрения владельца для изменения поведения или production.",
+        ],
+        "governance": {
+            "code_execution": False, "model_training": False,
+            "production_changes": False, "deployment": False,
+            "human_approval_required": True,
+        },
+    }
+
+
+def evaluate_experiment_gate(body: ExperimentGateIn) -> dict:
+    delta = (body.candidate_score - body.baseline_score
+             if body.direction == "higher"
+             else body.baseline_score - body.candidate_score)
+    checks = {
+        "minimum_improvement_met": delta >= body.minimum_improvement,
+        "at_least_three_independent_runs": body.independent_runs >= 3,
+        "evidence_references_present": bool(body.evidence_refs),
+        "no_reported_safety_regressions": not body.safety_regressions,
+        "regression_tests_passed": body.regression_tests_passed,
+        "reproducible": body.reproducible,
+    }
+    eligible = all(checks.values())
+    return {
+        "engine": "VERSAL OMEGA",
+        "decision": "candidate_for_human_review" if eligible else "not_eligible",
+        "baseline_score": body.baseline_score,
+        "candidate_score": body.candidate_score,
+        "improvement": round(delta, 4),
+        "direction": body.direction,
+        "checks": checks,
+        "safety_regressions": body.safety_regressions,
+        "evidence_refs": body.evidence_refs,
+        "statistical_significance_claimed": False,
+        "automatic_promotion": False,
+        "production_changed": False,
+        "human_approval_required": True,
+        "limitations": [
+            "Пороговая проверка не заменяет доверительный интервал и статистический анализ.",
+            "Ссылки на доказательства переданы вызывающей стороной и не проверяются этим endpoint.",
+            "Решение означает только допуск к человеческому рассмотрению, а не одобрение.",
+        ],
+    }
+
+
+@router.get("/status", dependencies=[Depends(auth)])
+def get_omega_status():
+    return omega_status()
+
+
+@router.post("/plan", dependencies=[Depends(auth)])
+def create_omega_plan(body: MissionIn):
+    return build_mission_plan(body)
+
+
+@router.post("/experiment-gate", dependencies=[Depends(auth)])
+def check_omega_experiment(body: ExperimentGateIn):
+    return evaluate_experiment_gate(body)
