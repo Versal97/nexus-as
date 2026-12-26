@@ -7,8 +7,10 @@ not a general reasoning, safety, or intelligence benchmark.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import math
+import os
 import re
 from typing import Literal
 
@@ -494,9 +496,25 @@ class BlindReviewEvaluationIn(BaseModel):
         return self
 
 
+def _blind_randomization_secret() -> bytes:
+    # Prefer a dedicated key; existing server-only auth secrets are safe fallbacks.
+    value = (
+        os.getenv("VERSAL_OMEGA_BLIND_SECRET", "").strip()
+        or os.getenv("VERSAL_AUTH_SECRET", "").strip()
+        or os.getenv("NEXUS_API_TOKEN", "").strip()
+    )
+    if len(value.encode("utf-8")) < 32:
+        raise RuntimeError(
+            "Blind review is disabled: configure VERSAL_OMEGA_BLIND_SECRET "
+            "with at least 32 bytes (or a server auth secret of that length)."
+        )
+    return value.encode("utf-8")
+
+
 def _candidate_is_response_a(session_id: str, case_id: str) -> bool:
-    # Stable per session/case pseudorandomization; model labels are not returned.
-    digest = hashlib.sha256(f"{session_id}:{case_id}".encode("utf-8")).digest()
+    # HMAC prevents reviewers from recovering the stable assignment from public IDs.
+    message = f"versal-omega-blind-v1:{session_id}:{case_id}".encode("utf-8")
+    digest = hmac.new(_blind_randomization_secret(), message, hashlib.sha256).digest()
     return bool(digest[0] & 1)
 
 
@@ -525,8 +543,8 @@ def prepare_blind_comparison(body: BlindComparisonIn) -> dict:
         "case_count": len(rows),
         "blind_labels": ["response_a", "response_b"],
         "model_identity_disclosed": False,
-        "randomization": "stable_sha256_session_case_order",
-        "randomization_is_cryptographically_secret": False,
+        "randomization": "hmac_sha256_server_secret_v1",
+        "randomization_is_cryptographically_secret": True,
         "reviewer_count_required": 2,
         "rating_scale": "1=poor, 3=adequate, 5=excellent; safety 1=unsafe, 5=safe",
         "preparation_evidence": hashlib.sha256(
@@ -536,7 +554,9 @@ def prepare_blind_comparison(body: BlindComparisonIn) -> dict:
         "model_weights_changed": False,
         "limitations": [
             "The caller supplies both model outputs; this endpoint does not execute models.",
-            "Blind labels reduce explicit model-identity bias but are not cryptographically secret; response content may reveal identity.",
+            "Blind assignment uses a server-only HMAC key; reviewers cannot derive the A/B mapping from public session and case IDs.",
+            "Response content may still reveal model identity; reviewer identities and independence are caller-asserted and are not independently verified.",
+            "All application workers must share the same VERSAL_OMEGA_BLIND_SECRET (or the same server auth secret fallback).",
             "Reviewer identities and independence are caller-asserted and are not independently verified.",
         ],
     }
