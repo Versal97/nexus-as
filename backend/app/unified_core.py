@@ -19,6 +19,7 @@ from .omega_evidence import EvidenceClaimIn, evaluate_evidence_claim
 from .omega_causal import CausalExperimentIn, evaluate_causal_design
 from .omega_calibration import CalibrationBatchIn, evaluate_calibration
 from .omega_reproducibility import ReproducibilityBatchIn, evaluate_reproducibility
+from .omega_transfer_matrix import TransferMatrixIn, evaluate_transfer_matrix
 from .omega_response_benchmark import (
     PairedResponseBenchmarkIn, get_response_benchmark, evaluate_paired_responses,
     evaluate_single_response,
@@ -213,6 +214,12 @@ def omega_experiment_gate_endpoint(body: ExperimentGateIn):
 @router.post("/omega/deliberate", dependencies=[Depends(auth)])
 def omega_deliberate_endpoint(body: DeliberateIn):
     return review_candidate_answer(body)
+
+
+@router.post("/omega/transfer/matrix/evaluate", dependencies=[Depends(auth)])
+def omega_transfer_matrix_evaluate_endpoint(body: TransferMatrixIn):
+    """Evaluate transfer consistency across multiple independently held-out domains."""
+    return evaluate_transfer_matrix(body)
 
 
 @router.post("/omega/transfer/evaluate", dependencies=[Depends(auth)])
