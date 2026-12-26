@@ -223,3 +223,8 @@ def omega_algorithm_lab_endpoint(body: AlgorithmLabIn, principal: dict = Depends
 @router.post("/omega/learning/recommendation", dependencies=[Depends(auth)])
 def omega_learning_recommendation_endpoint(body: RecommendationIn, principal: dict = Depends(auth)):
     return recommend_omega_strategy(body, principal)
+
+
+@router.post("/omega/research-cycle", dependencies=[Depends(auth)])
+def omega_research_cycle_endpoint(body: ResearchCycleIn):
+    return prepare_research_cycle(body)
