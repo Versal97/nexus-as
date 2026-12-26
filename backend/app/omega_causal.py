@@ -45,6 +45,7 @@ def evaluate_causal_design(body: CausalExperimentIn) -> dict:
         "control_group_present": body.control_group_present,
         "preregistered": body.preregistered,
         "confounders_addressed": body.confounders_addressed,
+        "blinded_evaluation": body.blinded_evaluation,
         "at_least_two_independent_replications": body.independent_replications >= 2,
         "minimum_sample_size_20": body.sample_size >= 20,
     }
@@ -89,6 +90,7 @@ def evaluate_causal_design(body: CausalExperimentIn) -> dict:
             "Поля дизайна и статистики предоставлены вызывающей стороной и не проверяются по исходным данным.",
             "Модуль не пересчитывает доверительный интервал, мощность теста или размер эффекта.",
             "Смещения измерения, выборки и публикации могут сохраняться даже при выполнении перечисленных условий.",
+            "Ослеплённая оценка снижает риск смещения измерения; отсутствие ослепления блокирует прохождение минимального OMEGA gate, если ослепление применимо.",
             "Для причинного вывода необходимы аудит протокола, исходные данные и независимое воспроизведение.",
         ],
         "provider_calls": 0,
