@@ -211,7 +211,7 @@ class OmegaIntelligenceTests(unittest.TestCase):
             "objective": "Проверить перенос", "observed_gap": "Нужны новые тесты",
             "reason": "measured_weakness",
         }}
-        hypothesis = {"dimension": "transfer", "pattern": "repeated_failures"}
+        hypothesis = {"dimension": "transfer", "pattern": "repeated_failures", "statement": "Проверить перенос навыка на независимую область."}
         next_hypothesis.return_value = {"hypothesis": hypothesis}
         history.return_value = {"items": []}
         record.return_value = {"hypothesis_id": "hyp-2", "hypothesis": hypothesis, "decision": "pending"}
