@@ -14,7 +14,7 @@ from .reasoning_lab import evaluate_expression
 MAX_TEXT_CHARS = 12000
 MAX_LINES = 30
 MAX_EXPR_CHARS = 100
-_ALLOWED = re.compile(r"^[0-9.()+*/%\\-\\s]+$")
+_ALLOWED = re.compile(r"^[0-9.()+*/%\-\\s]+$")
 _HAS_OPERATOR = re.compile(r"[+*/%()]|(?<!^)-")
 
 
@@ -29,8 +29,8 @@ def audit_arithmetic_text(text: str) -> dict[str, Any]:
     checks = []
     skipped = 0
     for raw_line in considered_lines:
-        line = raw_line.strip().strip("`").strip()
-        line = re.sub(r"^(?:[-*+]\\s+|\\d+[.)]\\s+)", "", line)
+        line = raw_line.strip().strip(chr(96)).strip()
+        line = re.sub(r"^(?:[-*+]\s+|\d+[.)]\s+)", "", line)
         if line.count("=") != 1:
             continue
         left, right = (part.strip() for part in line.split("=", 1))
