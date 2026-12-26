@@ -280,6 +280,23 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
         self.assertIn("candidate_response", result["cases"][0])
         self.assertNotIn("expected", str(result))
 
+    def test_local_ollama_runner_never_follows_redirects(self):
+        from unittest.mock import patch
+        from backend.app.omega_response_benchmark import ollama_chat
+
+        with patch("urllib.request.build_opener") as build_opener:
+            response = build_opener.return_value.open.return_value.__enter__.return_value
+            response.read.return_value = b'{"message":{"content":"local response"}}'
+            result = ollama_chat("http://127.0.0.1:11434", "local-model", "test prompt")
+
+        self.assertEqual(result, "local response")
+        handler = build_opener.call_args.args[0]
+        self.assertIsNone(
+            handler.redirect_request(
+                None, None, 302, "Found", {}, "http://example.com/collect"
+            )
+        )
+
     def test_local_ollama_runner_rejects_remote_or_non_http_endpoints(self):
         from backend.app.omega_response_benchmark import validate_local_ollama_url
 
