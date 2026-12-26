@@ -311,7 +311,8 @@ class OmegaIntelligenceGenomeTests(unittest.TestCase):
         self.assertEqual(len(neurogenesis["evidence"]["missing_routes"]), 2)
         self.assertEqual(neurogenesis["evidence"]["route_coverage"], 0)
         self.assertEqual(neurogenesis["registration_status"], "unregistered")
-        self.assertEqual(result["registration_counts"]["unregistered"], 10)
+        self.assertEqual(result["registration_counts"]["unregistered"], 9)
+        self.assertEqual(result["registration_counts"]["partially_registered"], 1)
 
     def test_partial_and_complete_route_registration_are_distinguished(self):
         from backend.app.omega_intelligence import CAPABILITY_GENOME, build_intelligence_genome
