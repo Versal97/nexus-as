@@ -42,6 +42,42 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
         self.assertEqual(result["provider_calls"], 0)
         self.assertFalse(result["automatic_promotion"])
 
+    def test_paired_analysis_counts_wins_losses_and_exact_significance(self):
+        baseline = response_map(False)
+        candidate = response_map(False)
+        baseline["arith_001"] = next(expected for case_id, _prompt, expected in _CASES if case_id == "arith_001")
+        candidate["arith_002"] = next(expected for case_id, _prompt, expected in _CASES if case_id == "arith_002")
+        result = evaluate_paired_responses(PairedResponseBenchmarkIn(
+            baseline=ModelResponsesIn(system_id="baseline-v1", responses=baseline),
+            candidate=ModelResponsesIn(system_id="candidate-v1", responses=candidate),
+        ))
+        paired = result["paired_case_analysis"]
+        self.assertEqual(paired["candidate_only_wins"], 1)
+        self.assertEqual(paired["baseline_only_wins"], 1)
+        self.assertEqual(paired["ties"], 68)
+        self.assertEqual(paired["discordant_cases"], 2)
+        self.assertEqual(paired["exact_two_sided_sign_test_p_value"], 1.0)
+
+    def test_paired_analysis_reports_small_p_value_only_for_one_sided_wins(self):
+        result = evaluate_paired_responses(PairedResponseBenchmarkIn(
+            baseline=ModelResponsesIn(system_id="baseline-v1", responses=response_map(False)),
+            candidate=ModelResponsesIn(system_id="candidate-v1", responses=response_map(True)),
+        ))
+        paired = result["paired_case_analysis"]
+        self.assertEqual(paired["candidate_only_wins"], 70)
+        self.assertEqual(paired["baseline_only_wins"], 0)
+        self.assertEqual(paired["ties"], 0)
+        self.assertLess(paired["exact_two_sided_sign_test_p_value"], 1e-10)
+
+    def test_paired_analysis_returns_one_when_there_are_no_discordant_cases(self):
+        result = evaluate_paired_responses(PairedResponseBenchmarkIn(
+            baseline=ModelResponsesIn(system_id="baseline-v1", responses=response_map(True)),
+            candidate=ModelResponsesIn(system_id="candidate-v1", responses=response_map(True)),
+        ))
+        paired = result["paired_case_analysis"]
+        self.assertEqual(paired["discordant_cases"], 0)
+        self.assertEqual(paired["exact_two_sided_sign_test_p_value"], 1.0)
+
     def test_exact_output_contract_rejects_explanatory_text(self):
         answers = response_map(True)
         answers["arith_001"] = "The answer is 42."
