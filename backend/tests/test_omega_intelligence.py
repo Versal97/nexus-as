@@ -67,6 +67,7 @@ class OmegaIntelligenceTests(unittest.TestCase):
             "/v1/unified-core/omega/research-cycle",
             "/v1/unified-core/omega/research-cycle/evaluate",
             "/v1/unified-core/omega/research-cycle/run-benchmarks",
+            "/v1/unified-core/omega/reproducibility/evaluate",
         }
         self.assertTrue(expected.issubset(routes))
         for path in expected:
@@ -261,6 +262,9 @@ class OmegaIntelligenceTests(unittest.TestCase):
         self.assertEqual(result["research_cycle_integration"], "open_ended_candidate_evaluations")
         self.assertFalse(result["automatic_approval"])
         self.assertFalse(result["model_weights_changed"])
+        self.assertEqual(result["evidence_ledger"]["evidence_count"], 4)
+        self.assertEqual(result["evidence_ledger"]["status"], "evidence_supports_claim")
+        self.assertEqual(result["research_cycle_integration"], "open_ended_candidate_evaluations+omega_evidence_ledger")
         evaluate.assert_called_once()
 
     def test_lower_is_better_metric_is_supported(self):
