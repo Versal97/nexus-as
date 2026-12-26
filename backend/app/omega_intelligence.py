@@ -9,6 +9,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from .meta_intelligence import DeliberateIn, deliberate, classify_task_details
+
 
 LEVELS = {
     "3": "Adaptive intelligence: measured feedback, memory, strategy selection and controlled improvement.",
@@ -116,6 +118,7 @@ def build_mission_plan(body: MissionIn) -> dict:
         "domain": body.domain,
         "risk_level": body.risk_level,
         "constraints": [item.strip()[:300] for item in body.constraints if item.strip()],
+        "task_classification": classify_task_details(body.objective),
         "steps": steps,
         "stop_conditions": [
             "Недостаточно проверяемых доказательств.",
@@ -166,3 +169,20 @@ def evaluate_experiment_gate(body: ExperimentGateIn) -> dict:
         ],
     }
 
+
+
+def review_candidate_answer(body: DeliberateIn) -> dict:
+    """Run VERSAL's existing five-role deterministic critic as an OMEGA service."""
+    result = deliberate(body)
+    return {
+        "engine": "VERSAL OMEGA",
+        "integration": "meta_intelligence.deliberate",
+        "execution_started": False,
+        "review": result,
+        "human_review_required": body.stakes in {"high", "critical"},
+        "limitations": [
+            "Это детерминированная эвристическая проверка, а не доказательство истинности.",
+            "Результат зависит от переданных ответа и свидетельств.",
+            "Проверка не выполняет внешние действия и не меняет модель."
+        ],
+    }
