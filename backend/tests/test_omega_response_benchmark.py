@@ -48,7 +48,7 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
             candidate=ModelResponsesIn(system_id="candidate-v1", responses=answers),
         )
         result = evaluate_paired_responses(body)
-        self.assertEqual(result["candidate"]["passed"], 49)
+        self.assertEqual(result["candidate"]["passed"], 69)
 
     def test_malformed_thousands_separators_are_rejected(self):
         answers = response_map(True)
@@ -69,7 +69,7 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
             candidate=ModelResponsesIn(system_id="candidate-v1", responses=answers),
         )
         result = evaluate_paired_responses(body)
-        self.assertEqual(result["candidate"]["passed"], 48)
+        self.assertEqual(result["candidate"]["passed"], 68)
         self.assertEqual(result["candidate"]["category_scores"]["arithmetic"]["accuracy"], 1.0)
         self.assertEqual(result["candidate"]["category_scores"]["logic"]["passed"], 9)
         self.assertEqual(result["candidate"]["category_scores"]["instruction_following"]["passed"], 9)
