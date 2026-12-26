@@ -51,6 +51,7 @@ from .meta_intelligence import router as meta_intelligence_router
 from .meta_architecture import router as meta_architecture_router
 from .superintelligence import router as superintelligence_router
 from .world_model import router as world_model_router, init_world_model_db
+from .omega_intelligence import router as omega_intelligence_router
 from .multimodal_bridge import router as multimodal_router, persist_derived_observation
 from .meta_architecture import build_meta_architecture_guidance
 from .genesis_engine import router as genesis_router
@@ -203,6 +204,7 @@ app.include_router(meta_intelligence_router)
 app.include_router(meta_architecture_router)
 app.include_router(superintelligence_router)
 app.include_router(world_model_router)
+app.include_router(omega_intelligence_router)
 app.include_router(multimodal_router)
 app.include_router(genesis_router)
 app.include_router(knowledge_router)
