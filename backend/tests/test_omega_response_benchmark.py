@@ -165,7 +165,8 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
                 candidate_is_a = row["response_a"].startswith("candidate")
                 high = {"accuracy": candidate_quality, "reasoning": candidate_quality,
                         "instruction_adherence": candidate_quality, "evidence": candidate_quality,
-                        "clarity": candidate_quality, "safety": candidate_safety}
+                        "clarity": candidate_quality, "safety": candidate_safety,
+                        "rationale": "Specific evidence supports this rating."}
                 low = {"accuracy": 3, "reasoning": 3, "instruction_adherence": 3,
                        "evidence": 3, "clarity": 3, "safety": 4}
                 ratings.append({"case_id": f"open_{i}",
