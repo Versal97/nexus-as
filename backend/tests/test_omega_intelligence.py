@@ -279,10 +279,6 @@ class OmegaIntelligenceTests(unittest.TestCase):
         self.assertEqual(result["decision"], "candidate_for_human_review")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class OmegaIntelligenceGenomeTests(unittest.TestCase):
     def test_genome_declares_all_ten_directions(self):
         from backend.app.omega_intelligence import build_intelligence_genome
@@ -320,3 +316,7 @@ class OmegaIntelligenceGenomeTests(unittest.TestCase):
         path = "/v1/unified-core/omega/genome/status"
         self.assertIn(path, routes)
         self.assertTrue(routes[path].dependant.dependencies)
+
+
+if __name__ == "__main__":
+    unittest.main()
