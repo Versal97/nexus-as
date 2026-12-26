@@ -5,6 +5,8 @@ verify labels, or claim calibration from a small or biased sample.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 from pydantic import BaseModel, Field, field_validator
 
@@ -22,6 +24,8 @@ class CalibrationObservation(BaseModel):
 
 
 class CalibrationBatchIn(BaseModel):
+    system_id: str = Field(default="unspecified", min_length=1, max_length=80)
+    batch_id: str | None = Field(default=None, min_length=1, max_length=100)
     observations: list[CalibrationObservation] = Field(min_length=10, max_length=10000)
     bin_count: int = Field(default=10, ge=2, le=20)
 
@@ -29,6 +33,14 @@ class CalibrationBatchIn(BaseModel):
 def evaluate_calibration(body: CalibrationBatchIn) -> dict:
     rows = body.observations
     count = len(rows)
+    canonical_rows = [
+        {"probability": item.probability, "outcome": item.outcome}
+        for item in rows
+    ]
+    evidence_fingerprint = hashlib.sha256(json.dumps(
+        {"system_id": body.system_id, "batch_id": body.batch_id, "observations": canonical_rows},
+        sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+    ).encode("utf-8")).hexdigest()
     brier = sum((item.probability - float(item.outcome)) ** 2 for item in rows) / count
     eps = 1e-12
     log_loss = -sum(
@@ -75,7 +87,10 @@ def evaluate_calibration(body: CalibrationBatchIn) -> dict:
     return {
         "engine": "VERSAL OMEGA CALIBRATION LAB",
         "status": "evaluated",
+        "system_id": body.system_id,
+        "batch_id": body.batch_id,
         "sample_count": count,
+        "evidence_fingerprint": evidence_fingerprint,
         "positive_outcome_rate": round(prevalence, 6),
         "brier_score": round(brier, 6),
         "base_rate_brier_score": round(base_rate_brier, 6),
