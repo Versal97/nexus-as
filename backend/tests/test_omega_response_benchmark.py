@@ -149,7 +149,7 @@ if __name__ == "__main__":
     def test_blind_comparison_hides_system_names_and_balances_order(self):
         from backend.app.omega_response_benchmark import BlindComparisonIn, prepare_blind_comparison
         cases = [{"case_id": f"open_{i}", "prompt": f"Prompt {i}",
-                  "baseline_response": "baseline text", "candidate_response": "candidate text"}
+                  "baseline_response": "answer alpha", "candidate_response": "answer beta"}
                  for i in range(5)]
         result = prepare_blind_comparison(BlindComparisonIn(session_id="blind-session-02", cases=cases))
         self.assertFalse(result["model_identity_disclosed"])
