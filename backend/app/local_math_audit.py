@@ -14,7 +14,7 @@ from .reasoning_lab import evaluate_expression
 MAX_TEXT_CHARS = 12000
 MAX_LINES = 30
 MAX_EXPR_CHARS = 100
-_ALLOWED = re.compile(r"^[0-9.()+*/%\-\\s]+$")
+_ALLOWED = re.compile(r"^[0-9.()+*/%\-\s]+$")
 _HAS_OPERATOR = re.compile(r"[+*/%()]|(?<!^)-")
 
 
