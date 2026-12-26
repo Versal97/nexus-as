@@ -48,6 +48,26 @@ class OmegaCalibrationTests(unittest.TestCase):
         self.assertEqual(first["evidence_fingerprint"], second["evidence_fingerprint"])
         self.assertEqual(len(first["evidence_fingerprint"]), 64)
 
+    def test_blank_system_or_batch_identifier_is_rejected(self):
+        rows = [{"probability": 0.5, "outcome": True}] * 10
+        with self.assertRaises(ValidationError):
+            CalibrationBatchIn(system_id="   ", observations=rows)
+        with self.assertRaises(ValidationError):
+            CalibrationBatchIn(batch_id="   ", observations=rows)
+
+    def test_fingerprint_changes_when_system_identity_changes(self):
+        rows = [
+            {"probability": 0.8, "outcome": True},
+            {"probability": 0.2, "outcome": False},
+        ] * 5
+        first = evaluate_calibration(CalibrationBatchIn(
+            system_id="system-a", observations=rows
+        ))
+        second = evaluate_calibration(CalibrationBatchIn(
+            system_id="system-b", observations=rows
+        ))
+        self.assertNotEqual(first["evidence_fingerprint"], second["evidence_fingerprint"])
+
     def test_invalid_probability_is_rejected(self):
         with self.assertRaises(ValidationError):
             CalibrationObservation(probability=1.1, outcome=True)
