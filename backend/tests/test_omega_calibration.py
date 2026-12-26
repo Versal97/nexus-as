@@ -106,3 +106,38 @@ class OmegaCalibrationTests(unittest.TestCase):
             CalibrationBatchIn(observations=[
                 {"probability": 0.5, "outcome": False}
             ] * 9)
+
+    def test_bin_reports_wilson_interval_for_observed_frequency(self):
+        rows = [{"probability": 0.5, "outcome": True}] * 10
+        result = evaluate_calibration(CalibrationBatchIn(
+            observations=rows, bin_count=2
+        ))
+        populated = result["bins"][1]
+        interval = populated["observed_frequency_wilson_95"]
+        self.assertLessEqual(interval["low"], 1.0)
+        self.assertEqual(interval["high"], 1.0)
+        self.assertLess(interval["low"], populated["observed_frequency"])
+
+    def test_wilson_interval_narrows_with_more_observations(self):
+        small = [{"probability": 0.5, "outcome": True}] * 10
+        large = [{"probability": 0.5, "outcome": True}] * 100
+        small_result = evaluate_calibration(CalibrationBatchIn(
+            observations=small, bin_count=2
+        ))
+        large_result = evaluate_calibration(CalibrationBatchIn(
+            observations=large, bin_count=2
+        ))
+        small_interval = small_result["bins"][1]["observed_frequency_wilson_95"]
+        large_interval = large_result["bins"][1]["observed_frequency_wilson_95"]
+        small_width = small_interval["high"] - small_interval["low"]
+        large_width = large_interval["high"] - large_interval["low"]
+        self.assertLess(large_width, small_width)
+
+    def test_empty_bin_has_no_sampling_interval(self):
+        rows = [{"probability": 0.1, "outcome": False}] * 10
+        result = evaluate_calibration(CalibrationBatchIn(
+            observations=rows, bin_count=2
+        ))
+        self.assertEqual(result["bins"][1]["count"], 0)
+        self.assertIsNone(result["bins"][1]["observed_frequency_wilson_95"])
+
