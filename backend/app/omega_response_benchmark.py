@@ -254,7 +254,6 @@ def evaluate_paired_responses(body: PairedResponseBenchmarkIn) -> dict:
 
 # Blind qualitative comparison for open-ended, real model responses. The caller
 # supplies the outputs and reviewers; this evaluator never invokes a model.
-from pydantic import model_validator as _model_validator
 
 
 class BlindComparisonCaseIn(BaseModel):
@@ -276,7 +275,7 @@ class BlindComparisonIn(BaseModel):
             raise ValueError("session_id must contain at least 8 non-whitespace characters")
         return value
 
-    @_model_validator(mode="after")
+    @model_validator(mode="after")
     def unique_blind_case_ids(self):
         ids = [case.case_id for case in self.cases]
         if len(ids) != len(set(ids)):
