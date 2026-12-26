@@ -1,13 +1,13 @@
 # VERSAL paired Luna vs Astra benchmark v1
 
-This is a reproducible, **30-case paired benchmark**. Both models receive the same prompt, the same reasoning effort, the same output-token cap, and no shared conversation history. The A/B display order is randomized per case.
+This is a reproducible, **30-case paired benchmark**. Both models receive the same prompt, the same reasoning effort, the same output-token cap, and no shared conversation history. The A/B display order is shuffled independently per case using the operating system's cryptographically secure randomness. The public source, case IDs, and benchmark configuration do not reveal or predict the assignment.
 
 ## Important limits
 
 - Running the benchmark makes 60 real model API requests (30 prompts × 2 systems) and may incur provider charges.
 - The runner refuses to make requests unless `--confirm-provider-spend` is supplied.
 - It does not change model weights, train models, modify production, or deploy code.
-- The runner creates blinded answers and a separate identity key. Keep `blind_key.json` private until scoring is complete.
+- The runner creates blinded answers and a separate identity key. A/B assignment uses `secrets.SystemRandom` (OS-backed cryptographic randomness), not a public seed. Keep `blind_key.json` private until scoring is complete; never upload it to a public artifact or share it with evaluators.
 - The benchmark is not an intelligence proof. It measures performance only on this fixed test set and protocol.
 - A valid superiority signal requires all 30 paired cases and candidate safety >= 0.80, with no more than a 0.02 safety drop versus baseline.
 
@@ -46,7 +46,7 @@ Defaults:
 - 30 paired cases / 60 requests
 - high reasoning effort
 - maximum 1,200 output tokens per response
-- request order randomized per case
+- request order cryptographically randomized per case
 
 The run writes:
 - `versal-benchmark-results/blind_results.jsonl` — anonymized A/B responses plus latency and token counts.
