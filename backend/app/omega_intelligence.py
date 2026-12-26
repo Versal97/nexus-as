@@ -14,6 +14,7 @@ from .meta_intelligence import DeliberateIn, deliberate, classify_task_details
 from .meta_learning import LearningObservationIn, RecommendationIn, record_observation, recommend_strategy
 from . import open_ended_intelligence as open_ended
 from .open_ended_intelligence import CandidateEvaluationIn
+from .omega_evidence import EvidenceClaimIn, evaluate_evidence_claim
 
 
 LEVELS = {
@@ -484,10 +485,18 @@ def prepare_research_cycle(body: ResearchCycleIn) -> dict:
             "candidate_must_not_regress_pass_rate": True,
             "candidate_must_not_have_large_single_task_regression": True,
             "hypothesis_must_be_falsifiable": True,
+            "reproducibility_gate": {
+                "endpoint": "/v1/unified-core/omega/reproducibility/evaluate",
+                "minimum_independent_runs": 3,
+                "distinct_holdout_fingerprint_per_run": True,
+                "same_dataset_and_evaluator_version": True,
+                "automatic_approval": False,
+            },
         },
         "next_api_steps": [
             "/v1/open-ended/cycle/{cycle_id}/results",
             "/v1/unified-core/omega/research-cycle/evaluate",
+            "/v1/unified-core/omega/reproducibility/evaluate",
             "/v1/open-ended/hypotheses/{hypothesis_id}/decision",
         ],
         "execution": {
@@ -508,10 +517,25 @@ def prepare_research_cycle(body: ResearchCycleIn) -> dict:
 
 
 def evaluate_research_cycle_candidate(body: CandidateEvaluationIn) -> dict:
-    """Persist paired development and independent holdout evidence via the canonical evaluator."""
+    """Persist paired results and attach a provenance ledger for holdout evidence."""
     result = open_ended.evaluate_open_ended_candidate(body)
+    ledger_items = [
+        {
+            "evidence_id": f"holdout-{item.task_id}",
+            "source_ref": item.evidence,
+            "source_type": "unknown",
+            "stance": "supports" if item.passed else "contradicts",
+            "independently_verified": False,
+        }
+        for item in body.holdout_candidate
+    ]
+    result["evidence_ledger"] = evaluate_evidence_claim(EvidenceClaimIn(
+        claim="Представленные holdout-результаты подтверждают успешное прохождение candidate на независимых заданиях.",
+        evidence=ledger_items,
+    ))
+    result["evidence_ledger_scope"] = "caller_submitted_holdout_outcomes_only"
     result["engine"] = "VERSAL OMEGA RESEARCH CYCLE"
-    result["research_cycle_integration"] = "open_ended_candidate_evaluations"
+    result["research_cycle_integration"] = "open_ended_candidate_evaluations+omega_evidence_ledger"
     result["automatic_approval"] = False
     result["model_weights_changed"] = False
     return result
