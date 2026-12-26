@@ -119,6 +119,20 @@ class OmegaTransferMatrixTests(unittest.TestCase):
         self.assertEqual(result["status"], "transfer_not_reproduced")
         self.assertEqual(result["distinct_holdout_sets"], 5)
 
+    def test_holdout_fingerprint_case_cannot_bypass_cross_domain_overlap_gate(self):
+        first = make_domain("mathematics")
+        second = make_domain("analysis")
+        second["runs"][0]["holdout_fingerprint"] = first["runs"][0]["holdout_fingerprint"].upper()
+        result = evaluate_transfer_matrix(TransferMatrixIn(
+            hypothesis_id="transfer-hyp-10",
+            source_domain="programming",
+            domains=[first, second],
+        ))
+        self.assertEqual(result["status"], "transfer_not_reproduced")
+        self.assertEqual(result["distinct_holdout_sets"], 5)
+        self.assertFalse(result["experience_packet"]["quality_gates"]["all_holdout_fingerprints_unique"])
+        self.assertFalse(result["experience_packet"]["reusable_skill_created"])
+
     def test_run_ids_must_be_unique_across_domains(self):
         first = make_domain("mathematics")
         second = make_domain("analysis")
