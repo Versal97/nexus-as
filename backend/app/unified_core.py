@@ -5,8 +5,8 @@ from .capability_registry import build_capability_registry
 from .config import OPENAI_API_KEY
 from .security import auth
 from .omega_intelligence import (
-    MissionIn, ExperimentGateIn, omega_status, build_mission_plan,
-    evaluate_experiment_gate,
+    MissionIn, ExperimentGateIn, DeliberateIn, omega_status, build_mission_plan,
+    evaluate_experiment_gate, review_candidate_answer,
 )
 
 router = APIRouter(prefix="/v1/unified-core", tags=["unified-core"])
@@ -193,3 +193,8 @@ def omega_plan_endpoint(body: MissionIn):
 @router.post("/omega/experiment-gate", dependencies=[Depends(auth)])
 def omega_experiment_gate_endpoint(body: ExperimentGateIn):
     return evaluate_experiment_gate(body)
+
+
+@router.post("/omega/deliberate", dependencies=[Depends(auth)])
+def omega_deliberate_endpoint(body: DeliberateIn):
+    return review_candidate_answer(body)
