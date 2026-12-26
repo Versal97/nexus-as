@@ -86,6 +86,28 @@ class OmegaTransferMatrixTests(unittest.TestCase):
         self.assertEqual(result["status"], "transfer_not_reproduced")
         self.assertEqual(result["distinct_holdout_sets"], 5)
 
+    def test_run_ids_must_be_unique_across_domains(self):
+        first = make_domain("mathematics")
+        second = make_domain("analysis")
+        second["runs"][0]["run_id"] = first["runs"][0]["run_id"]
+        with self.assertRaises(ValidationError):
+            TransferMatrixIn(
+                hypothesis_id="transfer-hyp-8",
+                source_domain="programming",
+                domains=[first, second],
+            )
+
+    def test_evidence_refs_must_be_unique_across_domains(self):
+        first = make_domain("mathematics")
+        second = make_domain("analysis")
+        second["runs"][0]["evidence_ref"] = first["runs"][0]["evidence_ref"]
+        with self.assertRaises(ValidationError):
+            TransferMatrixIn(
+                hypothesis_id="transfer-hyp-9",
+                source_domain="programming",
+                domains=[first, second],
+            )
+
     def test_source_domain_cannot_be_a_target_domain(self):
         with self.assertRaises(ValidationError):
             TransferMatrixIn(
