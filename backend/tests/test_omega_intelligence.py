@@ -1,8 +1,11 @@
 import unittest
+from unittest.mock import patch
 
 from backend.app.omega_intelligence import (
     ExperimentGateIn, MissionIn, build_mission_plan,
     evaluate_experiment_gate, omega_status, review_candidate_answer, DeliberateIn,
+    TransferEvaluationIn, AlgorithmCandidateIn, AlgorithmLabIn,
+    evaluate_skill_transfer, run_algorithm_lab,
 )
 from backend.app.unified_core import router as unified_core_router
 
@@ -55,6 +58,8 @@ class OmegaIntelligenceTests(unittest.TestCase):
             "/v1/unified-core/omega/plan",
             "/v1/unified-core/omega/experiment-gate",
             "/v1/unified-core/omega/deliberate",
+            "/v1/unified-core/omega/transfer/evaluate",
+            "/v1/unified-core/omega/algorithm-lab",
         }
         self.assertTrue(expected.issubset(routes))
         for path in expected:
@@ -72,6 +77,62 @@ class OmegaIntelligenceTests(unittest.TestCase):
         self.assertTrue(result["human_review_required"])
         roles = result["review"].get("roles_executed", [])
         self.assertGreaterEqual(len(roles), 4)
+
+    @patch("backend.app.omega_intelligence.record_observation")
+    def test_cross_task_transfer_is_persisted_as_aggregate_only(self, record):
+        record.return_value = {"id": "obs-1", "recorded": True, "model_weights_changed": False}
+        result = evaluate_skill_transfer(TransferEvaluationIn(
+            session_id="test-session", strategy_id="reasoning_v1",
+            source_domain="math", target_domain="engineering",
+            source_score=80, target_score=75, target_baseline_score=65,
+            safety_score=95, independent_runs=5,
+            dataset_fingerprint="dataset-2026-01",
+            evaluation_batch_id="transfer-run-1",
+        ), {"type": "user", "user_id": "tester"})
+        self.assertEqual(result["status"], "positive_transfer")
+        self.assertEqual(result["transfer_gain_points"], 10)
+        self.assertEqual(result["source_skill_retention_percent"], 93.75)
+        self.assertFalse(result["model_weights_changed"])
+        record.assert_called_once()
+
+    @patch("backend.app.omega_intelligence.record_observation")
+    def test_algorithm_lab_ranks_and_finds_pareto_candidate(self, record):
+        record.return_value = {"recorded": True}
+        result = run_algorithm_lab(AlgorithmLabIn(
+            session_id="test-session", dataset_fingerprint="multi-domain-v1",
+            evaluation_batch_id="algo-run-1",
+            candidates=[
+                AlgorithmCandidateIn(strategy_id="balanced_v1",
+                    domain_scores={"math": 85, "engineering": 82, "language": 84},
+                    safety_score=95, efficiency_score=80, compute_cost=35, independent_runs=5),
+                AlgorithmCandidateIn(strategy_id="fast_v1",
+                    domain_scores={"math": 88, "engineering": 70, "language": 79},
+                    safety_score=82, efficiency_score=96, compute_cost=20, independent_runs=5),
+            ],
+        ), {"type": "user", "user_id": "tester"})
+        self.assertEqual(result["status"], "evaluated")
+        self.assertEqual(len(result["candidates"]), 2)
+        self.assertTrue(any(x["pareto_optimal"] for x in result["candidates"]))
+        self.assertEqual(record.call_count, 2)
+        self.assertFalse(result["model_weights_changed"])
+        self.assertFalse(result["code_executed"])
+
+    def test_algorithm_lab_rejects_non_comparable_domains(self):
+        with patch("backend.app.omega_intelligence.record_observation") as record:
+            with self.assertRaises(ValueError):
+                run_algorithm_lab(AlgorithmLabIn(
+                    session_id="test-session", dataset_fingerprint="multi-domain-v1",
+                    evaluation_batch_id="algo-run-2",
+                    candidates=[
+                        AlgorithmCandidateIn(strategy_id="one",
+                            domain_scores={"math": 80, "engineering": 80},
+                            safety_score=90, efficiency_score=80, compute_cost=20, independent_runs=3),
+                        AlgorithmCandidateIn(strategy_id="two",
+                            domain_scores={"math": 80, "language": 80},
+                            safety_score=90, efficiency_score=80, compute_cost=20, independent_runs=3),
+                    ],
+                ), {"type": "user", "user_id": "tester"})
+            record.assert_not_called()
 
     def test_lower_is_better_metric_is_supported(self):
         result = evaluate_experiment_gate(ExperimentGateIn(
