@@ -44,7 +44,7 @@ SYSTEMS = [
      "evidence": ["world_model", "multimodal_bridge"],
      "gap": "Stored relations and observations do not establish causation automatically."},
     {"id": "research", "name": "Research and knowledge", "status": "partial",
-     "evidence": ["research_knowledge", "research_cycle", "knowledge_auditor", "scientific_lab"],
+     "evidence": ["research_knowledge", "research_cycle", "knowledge_auditor", "scientific_lab", "omega_research_cycle", "omega_candidate_evaluation"],
      "gap": "External evidence quality and source freshness must be checked per task."},
     {"id": "multimodal", "name": "Multimodal perception", "status": "conditional",
      "evidence": ["multimodal_bridge", "voice_and_vision_routes"],
