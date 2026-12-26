@@ -153,6 +153,12 @@ class OmegaIntelligenceTests(unittest.TestCase):
         self.assertTrue(result["human_review_required"])
         recommend.assert_called_once()
 
+    def test_algorithm_lab_rejects_out_of_range_domain_scores(self):
+        with self.assertRaises(ValueError):
+            AlgorithmCandidateIn(strategy_id="bad_score",
+                domain_scores={"math": 120, "engineering": 80},
+                safety_score=90, efficiency_score=80, compute_cost=20, independent_runs=3)
+
     def test_lower_is_better_metric_is_supported(self):
         result = evaluate_experiment_gate(ExperimentGateIn(
             baseline_score=30, candidate_score=20, direction="lower",
