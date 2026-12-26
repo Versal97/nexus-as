@@ -310,6 +310,22 @@ class OmegaIntelligenceGenomeTests(unittest.TestCase):
         self.assertEqual(neurogenesis["evidence"]["registered_routes"], [])
         self.assertEqual(len(neurogenesis["evidence"]["missing_routes"]), 2)
         self.assertEqual(neurogenesis["evidence"]["route_coverage"], 0)
+        self.assertEqual(neurogenesis["registration_status"], "unregistered")
+        self.assertEqual(result["registration_counts"]["unregistered"], 10)
+
+    def test_partial_and_complete_route_registration_are_distinguished(self):
+        from backend.app.omega_intelligence import CAPABILITY_GENOME, build_intelligence_genome
+        domain = CAPABILITY_GENOME[0]
+        partial = build_intelligence_genome({domain["evidence_routes"][0]})
+        item = next(x for x in partial["domains"] if x["id"] == domain["id"])
+        self.assertEqual(item["registration_status"], "partially_registered")
+        self.assertEqual(item["evidence"]["registered_route_count"], 1)
+        complete = build_intelligence_genome(set(domain["evidence_routes"]))
+        item = next(x for x in complete["domains"] if x["id"] == domain["id"])
+        self.assertEqual(item["registration_status"], "registered")
+        self.assertEqual(item["evidence"]["route_coverage"], 1.0)
+        self.assertEqual(complete["registered_route_count"], 2)
+        self.assertGreater(complete["expected_route_count"], 2)
 
     def test_authenticated_genome_status_route_is_mounted(self):
         routes = {route.path: route for route in unified_core_router.routes}
