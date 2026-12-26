@@ -7,12 +7,8 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from .security import auth
-
-router = APIRouter(tags=["omega-intelligence"])
 
 LEVELS = {
     "3": "Adaptive intelligence: measured feedback, memory, strategy selection and controlled improvement.",
@@ -170,17 +166,3 @@ def evaluate_experiment_gate(body: ExperimentGateIn) -> dict:
         ],
     }
 
-
-@router.get("/v1/omega/status", dependencies=[Depends(auth)])
-def get_omega_status():
-    return omega_status()
-
-
-@router.post("/v1/omega/plan", dependencies=[Depends(auth)])
-def create_omega_plan(body: MissionIn):
-    return build_mission_plan(body)
-
-
-@router.post("/v1/omega/experiment-gate", dependencies=[Depends(auth)])
-def check_omega_experiment(body: ExperimentGateIn):
-    return evaluate_experiment_gate(body)
