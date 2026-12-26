@@ -51,43 +51,65 @@ class EvidenceClaimIn(BaseModel):
 
 
 def evaluate_evidence_claim(body: EvidenceClaimIn) -> dict:
-    """Return a provenance-aware evidence summary without asserting truth."""
-    unique: dict[str, EvidenceItem] = {}
-    duplicate_ids: list[str] = []
+    """Summarize evidence while neutralizing duplicate-ID and same-source conflicts."""
+    grouped: dict[str, list[EvidenceItem]] = {}
     for item in body.evidence:
-        if item.evidence_id in unique:
-            duplicate_ids.append(item.evidence_id)
-            continue
-        unique[item.evidence_id] = item
+        grouped.setdefault(item.evidence_id, []).append(item)
 
-    support = [item for item in unique.values() if item.stance == "supports"]
-    contradiction = [item for item in unique.values() if item.stance == "contradicts"]
+    duplicate_ids = sorted(key for key, items in grouped.items() if len(items) > 1)
+    conflicting_ids = sorted(
+        key for key, items in grouped.items()
+        if len({json.dumps(item.model_dump(), sort_keys=True) for item in items}) > 1
+    )
+    # Identical repeated records count once. Reused IDs with different contents
+    # are excluded entirely rather than silently trusting whichever arrived first.
+    unique = {
+        key: items[0] for key, items in grouped.items()
+        if key not in conflicting_ids
+    }
 
-    def strength(items: list[EvidenceItem]) -> float:
-        # Repeated copies of one source do not increase evidence strength.
-        by_source: dict[str, float] = {}
-        for item in items:
-            key = item.source_ref.casefold()
+    by_source: dict[str, list[EvidenceItem]] = {}
+    for item in unique.values():
+        by_source.setdefault(item.source_ref.casefold(), []).append(item)
+    conflicted_sources = sorted(
+        source for source, items in by_source.items()
+        if len({item.stance for item in items}) > 1
+    )
+    eligible = {
+        source: items for source, items in by_source.items()
+        if source not in conflicted_sources
+    }
+
+    def strength(stance: str) -> float:
+        values = []
+        for items in eligible.values():
+            item = items[0]
+            if item.stance != stance:
+                continue
             weight = SOURCE_WEIGHTS[item.source_type]
             if item.independently_verified:
                 weight *= 1.15
-            by_source[key] = max(by_source.get(key, 0.0), min(weight, 1.0))
-        return round(sum(by_source.values()), 3)
+            values.append(min(weight, 1.0))
+        return round(sum(values), 3)
 
-    support_strength = strength(support)
-    contradiction_strength = strength(contradiction)
-    support_sources = len({item.source_ref.casefold() for item in support})
-    contradiction_sources = len({item.source_ref.casefold() for item in contradiction})
+    support_strength = strength("supports")
+    contradiction_strength = strength("contradicts")
+    support_sources = sum(1 for items in eligible.values() if items[0].stance == "supports")
+    contradiction_sources = sum(1 for items in eligible.values() if items[0].stance == "contradicts")
     verified_count = sum(1 for item in unique.values() if item.independently_verified)
 
     if not unique:
         status = "insufficient_evidence"
+    elif conflicting_ids or conflicted_sources:
+        status = "conflicted_evidence" if not (support_strength or contradiction_strength) else "mixed_evidence"
     elif support_strength > 0 and contradiction_strength > 0:
         status = "mixed_evidence"
     elif support_strength > 0:
         status = "evidence_supports_claim"
-    else:
+    elif contradiction_strength > 0:
         status = "evidence_contradicts_claim"
+    else:
+        status = "conflicted_evidence"
 
     total = support_strength + contradiction_strength
     balance = (abs(support_strength - contradiction_strength) / total) if total else 0.0
@@ -98,6 +120,9 @@ def evaluate_evidence_claim(body: EvidenceClaimIn) -> dict:
         "evidence": [
             item.model_dump() for item in sorted(unique.values(), key=lambda x: x.evidence_id)
         ],
+        "duplicate_ids": duplicate_ids,
+        "conflicting_ids": conflicting_ids,
+        "conflicted_sources": conflicted_sources,
         "status": status,
         "support_strength": support_strength,
         "contradiction_strength": contradiction_strength,
@@ -111,7 +136,9 @@ def evaluate_evidence_claim(body: EvidenceClaimIn) -> dict:
         "status": status,
         "claim": body.claim,
         "evidence_count": len(unique),
-        "duplicate_evidence_ids_ignored": sorted(set(duplicate_ids)),
+        "duplicate_evidence_ids_ignored": duplicate_ids,
+        "conflicting_evidence_ids_excluded": conflicting_ids,
+        "conflicted_sources_excluded": conflicted_sources,
         "supporting_sources": support_sources,
         "contradicting_sources": contradiction_sources,
         "independently_verified_items": verified_count,
@@ -123,8 +150,8 @@ def evaluate_evidence_claim(body: EvidenceClaimIn) -> dict:
             "Структурный индекс полноты и баланса представленных свидетельств; не вероятность истинности."
         ),
         "next_step": (
-            "Проверить первичные источники и разрешить противоречия."
-            if status == "mixed_evidence" else
+            "Разобрать конфликтующие записи и проверить первичные источники."
+            if status in ("mixed_evidence", "conflicted_evidence") else
             "Получить независимые первичные источники."
             if status == "insufficient_evidence" else
             "Проверить актуальность, подлинность и независимость источников."
@@ -132,7 +159,8 @@ def evaluate_evidence_claim(body: EvidenceClaimIn) -> dict:
         "limitations": [
             "Модуль не открывает и не проверяет URL или документы.",
             "Тип источника и независимая проверка указываются вызывающей стороной и не подтверждаются автоматически.",
-            "Несколько ссылок на один источник считаются одним источником.",
+            "Повторные записи одного источника не увеличивают его вес; конфликтующие позиции одного источника исключаются из направленного подсчёта.",
+            "Повторное использование ID с различающимися данными приводит к исключению всех записей этого ID.",
             "Индекс не является вероятностью, гарантией истины или оценкой общего интеллекта.",
         ],
         "provider_calls": 0,
