@@ -1064,7 +1064,7 @@ async def chat(request: Request, principal: dict = Depends(auth)):
             benchmark_result = evaluate_single_response(
                 body.benchmark_case_id, answer, body.model + ":" + body.reasoning_effort
             )
-            yield "data: " + json.dumps({"response_benchmark": benchmark_result}, ensure_ascii=False) + "\\n\\n"
+            yield "data: " + json.dumps({"response_benchmark": benchmark_result}, ensure_ascii=False) + "\n\n"
         if answer:
             with connect() as db:
                 db.executemany(
