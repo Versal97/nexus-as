@@ -5,8 +5,9 @@ from backend.app.omega_intelligence import (
     ExperimentGateIn, MissionIn, build_mission_plan,
     evaluate_experiment_gate, omega_status, review_candidate_answer, DeliberateIn,
     TransferEvaluationIn, AlgorithmCandidateIn, AlgorithmLabIn,
-    evaluate_skill_transfer, run_algorithm_lab,
+    evaluate_skill_transfer, run_algorithm_lab, recommend_omega_strategy,
 )
+from backend.app.meta_learning import RecommendationIn
 from backend.app.unified_core import router as unified_core_router
 
 
@@ -60,6 +61,7 @@ class OmegaIntelligenceTests(unittest.TestCase):
             "/v1/unified-core/omega/deliberate",
             "/v1/unified-core/omega/transfer/evaluate",
             "/v1/unified-core/omega/algorithm-lab",
+            "/v1/unified-core/omega/learning/recommendation",
         }
         self.assertTrue(expected.issubset(routes))
         for path in expected:
@@ -133,6 +135,23 @@ class OmegaIntelligenceTests(unittest.TestCase):
                     ],
                 ), {"type": "user", "user_id": "tester"})
             record.assert_not_called()
+
+    @patch("backend.app.omega_intelligence.recommend_strategy")
+    def test_meta_learning_recommendation_is_never_auto_promoted(self, recommend):
+        recommend.return_value = {
+            "status": "recommendation_ready",
+            "recommended_strategy": {"strategy_id": "balanced_v1"},
+            "promotion_allowed": False,
+            "automatic_change": False,
+        }
+        result = recommend_omega_strategy(RecommendationIn(session_id="test-session"), {
+            "type": "user", "user_id": "tester"
+        })
+        self.assertEqual(result["engine"], "VERSAL OMEGA META-LEARNING")
+        self.assertFalse(result["automatic_strategy_change"])
+        self.assertFalse(result["model_weights_changed"])
+        self.assertTrue(result["human_review_required"])
+        recommend.assert_called_once()
 
     def test_lower_is_better_metric_is_supported(self):
         result = evaluate_experiment_gate(ExperimentGateIn(
