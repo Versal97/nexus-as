@@ -48,6 +48,12 @@ class OmegaCalibrationTests(unittest.TestCase):
         self.assertEqual(first["evidence_fingerprint"], second["evidence_fingerprint"])
         self.assertEqual(len(first["evidence_fingerprint"]), 64)
 
+    def test_constant_outcomes_report_undefined_base_rate_skill(self):
+        rows = [{"probability": 0.7, "outcome": True}] * 10
+        result = evaluate_calibration(CalibrationBatchIn(observations=rows))
+        self.assertEqual(result["base_rate_brier_score"], 0.0)
+        self.assertIsNone(result["brier_skill_score_vs_base_rate"])
+
     def test_blank_system_or_batch_identifier_is_rejected(self):
         rows = [{"probability": 0.5, "outcome": True}] * 10
         with self.assertRaises(ValidationError):
