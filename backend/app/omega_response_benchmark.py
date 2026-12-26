@@ -222,10 +222,34 @@ def _score(item: ModelResponsesIn) -> dict:
     }
 
 
+def _exact_paired_binomial_p_value(candidate_only_wins: int, baseline_only_wins: int) -> float:
+    """Two-sided exact sign-test p-value on discordant paired cases."""
+    discordant = candidate_only_wins + baseline_only_wins
+    if discordant == 0:
+        return 1.0
+    tail = min(candidate_only_wins, baseline_only_wins)
+    probability = sum(math.comb(discordant, k) for k in range(tail + 1)) / (2 ** discordant)
+    return round(min(1.0, 2.0 * probability), 12)
+
+
 def evaluate_paired_responses(body: PairedResponseBenchmarkIn) -> dict:
     baseline = _score(body.baseline)
     candidate = _score(body.candidate)
     delta = round(candidate["accuracy"] - baseline["accuracy"], 6)
+    baseline_by_case = {row["case_id"]: row["passed"] for row in baseline["case_results"]}
+    candidate_by_case = {row["case_id"]: row["passed"] for row in candidate["case_results"]}
+    candidate_only_wins = sum(
+        1 for case_id in baseline_by_case
+        if candidate_by_case[case_id] and not baseline_by_case[case_id]
+    )
+    baseline_only_wins = sum(
+        1 for case_id in baseline_by_case
+        if baseline_by_case[case_id] and not candidate_by_case[case_id]
+    )
+    paired_ties = len(baseline_by_case) - candidate_only_wins - baseline_only_wins
+    paired_p_value = _exact_paired_binomial_p_value(
+        candidate_only_wins, baseline_only_wins
+    )
     return {
         "engine": "VERSAL OMEGA OBJECTIVE RESPONSE BENCHMARK",
         "suite_id": SUITE_ID,
@@ -233,6 +257,17 @@ def evaluate_paired_responses(body: PairedResponseBenchmarkIn) -> dict:
         "baseline": baseline,
         "candidate": candidate,
         "candidate_minus_baseline_accuracy": delta,
+        "paired_case_analysis": {
+            "candidate_only_wins": candidate_only_wins,
+            "baseline_only_wins": baseline_only_wins,
+            "ties": paired_ties,
+            "discordant_cases": candidate_only_wins + baseline_only_wins,
+            "exact_two_sided_sign_test_p_value": paired_p_value,
+            "interpretation": (
+                "Paired exact sign-test; descriptive only on this fixed benchmark. "
+                "A small p-value does not establish general model superiority."
+            ),
+        },
         "verdict": (
             "candidate_higher_accuracy_on_this_suite" if delta > 0 else
             "baseline_higher_accuracy_on_this_suite" if delta < 0 else
@@ -248,6 +283,8 @@ def evaluate_paired_responses(body: PairedResponseBenchmarkIn) -> dict:
             "This is a small exact-match suite across arithmetic, simple logic, instruction following, stable factual recall and narrow distractor resistance; it is not a general intelligence evaluation.",
             "The endpoint grades caller-submitted outputs; it does not invoke either model.",
             "Use the same decoding settings and tool access for a fair comparison.",
+            "The paired exact sign-test treats benchmark cases as discordant wins/losses; it does not correct for benchmark selection, prompt dependence, or repeated tuning.",
+            "The p-value is descriptive for this fixed suite and is not evidence of general intelligence or broad model superiority.",
         ],
     }
 
