@@ -52,3 +52,10 @@ class OmegaCausalTests(unittest.TestCase):
     def test_non_finite_statistics_are_rejected(self):
         with self.assertRaises(ValidationError):
             self._case(effect_estimate=float("nan"))
+
+
+    def test_missing_blinded_evaluation_blocks_minimum_design_gate(self):
+        result = evaluate_causal_design(self._case(blinded_evaluation=False))
+        self.assertEqual(result["status"], "design_not_ready")
+        self.assertIn("blinded_evaluation", result["missing_requirements"])
+        self.assertFalse(result["causal_claim_permitted"])
