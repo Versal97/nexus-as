@@ -8,9 +8,9 @@ research, learning, or evolution implementations.
 
 All endpoints require the existing authenticated-user dependency:
 
-- `GET /v1/omega/status` — evidence-aware subsystem inventory and governance limits.
-- `POST /v1/omega/plan` — create a six-stage research/engineering mission plan. It never executes it.
-- `POST /v1/omega/experiment-gate` — check a submitted experiment against explicit
+- `GET /v1/unified-core/omega/status` — evidence-aware subsystem inventory and governance limits.
+- `POST /v1/unified-core/omega/plan` — create a six-stage research/engineering mission plan. It never executes it.
+- `POST /v1/unified-core/omega/experiment-gate` — check a submitted experiment against explicit
   improvement, repeatability, evidence, safety, and regression criteria. Passing
   only makes a candidate eligible for human review; it does not promote anything.
 
