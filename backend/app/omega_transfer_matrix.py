@@ -146,6 +146,39 @@ def evaluate_transfer_matrix(body: TransferMatrixIn) -> dict:
     fingerprint = hashlib.sha256(
         json.dumps(canonical, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
+    # Compile a reproducible, non-executable experience artifact from the
+    # multi-domain evidence. It is never activated as a skill automatically.
+    experience_packet = {
+        "schema_version": "1.1",
+        "artifact_id": f"exp-sha256:{fingerprint}",
+        "artifact_fingerprint": f"sha256:{fingerprint}",
+        "artifact_status": "candidate_for_human_review" if eligible else "diagnostic_only",
+        "reusable_skill_created": False,
+        "reuse_status": "blocked_pending_human_review_and_evidence_verification",
+        "provenance": {
+            "hypothesis_id": body.hypothesis_id,
+            "source_domain": body.source_domain,
+            "target_domains": sorted(item["domain"] for item in domain_results),
+            "minimum_gain": body.minimum_gain,
+            "minimum_control_uplift": body.minimum_control_uplift,
+            "independent_runs": len(all_runs),
+            "distinct_holdout_sets": len(all_holdouts),
+            "evidence_fingerprint": f"sha256:{fingerprint}",
+        },
+        "quality_gates": {
+            "all_target_domains_passed": passed_domains == len(domain_results),
+            "all_holdout_fingerprints_unique": len(all_holdouts) == len(all_runs),
+            "caller_evidence_content_verified": False,
+            "holdout_task_content_independently_verified": False,
+        },
+        "requires": [
+            "An independent reviewer verifies the benchmark evidence and task provenance.",
+            "A separate reviewer confirms holdout separation and evaluation protocol.",
+            "A target-domain regression and safety review passes.",
+        ],
+        "executable_code_included": False,
+        "raw_conversation_included": False,
+    }
     return {
         "engine": "VERSAL OMEGA CROSS-DOMAIN TRANSFER MATRIX",
         "status": "consistent_cross_domain_transfer" if eligible else "transfer_not_reproduced",
@@ -160,6 +193,7 @@ def evaluate_transfer_matrix(body: TransferMatrixIn) -> dict:
         "domain_results": domain_results,
         "run_results": all_runs,
         "evidence_fingerprint": f"sha256:{fingerprint}",
+        "experience_packet": experience_packet,
         "automatic_promotion": False,
         "model_weights_changed": False,
         "production_changed": False,
