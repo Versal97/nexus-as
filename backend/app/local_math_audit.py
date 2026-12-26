@@ -14,18 +14,23 @@ from .reasoning_lab import evaluate_expression
 MAX_TEXT_CHARS = 12000
 MAX_LINES = 30
 MAX_EXPR_CHARS = 100
-_ALLOWED = re.compile(r"^[0-9.()+*/%\-\s]+$")
+_ALLOWED = re.compile(r"^[0-9.()+*/%\\-\\s]+$")
 _HAS_OPERATOR = re.compile(r"[+*/%()]|(?<!^)-")
 
 
 def audit_arithmetic_text(text: str) -> dict[str, Any]:
-    """Check simple numeric equalities written as standalone lines."""
-    source = str(text or "")
+    """Check simple numeric equalities with strict input and line budgets."""
+    original = str(text or "")
+    input_truncated = len(original) > MAX_TEXT_CHARS
+    source = original[:MAX_TEXT_CHARS]
+    lines = source.splitlines()
+    line_limit_reached = len(lines) > MAX_LINES
+    considered_lines = lines[:MAX_LINES]
     checks = []
     skipped = 0
-    for raw_line in source.splitlines()[:MAX_LINES]:
+    for raw_line in considered_lines:
         line = raw_line.strip().strip("`").strip()
-        line = re.sub(r"^(?:[-*+]\s+|\d+[.)]\s+)", "", line)
+        line = re.sub(r"^(?:[-*+]\\s+|\\d+[.)]\\s+)", "", line)
         if line.count("=") != 1:
             continue
         left, right = (part.strip() for part in line.split("=", 1))
@@ -61,6 +66,10 @@ def audit_arithmetic_text(text: str) -> dict[str, Any]:
         "mismatches": mismatches,
         "checks": checks,
         "unparsed_numeric_lines": skipped,
+        "characters_considered": len(source),
+        "lines_considered": len(considered_lines),
+        "input_truncated": input_truncated,
+        "line_limit_reached": line_limit_reached,
         "provider_requests": 0,
         "memory_write": False,
         "answer_modified": False,
@@ -68,5 +77,6 @@ def audit_arithmetic_text(text: str) -> dict[str, Any]:
             "Проверяются только отдельные строки с простыми числовыми равенствами.",
             "Текстовые доказательства, единицы измерения и факты не проверяются.",
             "Отсутствие найденных ошибок не доказывает правильность всего ответа.",
+            "При превышении лимита часть текста или строк намеренно не проверяется.",
         ],
     }
