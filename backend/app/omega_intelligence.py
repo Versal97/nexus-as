@@ -5,6 +5,8 @@ provider-free, does not execute plans, mutate model weights, or promote changes.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 from collections.abc import Iterable
 from typing import Literal
@@ -215,6 +217,7 @@ class TransferEvaluationIn(BaseModel):
     source_score: float = Field(ge=0, le=100)
     target_score: float = Field(ge=0, le=100)
     target_baseline_score: float = Field(ge=0, le=100)
+    minimum_transfer_gain: float = Field(default=2.0, ge=0, le=20)
     safety_score: float = Field(default=100, ge=0, le=100)
     independent_runs: int = Field(ge=3, le=100)
     dataset_fingerprint: str = Field(min_length=8, max_length=128)
@@ -261,27 +264,65 @@ def evaluate_skill_transfer(body: TransferEvaluationIn, principal: dict) -> dict
     if source == target:
         raise ValueError("Исходная и целевая области должны различаться.")
     strategy = "transfer_" + body.strategy_id.strip().casefold()
-    # Persist only aggregate benchmark metrics through the existing owner-scoped
-    # Meta-Learning store; no prompts, conversations, or model weights are stored.
+    gain = body.target_score - body.target_baseline_score
+    safety_passed = body.safety_score >= 70
+    gain_passed = gain >= body.minimum_transfer_gain
+    eligible = gain_passed and safety_passed
+
+    # Store only meaningful caller-supplied aggregate metrics. Do not label one
+    # target score as reasoning or relevance, and never store prompts or outputs.
     saved = record_observation(LearningObservationIn(
         session_id=body.session_id,
         strategy_id=strategy[:48],
-        scores={
-            "accuracy": body.target_score,
-            "reasoning": body.target_score,
-            "safety": body.safety_score,
-            "relevance": body.target_score,
-        },
+        scores={"accuracy": body.target_score, "safety": body.safety_score},
         sample_count=body.independent_runs,
         evaluation_source="benchmark",
         dataset_fingerprint=body.dataset_fingerprint,
         evaluation_batch_id=body.evaluation_batch_id,
     ), principal)
-    gain = body.target_score - body.target_baseline_score
     retention = (body.target_score / body.source_score * 100) if body.source_score > 0 else None
+    provenance = {
+        "strategy_id": strategy,
+        "source_domain": source,
+        "target_domain": target,
+        "source_score": body.source_score,
+        "target_score": body.target_score,
+        "target_baseline_score": body.target_baseline_score,
+        "minimum_transfer_gain": body.minimum_transfer_gain,
+        "safety_score": body.safety_score,
+        "independent_runs_claimed": body.independent_runs,
+        "dataset_fingerprint": body.dataset_fingerprint,
+        "evaluation_batch_id": body.evaluation_batch_id,
+    }
+    digest = hashlib.sha256(
+        json.dumps(provenance, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
     return {
-        "engine": "VERSAL OMEGA CROSS-TASK TRANSFER",
+        "engine": "VERSAL OMEGA EXPERIENCE COMPILER",
         "status": "positive_transfer" if gain > 0 else "negative_transfer" if gain < 0 else "neutral_transfer",
+        "experience_packet": {
+            "schema_version": "1.0",
+            "artifact_id": f"exp-sha256:{digest}",
+            "artifact_fingerprint": f"sha256:{digest}",
+            "artifact_status": "candidate_for_human_review" if eligible else "diagnostic_only",
+            "reusable_skill_created": False,
+            "reuse_status": "blocked_pending_independent_holdout_validation",
+            "provenance": provenance,
+            "quality_gates": {
+                "minimum_transfer_gain_met": gain_passed,
+                "safety_floor_met": safety_passed,
+                "minimum_independent_runs_claimed": body.independent_runs >= 3,
+                "caller_evidence_content_verified": False,
+                "holdout_independence_verified": False,
+            },
+            "requires": [
+                "Independent reviewer verifies the cited benchmark evidence.",
+                "A separate untouched holdout confirms the transfer.",
+                "A target-domain regression and safety review passes.",
+            ],
+            "executable_code_included": False,
+            "raw_conversation_included": False,
+        },
         "source_domain": source,
         "target_domain": target,
         "source_score": body.source_score,
@@ -296,8 +337,9 @@ def evaluate_skill_transfer(body: TransferEvaluationIn, principal: dict) -> dict
         "automatic_strategy_promotion": False,
         "human_review_required": True,
         "limitations": [
-            "Результат основан на переданных агрегированных оценках; OMEGA не запускает исходные задачи.",
-            "Сопоставимость зависит от честного использования одного benchmark-набора.",
+            "Метрики, число прогонов и ссылки на набор переданы вызывающей стороной; их подлинность не проверяется.",
+            "Один агрегированный fingerprint не доказывает независимость отдельных holdout-прогонов.",
+            "Пакет опыта — проверяемая спецификация кандидата, а не сохранённый или активированный навык.",
             "Retention — описательная метрика, а не доказательство переноса общего интеллекта.",
         ],
     }
