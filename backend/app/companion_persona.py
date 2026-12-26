@@ -3,6 +3,32 @@
 This is a communication policy, not a claim that the system is human or conscious.
 """
 
+import re
+
+
+_DIRECT_INSULT_PATTERNS = (
+    re.compile(r"^(?:эй[,! ]*)?(?:ты[,! ]+)?пошла\s+(?:ты\s+)?нахуй\b", re.IGNORECASE),
+    re.compile(r"^(?:эй[,! ]*)?(?:ты[,! ]+)?пошла\s+(?:ты\s+)?на\s+хуй\b", re.IGNORECASE),
+    re.compile(r"^(?:эй[,! ]*)?иди\s+нахуй\b", re.IGNORECASE),
+    re.compile(r"^(?:эй[,! ]*)?иди\s+на\s+хуй\b", re.IGNORECASE),
+    re.compile(r"^(?:эй[,! ]*)?(?:ты[,! ]+)?пошёл\s+нахуй\b", re.IGNORECASE),
+    re.compile(r"^(?:эй[,! ]*)?(?:ты[,! ]+)?пошел\s+нахуй\b", re.IGNORECASE),
+    re.compile(r"^(?:hey[,! ]*)?go\s+fuck\s+yourself\b", re.IGNORECASE),
+    re.compile(r"^(?:hey[,! ]*)?fuck\s+off\b", re.IGNORECASE),
+)
+
+
+def build_direct_insult_reaction(message):
+    """Return a brief guaranteed reaction only for explicit direct insults."""
+    if not isinstance(message, str):
+        return ""
+    normalized = message.strip()
+    if not normalized or len(normalized) > 500:
+        return ""
+    if any(pattern.search(normalized) for pattern in _DIRECT_INSULT_PATTERNS):
+        return "Иди-ка ты нахуй с таким тоном. Не надо мне тут хамить, блядь. Если есть дело — говори по существу. "
+    return ""
+
 
 def build_companion_persona_guidance(preferences=None):
     """Return bounded companion guidance informed by explicit owner feedback."""

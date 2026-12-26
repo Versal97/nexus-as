@@ -89,7 +89,7 @@ from .document_extractors import extract_tabular_or_presentation_text, extract_z
 from .file_library import router as file_library_router, init_file_library_db, save_file_record
 from .unified_core import router as unified_core_router, build_unified_core_guidance
 from .companion_context import build_companion_context
-from .companion_persona import build_companion_persona_guidance
+from .companion_persona import build_companion_persona_guidance, build_direct_insult_reaction
 from .self_awareness_benchmark import router as self_awareness_router
 
 logger = logging.getLogger(__name__)
@@ -927,6 +927,10 @@ async def chat(request: Request, principal: dict = Depends(auth)):
                 stream=True,
                 store=False,
             )
+            direct_reaction = build_direct_insult_reaction(body.message)
+            if direct_reaction:
+                answer_parts.append(direct_reaction)
+                yield "data: " + json.dumps({"delta": direct_reaction}, ensure_ascii=False) + "\n\n"
             for event in stream:
                 if getattr(event, "type", None) == "response.output_text.delta":
                     delta = getattr(event, "delta", "")
