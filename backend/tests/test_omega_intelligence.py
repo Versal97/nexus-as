@@ -259,7 +259,7 @@ class OmegaIntelligenceTests(unittest.TestCase):
             holdout_baseline=holdout, holdout_candidate=holdout_candidate,
         ))
         self.assertEqual(result["engine"], "VERSAL OMEGA RESEARCH CYCLE")
-        self.assertEqual(result["research_cycle_integration"], "open_ended_candidate_evaluations")
+        self.assertEqual(result["research_cycle_integration"], "open_ended_candidate_evaluations+omega_evidence_ledger")
         self.assertFalse(result["automatic_approval"])
         self.assertFalse(result["model_weights_changed"])
         self.assertEqual(result["evidence_ledger"]["evidence_count"], 4)
