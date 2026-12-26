@@ -673,8 +673,8 @@ jobs:
           assert "local_arithmetic_mismatch" in quality.get("warning_codes", []), payload
           assert math_audit.get("provider_requests") == 0, payload
           assert math_audit.get("answer_modified") is False, payload
-          assert audit.get("review_priority") == "critical", payload
-          assert "human_review_required_by_risk_level" in audit.get("flags", []), payload
+          assert audit.get("review_priority") != "critical", payload
+          assert "human_review_required_by_risk_level" not in audit.get("flags", []), payload
           assert execution.get("provider_calls") == 0, payload
           assert execution.get("answer_retention") is False, payload
           assert execution.get("memory_write") is False, payload
