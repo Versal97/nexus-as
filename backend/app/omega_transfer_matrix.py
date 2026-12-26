@@ -30,6 +30,13 @@ class TransferDomainRunIn(BaseModel):
             raise ValueError("Идентификаторы и ссылки не могут быть пустыми.")
         return value
 
+    @field_validator("holdout_fingerprint")
+    @classmethod
+    def canonicalize_holdout_fingerprint(cls, value: str) -> str:
+        # Hex fingerprints are case-insensitive; canonicalization prevents
+        # casing from disguising a reused holdout across target domains.
+        return value.strip().casefold()
+
     @field_validator("baseline_score", "transferred_score", "control_score", "safety_score")
     @classmethod
     def finite_score(cls, value: float) -> float:
