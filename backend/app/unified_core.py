@@ -19,8 +19,10 @@ from .omega_evidence import EvidenceClaimIn, evaluate_evidence_claim
 from .omega_causal import CausalExperimentIn, evaluate_causal_design
 from .omega_calibration import CalibrationBatchIn, evaluate_calibration
 from .omega_reproducibility import ReproducibilityBatchIn, evaluate_reproducibility
-from .omega_transfer_matrix import TransferMatrixIn, evaluate_transfer_matrix
-from .omega_robustness import RobustnessEvaluationIn, evaluate_distribution_robustness
+from .omega_transfer_matrix import (
+    TransferMatrixIn, evaluate_transfer_matrix,
+    RobustnessEvaluationIn, evaluate_distribution_robustness,
+)
 from .omega_response_benchmark import (
     PairedResponseBenchmarkIn, get_response_benchmark, evaluate_paired_responses,
     evaluate_single_response,
