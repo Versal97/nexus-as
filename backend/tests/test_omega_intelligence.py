@@ -66,6 +66,7 @@ class OmegaIntelligenceTests(unittest.TestCase):
             "/v1/unified-core/omega/learning/recommendation",
             "/v1/unified-core/omega/research-cycle",
             "/v1/unified-core/omega/research-cycle/evaluate",
+            "/v1/unified-core/omega/research-cycle/run-benchmarks",
         }
         self.assertTrue(expected.issubset(routes))
         for path in expected:
