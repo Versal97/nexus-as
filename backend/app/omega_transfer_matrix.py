@@ -8,6 +8,8 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
