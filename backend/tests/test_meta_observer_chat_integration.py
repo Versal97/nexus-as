@@ -29,6 +29,20 @@ class MetaObserverChatIntegrationTests(unittest.TestCase):
         self.assertIn("проверка человеком", meta_observer_chat_note(critical))
         self.assertIn("фактическая точность", meta_observer_chat_note(critical))
 
+
+    def test_chat_meta_observer_flags_incorrect_arithmetic_without_provider_calls(self):
+        report = audit_chat_answer("Вычисли", "2 + 2 = 5", "normal")
+        self.assertEqual(report["math_audit"]["status"], "issues_detected")
+        self.assertEqual(report["math_audit"]["provider_requests"], 0)
+        note = meta_observer_chat_note(report)
+        self.assertIn("2 + 2 = 5", note)
+        self.assertIn("не проверялись", note)
+
+    def test_chat_meta_observer_accepts_correct_arithmetic(self):
+        report = audit_chat_answer("Вычисли", "2 + 2 = 4", "normal")
+        self.assertEqual(report["math_audit"]["status"], "clear")
+        self.assertEqual(meta_observer_chat_note(report), "")
+
     def test_normal_chat_quality_review_keeps_weak_signals_informational(self):
         report = audit_chat_answer(
             "Объясни задачу",
