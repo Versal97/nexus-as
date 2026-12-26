@@ -2073,7 +2073,7 @@ async function send(){
           signal:controller.signal
         });
         const score=await responseJson(scoreResponse);
-        waiting.textContent+='\\n\\nOMEGA benchmark · '+(score.passed?'задание пройдено':'задание не пройдено')+' · '+matchedBenchmarkCase.case_id;
+        waiting.textContent+='\n\nOMEGA benchmark · '+(score.passed?'задание пройдено':'задание не пройдено')+' · '+matchedBenchmarkCase.case_id;
       }catch(error){
         if(error.name==='AbortError')throw error;
         console.warn('OMEGA live response scoring unavailable:',error);
