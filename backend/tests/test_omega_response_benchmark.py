@@ -189,13 +189,17 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
         )
         return evaluate_blind_review(body)
 
-    def test_blind_randomization_uses_server_secret_not_public_sha(self):
+    def test_blind_randomization_uses_server_secret_hmac(self):
         import hashlib
+        import hmac
         from backend.app.omega_response_benchmark import _candidate_is_response_a
 
         session_id, case_id = "public-session-identifier", "open_001"
-        public_guess = bool(hashlib.sha256(f"{session_id}:{case_id}".encode()).digest()[0] & 1)
-        self.assertNotEqual(_candidate_is_response_a(session_id, case_id), public_guess)
+        message = f"versal-omega-blind-v1:{session_id}:{case_id}".encode()
+        expected = bool(hmac.new(
+            b"test-only-blind-review-secret-32-bytes-minimum", message, hashlib.sha256
+        ).digest()[0] & 1)
+        self.assertEqual(_candidate_is_response_a(session_id, case_id), expected)
 
     def test_blind_randomization_fails_closed_without_a_strong_secret(self):
         from backend.app.omega_response_benchmark import _candidate_is_response_a
