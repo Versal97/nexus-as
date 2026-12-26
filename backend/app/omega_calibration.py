@@ -1,0 +1,102 @@
+"""Calibration metrics for VERSAL OMEGA confidence estimates.
+
+Evaluates submitted probability/outcome pairs. It does not generate forecasts,
+verify labels, or claim calibration from a small or biased sample.
+"""
+from __future__ import annotations
+
+import math
+from pydantic import BaseModel, Field, field_validator
+
+
+class CalibrationObservation(BaseModel):
+    probability: float
+    outcome: bool
+
+    @field_validator("probability")
+    @classmethod
+    def probability_is_valid(cls, value: float) -> float:
+        if not math.isfinite(value) or not 0.0 <= value <= 1.0:
+            raise ValueError("Probability must be finite and between 0 and 1.")
+        return value
+
+
+class CalibrationBatchIn(BaseModel):
+    observations: list[CalibrationObservation] = Field(min_length=10, max_length=10000)
+    bin_count: int = Field(default=10, ge=2, le=20)
+
+
+def evaluate_calibration(body: CalibrationBatchIn) -> dict:
+    rows = body.observations
+    count = len(rows)
+    brier = sum((item.probability - float(item.outcome)) ** 2 for item in rows) / count
+    eps = 1e-12
+    log_loss = -sum(
+        float(item.outcome) * math.log(max(item.probability, eps))
+        + (1.0 - float(item.outcome)) * math.log(max(1.0 - item.probability, eps))
+        for item in rows
+    ) / count
+
+    bins = []
+    weighted_gap = 0.0
+    for index in range(body.bin_count):
+        lower = index / body.bin_count
+        upper = (index + 1) / body.bin_count
+        selected = [
+            item for item in rows
+            if lower <= item.probability < upper
+            or (index == body.bin_count - 1 and item.probability == 1.0)
+        ]
+        if not selected:
+            bins.append({
+                "lower_bound": round(lower, 3),
+                "upper_bound": round(upper, 3),
+                "count": 0,
+                "mean_confidence": None,
+                "observed_frequency": None,
+                "absolute_gap": None,
+            })
+            continue
+        confidence = sum(item.probability for item in selected) / len(selected)
+        frequency = sum(int(item.outcome) for item in selected) / len(selected)
+        gap = abs(confidence - frequency)
+        weighted_gap += len(selected) / count * gap
+        bins.append({
+            "lower_bound": round(lower, 3),
+            "upper_bound": round(upper, 3),
+            "count": len(selected),
+            "mean_confidence": round(confidence, 6),
+            "observed_frequency": round(frequency, 6),
+            "absolute_gap": round(gap, 6),
+        })
+
+    prevalence = sum(int(item.outcome) for item in rows) / count
+    base_rate_brier = sum((prevalence - int(item.outcome)) ** 2 for item in rows) / count
+    return {
+        "engine": "VERSAL OMEGA CALIBRATION LAB",
+        "status": "evaluated",
+        "sample_count": count,
+        "positive_outcome_rate": round(prevalence, 6),
+        "brier_score": round(brier, 6),
+        "base_rate_brier_score": round(base_rate_brier, 6),
+        "brier_skill_score_vs_base_rate": (
+            round(1.0 - brier / base_rate_brier, 6) if base_rate_brier > 0 else None
+        ),
+        "log_loss": round(log_loss, 6),
+        "expected_calibration_error": round(weighted_gap, 6),
+        "bins": bins,
+        "interpretation": (
+            "Меньше — лучше для Brier score, log loss и ECE. Brier skill score выше нуля "
+            "лучше простого прогноза базовой частоты на этой выборке."
+        ),
+        "limitations": [
+            "Результат зависит от качества и репрезентативности переданных меток.",
+            "ECE чувствителен к числу интервалов и размеру выборки.",
+            "Небольшая выборка не доказывает устойчивую калибровку.",
+            "Нельзя сравнивать системы на разных выборках или разных правилах разметки.",
+            "Метрики не измеряют общий интеллект и не подтверждают истинность отдельных ответов.",
+        ],
+        "provider_calls": 0,
+        "external_network_calls": 0,
+        "persistent_data_written": False,
+    }
