@@ -1000,6 +1000,15 @@ async def chat(request: Request, principal: dict = Depends(auth)):
                     answer += section
                     yield "data: " + json.dumps({"delta": section}, ensure_ascii=False) + "\n\n"
                     yield "data: " + json.dumps({"dual_model_review": {"model": ASTRA_MODEL, "status": "unavailable"}}, ensure_ascii=False) + "\n\n"
+            if body.verify_answer:
+                try:
+                    review = review_answer(client, body.model, body.message, answer)
+                    note = verification_note(review)
+                except Exception as exc:
+                    logger.warning("VERSAL second-pass review failed: %s", type(exc).__name__)
+                    note = "Второй проход проверки не завершился; исходный ответ не подтверждён."
+                answer += "\n\n" + note
+                yield "data: " + json.dumps({"verification_note": note}, ensure_ascii=False) + "\n\n"
             observer_note = ""
             try:
                 observer_report = audit_chat_answer(body.message, answer, body.stakes)
@@ -1014,15 +1023,6 @@ async def chat(request: Request, principal: dict = Depends(auth)):
                 }, ensure_ascii=False) + "\n\n"
             except Exception as exc:
                 logger.warning("VERSAL Meta-Observer chat audit failed: %s", type(exc).__name__)
-            if body.verify_answer:
-                try:
-                    review = review_answer(client, body.model, body.message, answer)
-                    note = verification_note(review)
-                except Exception as exc:
-                    logger.warning("VERSAL second-pass review failed: %s", type(exc).__name__)
-                    note = "Второй проход проверки не завершился; исходный ответ не подтверждён."
-                answer += "\n\n" + note
-                yield "data: " + json.dumps({"verification_note": note}, ensure_ascii=False) + "\n\n"
             if observer_note:
                 answer += "\n\n" + observer_note
                 yield "data: " + json.dumps({"meta_observer_note": observer_note}, ensure_ascii=False) + "\n\n"
