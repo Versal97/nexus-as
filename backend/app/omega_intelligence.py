@@ -64,6 +64,14 @@ class ResearchCycleIn(BaseModel):
     session_id: str = Field(default="default", min_length=1, max_length=128)
     objective: str = Field(default="Проверяемое улучшение способностей VERSAL AI", min_length=3, max_length=800)
 
+    @field_validator("session_id", "objective")
+    @classmethod
+    def validate_nonblank(cls, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Поле не может состоять только из пробелов.")
+        return cleaned
+
 
 class ExperimentGateIn(BaseModel):
     baseline_score: float = Field(ge=0, le=100)
