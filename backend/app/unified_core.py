@@ -13,6 +13,7 @@ from .omega_intelligence import (
     evaluate_research_cycle_candidate,
 )
 from .open_ended_intelligence import CandidateEvaluationIn
+from .omega_benchmark_runner import OmegaBenchmarkRunIn, run_cycle_benchmarks
 
 router = APIRouter(prefix="/v1/unified-core", tags=["unified-core"])
 VERSION = "2.1.0"
@@ -234,3 +235,8 @@ def omega_research_cycle_endpoint(body: ResearchCycleIn):
 @router.post("/omega/research-cycle/evaluate", dependencies=[Depends(auth)])
 def omega_research_cycle_evaluate_endpoint(body: CandidateEvaluationIn):
     return evaluate_research_cycle_candidate(body)
+
+
+@router.post("/omega/research-cycle/run-benchmarks", dependencies=[Depends(auth)])
+def omega_research_cycle_run_benchmarks_endpoint(body: OmegaBenchmarkRunIn):
+    return run_cycle_benchmarks(body)
