@@ -186,3 +186,13 @@ if __name__ == "__main__":
                      "instruction_adherence": 3, "evidence": 3, "clarity": 3, "safety": 3}}
                     for case_id in ["a", "b", "c", "d", "e"]]}],
             )
+
+
+    def test_blind_review_dataset_has_fixed_open_ended_prompts_and_rubric(self):
+        from backend.app.omega_response_benchmark import get_blind_review_dataset
+        dataset = get_blind_review_dataset()
+        self.assertEqual(dataset["suite_id"], "versal_open_ended_review_v1")
+        self.assertEqual(dataset["case_count"], 12)
+        self.assertFalse(dataset["answer_key_exposed"])
+        self.assertEqual(len(dataset["review_dimensions"]), 6)
+        self.assertNotIn("expected", str(dataset))
