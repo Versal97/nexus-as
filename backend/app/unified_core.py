@@ -10,7 +10,9 @@ from .omega_intelligence import (
     evaluate_experiment_gate, review_candidate_answer,
     TransferEvaluationIn, AlgorithmLabIn, evaluate_skill_transfer, run_algorithm_lab,
     recommend_omega_strategy, ResearchCycleIn, prepare_research_cycle,
+    evaluate_research_cycle_candidate,
 )
+from .open_ended_intelligence import CandidateEvaluationIn
 
 router = APIRouter(prefix="/v1/unified-core", tags=["unified-core"])
 VERSION = "2.1.0"
@@ -227,3 +229,8 @@ def omega_learning_recommendation_endpoint(body: RecommendationIn, principal: di
 @router.post("/omega/research-cycle", dependencies=[Depends(auth)])
 def omega_research_cycle_endpoint(body: ResearchCycleIn):
     return prepare_research_cycle(body)
+
+
+@router.post("/omega/research-cycle/evaluate", dependencies=[Depends(auth)])
+def omega_research_cycle_evaluate_endpoint(body: CandidateEvaluationIn):
+    return evaluate_research_cycle_candidate(body)
