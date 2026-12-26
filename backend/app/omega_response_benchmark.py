@@ -635,6 +635,102 @@ def run_ollama_blind_benchmark(
     }
 
 
+
+def validate_ollama_blind_run(run_data: dict) -> dict:
+    """Validate a local Ollama run and build a blind/prepare request body.
+
+    Metadata is self-reported; this checks consistency, not cryptographic
+    provenance or proof that model execution actually occurred.
+    """
+    if not isinstance(run_data, dict):
+        raise ValueError("Benchmark input must be a JSON object.")
+    session_id, metadata, cases = run_data.get("session_id"), run_data.get("run_metadata"), run_data.get("cases")
+    if not isinstance(session_id, str) or not 8 <= len(session_id.strip()) <= 128:
+        raise ValueError("session_id must contain 8 to 128 non-whitespace characters.")
+    if not isinstance(metadata, dict) or not isinstance(cases, list):
+        raise ValueError("Input must contain run_metadata and cases.")
+    baseline_model, candidate_model = metadata.get("baseline_model"), metadata.get("candidate_model")
+    if (not isinstance(baseline_model, str) or not baseline_model.strip()
+            or not isinstance(candidate_model, str) or not candidate_model.strip()
+            or baseline_model.strip() == candidate_model.strip()):
+        raise ValueError("run_metadata must name two different non-empty models.")
+    endpoint = metadata.get("endpoint")
+    if not isinstance(endpoint, str) or validate_local_ollama_url(endpoint) != endpoint.rstrip("/"):
+        raise ValueError("run_metadata endpoint must be a normalized localhost Ollama URL.")
+    if metadata.get("runner") != "VERSAL OMEGA LOCAL OLLAMA":
+        raise ValueError("Unrecognized local benchmark runner.")
+    if metadata.get("cloud_provider_calls") != 0 or metadata.get("api_keys_required") is not False:
+        raise ValueError("Input metadata does not satisfy the no-cloud/no-key contract.")
+    if metadata.get("production_modified") is not False or metadata.get("model_weights_changed") is not False:
+        raise ValueError("Input metadata reports a production or model-weight change.")
+    if metadata.get("generation") != {"temperature": 0, "seed": 42, "num_predict": 1200}:
+        raise ValueError("Generation settings do not match the fixed benchmark configuration.")
+    expected = [case_id for case_id, _category, _prompt in _BLIND_REVIEW_CASES]
+    if metadata.get("prompt_count") != len(expected) or metadata.get("model_calls") != len(expected) * 2:
+        raise ValueError("run_metadata prompt_count/model_calls do not match the 12-prompt paired run.")
+    if len(cases) != len(expected):
+        raise ValueError("Exactly 12 benchmark cases are required.")
+    by_id = {}
+    for case in cases:
+        if not isinstance(case, dict):
+            raise ValueError("Every benchmark case must be a JSON object.")
+        case_id = case.get("case_id")
+        if not isinstance(case_id, str) or case_id in by_id:
+            raise ValueError("Case IDs must be valid and unique.")
+        by_id[case_id] = case
+    if set(by_id) != set(expected):
+        raise ValueError("Case IDs must match the fixed open-ended dataset exactly.")
+    prepared_cases = []
+    for case_id, _category, prompt in _BLIND_REVIEW_CASES:
+        case = by_id[case_id]
+        if case.get("prompt") != prompt:
+            raise ValueError(f"Prompt text mismatch for {case_id}.")
+        baseline_answer, candidate_answer = case.get("baseline_response"), case.get("candidate_response")
+        for label, answer in (("baseline_response", baseline_answer), ("candidate_response", candidate_answer)):
+            if not isinstance(answer, str) or not answer.strip() or len(answer) > 8000:
+                raise ValueError(f"{case_id} {label} must be non-empty and at most 8000 characters.")
+        prepared_cases.append({
+            "case_id": case_id, "prompt": prompt,
+            "baseline_response": baseline_answer.strip(),
+            "candidate_response": candidate_answer.strip(),
+        })
+    validated = BlindComparisonIn(session_id=session_id.strip(), cases=prepared_cases)
+    return {
+        "payload": validated.model_dump(),
+        "validation_report": {
+            "status": "valid", "suite_id": "versal_open_ended_review_v1",
+            "case_count": len(prepared_cases), "model_calls_claimed": metadata["model_calls"],
+            "baseline_model": baseline_model.strip(), "candidate_model": candidate_model.strip(),
+            "endpoint": endpoint.rstrip("/"), "cloud_provider_calls_claimed": 0,
+            "api_keys_required_claimed": False, "metadata_provenance": "self_reported_unverified",
+            "network_requests_made": 0, "reviewer_scores_created": False, "winner_declared": False,
+            "limitations": [
+                "This validates structure and consistency only; it cannot prove that model calls actually occurred.",
+                "Model names and no-cloud metadata are self-reported by the input file.",
+                "The output is a request body for blind preparation, not a quality verdict.",
+            ],
+        },
+    }
+
+
+def process_ollama_blind_run_file(input_path: str, output_path: str) -> dict:
+    from pathlib import Path
+
+    source_path, destination_path = Path(input_path), Path(output_path)
+    if source_path.resolve() == destination_path.resolve():
+        raise ValueError("Input and output paths must be different.")
+    try:
+        run_data = json.loads(source_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Could not read benchmark JSON: {type(exc).__name__}.") from exc
+    result = validate_ollama_blind_run(run_data)
+    destination_path.write_text(
+        json.dumps(result["payload"], ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    result["validation_report"]["output"] = str(destination_path)
+    return result
+
 def main() -> int:
     import argparse
     from pathlib import Path
@@ -643,12 +739,19 @@ def main() -> int:
         description="Run VERSAL OMEGA's 12-prompt blind comparison against two local Ollama models."
     )
     parser.add_argument("--ollama-url", default="http://127.0.0.1:11434")
-    parser.add_argument("--baseline-model", required=True)
-    parser.add_argument("--candidate-model", required=True)
+    parser.add_argument("--baseline-model")
+    parser.add_argument("--candidate-model")
     parser.add_argument("--timeout", type=int, default=120)
     parser.add_argument("--output", default="versal-omega-blind-run.json")
+    parser.add_argument("--validate-input", help="Validate a completed Ollama run JSON and export blind/prepare payload.")
     args = parser.parse_args()
     try:
+        if args.validate_input:
+            result = process_ollama_blind_run_file(args.validate_input, args.output)
+            print(json.dumps(result["validation_report"], ensure_ascii=False))
+            return 0
+        if not args.baseline_model or not args.candidate_model:
+            parser.error("Provide --baseline-model and --candidate-model, or use --validate-input.")
         result = run_ollama_blind_benchmark(
             args.ollama_url, args.baseline_model, args.candidate_model, args.timeout
         )
