@@ -1,0 +1,45 @@
+import unittest
+from pydantic import ValidationError
+
+from backend.app.omega_calibration import (
+    CalibrationBatchIn, CalibrationObservation, evaluate_calibration,
+)
+
+
+class OmegaCalibrationTests(unittest.TestCase):
+    def test_perfect_predictions_have_zero_brier_and_log_loss(self):
+        rows = [
+            {"probability": 1.0, "outcome": True},
+            {"probability": 0.0, "outcome": False},
+        ] * 5
+        result = evaluate_calibration(CalibrationBatchIn(observations=rows))
+        self.assertEqual(result["brier_score"], 0.0)
+        self.assertEqual(result["log_loss"], 0.0)
+        self.assertEqual(result["provider_calls"], 0)
+
+    def test_base_rate_forecast_has_zero_skill(self):
+        rows = [
+            {"probability": 0.5, "outcome": True},
+            {"probability": 0.5, "outcome": False},
+        ] * 5
+        result = evaluate_calibration(CalibrationBatchIn(observations=rows))
+        self.assertEqual(result["brier_skill_score_vs_base_rate"], 0.0)
+
+    def test_overconfident_wrong_forecasts_are_penalized(self):
+        rows = [
+            {"probability": 0.99, "outcome": False},
+            {"probability": 0.01, "outcome": True},
+        ] * 5
+        result = evaluate_calibration(CalibrationBatchIn(observations=rows))
+        self.assertGreater(result["brier_score"], 0.9)
+        self.assertGreater(result["log_loss"], 4.0)
+
+    def test_invalid_probability_is_rejected(self):
+        with self.assertRaises(ValidationError):
+            CalibrationObservation(probability=1.1, outcome=True)
+
+    def test_small_sample_is_rejected(self):
+        with self.assertRaises(ValidationError):
+            CalibrationBatchIn(observations=[
+                {"probability": 0.5, "outcome": False}
+            ] * 9)
