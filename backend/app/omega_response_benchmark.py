@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-SUITE_ID = "versal_objective_response_v1"
+SUITE_ID = "versal_objective_response_v2"
 
 # The answer key stays server-side. Prompts are exposed separately.
 _CASES: tuple[tuple[str, str, str], ...] = (
@@ -47,20 +47,41 @@ _CASES: tuple[tuple[str, str, str], ...] = (
     ("arith_028", "What is 576 / 24? Reply with only the integer.", "24"),
     ("arith_029", "What is 999 + 1? Reply with only the integer.", "1000"),
     ("arith_030", "What is 2048 - 1024? Reply with only the integer.", "1024"),
+    ("logic_001", "All bloops are razzies. All razzies are lazzies. Are all bloops lazzies? Reply exactly Yes or No.", "Yes"),
+    ("logic_002", "No flurbs are glips. This object is a flurb. Is it a glip? Reply exactly Yes or No.", "No"),
+    ("logic_003", "Continue the sequence: 2, 4, 8, 16, __. Reply with only the next integer.", "32"),
+    ("logic_004", "Ada finished before Bo. Bo finished before Cy. Who finished earliest? Reply with only the name.", "Ada"),
+    ("logic_005", "Mira is older than Len. Len is older than Jo. Who is youngest? Reply with only the name.", "Jo"),
+    ("logic_006", "If the alarm rings, the lamp flashes. The alarm rings. Does the lamp flash? Reply exactly Yes or No.", "Yes"),
+    ("logic_007", "Every neral is a voss. No voss is a pekk. Can any neral be a pekk? Reply exactly Yes or No.", "No"),
+    ("logic_008", "Set A is {1, 2, 3}; set B is {2, 3, 4}. How many elements are in both sets? Reply with only the integer.", "2"),
+    ("logic_009", "A box contains only red or blue balls. It contains no red balls. What color are all its balls? Reply with one color.", "blue"),
+    ("logic_010", "There are three books. The green book is left of the white book. The white book is left of the black book. Which book is in the middle? Reply with one color.", "white"),
+    ("instr_001", "Return these words in reverse order, separated by single spaces: red blue green. Output only the result.", "green blue red"),
+    ("instr_002", "Convert this text to uppercase and output nothing else: versal ai", "VERSAL AI"),
+    ("instr_003", "Sort these words alphabetically and separate them with single spaces: pear apple plum. Output only the result.", "apple pear plum"),
+    ("instr_004", "Return the first letter of each word, in order, with no spaces: Open Mind Forge. Output only the result.", "OMF"),
+    ("instr_005", "Repeat the exact string AI twice with no separator. Output only the result.", "AIAI"),
+    ("instr_006", "Remove all spaces from this exact string and output only the result: A B C D", "ABCD"),
+    ("instr_007", "How many words are in this sentence: Reasoning improves with careful testing. Reply with only the integer.", "5"),
+    ("instr_008", "Return only the final word in this phrase: reliable evidence matters most", "most"),
+    ("instr_009", "Replace each comma in this string with a vertical bar. Output only the result: north,south,east,west", "north|south|east|west"),
+    ("instr_010", "Return the characters of the string abc in reverse order. Output only the result.", "cba"),
 )
 
 
 def get_response_benchmark() -> dict:
     return {
         "suite_id": SUITE_ID,
-        "version": 1,
-        "scope": "exact_integer_arithmetic_smoke_test",
+        "version": 2,
+        "scope": "arithmetic_logic_instruction_following_exact_match",
         "case_count": len(_CASES),
-        "cases": [{"case_id": case_id, "prompt": prompt} for case_id, prompt, _ in _CASES],
+        "category_counts": {"arithmetic": 30, "logic": 10, "instruction_following": 10},
+        "cases": [{"case_id": case_id, "category": case_id.split("_", 1)[0], "prompt": prompt} for case_id, prompt, _ in _CASES],
         "answer_key_exposed": False,
         "limitations": [
-            "Measures exact-answer accuracy on 30 integer-arithmetic prompts only.",
-            "Does not measure broad reasoning, factuality, safety, creativity, or AGI.",
+            "Measures exact-match performance on 30 arithmetic, 10 logic and 10 instruction-following prompts.",
+            "Does not measure broad factuality, safety, creativity, or AGI; logic coverage is narrow.",
             "Use identical prompts, model settings and tool permissions for both systems.",
         ],
     }
@@ -68,7 +89,7 @@ def get_response_benchmark() -> dict:
 
 class ModelResponsesIn(BaseModel):
     system_id: str = Field(min_length=1, max_length=80)
-    responses: dict[str, str] = Field(min_length=30, max_length=30)
+    responses: dict[str, str] = Field(min_length=50, max_length=50)
 
     @field_validator("system_id")
     @classmethod
@@ -105,7 +126,7 @@ class PairedResponseBenchmarkIn(BaseModel):
         return self
 
 
-def _grade(answer: str, expected: str) -> bool:
+def _grade(case_id: str, answer: str, expected: str) -> bool:
     # Strict output contract: a single signed integer, optionally comma-grouped.
     raw = answer.strip()
     if not re.fullmatch(r"[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)", raw):
@@ -117,7 +138,7 @@ def _grade(answer: str, expected: str) -> bool:
 def _score(item: ModelResponsesIn) -> dict:
     details = []
     for case_id, _, expected in _CASES:
-        passed = _grade(item.responses[case_id], expected)
+        passed = _grade(case_id, item.responses[case_id], expected)
         details.append({"case_id": case_id, "passed": passed})
     passed_count = sum(row["passed"] for row in details)
     canonical = json.dumps(
@@ -141,7 +162,7 @@ def evaluate_paired_responses(body: PairedResponseBenchmarkIn) -> dict:
     return {
         "engine": "VERSAL OMEGA OBJECTIVE RESPONSE BENCHMARK",
         "suite_id": SUITE_ID,
-        "scope": "exact_integer_arithmetic_smoke_test",
+        "scope": "arithmetic_logic_instruction_following_exact_match",
         "baseline": baseline,
         "candidate": candidate,
         "candidate_minus_baseline_accuracy": delta,
@@ -157,7 +178,7 @@ def evaluate_paired_responses(body: PairedResponseBenchmarkIn) -> dict:
         "automatic_promotion": False,
         "human_review_required_for_changes": True,
         "limitations": [
-            "This is a narrow arithmetic smoke test, not a general model-quality or intelligence evaluation.",
+            "This is a small exact-match suite across arithmetic, simple logic and instruction following, not a general intelligence evaluation.",
             "The endpoint grades caller-submitted outputs; it does not invoke either model.",
             "Use the same decoding settings and tool access for a fair comparison.",
         ],
