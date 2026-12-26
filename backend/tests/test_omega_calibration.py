@@ -34,6 +34,20 @@ class OmegaCalibrationTests(unittest.TestCase):
         self.assertGreater(result["brier_score"], 0.9)
         self.assertGreater(result["log_loss"], 4.0)
 
+    def test_report_has_reproducible_evidence_fingerprint(self):
+        rows = [
+            {"probability": 0.8, "outcome": True},
+            {"probability": 0.2, "outcome": False},
+        ] * 5
+        first = evaluate_calibration(CalibrationBatchIn(
+            system_id="versal-test", batch_id="batch-1", observations=rows
+        ))
+        second = evaluate_calibration(CalibrationBatchIn(
+            system_id="versal-test", batch_id="batch-1", observations=rows
+        ))
+        self.assertEqual(first["evidence_fingerprint"], second["evidence_fingerprint"])
+        self.assertEqual(len(first["evidence_fingerprint"]), 64)
+
     def test_invalid_probability_is_rejected(self):
         with self.assertRaises(ValidationError):
             CalibrationObservation(probability=1.1, outcome=True)
