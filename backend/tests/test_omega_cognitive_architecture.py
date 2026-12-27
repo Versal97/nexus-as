@@ -8,7 +8,7 @@ from backend.app.omega_cognitive_architecture import (
 )
 from backend.app.unified_core import router as unified_core_router
 from backend.app.main import app as fastapi_app
-from backend.app.versal_ai6 import AI6AssessmentIn, AI6CreativityIn
+from backend.app.versal_ai6 import AI6AssessmentIn, AI6CreativityIn, ai6_status
 from backend.app.unified_core import omega_cognitive_architecture_assess_endpoint
 
 
@@ -20,9 +20,13 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
 
     def test_status_is_derived_from_registered_routes_and_is_read_only(self):
         all_routes = {path for layer in LAYERS for path in layer["routes"]}
-        result = build_cognitive_architecture_status(all_routes)
+        result = build_cognitive_architecture_status(all_routes, ai6_registry=ai6_status())
         self.assertEqual(result["status"], "all_routes_registered")
         self.assertEqual(result["counts"]["registered"], 10)
+        self.assertEqual(result["ai6_coverage"]["faculties_with_runtime_adapters"], 10)
+        self.assertTrue(result["ai6_coverage"]["all_faculties_covered"])
+        self.assertTrue(all(item["ai6_integration"]["runtime_invocation_verified"] for item in result["layers"]))
+        self.assertTrue(all(item["ai6_integration"]["adapter_ids"] for item in result["layers"]))
         self.assertEqual(result["execution"]["provider_calls"], 0)
         self.assertFalse(result["execution"]["tasks_executed"])
         self.assertFalse(result["execution"]["production_changed"])
