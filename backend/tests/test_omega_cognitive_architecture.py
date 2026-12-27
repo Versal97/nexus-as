@@ -108,6 +108,24 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
         self.assertFalse(result["execution"]["production_changes"])
         self.assertTrue(result["task_plan"]["execution"]["plan_only"])
 
+    def test_omega_assessment_distinguishes_role_routing_from_quality_synthesis(self):
+        result = omega_cognitive_architecture_assess_endpoint(
+            AI6AssessmentIn(
+                task="Проверь качество архитектурного решения",
+                creativity=AI6CreativityIn(count=2, seed=23),
+            )
+        )
+        coordination = result["coordination"]
+        self.assertFalse(coordination["perspective_synthesis_performed"])
+        self.assertFalse(coordination["synthesis_performed"])
+        self.assertTrue(coordination["quality_synthesis_performed"])
+        self.assertEqual(
+            coordination["quality_synthesis_type"],
+            "deterministic_structured_summary",
+        )
+        self.assertTrue(result["quality_review"]["synthesis"]["performed"])
+        self.assertEqual(result["execution"]["provider_calls"], 0)
+
     def test_blank_objective_is_rejected(self):
         with self.assertRaises(ValueError):
             CognitiveArchitecturePlanIn(objective="        ")
