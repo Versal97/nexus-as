@@ -8,6 +8,8 @@ from backend.app.omega_cognitive_architecture import (
 )
 from backend.app.unified_core import router as unified_core_router
 from backend.app.main import app as fastapi_app
+from backend.app.versal_ai6 import AI6AssessmentIn, AI6CreativityIn
+from backend.app.unified_core import omega_cognitive_architecture_assess_endpoint
 
 
 class OmegaCognitiveArchitectureTests(unittest.TestCase):
@@ -69,6 +71,7 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
         expected = {
             "/v1/unified-core/omega/cognitive-architecture/status",
             "/v1/unified-core/omega/cognitive-architecture/plan",
+            "/v1/unified-core/omega/cognitive-architecture/assess",
         }
         self.assertTrue(expected.issubset(routes))
         for path in expected:
@@ -83,6 +86,23 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
             if path not in registered
         }
         self.assertEqual(missing, set())
+
+    def test_omega_assess_invokes_existing_typed_ai6_adapters_without_providers(self):
+        result = omega_cognitive_architecture_assess_endpoint(
+            AI6AssessmentIn(
+                task="Проверь идею и разложи её на независимые перспективы",
+                creativity=AI6CreativityIn(count=3, seed=17),
+            )
+        )
+        adapter_ids = {item["adapter_id"] for item in result["checks"]}
+        self.assertIn("collective_role_decomposition", adapter_ids)
+        self.assertIn("creative_exploration_batch", adapter_ids)
+        self.assertEqual(result["execution"]["provider_calls"], 0)
+        self.assertFalse(result["execution"]["external_actions"])
+        self.assertFalse(result["execution"]["memory_write"])
+        self.assertFalse(result["execution"]["code_execution"])
+        self.assertFalse(result["execution"]["production_changes"])
+        self.assertTrue(result["task_plan"]["execution"]["plan_only"])
 
     def test_blank_objective_is_rejected(self):
         with self.assertRaises(ValueError):
