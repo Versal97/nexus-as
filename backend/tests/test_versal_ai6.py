@@ -162,7 +162,7 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(gates[1]["adapter_count_current"], coverage["adapter_count"])
         self.assertEqual(gates[1]["current_adapter_coverage"], coverage)
         self.assertEqual(gates[1]["latest_adapter_coverage"], coverage)
-        self.assertEqual(gates[2]["validation_scope"], "all_implemented_adapters")
+        self.assertEqual(gates[2]["validation_scope"], "declared_contract_tests_only")
         for faculty in result["faculties"]:
             gate = faculty["integration_gate"]
             self.assertEqual(gate["adapter_ids"], gate["adapter_ids_current"])
