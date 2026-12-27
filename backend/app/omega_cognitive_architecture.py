@@ -174,10 +174,20 @@ def build_cognitive_architecture_status(routes, ai6_registry: dict | None = None
                 "linked_faculties": [item.get("id") for item in linked_faculties],
                 "faculty_count": len(linked_faculties),
                 "adapter_ids": adapter_ids,
-                "runtime_invocation_verified": bool(linked_faculties) and all(
-                    item.get("integration_gate", {}).get("runtime_invocation_verified", False)
+                "adapter_registered": bool(linked_faculties) and all(
+                    item.get("integration_gate", {}).get("adapter_registered", False)
                     for item in linked_faculties
                 ),
+                "implementation_available": bool(linked_faculties) and all(
+                    item.get("integration_gate", {}).get("implementation_available", False)
+                    for item in linked_faculties
+                ),
+                "contract_tests_declared": bool(linked_faculties) and all(
+                    item.get("integration_gate", {}).get("contract_tests_declared", False)
+                    for item in linked_faculties
+                ),
+                "runtime_invocation_verified": False,
+                "runtime_invocation_status": "not_observed",
                 "maturity": [item.get("maturity", "unknown") for item in linked_faculties],
             },
         })
@@ -194,7 +204,7 @@ def build_cognitive_architecture_status(routes, ai6_registry: dict | None = None
         },
         "counts": counts,
         "ai6_coverage": (ai6_registry or {}).get("canonical_adapter_coverage", {
-            "faculties_with_runtime_adapters": 0,
+            "faculties_with_registered_adapters": 0,
             "faculties_total": 0,
             "adapter_count": 0,
             "all_faculties_covered": False,
