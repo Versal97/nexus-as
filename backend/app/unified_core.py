@@ -23,7 +23,7 @@ from .omega_transfer_matrix import (
     TransferMatrixIn, evaluate_transfer_matrix,
     RobustnessEvaluationIn, evaluate_distribution_robustness,
 )
-from .versal_ai6 import AI6AssessmentIn, build_ai6_coordinated_assessment
+from .versal_ai6 import AI6AssessmentIn, ai6_status, build_ai6_coordinated_assessment
 from .omega_cognitive_architecture import (
     CognitiveArchitecturePlanIn, build_cognitive_architecture_status,
     build_cognitive_architecture_plan,
@@ -212,8 +212,11 @@ def omega_status_endpoint():
 
 @router.get("/omega/cognitive-architecture/status", dependencies=[Depends(auth)])
 def omega_cognitive_architecture_status_endpoint(request: Request):
-    """Return route-aware status for all ten OMEGA cognitive research layers."""
-    return build_cognitive_architecture_status(request.app.openapi()["paths"].keys())
+    """Return route-aware status and linked typed-adapter coverage for all ten OMEGA layers."""
+    return build_cognitive_architecture_status(
+        request.app.openapi()["paths"].keys(),
+        ai6_registry=ai6_status(),
+    )
 
 
 @router.post("/omega/cognitive-architecture/plan", dependencies=[Depends(auth)])
