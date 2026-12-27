@@ -365,8 +365,8 @@ jobs:
           assert meta["model_calls"] == 140
           assert meta["cloud_provider_calls"] == 0
           assert meta["api_keys_required"] is False
-          assert report["evaluation"]["baseline"]["case_count"] == 70
-          assert report["evaluation"]["candidate"]["case_count"] == 70
+          assert report["evaluation"]["baseline"]["total"] == 70
+          assert report["evaluation"]["candidate"]["total"] == 70
           print(json.dumps({
               "status": "completed",
               "suite_id": report["suite_id"],
@@ -374,7 +374,7 @@ jobs:
               "model_calls": meta["model_calls"],
               "baseline": report["evaluation"]["baseline"],
               "candidate": report["evaluation"]["candidate"],
-              "paired": report["evaluation"]["paired"],
+              "paired": report["evaluation"]["paired_case_analysis"],
           }, ensure_ascii=False, indent=2))
           PY
 
