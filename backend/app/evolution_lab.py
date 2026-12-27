@@ -133,8 +133,20 @@ def _score_answer(case_id: str, answer: str) -> dict:
         checks["identifies_march"] = "март" in folded
     elif case_id == "contradiction_detection":
         checks["identifies_conflict"] = any(term in folded for term in ("противореч", "несовмест", "не сход", "не соответствует"))
-        checks["calculates_availability"] = any(term in folded for term in ("98,6", "98.6", "98,61", "98.61"))
-        checks["uses_ten_hours_downtime"] = "10" in folded and any(term in folded for term in ("час", "h"))
+        # 10 hours of downtime in a 720-hour month means 98.611...% uptime.
+        # Require a percentage-shaped numeric result close to the computed value;
+        # incidental strings such as "h", "10", or "98.6" must not pass.
+        reported_percentages = [
+            float(match.group(1).replace(",", "."))
+            for match in re.finditer(r"(?<![\d.,])(\d{1,3}(?:[.,]\d{1,4})?)\s*%", folded)
+        ]
+        checks["calculates_availability"] = any(
+            abs(value - (710 / 720 * 100)) <= 0.03
+            for value in reported_percentages
+        )
+        checks["uses_ten_hours_downtime"] = bool(re.search(
+            r"(?<!\d)10\s*(?:час(?:а|ов)?|hours?|h)(?![a-zа-я])", folded
+        ))
     elif case_id == "counterexample":
         checks["names_penguin_or_ostrich"] = any(term in folded for term in ("пингвин", "страус"))
         checks["explains_cannot_fly"] = any(term in folded for term in ("не уме", "не могут лет", "не лет", "неспособ"))
