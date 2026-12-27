@@ -20,9 +20,11 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
 
     def test_status_is_derived_from_registered_routes_and_is_read_only(self):
         all_routes = {path for layer in LAYERS for path in layer["routes"]}
+        all_routes.add("/v1/unified-core/omega/cognitive-architecture/assess")
         result = build_cognitive_architecture_status(all_routes, ai6_registry=ai6_status())
         self.assertEqual(result["status"], "all_routes_registered")
         self.assertEqual(result["counts"]["registered"], 10)
+        self.assertEqual(result["coordinator_routes"]["missing"], [])
         self.assertEqual(result["ai6_coverage"]["faculties_with_runtime_adapters"], 10)
         self.assertTrue(result["ai6_coverage"]["all_faculties_covered"])
         self.assertTrue(all(item["ai6_integration"]["runtime_invocation_verified"] for item in result["layers"]))
@@ -31,6 +33,18 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
         self.assertFalse(result["execution"]["tasks_executed"])
         self.assertFalse(result["execution"]["production_changed"])
         self.assertFalse(result["governance"]["automatic_deployment"])
+
+    def test_shared_assess_route_does_not_make_specialist_layers_look_registered(self):
+        result = build_cognitive_architecture_status([
+            "/v1/unified-core/omega/cognitive-architecture/assess"
+        ])
+        self.assertEqual(result["counts"]["registered"], 0)
+        self.assertEqual(result["counts"]["partial"], 0)
+        self.assertEqual(result["counts"]["not_registered"], 10)
+        self.assertEqual(
+            result["coordinator_routes"]["registered"],
+            ["/v1/unified-core/omega/cognitive-architecture/assess"],
+        )
 
     def test_missing_routes_are_not_reported_as_available(self):
         result = build_cognitive_architecture_status([])
@@ -50,7 +64,8 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
         result = build_cognitive_architecture_plan(body, routes)
         self.assertTrue(result["plan_only"])
         self.assertFalse(result["execution_started"])
-        self.assertEqual(len(result["parallel_workstreams"]), 2)
+        self.assertEqual(len(result["parallel_workstreams"]), 10)
+        self.assertEqual(result["hypothesis_budget"], 2)
         self.assertTrue(result["governance"]["high_stakes_review_required"])
         self.assertFalse(result["governance"]["tool_execution"])
         self.assertFalse(result["governance"]["model_training"])
