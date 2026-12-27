@@ -124,6 +124,21 @@ _FACULTY_ADAPTERS = {
     "autonomy": ["execution_eligibility_review"],
     "universal": ["offline_document_text_extraction"],
 }
+_IMPLEMENTED_ADAPTER_IDS = frozenset({
+    "deterministic_reasoning",
+    "dependency_plan_validation",
+    "meta_output_audit",
+    "scientific_scenario_model",
+    "epistemic_integrity_audit",
+    "genesis_evolution_plan",
+    "session_memory_retrieval",
+    "session_context_retrieval",
+    "creative_exploration_batch",
+    "execution_eligibility_review",
+    "offline_document_text_extraction",
+    "collective_role_decomposition",
+})
+
 _VALIDATED_ADAPTER_IDS = frozenset({
     "deterministic_reasoning",
     "dependency_plan_validation",
@@ -155,7 +170,7 @@ def _faculty_status(faculty: dict) -> dict:
         maturity = "planned"
     adapter_ids = list(_FACULTY_ADAPTERS.get(faculty["id"], []))
     adapter_registered = bool(adapter_ids)
-    implementation_available = bool(adapter_ids) and set(adapter_ids).issubset(_VALIDATED_ADAPTER_IDS)
+    implementation_available = bool(adapter_ids) and set(adapter_ids).issubset(_IMPLEMENTED_ADAPTER_IDS)
     contract_tests_declared = bool(adapter_ids) and set(adapter_ids).issubset(_VALIDATED_ADAPTER_IDS)
     integration_stage = "typed_adapter_implemented" if implementation_available else "inventory_only"
     return {
@@ -215,7 +230,6 @@ def ai6_status() -> dict:
         item for item in faculties
         if item["integration_gate"]["adapter_ids"]
     ]
-    adapters_match_validation = faculty_adapter_ids == _VALIDATED_ADAPTER_IDS
     all_faculties_covered = len(covered_faculties) == len(faculties)
     typed_adapters_complete = all_faculties_covered
     coverage = {
@@ -239,12 +253,13 @@ def ai6_status() -> dict:
             {
                 "stage": 2,
                 "name": "isolated_validation",
-                "status": "pending_runtime_evidence",
+                "status": "pending_ci_evidence",
                 "validated_adapter_ids": [],
                 "declared_contract_test_ids": validated_ids,
                 "all_implemented_adapters_validated": False,
                 "validation_scope": "declared_contract_tests_only",
-                "runtime_validation_evidence": "not_available_at_runtime",
+                "ci_validation_status": "not_attached_to_runtime_status",
+                "runtime_validation_evidence": "not_observed",
             },
             {
                 "stage": 3,
