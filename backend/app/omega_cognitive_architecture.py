@@ -19,7 +19,7 @@ LAYERS = [
         "id": "meta_intelligence",
         "name": "Meta-Intelligence Core",
         "purpose": "Select and critique reasoning strategies for the task.",
-        "routes": ["/v1/meta-intelligence/status", "/v1/unified-core/omega/deliberate"],
+        "routes": ["/v1/meta-intelligence/status", "/v1/meta-intelligence/deliberate"],
         "evidence": ["meta_intelligence", "omega_deliberate"],
         "limitations": ["Strategy selection is bounded by the implemented task taxonomy and available tools."],
     },
@@ -27,7 +27,7 @@ LAYERS = [
         "id": "world_model",
         "name": "World Model Engine",
         "purpose": "Use registered world-model observations and causal-design checks to reason about state and change.",
-        "routes": ["/v1/world-model/status", "/v1/unified-core/omega/causal-design/evaluate"],
+        "routes": ["/v1/world-model/status", "/v1/world-model/causal-hypotheses/{relation_id}/evaluations"],
         "evidence": ["world_model", "omega_causal_design"],
         "limitations": ["No general-purpose simulator or verified digital twin is implied by route registration."],
     },
@@ -35,7 +35,7 @@ LAYERS = [
         "id": "abstract_reasoning",
         "name": "Abstract Reasoning Engine",
         "purpose": "Route formal, mathematical, and cross-domain reasoning to their specialist capabilities.",
-        "routes": ["/v1/reasoning/status", "/v1/unified-core/omega/transfer/matrix/evaluate"],
+        "routes": ["/v1/reasoning/status", "/v1/reasoning/logic/status"],
         "evidence": ["reasoning", "formal_logic", "omega_transfer_matrix"],
         "limitations": ["Correctness remains domain-specific and requires independent tests."],
     },
@@ -43,7 +43,7 @@ LAYERS = [
         "id": "recursive_improvement",
         "name": "Recursive Intelligence Engine",
         "purpose": "Turn measured failures into isolated, testable improvement proposals.",
-        "routes": ["/v1/learning/reflect", "/v1/evolution/status", "/v1/unified-core/omega/experiment-gate"],
+        "routes": ["/v1/learning/reflect", "/v1/evolution/engine/status", "/v1/meta-learning/status"],
         "evidence": ["self_learning", "evolution", "omega_experiment_gate"],
         "limitations": ["No automatic source-code mutation, weight updates, or production promotion."],
     },
@@ -51,7 +51,7 @@ LAYERS = [
         "id": "knowledge_synthesis",
         "name": "Universal Knowledge Synthesis",
         "purpose": "Connect research, knowledge records, provenance, and conflicting evidence.",
-        "routes": ["/v1/knowledge/research", "/v1/unified-core/omega/evidence/evaluate"],
+        "routes": ["/v1/knowledge/research", "/v1/knowledge/audits"],
         "evidence": ["knowledge_research", "knowledge_auditor", "omega_evidence"],
         "limitations": ["Source truth and freshness must be checked; metadata alone does not verify a claim."],
     },
@@ -59,7 +59,7 @@ LAYERS = [
         "id": "discovery",
         "name": "Discovery Intelligence",
         "purpose": "Frame hypotheses and reproducible research cycles.",
-        "routes": ["/v1/scientific-lab/status", "/v1/unified-core/omega/research-cycle"],
+        "routes": ["/v1/scientific-lab/status", "/v1/mind-forge/research-cycle"],
         "evidence": ["scientific_lab", "omega_research_cycle", "omega_algorithm_lab"],
         "limitations": ["A research plan is not a scientific discovery until independently reproduced."],
     },
@@ -67,7 +67,7 @@ LAYERS = [
         "id": "parallel_reasoning",
         "name": "Parallel Thought Universe",
         "purpose": "Coordinate specialist perspectives and compare independent candidate approaches.",
-        "routes": ["/v1/cognitive-council/status", "/v1/agent/plan"],
+        "routes": ["/v1/cognitive/council/status", "/v1/agent/plan"],
         "evidence": ["cognitive_council", "agent_orchestrator"],
         "limitations": ["Parallel execution depends on configured capabilities and is not guaranteed by this planner."],
     },
@@ -75,7 +75,7 @@ LAYERS = [
         "id": "epistemic_intelligence",
         "name": "Truth and Uncertainty Engine",
         "purpose": "Track evidence quality, calibration, reproducibility, and unresolved uncertainty.",
-        "routes": ["/v1/unified-core/omega/evidence/evaluate", "/v1/unified-core/omega/calibration/evaluate", "/v1/unified-core/omega/reproducibility/evaluate"],
+        "routes": ["/v1/meta-intelligence/review", "/v1/knowledge/audits", "/v1/self-awareness/status"],
         "evidence": ["omega_evidence", "omega_calibration", "omega_reproducibility"],
         "limitations": ["Scores summarize supplied evidence and do not establish objective truth."],
     },
@@ -83,7 +83,7 @@ LAYERS = [
         "id": "architecture_evolution",
         "name": "Cognitive Architecture Evolution",
         "purpose": "Compare candidate strategies and architecture changes under regression and approval gates.",
-        "routes": ["/v1/evolution/candidates", "/v1/unified-core/omega/experiment-gate"],
+        "routes": ["/v1/evolution/status", "/v1/meta-architecture/assess", "/v1/horizons/workflows"],
         "evidence": ["evolution_lab", "omega_experiment_gate", "candidate_lab"],
         "limitations": ["Candidate results require independent review; deployment remains a separate human decision."],
     },
@@ -91,7 +91,7 @@ LAYERS = [
         "id": "multimodal_unification",
         "name": "Unified Multimodal Mind",
         "purpose": "Coordinate text, image, audio, and other modalities where routes and providers are available.",
-        "routes": ["/v1/chat", "/v1/audio/providers", "/v1/vision"],
+        "routes": ["/v1/multimodal/status", "/v1/vision/observe", "/v1/chat"],
         "evidence": ["conversation", "speech", "vision", "multimodal_bridge"],
         "limitations": ["Actual modality support depends on provider configuration, device permissions, and input availability."],
     },
@@ -174,15 +174,9 @@ def build_cognitive_architecture_plan(body: CognitiveArchitecturePlanIn, routes)
     route_set = set(routes)
     high_stakes = body.risk_level in {"high", "critical"}
     input_set = set(body.available_inputs)
-    relevant = []
-    for layer in LAYERS:
-        if layer["id"] == "multimodal_unification" and not (input_set - {"text"}):
-            continue
-        if body.domain == "engineering" and layer["id"] == "discovery":
-            continue
-        if body.domain == "science" and layer["id"] == "architecture_evolution":
-            continue
-        relevant.append(layer)
+    # Preserve the complete ten-layer architecture for every domain.
+    # Inputs and domain shape the request context, not the existence of layers.
+    relevant = list(LAYERS)
 
     stages = []
     for index, layer in enumerate(relevant, start=1):
