@@ -1140,6 +1140,9 @@ def build_ai6_coordinated_assessment(body: AI6AssessmentIn) -> dict:
         "mode": "default_provider_free_role_decomposition",
         "automatic_default_routing": body.collective_review is None,
         "synthesis_performed": False,
+        "perspective_synthesis_performed": False,
+        "quality_synthesis_performed": result["quality_review"]["synthesis"]["performed"],
+        "quality_synthesis_type": result["quality_review"]["synthesis"]["type"],
         "provider_calls": 0,
         "external_actions": False,
     }
