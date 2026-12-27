@@ -23,6 +23,7 @@ from .omega_transfer_matrix import (
     TransferMatrixIn, evaluate_transfer_matrix,
     RobustnessEvaluationIn, evaluate_distribution_robustness,
 )
+from .versal_ai6 import AI6AssessmentIn, build_ai6_coordinated_assessment
 from .omega_cognitive_architecture import (
     CognitiveArchitecturePlanIn, build_cognitive_architecture_status,
     build_cognitive_architecture_plan,
@@ -219,6 +220,15 @@ def omega_cognitive_architecture_status_endpoint(request: Request):
 def omega_cognitive_architecture_plan_endpoint(body: CognitiveArchitecturePlanIn, request: Request):
     """Build a bounded, non-executing plan across the ten OMEGA layers."""
     return build_cognitive_architecture_plan(body, request.app.openapi()["paths"].keys())
+
+@router.post("/omega/cognitive-architecture/assess", dependencies=[Depends(auth)])
+def omega_cognitive_architecture_assess_endpoint(body: AI6AssessmentIn):
+    """Run explicit typed, provider-free checks through the existing AI6 adapters."""
+    try:
+        return build_ai6_coordinated_assessment(body)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
 
 
 @router.get("/omega/genome/status", dependencies=[Depends(auth)])
