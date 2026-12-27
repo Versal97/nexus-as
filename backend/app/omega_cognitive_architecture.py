@@ -17,6 +17,7 @@ ARCHITECTURE_VERSION = "1.0.0"
 LAYERS = [
     {
         "id": "meta_intelligence",
+        "ai6_faculties": ["metacognition"],
         "name": "Meta-Intelligence Core",
         "purpose": "Select and critique reasoning strategies for the task.",
         "routes": ["/v1/meta-intelligence/status", "/v1/meta-intelligence/deliberate"],
@@ -25,6 +26,7 @@ LAYERS = [
     },
     {
         "id": "world_model",
+        "ai6_faculties": ["strategic"],
         "name": "World Model Engine",
         "purpose": "Use registered world-model observations and causal-design checks to reason about state and change.",
         "routes": ["/v1/world-model/status", "/v1/world-model/causal-hypotheses/{relation_id}/evaluations"],
@@ -33,6 +35,7 @@ LAYERS = [
     },
     {
         "id": "abstract_reasoning",
+        "ai6_faculties": ["neural_reasoning"],
         "name": "Abstract Reasoning Engine",
         "purpose": "Route formal, mathematical, and cross-domain reasoning to their specialist capabilities.",
         "routes": ["/v1/reasoning/status", "/v1/reasoning/logic/status"],
@@ -41,6 +44,7 @@ LAYERS = [
     },
     {
         "id": "recursive_improvement",
+        "ai6_faculties": ["evolution"],
         "name": "Recursive Intelligence Engine",
         "purpose": "Turn measured failures into isolated, testable improvement proposals.",
         "routes": ["/v1/learning/reflect", "/v1/evolution/engine/status", "/v1/meta-learning/status"],
@@ -49,6 +53,7 @@ LAYERS = [
     },
     {
         "id": "knowledge_synthesis",
+        "ai6_faculties": ["memory"],
         "name": "Universal Knowledge Synthesis",
         "purpose": "Connect research, knowledge records, provenance, and conflicting evidence.",
         "routes": ["/v1/knowledge/research", "/v1/knowledge/audits"],
@@ -57,6 +62,7 @@ LAYERS = [
     },
     {
         "id": "discovery",
+        "ai6_faculties": ["science", "creativity"],
         "name": "Discovery Intelligence",
         "purpose": "Frame hypotheses and reproducible research cycles.",
         "routes": ["/v1/scientific-lab/status", "/v1/mind-forge/research-cycle"],
@@ -65,6 +71,7 @@ LAYERS = [
     },
     {
         "id": "parallel_reasoning",
+        "ai6_faculties": ["collective"],
         "name": "Parallel Thought Universe",
         "purpose": "Coordinate specialist perspectives and compare independent candidate approaches.",
         "routes": ["/v1/cognitive/council/status", "/v1/agent/plan"],
@@ -73,6 +80,7 @@ LAYERS = [
     },
     {
         "id": "epistemic_intelligence",
+        "ai6_faculties": ["metacognition"],
         "name": "Truth and Uncertainty Engine",
         "purpose": "Track evidence quality, calibration, reproducibility, and unresolved uncertainty.",
         "routes": ["/v1/meta-intelligence/review", "/v1/knowledge/audits", "/v1/self-awareness/status"],
@@ -81,6 +89,7 @@ LAYERS = [
     },
     {
         "id": "architecture_evolution",
+        "ai6_faculties": ["evolution", "autonomy"],
         "name": "Cognitive Architecture Evolution",
         "purpose": "Compare candidate strategies and architecture changes under regression and approval gates.",
         "routes": ["/v1/evolution/status", "/v1/meta-architecture/assess", "/v1/horizons/workflows"],
@@ -89,6 +98,7 @@ LAYERS = [
     },
     {
         "id": "multimodal_unification",
+        "ai6_faculties": ["universal"],
         "name": "Unified Multimodal Mind",
         "purpose": "Coordinate text, image, audio, and other modalities where routes and providers are available.",
         "routes": ["/v1/multimodal/status", "/v1/vision/observe", "/v1/chat"],
@@ -123,8 +133,13 @@ class CognitiveArchitecturePlanIn(BaseModel):
         return cleaned
 
 
-def build_cognitive_architecture_status(routes) -> dict:
+def build_cognitive_architecture_status(routes, ai6_registry: dict | None = None) -> dict:
     route_set = set(routes)
+    ai6_faculties = {
+        item["id"]: item
+        for item in (ai6_registry or {}).get("faculties", [])
+        if isinstance(item, dict) and item.get("id")
+    }
     systems = []
     for layer in LAYERS:
         registered = [path for path in layer["routes"] if path in route_set]
@@ -135,11 +150,31 @@ def build_cognitive_architecture_status(routes) -> dict:
             status = "partial"
         else:
             status = "not_registered"
+        linked_faculties = [
+            ai6_faculties[key]
+            for key in layer.get("ai6_faculties", [])
+            if key in ai6_faculties
+        ]
+        adapter_ids = sorted({
+            adapter_id
+            for faculty in linked_faculties
+            for adapter_id in faculty.get("integration_gate", {}).get("adapter_ids", [])
+        })
         systems.append({
             **layer,
             "status": status,
             "registered_routes": registered,
             "missing_routes": missing,
+            "ai6_integration": {
+                "linked_faculties": [item.get("id") for item in linked_faculties],
+                "faculty_count": len(linked_faculties),
+                "adapter_ids": adapter_ids,
+                "runtime_invocation_verified": bool(linked_faculties) and all(
+                    item.get("integration_gate", {}).get("runtime_invocation_verified", False)
+                    for item in linked_faculties
+                ),
+                "maturity": [item.get("maturity", "unknown") for item in linked_faculties],
+            },
         })
     counts = {key: sum(item["status"] == key for item in systems)
               for key in ("registered", "partial", "not_registered")}
@@ -149,6 +184,12 @@ def build_cognitive_architecture_status(routes) -> dict:
         "status": "registered_with_gaps" if counts["partial"] or counts["not_registered"] else "all_routes_registered",
         "layers": systems,
         "counts": counts,
+        "ai6_coverage": (ai6_registry or {}).get("canonical_adapter_coverage", {
+            "faculties_with_runtime_adapters": 0,
+            "faculties_total": 0,
+            "adapter_count": 0,
+            "all_faculties_covered": False,
+        }),
         "execution": {
             "provider_calls": 0,
             "external_network_calls": 0,
