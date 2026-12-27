@@ -23,6 +23,10 @@ from .omega_transfer_matrix import (
     TransferMatrixIn, evaluate_transfer_matrix,
     RobustnessEvaluationIn, evaluate_distribution_robustness,
 )
+from .omega_cognitive_architecture import (
+    CognitiveArchitecturePlanIn, build_cognitive_architecture_status,
+    build_cognitive_architecture_plan,
+)
 from .omega_response_benchmark import (
     PairedResponseBenchmarkIn, get_response_benchmark, evaluate_paired_responses,
     evaluate_single_response, BlindComparisonIn, BlindReviewEvaluationIn,
@@ -203,6 +207,18 @@ def unified_core_integration_audit(request: Request):
 @router.get("/omega/status", dependencies=[Depends(auth)])
 def omega_status_endpoint():
     return omega_status()
+
+
+@router.get("/omega/cognitive-architecture/status", dependencies=[Depends(auth)])
+def omega_cognitive_architecture_status_endpoint(request: Request):
+    """Return route-aware status for all ten OMEGA cognitive research layers."""
+    return build_cognitive_architecture_status(request.app.openapi()["paths"].keys())
+
+
+@router.post("/omega/cognitive-architecture/plan", dependencies=[Depends(auth)])
+def omega_cognitive_architecture_plan_endpoint(body: CognitiveArchitecturePlanIn, request: Request):
+    """Build a bounded, non-executing plan across the ten OMEGA layers."""
+    return build_cognitive_architecture_plan(body, request.app.openapi()["paths"].keys())
 
 
 @router.get("/omega/genome/status", dependencies=[Depends(auth)])
