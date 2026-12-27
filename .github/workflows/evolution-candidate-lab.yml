@@ -74,7 +74,7 @@ jobs:
               "docs/NEURAL_TRAINING_RU.md",
           }
           forbidden_parts = {".github", "migrations", "secrets", "infra", "deploy"}
-          suffixes = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".json"}
+          suffixes = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".json", ".md"}
           for name in changed:
               parts = name.split("/")
               suffix = "." + name.rsplit(".", 1)[-1] if "." in name else ""
