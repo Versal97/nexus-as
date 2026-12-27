@@ -388,6 +388,25 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
             },
         }
 
+    def test_response_hygiene_diagnostics_detects_repeated_candidate_lines(self):
+        from backend.app.omega_response_benchmark import _response_hygiene_diagnostics
+
+        cases = [
+            {"baseline_response": "A useful answer.\\nA second point.",
+             "candidate_response": "Repeated claim.\\nRepeated claim.\\nRepeated claim."},
+            {"baseline_response": "Another answer.",
+             "candidate_response": "A distinct sentence."},
+        ]
+        baseline = _response_hygiene_diagnostics(cases, "baseline_response")
+        candidate = _response_hygiene_diagnostics(cases, "candidate_response")
+        self.assertEqual(baseline["cases_with_repeated_lines"], 0)
+        self.assertIsNone(baseline["warning"])
+        self.assertEqual(candidate["cases_with_repeated_lines"], 1)
+        self.assertEqual(candidate["repeated_nonempty_lines"], 2)
+        self.assertEqual(candidate["repeated_line_ratio"], 0.5)
+        self.assertEqual(candidate["warning"], "repetition_detected")
+        self.assertEqual(candidate["scope"], "mechanical_output_hygiene_only_not_correctness_or_model_quality")
+
     def test_local_run_validator_exports_api_compatible_blind_payload(self):
         from backend.app.omega_response_benchmark import validate_ollama_blind_run
         result = validate_ollama_blind_run(self._valid_local_ollama_run())
