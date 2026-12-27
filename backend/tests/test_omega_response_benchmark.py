@@ -392,8 +392,8 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
         from backend.app.omega_response_benchmark import _response_hygiene_diagnostics
 
         cases = [
-            {"baseline_response": "A useful answer.\\nA second point.",
-             "candidate_response": "Repeated claim.\\nRepeated claim.\\nRepeated claim."},
+            {"baseline_response": "A useful answer.\nA second point.",
+             "candidate_response": "Repeated claim.\nRepeated claim.\nRepeated claim."},
             {"baseline_response": "Another answer.",
              "candidate_response": "A distinct sentence."},
         ]
