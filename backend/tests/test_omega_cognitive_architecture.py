@@ -7,6 +7,7 @@ from backend.app.omega_cognitive_architecture import (
     build_cognitive_architecture_status,
 )
 from backend.app.unified_core import router as unified_core_router
+from backend.app.main import app as fastapi_app
 
 
 class OmegaCognitiveArchitectureTests(unittest.TestCase):
@@ -68,6 +69,16 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
         self.assertTrue(expected.issubset(routes))
         for path in expected:
             self.assertTrue(routes[path].dependant.dependencies)
+
+    def test_every_layer_route_exists_in_real_application_openapi(self):
+        registered = set(fastapi_app.openapi()["paths"])
+        missing = {
+            path
+            for layer in LAYERS
+            for path in layer["routes"]
+            if path not in registered
+        }
+        self.assertEqual(missing, set())
 
     def test_blank_objective_is_rejected(self):
         with self.assertRaises(ValueError):
