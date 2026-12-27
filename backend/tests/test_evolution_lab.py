@@ -49,6 +49,30 @@ class EvolutionLabTests(unittest.TestCase):
         self.assertTrue(result["checks"]["calculates_sum_42"])
         self.assertTrue(result["checks"]["identifies_march"])
 
+    def test_contradiction_rubric_requires_correct_percentage_and_downtime_units(self):
+        false_positive = lab._score_answer(
+            "contradiction_detection",
+            "Нет противоречия. 10 points and h marker; availability 98.6 is just a number.",
+        )
+        self.assertFalse(false_positive["checks"]["calculates_availability"])
+        self.assertFalse(false_positive["checks"]["uses_ten_hours_downtime"])
+
+        correct = lab._score_answer(
+            "contradiction_detection",
+            "Это противоречие: 10 часов простоя из 720. Фактическая доступность — 98,61%.",
+        )
+        self.assertTrue(correct["checks"]["identifies_conflict"])
+        self.assertTrue(correct["checks"]["calculates_availability"])
+        self.assertTrue(correct["checks"]["uses_ten_hours_downtime"])
+
+    def test_contradiction_rubric_rejects_wrong_uptime_percentage(self):
+        result = lab._score_answer(
+            "contradiction_detection",
+            "Это противоречие: 10 часов простоя, доступность 99,9%.",
+        )
+        self.assertFalse(result["checks"]["calculates_availability"])
+        self.assertTrue(result["checks"]["uses_ten_hours_downtime"])
+
     def test_scoring_detects_contradictions_and_counterexamples(self):
         conflict = lab._score_answer(
             "contradiction_detection",
