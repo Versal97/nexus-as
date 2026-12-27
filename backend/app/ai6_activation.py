@@ -12,8 +12,10 @@ from .versal_ai6 import ai6_status
 def validated_adapter_ids() -> list[str]:
     status = ai6_status()
     implemented = set(status["canonical_adapter_coverage"]["adapter_ids"])
-    validated = set(status["canonical_rollout"]["stages"][2]["validated_adapter_ids"])
-    return sorted(implemented & validated)
+    declared_contract_tests = set(
+        status["canonical_rollout"]["stages"][2]["declared_contract_test_ids"]
+    )
+    return sorted(implemented & declared_contract_tests)
 
 
 def init_ai6_activation_db() -> None:
@@ -90,7 +92,9 @@ def activation_status(principal: dict) -> dict:
         record = stored.get(adapter_id, {})
         adapters.append({
             "adapter_id": adapter_id,
-            "validated": True,
+            "validated": False,
+            "activation_eligible": True,
+            "validation_basis": "declared_contract_test_allowlist_not_ci_attestation",
             "enabled": bool(record.get("enabled", 0)),
             "activated_at": record.get("activated_at"),
             "updated_at": record.get("updated_at"),
@@ -103,6 +107,8 @@ def activation_status(principal: dict) -> dict:
         "enabled_adapter_ids": enabled,
         "enabled_count": len(enabled),
         "validated_adapter_count": len(adapters),
+        "contract_test_adapter_count": len(adapters),
+        "validation_basis": "declared_contract_test_allowlist; CI success is tracked separately and is not inferred by this runtime endpoint",
         "adapters": adapters,
         "audit_event_count": audit_count,
         "automatic_chat_routing": False,
