@@ -270,7 +270,7 @@ jobs:
   ollama-blind-model-comparison:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
@@ -347,4 +347,43 @@ jobs:
           path: versal-omega-blind-run.json
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Run 70-case deterministic objective comparison
+        run: |
+          python scripts/run_versal_omega_objective_70.py \
+            --ollama-url http://127.0.0.1:11434 \
+            --baseline-model qwen2.5:0.5b \
+            --candidate-model smollm2:360m-instruct-q4_0 \
+            --timeout 120 \
+            --output versal-omega-objective-70.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("versal-omega-objective-70.json").read_text(encoding="utf-8"))
+          meta = report["run_metadata"]
+          assert meta["prompt_count"] == 70
+          assert meta["model_calls"] == 140
+          assert meta["cloud_provider_calls"] == 0
+          assert meta["api_keys_required"] is False
+          assert report["evaluation"]["baseline"]["case_count"] == 70
+          assert report["evaluation"]["candidate"]["case_count"] == 70
+          print(json.dumps({
+              "status": "completed",
+              "suite_id": report["suite_id"],
+              "prompt_count": meta["prompt_count"],
+              "model_calls": meta["model_calls"],
+              "baseline": report["evaluation"]["baseline"],
+              "candidate": report["evaluation"]["candidate"],
+              "paired": report["evaluation"]["paired"],
+          }, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Upload objective 70-case results
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: versal-omega-objective-70-results
+          path: versal-omega-objective-70.json
+          if-no-files-found: ignore
+          retention-days: 30
 
