@@ -154,8 +154,10 @@ def _faculty_status(faculty: dict) -> dict:
     else:
         maturity = "planned"
     adapter_ids = list(_FACULTY_ADAPTERS.get(faculty["id"], []))
-    adapter_available = bool(adapter_ids)
-    integration_stage = "typed_adapter_implemented" if adapter_available else "inventory_only"
+    adapter_registered = bool(adapter_ids)
+    implementation_available = bool(adapter_ids) and set(adapter_ids).issubset(_VALIDATED_ADAPTER_IDS)
+    contract_tests_declared = bool(adapter_ids) and set(adapter_ids).issubset(_VALIDATED_ADAPTER_IDS)
+    integration_stage = "typed_adapter_implemented" if implementation_available else "inventory_only"
     return {
         "id": faculty["id"],
         "name": faculty["name"],
@@ -174,8 +176,13 @@ def _faculty_status(faculty: dict) -> dict:
             "stage_current": integration_stage,
             "module_files_found": bool(available_modules),
             "all_referenced_modules_found": len(available_modules) == len(faculty["modules"]),
-            "runtime_invocation_verified": adapter_available,
-            "runtime_invocation_verified_current": adapter_available,
+            "adapter_registered": adapter_registered,
+            "implementation_available": implementation_available,
+            "contract_tests_declared": contract_tests_declared,
+            "contract_test_status": "declared_not_ci_verified" if contract_tests_declared else "not_declared",
+            "runtime_invocation_verified": False,
+            "runtime_invocation_status": "not_observed",
+            "runtime_invocation_verified_current": False,
             "adapter_ids": adapter_ids,
             "adapter_ids_current": adapter_ids,
             "invocation_scope": "explicit_ai6_assess_or_coordinate_payload",
@@ -212,12 +219,12 @@ def ai6_status() -> dict:
     all_faculties_covered = len(covered_faculties) == len(faculties)
     typed_adapters_complete = all_faculties_covered
     coverage = {
-        "faculties_with_runtime_adapters": len(covered_faculties),
+        "faculties_with_registered_adapters": len(covered_faculties),
         "faculties_total": len(faculties),
         "adapter_count": len(adapter_ids),
         "adapter_ids": adapter_ids,
         "all_faculties_covered": all_faculties_covered,
-        "basis": "single_faculty_adapter_registry; invocation requires explicit typed AI6 assessment payload",
+        "basis": "single_faculty_adapter_registry; registration does not prove runtime invocation or CI success",
     }
     canonical_rollout = {
         "mode": "staged",
@@ -232,10 +239,12 @@ def ai6_status() -> dict:
             {
                 "stage": 2,
                 "name": "isolated_validation",
-                "status": "completed" if adapters_match_validation else "in_progress",
-                "validated_adapter_ids": validated_ids,
-                "all_implemented_adapters_validated": adapters_match_validation,
-                "validation_scope": "all_implemented_adapters",
+                "status": "pending_runtime_evidence",
+                "validated_adapter_ids": [],
+                "declared_contract_test_ids": validated_ids,
+                "all_implemented_adapters_validated": False,
+                "validation_scope": "declared_contract_tests_only",
+                "runtime_validation_evidence": "not_available_at_runtime",
             },
             {
                 "stage": 3,
@@ -244,7 +253,7 @@ def ai6_status() -> dict:
                 "requires_explicit_approval": True,
             },
         ],
-        "source": "single_faculty_adapter_registry_and_validation_registry",
+        "source": "faculty_adapter_registry; validation_registry_is_declaration_only",
     }
     # Keep the legacy response shape, but derive every counter/status from the
     # canonical records so clients cannot receive contradictory rollout states.
@@ -259,21 +268,19 @@ def ai6_status() -> dict:
             "implementation_status": canonical_rollout["stages"][1]["status"],
             "completion_status": canonical_rollout["stages"][1]["status"],
             "implemented": adapter_ids,
-            "faculties_with_runtime_adapters": len(covered_faculties),
-            "faculties_with_runtime_adapters_current": len(covered_faculties),
-            "faculties_with_runtime_adapters_latest": len(covered_faculties),
+            "faculties_with_registered_adapters": len(covered_faculties),
             "adapter_count_current": len(adapter_ids),
             "current_adapter_coverage": coverage,
             "latest_adapter_coverage": coverage,
             "faculties_total": len(faculties),
-            "exit_criteria": "Every faculty has a typed adapter and all adapters match the validation registry.",
+            "exit_criteria": "Every faculty has a declared typed adapter implementation; CI evidence is reported separately.",
         },
         {
             **canonical_rollout["stages"][2],
             "progress_status": canonical_rollout["stages"][2]["status"],
             "completion_status": canonical_rollout["stages"][2]["status"],
             "validation_scope_current": "all_implemented_adapters",
-            "exit_criteria": "Every declared adapter is represented in the isolated validation registry.",
+            "exit_criteria": "A successful isolated CI run must publish evidence for every declared adapter; runtime status alone cannot certify this gate.",
         },
         {
             **canonical_rollout["stages"][3],
