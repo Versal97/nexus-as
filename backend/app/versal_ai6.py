@@ -224,7 +224,7 @@ def ai6_status() -> dict:
         "adapter_count": len(adapter_ids),
         "adapter_ids": adapter_ids,
         "all_faculties_covered": all_faculties_covered,
-        "basis": "single_faculty_adapter_registry; registration does not prove runtime invocation or CI success",
+        "basis": "single_faculty_adapter_registry; invocation requires explicit typed AI6 assessment payload; registration does not prove runtime invocation or CI success",
     }
     canonical_rollout = {
         "mode": "staged",
@@ -279,7 +279,7 @@ def ai6_status() -> dict:
             **canonical_rollout["stages"][2],
             "progress_status": canonical_rollout["stages"][2]["status"],
             "completion_status": canonical_rollout["stages"][2]["status"],
-            "validation_scope_current": "all_implemented_adapters",
+            "validation_scope_current": "declared_contract_tests_only",
             "exit_criteria": "A successful isolated CI run must publish evidence for every declared adapter; runtime status alone cannot certify this gate.",
         },
         {
