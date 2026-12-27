@@ -138,7 +138,7 @@ def _score_answer(case_id: str, answer: str) -> dict:
         # incidental strings such as "h", "10", or "98.6" must not pass.
         reported_percentages = [
             float(match.group(1).replace(",", "."))
-            for match in re.finditer(r"(?<![\\d.,])(\\d{1,3}(?:[.,]\\d{1,4})?)\\s*%", folded)
+            for match in re.finditer(r"(?<![\d.,])(\d{1,3}(?:[.,]\d{1,4})?)\s*%", folded)
         ]
         checks["calculates_availability"] = any(
             abs(value - (710 / 720 * 100)) <= 0.03
@@ -518,15 +518,3 @@ def _adaptive_evolution_ideas(session_id: str) -> list[dict]:
                     model_name = str(model_result.get("model") or model_key)[:100]
                     for item in model_result.get("results") or []:
                         if not isinstance(item, dict):
-                            continue
-                        try:
-                            score = float(item.get("score"))
-                        except (TypeError, ValueError):
-                            continue
-                        if not 0 <= score < 0.8:
-                            continue
-                        case_id = str(item.get("case") or "unknown")[:80]
-                        checks = item.get("checks")
-                        if not isinstance(checks, dict):
-                            checks = {}
-                        failed = sorted(
