@@ -173,7 +173,6 @@ def build_cognitive_architecture_status(routes) -> dict:
 def build_cognitive_architecture_plan(body: CognitiveArchitecturePlanIn, routes) -> dict:
     route_set = set(routes)
     high_stakes = body.risk_level in {"high", "critical"}
-    input_set = set(body.available_inputs)
     # Preserve the complete ten-layer architecture for every domain.
     # Inputs and domain shape the request context, not the existence of layers.
     relevant = list(LAYERS)
@@ -206,8 +205,15 @@ def build_cognitive_architecture_plan(body: CognitiveArchitecturePlanIn, routes)
         "hypothesis_budget": body.max_hypotheses,
         "parallel_workstreams": [
             {"id": "A", "focus": "Primary solution and evidence gathering"},
-            {"id": "B", "focus": "Independent alternative and counterexample search"},
-            {"id": "C", "focus": "Risk, uncertainty, and failure-mode analysis"},
+            {"id": "B", "focus": "Independent alternative architecture"},
+            {"id": "C", "focus": "Counterexamples and adversarial review"},
+            {"id": "D", "focus": "Causal model and dependency analysis"},
+            {"id": "E", "focus": "Quantitative and formal reasoning"},
+            {"id": "F", "focus": "Source provenance and factual verification"},
+            {"id": "G", "focus": "Risk, uncertainty, and failure modes"},
+            {"id": "H", "focus": "Cross-domain transfer and analogies"},
+            {"id": "I", "focus": "Implementation feasibility and constraints"},
+            {"id": "J", "focus": "Independent synthesis and regression criteria"},
         ][:body.max_hypotheses],
         "stages": stages,
         "verification_gates": [
