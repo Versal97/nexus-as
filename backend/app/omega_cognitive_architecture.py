@@ -1,0 +1,249 @@
+"""VERSAL OMEGA ∞: evidence-aware unified cognitive architecture.
+
+This module composes existing registered capabilities into a transparent,
+route-aware plan. It does not call models, execute tools, train weights, or
+claim that research-stage capabilities are fully operational.
+"""
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+ARCHITECTURE_VERSION = "1.0.0"
+
+# The ten research directions are mapped to concrete repository capabilities.
+# Route presence means registration only; it is not an end-to-end availability claim.
+LAYERS = [
+    {
+        "id": "meta_intelligence",
+        "name": "Meta-Intelligence Core",
+        "purpose": "Select and critique reasoning strategies for the task.",
+        "routes": ["/v1/meta-intelligence/status", "/v1/unified-core/omega/deliberate"],
+        "evidence": ["meta_intelligence", "omega_deliberate"],
+        "limitations": ["Strategy selection is bounded by the implemented task taxonomy and available tools."],
+    },
+    {
+        "id": "world_model",
+        "name": "World Model Engine",
+        "purpose": "Use registered world-model observations and causal-design checks to reason about state and change.",
+        "routes": ["/v1/world-model/status", "/v1/unified-core/omega/causal-design/evaluate"],
+        "evidence": ["world_model", "omega_causal_design"],
+        "limitations": ["No general-purpose simulator or verified digital twin is implied by route registration."],
+    },
+    {
+        "id": "abstract_reasoning",
+        "name": "Abstract Reasoning Engine",
+        "purpose": "Route formal, mathematical, and cross-domain reasoning to their specialist capabilities.",
+        "routes": ["/v1/reasoning/status", "/v1/unified-core/omega/transfer/matrix/evaluate"],
+        "evidence": ["reasoning", "formal_logic", "omega_transfer_matrix"],
+        "limitations": ["Correctness remains domain-specific and requires independent tests."],
+    },
+    {
+        "id": "recursive_improvement",
+        "name": "Recursive Intelligence Engine",
+        "purpose": "Turn measured failures into isolated, testable improvement proposals.",
+        "routes": ["/v1/learning/reflect", "/v1/evolution/status", "/v1/unified-core/omega/experiment-gate"],
+        "evidence": ["self_learning", "evolution", "omega_experiment_gate"],
+        "limitations": ["No automatic source-code mutation, weight updates, or production promotion."],
+    },
+    {
+        "id": "knowledge_synthesis",
+        "name": "Universal Knowledge Synthesis",
+        "purpose": "Connect research, knowledge records, provenance, and conflicting evidence.",
+        "routes": ["/v1/knowledge/research", "/v1/unified-core/omega/evidence/evaluate"],
+        "evidence": ["knowledge_research", "knowledge_auditor", "omega_evidence"],
+        "limitations": ["Source truth and freshness must be checked; metadata alone does not verify a claim."],
+    },
+    {
+        "id": "discovery",
+        "name": "Discovery Intelligence",
+        "purpose": "Frame hypotheses and reproducible research cycles.",
+        "routes": ["/v1/scientific-lab/status", "/v1/unified-core/omega/research-cycle"],
+        "evidence": ["scientific_lab", "omega_research_cycle", "omega_algorithm_lab"],
+        "limitations": ["A research plan is not a scientific discovery until independently reproduced."],
+    },
+    {
+        "id": "parallel_reasoning",
+        "name": "Parallel Thought Universe",
+        "purpose": "Coordinate specialist perspectives and compare independent candidate approaches.",
+        "routes": ["/v1/cognitive-council/status", "/v1/agent/plan"],
+        "evidence": ["cognitive_council", "agent_orchestrator"],
+        "limitations": ["Parallel execution depends on configured capabilities and is not guaranteed by this planner."],
+    },
+    {
+        "id": "epistemic_intelligence",
+        "name": "Truth and Uncertainty Engine",
+        "purpose": "Track evidence quality, calibration, reproducibility, and unresolved uncertainty.",
+        "routes": ["/v1/unified-core/omega/evidence/evaluate", "/v1/unified-core/omega/calibration/evaluate", "/v1/unified-core/omega/reproducibility/evaluate"],
+        "evidence": ["omega_evidence", "omega_calibration", "omega_reproducibility"],
+        "limitations": ["Scores summarize supplied evidence and do not establish objective truth."],
+    },
+    {
+        "id": "architecture_evolution",
+        "name": "Cognitive Architecture Evolution",
+        "purpose": "Compare candidate strategies and architecture changes under regression and approval gates.",
+        "routes": ["/v1/evolution/candidates", "/v1/unified-core/omega/experiment-gate"],
+        "evidence": ["evolution_lab", "omega_experiment_gate", "candidate_lab"],
+        "limitations": ["Candidate results require independent review; deployment remains a separate human decision."],
+    },
+    {
+        "id": "multimodal_unification",
+        "name": "Unified Multimodal Mind",
+        "purpose": "Coordinate text, image, audio, and other modalities where routes and providers are available.",
+        "routes": ["/v1/chat", "/v1/audio/providers", "/v1/vision"],
+        "evidence": ["conversation", "speech", "vision", "multimodal_bridge"],
+        "limitations": ["Actual modality support depends on provider configuration, device permissions, and input availability."],
+    },
+]
+
+
+class CognitiveArchitecturePlanIn(BaseModel):
+    objective: str = Field(min_length=8, max_length=4000)
+    domain: Literal["general", "research", "engineering", "science", "planning", "decision"] = "general"
+    risk_level: Literal["low", "normal", "high", "critical"] = "normal"
+    constraints: list[str] = Field(default_factory=list, max_length=20)
+    available_inputs: list[Literal["text", "files", "image", "audio", "video", "web"]] = Field(
+        default_factory=lambda: ["text"], max_length=6
+    )
+    max_hypotheses: int = Field(default=3, ge=1, le=10)
+
+    @field_validator("objective")
+    @classmethod
+    def clean_objective(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Objective cannot be blank.")
+        return value
+
+    @field_validator("constraints")
+    @classmethod
+    def clean_constraints(cls, values: list[str]) -> list[str]:
+        cleaned = [item.strip()[:300] for item in values if item.strip()]
+        return cleaned
+
+
+def build_cognitive_architecture_status(routes) -> dict:
+    route_set = set(routes)
+    systems = []
+    for layer in LAYERS:
+        registered = [path for path in layer["routes"] if path in route_set]
+        missing = [path for path in layer["routes"] if path not in route_set]
+        if not missing:
+            status = "registered"
+        elif registered:
+            status = "partial"
+        else:
+            status = "not_registered"
+        systems.append({
+            **layer,
+            "status": status,
+            "registered_routes": registered,
+            "missing_routes": missing,
+        })
+    counts = {key: sum(item["status"] == key for item in systems)
+              for key in ("registered", "partial", "not_registered")}
+    return {
+        "engine": "VERSAL OMEGA UNIFIED COGNITIVE ARCHITECTURE",
+        "version": ARCHITECTURE_VERSION,
+        "status": "registered_with_gaps" if counts["partial"] or counts["not_registered"] else "all_routes_registered",
+        "layers": systems,
+        "counts": counts,
+        "execution": {
+            "provider_calls": 0,
+            "external_network_calls": 0,
+            "tasks_executed": False,
+            "model_weights_changed": False,
+            "persistent_data_written": False,
+            "production_changed": False,
+        },
+        "governance": {
+            "human_approval_required_for_code_or_model_changes": True,
+            "automatic_deployment": False,
+            "automatic_promotion": False,
+        },
+        "limitations": [
+            "Registered API routes do not prove that providers, credentials, quotas, or end-to-end workflows are operational.",
+            "Several layers are orchestration and evaluation interfaces, not autonomous general-purpose cognitive engines.",
+            "This architecture does not establish AGI, consciousness, or superhuman intelligence.",
+        ],
+    }
+
+
+def build_cognitive_architecture_plan(body: CognitiveArchitecturePlanIn, routes) -> dict:
+    route_set = set(routes)
+    high_stakes = body.risk_level in {"high", "critical"}
+    input_set = set(body.available_inputs)
+    relevant = []
+    for layer in LAYERS:
+        if layer["id"] == "multimodal_unification" and not (input_set - {"text"}):
+            continue
+        if body.domain == "engineering" and layer["id"] == "discovery":
+            continue
+        if body.domain == "science" and layer["id"] == "architecture_evolution":
+            continue
+        relevant.append(layer)
+
+    stages = []
+    for index, layer in enumerate(relevant, start=1):
+        registered = [path for path in layer["routes"] if path in route_set]
+        missing = [path for path in layer["routes"] if path not in route_set]
+        stages.append({
+            "order": index,
+            "layer_id": layer["id"],
+            "stage": layer["name"],
+            "objective": layer["purpose"],
+            "status": "route_registered" if registered else "capability_unavailable_or_unregistered",
+            "registered_routes": registered,
+            "missing_routes": missing,
+            "requires_external_execution": False,
+        })
+
+    return {
+        "engine": "VERSAL OMEGA UNIFIED COGNITIVE PLANNER",
+        "version": ARCHITECTURE_VERSION,
+        "plan_only": True,
+        "execution_started": False,
+        "objective": body.objective,
+        "domain": body.domain,
+        "risk_level": body.risk_level,
+        "constraints": body.constraints,
+        "available_inputs": body.available_inputs,
+        "hypothesis_budget": body.max_hypotheses,
+        "parallel_workstreams": [
+            {"id": "A", "focus": "Primary solution and evidence gathering"},
+            {"id": "B", "focus": "Independent alternative and counterexample search"},
+            {"id": "C", "focus": "Risk, uncertainty, and failure-mode analysis"},
+        ][:body.max_hypotheses],
+        "stages": stages,
+        "verification_gates": [
+            {"gate": "evidence_provenance", "required": True},
+            {"gate": "independent_countercheck", "required": True},
+            {"gate": "uncertainty_and_limitations", "required": True},
+            {"gate": "regression_and_safety_tests", "required": True},
+            {"gate": "human_approval_before_change", "required": True},
+        ],
+        "stop_conditions": [
+            "Required capability or evidence is unavailable.",
+            "Independent checks reveal an unresolved contradiction.",
+            "Safety, privacy, or regression checks fail.",
+            "The result does not improve the predefined baseline.",
+            "Human approval for a consequential change is absent.",
+        ],
+        "governance": {
+            "provider_calls": 0,
+            "external_network_calls": 0,
+            "tool_execution": False,
+            "code_execution": False,
+            "model_training": False,
+            "production_changes": False,
+            "deployment": False,
+            "human_review_required_before_changes": True,
+            "high_stakes_review_required": high_stakes,
+        },
+        "limitations": [
+            "This endpoint creates a route-aware plan; it does not execute the listed stages or call the underlying modules.",
+            "Parallel workstreams are a planning structure, not proof that three agents ran concurrently.",
+            "World simulation, novel discovery, and general intelligence require separate operational implementations and empirical validation.",
+        ],
+    }
