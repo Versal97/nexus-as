@@ -145,7 +145,7 @@ def _score_answer(case_id: str, answer: str) -> dict:
             for value in reported_percentages
         )
         checks["uses_ten_hours_downtime"] = bool(re.search(
-            r"(?<!\\d)10\\s*(?:час(?:а|ов)?|hours?|h)(?![a-zа-я])", folded
+            r"(?<!\d)10\s*(?:час(?:а|ов)?|hours?|h)(?![a-zа-я])", folded
         ))
     elif case_id == "counterexample":
         checks["names_penguin_or_ostrich"] = any(term in folded for term in ("пингвин", "страус"))
