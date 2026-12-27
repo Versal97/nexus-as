@@ -90,7 +90,12 @@ class AI6ActivationTests(unittest.TestCase):
         owner_b = {"type": "user", "user_id": "owner-b"}
         set_adapter_activation(owner_a, adapter_id, True, "ENABLE " + adapter_id)
 
-        self.assertTrue(activation_status(owner_a)["adapters"][0]["validated"])
+        self.assertFalse(activation_status(owner_a)["adapters"][0]["validated"])
+        self.assertTrue(activation_status(owner_a)["adapters"][0]["activation_eligible"])
+        self.assertEqual(
+            activation_status(owner_a)["validation_basis"],
+            "declared_contract_test_allowlist; CI success is tracked separately and is not inferred by this runtime endpoint",
+        )
         enabled_a = set(activation_status(owner_a)["enabled_adapter_ids"])
         enabled_b = set(activation_status(owner_b)["enabled_adapter_ids"])
         self.assertIn(adapter_id, enabled_a)
