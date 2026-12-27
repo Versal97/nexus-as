@@ -13,6 +13,9 @@ from typing import Any
 
 _CAUSAL_TYPES = {"causes", "caused_by", "triggers", "triggered_by", "precedes"}
 _EVIDENCE_LABELS = {"observed", "source_supported", "hypothesis", "assumption"}
+MAX_OBSERVATIONS = 500
+MAX_RELATIONS = 1000
+MAX_TEMPORAL_FACTS = 500
 
 
 def _parse_time(value: Any):
@@ -42,7 +45,8 @@ def _intervals_overlap(left: dict, right: dict) -> bool:
 def _causal_cycle_diagnostics(relations: list[dict], max_nodes: int = 500):
     graph = defaultdict(list)
     nodes = set()
-    for row in relations[:1000]:
+    scan_truncated = False
+    for row in relations[:MAX_RELATIONS]:
         relation_type = str(row.get("relation_type", "")).casefold()
         if relation_type not in _CAUSAL_TYPES:
             continue
@@ -50,11 +54,11 @@ def _causal_cycle_diagnostics(relations: list[dict], max_nodes: int = 500):
         target = str(row.get("target_id", ""))
         if not source or not target:
             continue
-        if source not in nodes and len(nodes) >= max_nodes:
+        new_nodes = {node for node in (source, target) if node not in nodes}
+        if len(nodes) + len(new_nodes) > max_nodes:
+            scan_truncated = True
             continue
-        if target not in nodes and len(nodes) >= max_nodes:
-            continue
-        nodes.update((source, target))
+        nodes.update(new_nodes)
         # Inverse relation labels describe the edge from the target back to
         # the source (for example, "B caused_by A" means A -> B).
         if relation_type in {"caused_by", "triggered_by"}:
@@ -89,7 +93,7 @@ def _causal_cycle_diagnostics(relations: list[dict], max_nodes: int = 500):
         "causal_nodes_examined": len(nodes),
         "declared_cycle_count": len(cycles),
         "declared_cycles": [list(item) for item in cycles],
-        "cycle_scan_truncated": len(nodes) >= max_nodes,
+        "cycle_scan_truncated": scan_truncated,
     }
 
 
@@ -99,9 +103,12 @@ def build_epistemic_summary(
     facts: list[dict] | None = None,
     entity_ids: set[str] | None = None,
 ) -> dict:
-    observations = list(observations or [])[:500]
-    relations = list(relations or [])[:1000]
-    facts = list(facts or [])[:500]
+    raw_observations = list(observations or [])
+    raw_relations = list(relations or [])
+    raw_facts = list(facts or [])
+    observations = raw_observations[:MAX_OBSERVATIONS]
+    relations = raw_relations[:MAX_RELATIONS]
+    facts = raw_facts[:MAX_TEMPORAL_FACTS]
     entity_ids = set(entity_ids or ())
 
     def evidence_counts(rows):
@@ -166,14 +173,24 @@ def build_epistemic_summary(
         if source and source == target:
             self_relations += 1
 
-    cycles = _causal_cycle_diagnostics(relations)
+    cycles = _causal_cycle_diagnostics(raw_relations)
     return {
-        "version": "1.0",
+        "version": "1.1",
         "scope": "current_session_only",
         "record_counts": {
             "observations": len(observations),
             "relations": len(relations),
             "temporal_facts": len(facts),
+        },
+        "input_truncation": {
+            "observations": len(raw_observations) > MAX_OBSERVATIONS,
+            "relations": len(raw_relations) > MAX_RELATIONS,
+            "temporal_facts": len(raw_facts) > MAX_TEMPORAL_FACTS,
+            "omitted_records": {
+                "observations": max(0, len(raw_observations) - MAX_OBSERVATIONS),
+                "relations": max(0, len(raw_relations) - MAX_RELATIONS),
+                "temporal_facts": max(0, len(raw_facts) - MAX_TEMPORAL_FACTS),
+            },
         },
         "evidence_distribution": {
             "observations": evidence_counts(observations),

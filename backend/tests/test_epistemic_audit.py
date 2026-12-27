@@ -75,6 +75,42 @@ class EpistemicAuditTests(unittest.TestCase):
         ])
         self.assertEqual(result["temporal_conflicts"], [])
 
+    def test_exact_node_limit_is_not_reported_as_truncated(self):
+        relations = [
+            {"source_id": f"node-{index}", "target_id": f"node-{index + 1}", "relation_type": "causes"}
+            for index in range(499)
+        ]
+        structural = build_epistemic_summary(relations=relations)["structural_diagnostics"]
+        self.assertEqual(structural["causal_nodes_examined"], 500)
+        self.assertFalse(structural["cycle_scan_truncated"])
+
+    def test_node_limit_reports_only_actual_omissions(self):
+        relations = [
+            {"source_id": f"node-{index}", "target_id": f"node-{index + 1}", "relation_type": "causes"}
+            for index in range(500)
+        ]
+        structural = build_epistemic_summary(relations=relations)["structural_diagnostics"]
+        self.assertEqual(structural["causal_nodes_examined"], 500)
+        self.assertTrue(structural["cycle_scan_truncated"])
+
+    def test_all_record_caps_report_omitted_input(self):
+        result = build_epistemic_summary(
+            observations=[{}] * 501,
+            relations=[{"relation_type": "supports"}] * 1001,
+            facts=[{}] * 501,
+        )
+        self.assertEqual(result["record_counts"], {
+            "observations": 500, "relations": 1000, "temporal_facts": 500
+        })
+        self.assertEqual(result["input_truncation"], {
+            "observations": True,
+            "relations": True,
+            "temporal_facts": True,
+            "omitted_records": {
+                "observations": 1, "relations": 1, "temporal_facts": 1
+            },
+        })
+
 
 if __name__ == "__main__":
     unittest.main()
