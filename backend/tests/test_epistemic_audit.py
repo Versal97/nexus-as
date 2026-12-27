@@ -36,6 +36,22 @@ class EpistemicAuditTests(unittest.TestCase):
         self.assertEqual(structural["self_relations"], 1)
         self.assertTrue(result["epistemic_policy"]["cycles_are_structural_warnings_not_proof_of_falsehood"])
 
+    def test_inverse_causal_labels_do_not_create_false_cycles(self):
+        result = build_epistemic_summary(relations=[
+            {"source_id": "effect", "target_id": "cause", "relation_type": "caused_by"},
+            {"source_id": "effect", "target_id": "cause", "relation_type": "triggered_by"},
+        ])
+        structural = result["structural_diagnostics"]
+        self.assertEqual(structural["declared_cycle_count"], 0)
+        self.assertEqual(structural["causal_nodes_examined"], 2)
+
+    def test_inverse_and_forward_labels_for_same_edge_are_not_a_cycle(self):
+        result = build_epistemic_summary(relations=[
+            {"source_id": "cause", "target_id": "effect", "relation_type": "causes"},
+            {"source_id": "effect", "target_id": "cause", "relation_type": "caused_by"},
+        ])
+        self.assertEqual(result["structural_diagnostics"]["declared_cycle_count"], 0)
+
     def test_invalid_confidence_is_reported_without_becoming_high_confidence(self):
         result = build_epistemic_summary(relations=[
             {"source_id": "a", "target_id": "b", "relation_type": "supports", "evidence": "hypothesis", "confidence": float("nan")},

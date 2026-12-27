@@ -55,7 +55,12 @@ def _causal_cycle_diagnostics(relations: list[dict], max_nodes: int = 500):
         if target not in nodes and len(nodes) >= max_nodes:
             continue
         nodes.update((source, target))
-        graph[source].append(target)
+        # Inverse relation labels describe the edge from the target back to
+        # the source (for example, "B caused_by A" means A -> B).
+        if relation_type in {"caused_by", "triggered_by"}:
+            graph[target].append(source)
+        else:
+            graph[source].append(target)
 
     visiting = set()
     visited = set()
