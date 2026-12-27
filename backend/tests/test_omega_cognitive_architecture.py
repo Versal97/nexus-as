@@ -51,14 +51,18 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
         self.assertFalse(result["governance"]["deployment"])
         self.assertEqual(len(result["verification_gates"]), 5)
 
-    def test_text_only_plan_does_not_claim_multimodal_execution(self):
+    def test_all_ten_layers_remain_in_text_only_plan_without_claiming_availability(self):
         body = CognitiveArchitecturePlanIn(
             objective="Составить план решения исследовательской задачи",
             available_inputs=["text"],
+            max_hypotheses=10,
         )
         result = build_cognitive_architecture_plan(body, [])
-        self.assertNotIn("multimodal_unification", [item["layer_id"] for item in result["stages"]])
+        self.assertEqual(len(result["stages"]), 10)
+        self.assertIn("multimodal_unification", [item["layer_id"] for item in result["stages"]])
+        self.assertEqual(len(result["parallel_workstreams"]), 10)
         self.assertTrue(all(not item["registered_routes"] for item in result["stages"]))
+        self.assertTrue(all(item["status"] == "capability_unavailable_or_unregistered" for item in result["stages"]))
 
     def test_authenticated_routes_are_registered(self):
         routes = {route.path: route for route in unified_core_router.routes}
