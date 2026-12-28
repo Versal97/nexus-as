@@ -288,6 +288,69 @@ class IdentitySecurityTests(unittest.TestCase):
         self.assertEqual(getattr(raised.exception, "status_code", None), 403)
 
 
+    def test_http_route_rejects_cross_account_body_and_query_session_mismatch(self):
+        from fastapi import Body, Depends, FastAPI, Query
+        from fastapi.testclient import TestClient
+        from pydantic import BaseModel
+
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO versal_users(id, email, password_hash) VALUES (?, ?, ?)",
+                ("user-a", "a@example.com", security._hash_password("password-a-long-enough")),
+            )
+            db.execute(
+                "INSERT INTO versal_users(id, email, password_hash) VALUES (?, ?, ?)",
+                ("user-b", "b@example.com", security._hash_password("password-b-long-enough")),
+            )
+
+        class SessionBody(BaseModel):
+            session_id: str
+
+        app = FastAPI()
+
+        @app.post("/v1/private")
+        def private_route(
+            body: SessionBody = Body(...),
+            session_id: str = Query(...),
+            principal: dict = Depends(security.auth),
+        ):
+            return {"user_id": principal["user_id"], "body_session": body.session_id}
+
+        client = TestClient(app)
+        token_a = security._issue_access_token("user-a")
+        session_a = security.create_signed_session_id("user-a")
+        session_b = security.create_signed_session_id("user-b")
+        headers = {"Authorization": f"Bearer {token_a}"}
+
+        accepted = client.post(
+            "/v1/private",
+            params={"session_id": session_a},
+            json={"session_id": session_a},
+            headers=headers,
+        )
+        self.assertEqual(accepted.status_code, 200, accepted.text)
+        self.assertEqual(accepted.json()["user_id"], "user-a")
+
+        for body_session, query_session in (
+            (session_b, session_a),
+            (session_a, session_b),
+        ):
+            response = client.post(
+                "/v1/private",
+                params={"session_id": query_session},
+                json={"session_id": body_session},
+                headers=headers,
+            )
+            self.assertEqual(response.status_code, 403, response.text)
+
+        duplicate_query = client.post(
+            "/v1/private",
+            params=[("session_id", session_a), ("session_id", session_b)],
+            json={"session_id": session_a},
+            headers=headers,
+        )
+        self.assertEqual(duplicate_query.status_code, 403, duplicate_query.text)
+
     def test_ip_limit_applies_across_distinct_account_names(self):
         request = self.request_from("192.0.2.240")
         for index in range(security.LOGIN_IP_FAILURE_LIMIT):
