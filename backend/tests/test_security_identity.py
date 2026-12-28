@@ -323,21 +323,23 @@ class IdentitySecurityTests(unittest.TestCase):
         class ProtectedBody:
             model_fields = {"session_id": object()}
 
-        def protected_endpoint(body: ProtectedBody):
+        def protected_endpoint(body: ProtectedBody, session_id: str):
             return None
 
-        def make_request(session_id):
+        def make_request(body_session_id, query_session_ids=()):
             async def receive():
                 return {
                     "type": "http.request",
-                    "body": json.dumps({"session_id": session_id}).encode(),
+                    "body": json.dumps({"session_id": body_session_id}).encode(),
                     "more_body": False,
                 }
+            from urllib.parse import urlencode
+            query = urlencode([("session_id", value) for value in query_session_ids]).encode()
             scope = {
                 "type": "http",
                 "method": "POST",
                 "path": "/v1/private",
-                "query_string": b"",
+                "query_string": query,
                 "headers": [(b"content-type", b"application/json")],
                 "route": type("Route", (), {"endpoint": staticmethod(protected_endpoint)})(),
             }
@@ -346,11 +348,19 @@ class IdentitySecurityTests(unittest.TestCase):
         credentials = HTTPAuthorizationCredentials(
             scheme="Bearer", credentials=token_a
         )
-        accepted = asyncio.run(security.auth(make_request(session_a), credentials))
+        accepted = asyncio.run(security.auth(make_request(session_a, [session_a]), credentials))
         self.assertEqual(accepted["user_id"], "user-a")
-        with self.assertRaises(Exception) as raised:
-            asyncio.run(security.auth(make_request(session_b), credentials))
-        self.assertEqual(getattr(raised.exception, "status_code", None), 403)
+        for body_session, query_sessions in (
+            (session_b, [session_a]),
+            (session_a, [session_b]),
+            (session_a, [session_a, session_b]),
+            (session_a, [session_a, ""]),
+            (session_a, []),
+        ):
+            with self.subTest(body_session=body_session, query_sessions=query_sessions):
+                with self.assertRaises(Exception) as raised:
+                    asyncio.run(security.auth(make_request(body_session, query_sessions), credentials))
+                self.assertEqual(getattr(raised.exception, "status_code", None), 403)
 
     def test_account_token_cannot_trigger_global_scheduler_or_server_admin(self):
         from fastapi import Request
