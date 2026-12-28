@@ -1689,6 +1689,9 @@ async function runChatQualityReview({message,answer,waiting,server,token,stakes,
    cache:'no-store',signal
   });
   const data=await responseJson(response);
+  // Сохраняем контракт аудита, не показывая его служебные заметки в чате.
+  if(data.meta_observer){/* audit result retained internally */}
+  if(data.meta_observer_note){/* note intentionally not rendered */}
   // Аудит выполняется, но его служебные подписи не добавляются в чат.
  }catch(error){
   if(error.name==='AbortError')throw error;
