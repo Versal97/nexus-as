@@ -32,6 +32,7 @@ from .omega_cognitive_architecture import (
     CognitiveArchitecturePlanIn, build_cognitive_architecture_status,
     build_cognitive_architecture_plan,
 )
+from .world_model import ScenarioProjectionIn, world_model_scenario_projection
 from .omega_response_benchmark import (
     PairedResponseBenchmarkIn, get_response_benchmark, evaluate_paired_responses,
     evaluate_single_response, BlindComparisonIn, BlindReviewEvaluationIn,
@@ -248,6 +249,15 @@ def omega_cognitive_architecture_session_assess_endpoint(
         return build_ai6_session_coordinated_assessment(body)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/omega/cognitive-architecture/session-simulate")
+def omega_cognitive_architecture_session_simulate_endpoint(
+    body: ScenarioProjectionIn,
+    principal: dict = Depends(account_session_auth),
+):
+    """Run a bounded deterministic projection using only caller-supplied state rules."""
+    return world_model_scenario_projection(body)
 
 
 @router.get("/omega/genome/status", dependencies=[Depends(auth)])
