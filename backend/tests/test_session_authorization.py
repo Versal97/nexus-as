@@ -1,6 +1,4 @@
 """HTTP regression tests for account-scoped session ownership checks."""
-from unittest.mock import AsyncMock
-
 from fastapi import Body, Depends, FastAPI, Query
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
