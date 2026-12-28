@@ -828,7 +828,7 @@ class ScenarioTransitionIn(BaseModel):
     transition_id: str = Field(min_length=1, max_length=64)
     conditions: dict[str, Any] = Field(default_factory=dict)
     set_values: dict[str, Any] = Field(default_factory=dict)
-    add_values: dict[str, float] = Field(default_factory=dict)
+    add_values: dict[str, Any] = Field(default_factory=dict)
     note: str = Field(default="", max_length=400)
 
 
