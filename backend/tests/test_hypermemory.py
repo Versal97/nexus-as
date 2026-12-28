@@ -16,6 +16,30 @@ class HyperMemoryTests(unittest.TestCase):
         saved=hypermemory.store_memory(hypermemory.HyperMemoryIn(session_id="s1",content="Проект VERSAL AI предназначен для iPhone",memory_type="project",tags=["VERSAL","iPhone"],importance=5))
         result=hypermemory.retrieve_memories(hypermemory.HyperMemorySearchIn(session_id="s1",query="Как улучшить VERSAL на iPhone?"))
         self.assertEqual(result["count"],1); self.assertEqual(result["items"][0]["id"],saved["id"])
+    def test_memory_survives_database_reinitialization(self):
+        saved = hypermemory.store_memory(
+            hypermemory.HyperMemoryIn(
+                session_id="restart-check",
+                content="VERSAL durable memory survives application database initialization",
+                memory_type="project",
+                tags=["durability", "restart"],
+            )
+        )
+
+        # A new application process runs this initializer at startup. Re-running
+        # it against the same persistent database must preserve existing rows.
+        hypermemory.init_hypermemory_db()
+
+        result = hypermemory.retrieve_memories(
+            hypermemory.HyperMemorySearchIn(
+                session_id="restart-check",
+                query="VERSAL durable memory restart",
+            )
+        )
+        self.assertEqual(result["count"], 1)
+        self.assertEqual(result["items"][0]["id"], saved["id"])
+        self.assertIn("survives application database initialization", result["items"][0]["content"])
+
     def test_session_isolation(self):
         hypermemory.store_memory(hypermemory.HyperMemoryIn(session_id="private-a",content="Секретный проект VERSAL"))
         result=hypermemory.retrieve_memories(hypermemory.HyperMemorySearchIn(session_id="private-b",query="VERSAL"))
