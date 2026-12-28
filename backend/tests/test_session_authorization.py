@@ -74,6 +74,12 @@ class SessionAuthorizationHTTPTests(unittest.TestCase):
                 "session_id": session_id,
             }
 
+        @app.get("/v1/learning/run-due")
+        def service_only_route(
+            principal: dict = Depends(session_authorization.account_session_auth),
+        ):
+            return {"principal_type": principal["type"]}
+
         self.client = TestClient(app)
         self.headers = {"Authorization": "Bearer test-user-token"}
 
@@ -128,15 +134,26 @@ class SessionAuthorizationHTTPTests(unittest.TestCase):
         foreign_path = self.client.get("/path/session-b", headers=self.headers)
         self.assertEqual(foreign_path.status_code, 403)
 
-    def test_service_principal_keeps_explicit_session_independent_access(self):
+    def test_service_principal_keeps_explicit_access_and_users_cannot_call_service_routes(self):
+        user_response = self.client.get(
+            "/v1/learning/run-due", headers=self.headers
+        )
+        self.assertEqual(user_response.status_code, 403)
+
         with patch.object(session_authorization, "API_TOKEN", "service-token"):
             response = self.client.get(
                 "/path/any-session",
                 headers={"Authorization": "Bearer service-token"},
             )
+            service_only_response = self.client.get(
+                "/v1/learning/run-due",
+                headers={"Authorization": "Bearer service-token"},
+            )
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["principal_type"], "service")
         self.assertIsNone(response.json()["user_id"])
+        self.assertEqual(service_only_response.status_code, 200, service_only_response.text)
+        self.assertEqual(service_only_response.json()["principal_type"], "service")
 
 
 if __name__ == "__main__":
