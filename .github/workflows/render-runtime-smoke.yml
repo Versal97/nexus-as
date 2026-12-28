@@ -1365,7 +1365,7 @@ jobs:
               assert gate.get("contract_tests_declared") is True, (faculty, gate)
               assert adapter in gate.get("adapter_ids_current", gate.get("adapter_ids", [])), (faculty, gate)
           assert p.get("execution", {}).get("provider_calls") == 0, p
-          print("PASS: live AI6 status exposes the running Render revision's exact-commit isolated CI attestation for all 12 adapters; runtime invocation remains separately tested and activation remains approval-gated.")
+          print("PASS: live AI6 status exposes exact-commit isolated CI attestation for the running Render revision and all 12 adapters; runtime invocation remains separately tested and activation remains approval-gated.")
           '
           memory_unauth_code="$(curl --silent --show-error --connect-timeout 5 --max-time 15 -o /tmp/versal-ai6-memory-unauth.json -w "%{http_code}" -X POST -H "Content-Type: application/json" --data '{"session_id":"versal-ai6-live-smoke","query":"runtime smoke","limit":2}' "$base_url/v1/cognition/ai6/memory/retrieve" || true)"
           test "$memory_unauth_code" = "401" || { echo "Expected unauthenticated AI6 memory retrieval to return 401; got $memory_unauth_code"; cat /tmp/versal-ai6-memory-unauth.json; exit 1; }
