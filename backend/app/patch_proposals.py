@@ -18,7 +18,6 @@ from pydantic import BaseModel, Field
 from .db import connect
 from .config import VERSAL_GITHUB_TOKEN, VERSAL_GITHUB_REPOSITORY, VERSAL_GITHUB_BASE_BRANCH
 from .security import auth
-from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/skills", tags=["skills"])
 
@@ -113,7 +112,7 @@ def validate_proposed_source(language: str, source: str) -> dict:
         }
 
 
-@router.post("/patch-proposals/{proposal_id}/validate", dependencies=[Depends(account_session_auth)])
+@router.post("/patch-proposals/{proposal_id}/validate", dependencies=[Depends(auth)])
 def validate_patch_proposal(
     proposal_id: str,
     session_id: str = Query(default="default", min_length=1, max_length=128),
@@ -268,7 +267,7 @@ def assess_patch_candidate(language: str, original_source: str, proposed_source:
                             "Результат допускает только ручное рассмотрение."]}
 
 
-@router.post("/patch-proposals/{proposal_id}/experiment", dependencies=[Depends(account_session_auth)])
+@router.post("/patch-proposals/{proposal_id}/experiment", dependencies=[Depends(auth)])
 def run_patch_experiment(proposal_id: str, session_id: str = Query(default="default", min_length=1, max_length=128)):
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
@@ -294,7 +293,7 @@ def run_patch_experiment(proposal_id: str, session_id: str = Query(default="defa
             "approval_required": True, "code_executed": False, "files_modified": False}
 
 
-@router.get("/patch-proposals/{proposal_id}/experiments", dependencies=[Depends(account_session_auth)])
+@router.get("/patch-proposals/{proposal_id}/experiments", dependencies=[Depends(auth)])
 def list_patch_experiments(proposal_id: str, session_id: str = Query(default="default", min_length=1, max_length=128),
                            limit: int = Query(default=10, ge=1, le=50)):
     with connect() as db:
@@ -368,7 +367,7 @@ def init_patch_proposals_db():
             ON code_patch_proposals(session_id, status, created_at)
         """)
 
-@router.post("/patch-proposals", dependencies=[Depends(account_session_auth)])
+@router.post("/patch-proposals", dependencies=[Depends(auth)])
 def create_patch_proposal(body: PatchProposalIn):
     try:
         diff = validate_patch_input(body)
@@ -398,7 +397,7 @@ def create_patch_proposal(body: PatchProposalIn):
         "validation_status": "unvalidated",
     }
 
-@router.get("/patch-proposals", dependencies=[Depends(account_session_auth)])
+@router.get("/patch-proposals", dependencies=[Depends(auth)])
 def list_patch_proposals(
     session_id: str = Query(default="default", min_length=1, max_length=128),
     status: Optional[Literal["pending", "approved", "rejected"]] = None,
@@ -420,7 +419,7 @@ def list_patch_proposals(
             ).fetchall()
     return {"items": [dict(row) for row in rows]}
 
-@router.get("/patch-proposals/{proposal_id}", dependencies=[Depends(account_session_auth)])
+@router.get("/patch-proposals/{proposal_id}", dependencies=[Depends(auth)])
 def get_patch_proposal(
     proposal_id: str,
     session_id: str = Query(default="default", min_length=1, max_length=128),
@@ -438,7 +437,7 @@ def get_patch_proposal(
     result["diff"] = result.pop("diff_text")
     return result
 
-@router.post("/patch-proposals/{proposal_id}/decision", dependencies=[Depends(account_session_auth)])
+@router.post("/patch-proposals/{proposal_id}/decision", dependencies=[Depends(auth)])
 def decide_patch_proposal(proposal_id: str, body: PatchDecisionIn):
     status = "approved" if body.decision == "approve" else "rejected"
     note = (body.note or "").strip()
