@@ -30,18 +30,18 @@ async def account_session_auth(request: Request, principal: dict = Depends(auth)
     body_required = False
 
     if dependant is not None:
-        query_required = any(
+        query_required = any([
             getattr(parameter, "name", None) == "session_id"
-            for parameter in getattr(dependant, "query_params", []),
-        )
-        path_required = any(
+            for parameter in getattr(dependant, "query_params", [])
+        ])
+        path_required = any([
             getattr(parameter, "name", None) == "session_id"
-            for parameter in getattr(dependant, "path_params", []),
-        )
-        body_required = any(
+            for parameter in getattr(dependant, "path_params", [])
+        ])
+        body_required = any([
             _model_has_session_field(getattr(parameter, "type_", None))
-            for parameter in getattr(dependant, "body_params", []),
-        )
+            for parameter in getattr(dependant, "body_params", [])
+        ])
     else:
         endpoint = getattr(route, "endpoint", None)
         try:
