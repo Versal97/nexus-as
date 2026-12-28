@@ -143,12 +143,16 @@ def set_adapter_activation(principal: dict, adapter_id: str, enabled: bool,
                            confirmation: str, reason: str = "") -> dict:
     init_ai6_activation_db()
     owner_id = _owner_id(principal)
-    allowed = set(validated_adapter_ids())
+    registered = set(ai6_status()["canonical_adapter_coverage"]["adapter_ids"])
+    allowed = set(validated_adapter_ids()) if enabled else registered
     if adapter_id not in allowed:
         raise HTTPException(409, {
             "error": "ai6_validation_gate_closed",
             "adapter_id": adapter_id,
-            "message": "Активация запрещена: для адаптера нет успешного commit-bound CI attestation.",
+            "message": (
+                "Активация запрещена: для адаптера нет успешного commit-bound CI attestation."
+                if enabled else "Адаптер отсутствует в реестре AI6; отключение не выполнено."
+            ),
         })
     expected = ("ENABLE " if enabled else "DISABLE ") + adapter_id
     if confirmation != expected:
