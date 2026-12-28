@@ -165,6 +165,40 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertNotIn("Other", str(result))
 
 
+    def test_integrity_audit_marks_source_tables_over_limit_as_incomplete(self):
+        world_model.create_entity(world_model.EntityIn(
+            session_id="session-a", name="First", entity_type="system",
+        ))
+        world_model.create_entity(world_model.EntityIn(
+            session_id="session-a", name="Second", entity_type="system",
+        ))
+
+        result = world_model.world_model_integrity_audit(session_id="session-a", limit=1)
+
+        self.assertEqual(result["status"], "incomplete_scan")
+        self.assertFalse(result["complete_within_limit"])
+        self.assertEqual(result["record_counts"]["world_entities"], 2)
+        self.assertEqual(result["record_scan_limit"], 1)
+
+    def test_integrity_audit_keeps_findings_when_source_scan_is_incomplete(self):
+        world_model.create_entity(world_model.EntityIn(
+            session_id="session-a", name="First", entity_type="system",
+        ))
+        world_model.create_entity(world_model.EntityIn(
+            session_id="session-a", name="Second", entity_type="system",
+        ))
+        with world_model.connect() as db:
+            db.execute(
+                "INSERT INTO world_observations(session_id, entity_id, content, source, evidence) VALUES (?, ?, ?, ?, ?)",
+                ("session-a", "missing-entity", "Dangling", "test", "observed"),
+            )
+
+        result = world_model.world_model_integrity_audit(session_id="session-a", limit=1)
+
+        self.assertEqual(result["status"], "issues_found")
+        self.assertFalse(result["complete_within_limit"])
+        self.assertEqual(result["issue_count"], 1)
+
     def test_integrity_audit_marks_fact_scan_at_limit_as_incomplete(self):
         world_model.add_temporal_fact(world_model.TemporalFactIn(
             session_id="session-a", fact_key="bounded.fact", fact_value="one",
