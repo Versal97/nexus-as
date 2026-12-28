@@ -14,6 +14,7 @@ from .config import OPENAI_API_KEY, MODEL
 from .db import connect
 from .profile_intelligence import get_profile_feedback_preferences
 from .security import auth
+from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/cognitive", tags=["proactive-dialogue"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
@@ -94,7 +95,7 @@ def _owner_signals(principal):
 
 
 @router.post("/next-steps")
-def suggest_next_steps(body: SuggestionsIn, principal: dict = Depends(auth)):
+def suggest_next_steps(body: SuggestionsIn, principal: dict = Depends(account_session_auth)):
     """Reflect on the current dialogue using only the verified caller's context."""
     if not client:
         raise HTTPException(503, "На сервере не настроена облачная модель.")
