@@ -29,9 +29,16 @@ LAYERS = [
         "ai6_faculties": ["strategic"],
         "name": "World Model Engine",
         "purpose": "Use registered world-model observations and causal-design checks to reason about state and change.",
-        "routes": ["/v1/world-model/status", "/v1/world-model/causal-hypotheses/{relation_id}/evaluations"],
-        "evidence": ["world_model", "omega_causal_design"],
-        "limitations": ["No general-purpose simulator or verified digital twin is implied by route registration."],
+        "routes": [
+            "/v1/world-model/status",
+            "/v1/world-model/causal-hypotheses/{relation_id}/evaluations",
+            "/v1/world-model/scenarios/project",
+            "/v1/unified-core/omega/cognitive-architecture/session-simulate",
+        ],
+        "evidence": ["world_model", "omega_causal_design", "deterministic_scenario_projection"],
+        "limitations": [
+            "Scenario projection applies only caller-supplied deterministic rules; it does not infer causality or provide a verified digital twin."
+        ],
     },
     {
         "id": "abstract_reasoning",
