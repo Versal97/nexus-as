@@ -15,7 +15,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from .db import connect
-from .security import auth
 from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/world-model", tags=["world-model"])
@@ -141,7 +140,7 @@ def _entity_exists(db, session_id: str, entity_id: str) -> bool:
     ).fetchone() is not None
 
 
-@router.get("/status", dependencies=[Depends(auth)])
+@router.get("/status", dependencies=[Depends(account_session_auth)])
 def world_model_status(
     session_id: str = Query(min_length=1, max_length=128),
 ):
@@ -178,7 +177,7 @@ def world_model_status(
     }
 
 
-@router.post("/entities", dependencies=[Depends(auth)])
+@router.post("/entities", dependencies=[Depends(account_session_auth)])
 def create_entity(body: EntityIn):
     entity_id = body.entity_id or uuid.uuid4().hex
     properties = _json_properties(body.properties)
@@ -193,7 +192,7 @@ def create_entity(body: EntityIn):
     return {"created": True, "entity_id": entity_id, "session_id": body.session_id}
 
 
-@router.get("/entities", dependencies=[Depends(auth)])
+@router.get("/entities", dependencies=[Depends(account_session_auth)])
 def list_entities(session_id: str = Query(min_length=1, max_length=128), limit: int = Query(default=100, ge=1, le=500)):
     with connect() as db:
         rows = db.execute(
@@ -213,7 +212,7 @@ def list_entities(session_id: str = Query(min_length=1, max_length=128), limit: 
     return {"items": items, "count": len(items), "session_id": session_id}
 
 
-@router.post("/relations", dependencies=[Depends(auth)])
+@router.post("/relations", dependencies=[Depends(account_session_auth)])
 def create_relation(body: RelationIn):
     with connect() as db:
         if not _entity_exists(db, body.session_id, body.source_id) or not _entity_exists(db, body.session_id, body.target_id):
@@ -230,7 +229,7 @@ def create_relation(body: RelationIn):
     return {"created": True, "relation_id": relation_id}
 
 
-@router.get("/relations", dependencies=[Depends(auth)])
+@router.get("/relations", dependencies=[Depends(account_session_auth)])
 def list_relations(session_id: str = Query(min_length=1, max_length=128), limit: int = Query(default=200, ge=1, le=1000)):
     with connect() as db:
         rows = db.execute(
@@ -241,7 +240,7 @@ def list_relations(session_id: str = Query(min_length=1, max_length=128), limit:
     return {"items": [dict(row) for row in rows], "count": len(rows), "session_id": session_id}
 
 
-@router.post("/observations", dependencies=[Depends(auth)])
+@router.post("/observations", dependencies=[Depends(account_session_auth)])
 def add_observation(body: ObservationIn):
     with connect() as db:
         if body.entity_id and not _entity_exists(db, body.session_id, body.entity_id):
@@ -254,7 +253,7 @@ def add_observation(body: ObservationIn):
     return {"saved": True, "observation_id": observation_id}
 
 
-@router.get("/observations", dependencies=[Depends(auth)])
+@router.get("/observations", dependencies=[Depends(account_session_auth)])
 def list_observations(session_id: str = Query(min_length=1, max_length=128), limit: int = Query(default=100, ge=1, le=500)):
     with connect() as db:
         rows = db.execute(
@@ -271,7 +270,6 @@ _CAUSAL_RELATION_TYPES = {"causes", "caused_by", "triggers", "triggered_by", "pr
 _CONFLICT_RELATION_TYPES = {"contradicts", "conflicts_with", "supersedes"}
 
 
-@router.get("/timeline", dependencies=[Depends(auth)])
 def world_model_integrity_audit(
     session_id: str = Query(min_length=1, max_length=128),
     limit: int = Query(default=100, ge=1, le=500),
@@ -312,6 +310,23 @@ def world_model_integrity_audit(
             "FROM world_facts WHERE session_id = ? ORDER BY id DESC LIMIT ?",
             (session_id, limit),
         ).fetchall()
+        # Count every source table independently of the finding queries. Without
+        # these totals, a clean result could be reported even when the audit's
+        # bounded result sets did not cover all records in the session.
+        record_counts = {
+            table: int(db.execute(
+                f"SELECT COUNT(*) FROM {table} WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()[0])
+            for table in (
+                "world_entities",
+                "world_relations",
+                "world_observations",
+                "world_causal_evaluations",
+                "world_facts",
+                "world_fact_history",
+            )
+        }
 
     def parse_time(value):
         if not value:
@@ -335,11 +350,18 @@ def world_model_integrity_audit(
             invalid_intervals.append(int(fact["id"]))
 
     conflicting_pairs = []
-    eligible = [row for row in facts if row["status"] in {"active", "conflict", "confirmed"}]
+    eligible = []
+    for row in facts:
+        if row["status"] not in {"active", "conflict", "confirmed"}:
+            continue
+        start, end = parse_time(row["valid_from"]), parse_time(row["valid_to"])
+        if start is None or (row["valid_to"] is not None and end is None):
+            continue
+        if end is not None and end <= start:
+            continue
+        eligible.append(row)
     for index, left in enumerate(eligible):
         left_start, left_end = parse_time(left["valid_from"]), parse_time(left["valid_to"])
-        if left_start is None:
-            continue
         for right in eligible[index + 1:]:
             if str(left["fact_key"]).casefold() != str(right["fact_key"]).casefold():
                 continue
@@ -348,9 +370,7 @@ def world_model_integrity_audit(
             right_start, right_end = parse_time(right["valid_from"]), parse_time(right["valid_to"])
             if right_start is None:
                 continue
-            left_before_right_end = right_end is None or left_start < right_end
-            right_before_left_end = left_end is None or right_start < left_end
-            if left_before_right_end and right_before_left_end:
+            if (right_end is None or left_start < right_end) and (left_end is None or right_start < left_end):
                 conflicting_pairs.append({
                     "fact_ids": [int(left["id"]), int(right["id"])],
                     "fact_key": left["fact_key"],
@@ -384,14 +404,24 @@ def world_model_integrity_audit(
         "overlapping_conflicting_facts": conflicting_pairs,
     }
     issue_count = sum(len(items) for items in categories.values())
+    source_records_within_limit = all(count <= limit for count in record_counts.values())
+    conflict_results_within_limit = len(conflicting_pairs) < limit
+    complete_within_limit = source_records_within_limit and conflict_results_within_limit
+    status = "issues_found" if issue_count else (
+        "no_issues_detected" if complete_within_limit else "incomplete_scan"
+    )
     return {
         "engine": "VERSAL WORLD MODEL INTEGRITY AUDIT",
         "version": "1.0.0",
         "session_id": session_id,
         "read_only": True,
-        "complete_within_limit": all(len(items) < limit for items in categories.values()),
+        "complete_within_limit": complete_within_limit,
+        "fact_records_scanned": len(facts),
+        "fact_scan_limit": limit,
+        "record_counts": record_counts,
+        "record_scan_limit": limit,
         "issue_count": issue_count,
-        "status": "issues_found" if issue_count else "no_issues_detected",
+        "status": status,
         "issues": categories,
         "policy": {
             "automatic_repairs_performed": False,
@@ -408,7 +438,7 @@ def world_model_integrity_audit_endpoint(
 ):
     return world_model_integrity_audit(session_id=session_id, limit=limit)
 
-
+@router.get("/timeline", dependencies=[Depends(account_session_auth)])
 def world_model_timeline(
     session_id: str = Query(min_length=1, max_length=128),
     limit: int = Query(default=100, ge=1, le=500),
@@ -430,19 +460,6 @@ def world_model_timeline(
             "FROM world_relations WHERE session_id = ? "
             "ORDER BY created_at DESC, id DESC LIMIT ?",
             (session_id, limit),
-        ).fetchall()
-        temporal_facts = db.execute(
-            "SELECT id, fact_key, fact_value, valid_from, valid_to, source, evidence, "
-            "status, resolution_note, created_at, updated_at "
-            "FROM world_facts WHERE session_id = ? "
-            "ORDER BY valid_from DESC, id DESC LIMIT ?",
-            (session_id, limit),
-        ).fetchall()
-        fact_history = db.execute(
-            "SELECT id, fact_id, action, snapshot_json, created_at "
-            "FROM world_fact_history WHERE session_id = ? "
-            "ORDER BY id DESC LIMIT ?",
-            (session_id, min(limit * 3, 1000)),
         ).fetchall()
         referenced_ids = {
             row["entity_id"] for row in observations if row["entity_id"]
@@ -501,23 +518,16 @@ def world_model_timeline(
         "events": events[:limit],
         "causal_hypotheses": causal_links[:limit],
         "conflict_links": conflict_links[:limit],
-        "temporal_facts": [dict(row) for row in temporal_facts],
-        "fact_history": [dict(row) for row in fact_history],
         "counts": {
             "events": len(events),
             "causal_hypotheses": len(causal_links),
             "conflict_links": len(conflict_links),
-            "temporal_facts": len(temporal_facts),
-            "fact_history": len(fact_history),
-            "temporal_fact_conflicts": sum(row["status"] == "conflict" for row in temporal_facts),
         },
         "interpretation_policy": {
             "raw_observations_preserved": True,
             "causation_inferred_automatically": False,
             "conflicts_resolved_automatically": False,
             "links_are_verified_truth": False,
-            "temporal_facts_are_verified_truth": False,
-            "fact_history_is_append_only_audit_context": True,
         },
     }
 
@@ -531,7 +541,7 @@ class CausalEvaluationIn(BaseModel):
     confounders_considered: list[str] = Field(default_factory=list, max_length=20)
 
 
-@router.post("/causal-hypotheses/{relation_id}/evaluations", dependencies=[Depends(auth)])
+@router.post("/causal-hypotheses/{relation_id}/evaluations", dependencies=[Depends(account_session_auth)])
 def evaluate_causal_hypothesis(relation_id: int, body: CausalEvaluationIn):
     """Append a human/model-entered assessment; never convert it into verified causation."""
     evidence_summary = body.evidence_summary.strip()
@@ -567,7 +577,7 @@ def evaluate_causal_hypothesis(relation_id: int, body: CausalEvaluationIn):
     }
 
 
-@router.get("/causal-hypotheses/{relation_id}/evaluations", dependencies=[Depends(auth)])
+@router.get("/causal-hypotheses/{relation_id}/evaluations", dependencies=[Depends(account_session_auth)])
 def list_causal_hypothesis_evaluations(
     relation_id: int,
     session_id: str = Query(min_length=1, max_length=128),
@@ -642,7 +652,7 @@ def _fact_history(db, session_id: str, fact_id: int, action: str, row) -> None:
     )
 
 
-@router.post("/facts", dependencies=[Depends(auth)])
+@router.post("/facts", dependencies=[Depends(account_session_auth)])
 def add_temporal_fact(body: TemporalFactIn):
     fact_key, fact_value = body.fact_key.strip().casefold(), body.fact_value.strip()
     if not fact_key or not fact_value:
@@ -704,7 +714,7 @@ def add_temporal_fact(body: TemporalFactIn):
     }
 
 
-@router.get("/facts", dependencies=[Depends(auth)])
+@router.get("/facts", dependencies=[Depends(account_session_auth)])
 def list_temporal_facts(
     session_id: str = Query(min_length=1, max_length=128),
     limit: int = 100,
@@ -731,7 +741,7 @@ def list_temporal_facts(
     }
 
 
-@router.post("/facts/{fact_id}/resolve", dependencies=[Depends(auth)])
+@router.post("/facts/{fact_id}/resolve", dependencies=[Depends(account_session_auth)])
 def resolve_temporal_fact(fact_id: int, body: TemporalFactResolutionIn):
     with connect() as db:
         row = db.execute(
