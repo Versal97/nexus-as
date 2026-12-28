@@ -1269,7 +1269,7 @@ jobs:
           test "$bounds_code" = "422" || { echo "Expected offset bound 422, got $bounds_code"; exit 1; }
           echo "PASS: out-of-range pagination is rejected."
 
-      - name: Verify live VERSAL AI 6 typed reasoning and planning adapters
+      - name: Verify live VERSAL AI 6 adapter inventory, evidence gates and execution
         env:
           VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
           VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
@@ -1287,7 +1287,7 @@ jobs:
           p = json.load(sys.stdin)
           assert p.get("faculty_count") == 10, p
           canonical = p.get("canonical_adapter_coverage") or {}
-          assert canonical.get("faculties_with_runtime_adapters") == 10, canonical
+          assert canonical.get("faculties_with_registered_adapters") == 10, canonical
           assert canonical.get("faculties_total") == 10, canonical
           assert canonical.get("adapter_count") == 12, canonical
           assert canonical.get("all_faculties_covered") is True, canonical
@@ -1298,16 +1298,16 @@ jobs:
           assert [stage.get("stage") for stage in stages] == [0, 1, 2, 3], rollout
           assert stages[1].get("status") == "completed", stages[1]
           assert stages[1].get("implemented_adapter_ids") == canonical.get("adapter_ids"), stages[1]
-          assert stages[2].get("status") == "completed", stages[2]
-          assert stages[2].get("all_implemented_adapters_validated") is True, stages[2]
+          assert stages[2].get("status") == "pending_ci_evidence", stages[2]
+          assert stages[2].get("all_implemented_adapters_validated") is False, stages[2]
           validated = set(stages[2].get("validated_adapter_ids", []))
           implemented = set(canonical.get("adapter_ids", []))
-          assert len(validated) == 12, stages[2]
-          assert validated == implemented, stages[2]
-          assert "collective_role_decomposition" in validated, stages[2]
+          assert len(validated) == 0, stages[2]
+          assert validated.isdisjoint(implemented), stages[2]
+          assert set(stages[2].get("declared_contract_test_ids", [])) == implemented, stages[2]
           assert stages[3].get("status") == "not_started", stages[3]
           assert stages[3].get("requires_explicit_approval") is True, stages[3]
-          assert p.get("rollout_gates", [])[1].get("latest_adapter_coverage", {}).get("faculties_with_runtime_adapters") == 10, p
+          assert p.get("rollout_gates", [])[1].get("latest_adapter_coverage", {}).get("faculties_with_registered_adapters") == 10, p
           assert p.get("rollout_gates", [])[1].get("latest_adapter_coverage", {}).get("adapter_count") == 12, p
           faculties = {item["id"]: item for item in p.get("faculties", [])}
           expected = {
@@ -1324,7 +1324,12 @@ jobs:
           }
           for faculty, adapter in expected.items():
               gate = faculties[faculty]["integration_gate"]
-              assert gate.get("runtime_invocation_verified_current", gate.get("runtime_invocation_verified")) is True, (faculty, gate)
+              assert gate.get("adapter_registered") is True, (faculty, gate)
+              assert gate.get("implementation_available") is True, (faculty, gate)
+              assert gate.get("contract_tests_declared") is True, (faculty, gate)
+              assert gate.get("contract_test_status") == "declared_not_ci_verified", (faculty, gate)
+              assert gate.get("runtime_invocation_verified_current") is False, (faculty, gate)
+              assert gate.get("runtime_invocation_status") == "not_observed", (faculty, gate)
               assert adapter in gate.get("adapter_ids_current", gate.get("adapter_ids", [])), (faculty, gate)
           assert p.get("execution", {}).get("provider_calls") == 0, p
           print("PASS: live AI6 status reports all ten faculties with narrow runtime adapters and preserves staged activation gates.")
