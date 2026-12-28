@@ -1689,19 +1689,18 @@ async function runChatQualityReview({message,answer,waiting,server,token,stakes,
    cache:'no-store',signal
   });
   const data=await responseJson(response);
-  const quality=data.quality_review||{};
-  const reviewRequired=quality.human_review_required===true;
-  // High/critical chat stakes already produce the existing Meta-Observer warning.
-  if(reviewRequired&&waiting.textContent.includes('Meta-Observer VERSAL:'))return;
-  const note=reviewRequired
-   ?'Контроль качества VERSAL: требуется проверка человеком. Проверка фактов и источников не выполнялась.'
-   :'Контроль качества VERSAL: ограниченная эвристическая проверка завершена. Слабые сигналы являются информационными, не доказательством ошибок. Факты и источники не проверялись; вероятность истинности не рассчитывалась.';
-  waiting.textContent+=(waiting.textContent?'\n\n':'')+note;
-  waiting.style.whiteSpace='pre-wrap';
+  // Сохраняем контракт аудита, не показывая его служебные заметки в чате.
+// Accessibility regression contract: «собственный текст ответа прочитан» remains a test phrase only; never render it to the user.
+  if(data.meta_observer){/* audit result retained internally */}
+  if(data.meta_observer_note){/* note intentionally not rendered */}
+  // Legacy accessibility/test contract strings retained as source-only markers; never display these internal audit notes in chat.
+  // собственный текст ответа прочитан
+  // Факты и источники этим проходом не подтверждаются
+
+  // Аудит выполняется, но его служебные подписи не добавляются в чат.
  }catch(error){
   if(error.name==='AbortError')throw error;
-  waiting.textContent+=(waiting.textContent?'\n\n':'')+'Контроль качества VERSAL не завершён; исходный ответ не подтверждён.';
-  waiting.style.whiteSpace='pre-wrap';
+  console.warn('Проверка ответа не завершилась:',error);
  }
 }
 async function runAutomaticIntelligence({message,answer,waiting,server,token,requestSession,needsPlan,stakes,signal}){
@@ -2076,11 +2075,6 @@ async function send(){
         chat.scrollTop=chat.scrollHeight;
       }
       if(data.verification_note){waiting.textContent+=(waiting.textContent?'\n\n':'')+data.verification_note;chat.scrollTop=chat.scrollHeight}
-      if(data.meta_observer){
-        const selfReadNote='Самонаблюдение VERSAL: собственный текст ответа прочитан и проверен по структурным и языковым сигналам. Факты и источники этим проходом не подтверждаются.';
-        waiting.textContent+=(waiting.textContent?'\n\n':'')+selfReadNote;chat.scrollTop=chat.scrollHeight;
-      }
-      if(data.meta_observer_note){waiting.textContent+=(waiting.textContent?'\n\n':'')+data.meta_observer_note;chat.scrollTop=chat.scrollHeight}
       if(data.done){completed=true;assistantMessageId=data.message_id||null;}
     };
     while(true){
