@@ -391,7 +391,10 @@ class AI6CIAttestationIn(BaseModel):
     candidate_javascript_exit_code: int
     change_boundary_outcome: str = Field(min_length=1, max_length=40)
     validated_adapter_ids: list[str] = Field(min_length=12, max_length=12)
+    baseline_checkout_suite_executed: bool
+    candidate_full_suite_executed: bool
     candidate_full_suite_includes_new_tests: bool
+    runner: str = Field(min_length=1, max_length=80)
     network_isolated_test_container: bool
     production_secrets_provided: bool
     automatic_merge: bool
