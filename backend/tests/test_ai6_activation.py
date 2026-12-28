@@ -35,6 +35,7 @@ class AI6ActivationTests(unittest.TestCase):
         self.assertEqual(status["validated_adapter_count"], 0)
         self.assertEqual(status["activation_eligible_count"], 0)
         self.assertEqual(status["enabled_count"], 0)
+        self.assertEqual(status["runnable_enabled_count"], 0)
         self.assertEqual(status["enabled_adapter_ids"], [])
         self.assertFalse(status["automatic_chat_routing"])
         self.assertEqual(validated_adapter_ids(), [])
@@ -78,6 +79,7 @@ class AI6ActivationTests(unittest.TestCase):
         self.assertFalse(disabled["enabled"])
         self.assertTrue(disabled["audit_recorded"])
         self.assertEqual(activation_status(principal)["enabled_count"], 0)
+        self.assertEqual(activation_status(principal)["runnable_enabled_count"], 0)
 
     def test_legacy_enabled_adapter_is_not_runnable_without_ci_attestation(self):
         principal = {"type": "user", "user_id": "owner-a"}
