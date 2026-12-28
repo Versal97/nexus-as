@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from .config import OPENAI_API_KEY, MODEL
 from .db import connect
 from .security import auth
+from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/learning", tags=["self-learning"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
@@ -207,7 +208,7 @@ def _parse_proposals(raw: str):
     return value
 
 
-@router.post("/reflect", dependencies=[Depends(auth)])
+@router.post("/reflect", dependencies=[Depends(account_session_auth)])
 def reflect(body: ReflectIn):
     """Analyze recent interactions and create reviewable, session-scoped proposals."""
     if not client:
@@ -295,7 +296,7 @@ def reflect(body: ReflectIn):
     }
 
 
-@router.get("/overview", dependencies=[Depends(auth)])
+@router.get("/overview", dependencies=[Depends(account_session_auth)])
 def learning_overview(session_id: str = Query(default="default", min_length=1, max_length=128)):
     """Return a compact, read-only view of learning activity for one session."""
     with connect() as db:
@@ -332,7 +333,7 @@ def learning_overview(session_id: str = Query(default="default", min_length=1, m
     }
 
 
-@router.get("/schedule", dependencies=[Depends(auth)])
+@router.get("/schedule", dependencies=[Depends(account_session_auth)])
 def get_schedule(session_id: str = Query(min_length=1, max_length=128)):
     with connect() as db:
         row = db.execute(
@@ -350,7 +351,7 @@ def get_schedule(session_id: str = Query(min_length=1, max_length=128)):
     return result
 
 
-@router.put("/schedule", dependencies=[Depends(auth)])
+@router.put("/schedule", dependencies=[Depends(account_session_auth)])
 def update_schedule(body: ScheduleIn):
     with connect() as db:
         db.execute(
@@ -484,7 +485,7 @@ def _experiment_cases():
     ]
 
 
-@router.post("/experiments/run", dependencies=[Depends(auth)])
+@router.post("/experiments/run", dependencies=[Depends(account_session_auth)])
 def run_learning_experiment(body: ReflectIn):
     """Run a deterministic regression suite and persist its result; never changes production behavior."""
     cases = _experiment_cases()
@@ -521,7 +522,7 @@ def run_learning_experiment(body: ReflectIn):
     }
 
 
-@router.get("/experiments", dependencies=[Depends(auth)])
+@router.get("/experiments", dependencies=[Depends(account_session_auth)])
 def list_learning_experiments(
     session_id: str = Query(default="default", min_length=1, max_length=128),
 ):
@@ -554,7 +555,7 @@ def get_active_learning_instruction(session_id: str) -> Optional[str]:
     return row["content"] if row else None
 
 
-@router.post("/versions/candidates/{proposal_id}", dependencies=[Depends(auth)])
+@router.post("/versions/candidates/{proposal_id}", dependencies=[Depends(account_session_auth)])
 def create_learning_version_candidate(proposal_id: int, body: ProposalActionIn):
     """Create an isolated candidate from an already human-approved proposal."""
     with connect() as db:
@@ -611,7 +612,7 @@ def create_learning_version_candidate(proposal_id: int, body: ProposalActionIn):
     }
 
 
-@router.get("/versions", dependencies=[Depends(auth)])
+@router.get("/versions", dependencies=[Depends(account_session_auth)])
 def list_learning_versions(
     session_id: str = Query(default="default", min_length=1, max_length=128),
 ):
@@ -632,7 +633,7 @@ def list_learning_versions(
     return {"items": items, "count": len(items)}
 
 
-@router.post("/versions/{version_id}/promote", dependencies=[Depends(auth)])
+@router.post("/versions/{version_id}/promote", dependencies=[Depends(account_session_auth)])
 def promote_learning_version(version_id: int, body: ProposalActionIn):
     """Manually promote a fully evaluated candidate; retain the previous version for rollback."""
     with connect() as db:
@@ -666,7 +667,7 @@ def promote_learning_version(version_id: int, body: ProposalActionIn):
             "note": "Версия включена для этой сессии. Предыдущая версия сохранена для отката."}
 
 
-@router.post("/versions/rollback", dependencies=[Depends(auth)])
+@router.post("/versions/rollback", dependencies=[Depends(account_session_auth)])
 def rollback_learning_version(body: ProposalActionIn):
     """Restore the most recently archived version for this session."""
     with connect() as db:
@@ -692,7 +693,7 @@ def rollback_learning_version(body: ProposalActionIn):
             "session_id": body.session_id}
 
 
-@router.get("/proposals", dependencies=[Depends(auth)])
+@router.get("/proposals", dependencies=[Depends(account_session_auth)])
 def list_proposals(
     session_id: str = Query(default="default", min_length=1, max_length=128),
     status: str = Query(default="pending"),
@@ -727,7 +728,7 @@ def list_proposals(
     return {"items": items}
 
 
-@router.post("/proposals/{proposal_id}/approve", dependencies=[Depends(auth)])
+@router.post("/proposals/{proposal_id}/approve", dependencies=[Depends(account_session_auth)])
 def approve_proposal(proposal_id: int, body: ProposalActionIn):
     """Approve a proposal only within its originating session."""
     with connect() as db:
@@ -758,7 +759,7 @@ def approve_proposal(proposal_id: int, body: ProposalActionIn):
             "note": "Знание добавлено в память этой сессии VERSAL AI."}
 
 
-@router.post("/proposals/{proposal_id}/reject", dependencies=[Depends(auth)])
+@router.post("/proposals/{proposal_id}/reject", dependencies=[Depends(account_session_auth)])
 def reject_proposal(proposal_id: int, body: ProposalActionIn):
     """Reject a proposal only within its originating session."""
     with connect() as db:
