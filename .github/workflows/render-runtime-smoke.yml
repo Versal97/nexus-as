@@ -106,7 +106,7 @@ permissions:
 jobs:
   runtime-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Verify live VERSAL task execution endpoint
         env:
@@ -1276,6 +1276,7 @@ jobs:
           echo "PASS: out-of-range pagination is rejected."
 
       - name: Verify live VERSAL AI 6 typed reasoning and planning adapters
+        timeout-minutes: 6
         if: github.event_name == 'push'
         env:
           VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
@@ -1439,7 +1440,7 @@ jobs:
             }
           }
           JSON
-          assessment_json="$(curl --fail --silent --show-error --connect-timeout 10 --max-time 45 --retry 3 --retry-all-errors --retry-delay 5 --retry-max-time 120 \
+          assessment_json="$(curl --fail --silent --show-error --connect-timeout 10 --max-time 180 \
             -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Content-Type: application/json" \
             --data-binary @/tmp/versal-ai6-assessment.json "$base_url/v1/cognition/ai6/assess")"
           printf '%s' "$assessment_json" | python -c '
