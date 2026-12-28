@@ -1854,7 +1854,7 @@ async function send(){
   input.value='';
   const waiting=bubble(attachedFiles.length?'Передаю оригиналы файлов VERSAL для открытия и анализа…':'VERSAL думает…','assistant');
   let chatMessage=message;
-  const asksAboutVision=/(?:ты\\s+меня\\s+видишь|что\\s+ты\\s+видишь|что\\s+видно|видишь\\s+ли\\s+ты|посмотри\\s+на\\s+меня|опиши\\s+(?:что\\s+)?(?:ты\\s+)?видишь)/i.test(message);
+  const asksAboutVision=/(?:ты\s+меня\s+видишь|что\s+ты\s+видишь|что\s+видно|видишь\s+ли\s+ты|посмотри\s+на\s+меня|опиши\s+(?:что\s+)?(?:ты\s+)?видишь)/i.test(message);
   if(asksAboutVision&&visionStream&&visionAnalyzeFrame&&!visionBusy){
     try{await visionAnalyzeFrame();}catch(error){console.warn('On-demand chat vision failed:',error);}
   }
@@ -1862,7 +1862,7 @@ async function send(){
   const freshVoiceVisionDescription=voiceVisionLastDescription&&Date.now()-voiceVisionLastAt<2*60*1000?voiceVisionLastDescription:'';
   const useVoiceVision=freshVoiceVisionDescription&&voiceVisionLastAt>visionLastAt;
   const currentVisionDescription=useVoiceVision?freshVoiceVisionDescription:freshVisionDescription||freshVoiceVisionDescription;
-  const currentVisionAt=useVoiceVision?voiceVisionLastAt:visionLastAt||voiceVisionLastAt;
+  const currentVisionAt=useVoiceVision?voiceVisionLastAt:(freshVisionDescription?visionLastAt:voiceVisionLastAt);
   if(asksAboutVision&&!currentVisionDescription){
     chatMessage+='\n\nСостояние зрения: свежего анализа камеры сейчас нет. Не утверждай, что видишь пользователя, и не придумывай содержимое кадра. Объясни, что нужно включить камеру и нажать «Анализировать кадр» (или запустить голосовой режим с разрешённым зрением).';
   }
