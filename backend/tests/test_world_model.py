@@ -65,7 +65,7 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertEqual(status_b["counts"]["fact_history_entries"], 0)
 
     def test_integrity_audit_detects_session_local_dangling_records_and_time_conflicts(self):
-        with connect() as db:
+        with world_model.connect() as db:
             db.execute(
                 "INSERT INTO world_observations(session_id, entity_id, content, source, evidence) VALUES (?, ?, ?, ?, ?)",
                 ("session-a", "foreign-entity", "Dangling observation", "test", "observed"),
@@ -104,7 +104,7 @@ class PersistentWorldModelTests(unittest.TestCase):
 
         result = world_model.world_model_integrity_audit(session_id="session-a", limit=100)
 
-        with connect() as db:
+        with world_model.connect() as db:
             after = {
                 table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
                 for table in before
