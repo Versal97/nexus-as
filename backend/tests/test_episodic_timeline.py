@@ -46,6 +46,14 @@ class EpisodicTimelineTests(unittest.TestCase):
             target_id=second["entity_id"], relation_type="contradicts",
             evidence="assumption", confidence=0.4,
         ))
+        world_model.add_temporal_fact(world_model.TemporalFactIn(
+            session_id="session-a", fact_key="service.status",
+            fact_value="degraded", source="monitor", evidence="source_supported",
+        ))
+        world_model.add_temporal_fact(world_model.TemporalFactIn(
+            session_id="session-b", fact_key="service.status",
+            fact_value="healthy", source="monitor", evidence="observed",
+        ))
 
         result = world_model.world_model_timeline(session_id="session-a", limit=20)
 
@@ -56,6 +64,14 @@ class EpisodicTimelineTests(unittest.TestCase):
         self.assertEqual(result["causal_hypotheses"][0]["evidence"], "hypothesis")
         self.assertFalse(result["causal_hypotheses"][0]["independently_verified"])
         self.assertEqual(len(result["conflict_links"]), 1)
+        self.assertEqual(len(result["temporal_facts"]), 1)
+        self.assertEqual(result["temporal_facts"][0]["fact_key"], "service.status")
+        self.assertEqual(result["temporal_facts"][0]["fact_value"], "degraded")
+        self.assertEqual(result["counts"]["temporal_facts"], 1)
+        self.assertGreaterEqual(result["counts"]["fact_history"], 1)
+        self.assertEqual(result["fact_history"][0]["action"], "created")
+        self.assertTrue(result["interpretation_policy"]["fact_history_is_append_only_audit_context"])
+        self.assertFalse(result["interpretation_policy"]["temporal_facts_are_verified_truth"])
         self.assertFalse(result["interpretation_policy"]["causation_inferred_automatically"])
         self.assertFalse(result["interpretation_policy"]["conflicts_resolved_automatically"])
 
