@@ -2,6 +2,7 @@ import ast
 import json
 import tempfile
 import unittest
+from unittest import mock
 import contextlib
 import io
 import sys
@@ -84,12 +85,14 @@ class KaggleLoRATests(unittest.TestCase):
         repo_root = Path(__file__).resolve().parents[2]
         dataset = repo_root / "training-data" / "versal_synthetic_seed.jsonl"
         output = io.StringIO()
-        argv = [
-            "train_lora.py", "--dataset", str(dataset), "--check-only",
-            "--output", str(Path(tempfile.gettempdir()) / "versal-preflight-empty"),
-        ]
-        with unittest.mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(output):
-            self.assertEqual(main(), 0)
+        with tempfile.TemporaryDirectory() as directory:
+            output_dir = Path(directory) / "candidate"
+            argv = [
+                "train_lora.py", "--dataset", str(dataset), "--check-only",
+                "--output", str(output_dir),
+            ]
+            with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(output):
+                self.assertEqual(main(), 0)
         report = json.loads(output.getvalue())
         self.assertTrue(report["preflight_only"])
         self.assertEqual(report["dataset"]["accepted"], 10)
