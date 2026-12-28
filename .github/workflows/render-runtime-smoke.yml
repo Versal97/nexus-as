@@ -81,6 +81,9 @@ on:
       - "backend/app/research_knowledge.py"
       - "backend/tests/test_research_knowledge.py"
       - "backend/tests/test_scientific_lab.py"
+      - "backend/app/world_model.py"
+      - "backend/app/unified_core.py"
+      - "backend/app/omega_cognitive_architecture.py"
       - ".github/workflows/render-runtime-smoke.yml"
   pull_request:
     branches: [main]
@@ -1438,3 +1441,51 @@ jobs:
           assert execution.get("production_changes") is False, execution
           print("PASS: live AI6 assessment executed ten adapter families without provider calls or side effects.")
           '
+
+      - name: Verify signed-session deterministic World Model scenario projection
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          base_url="${VERSAL_API_URL%/}"
+          openapi="$(curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --retry-max-time 120 "$base_url/openapi.json")"
+          printf '%s' "$openapi" | python -c '
+          import json, sys
+          paths = json.load(sys.stdin).get("paths", {})
+          for path in (
+              "/v1/world-model/scenarios/project",
+              "/v1/unified-core/omega/cognitive-architecture/session-simulate",
+          ):
+              assert "post" in paths.get(path, {}), path
+          print("PASS: both deterministic World Model scenario routes are registered.")
+          '
+          payload='{"session_id":"versal-runtime-smoke-world-model","initial_state":{"temperature":20,"mode":"normal"},"transitions":[{"transition_id":"increase","conditions":{"mode":"normal"},"add_values":{"temperature":2},"note":"explicit deterministic increment"},{"transition_id":"skip","conditions":{"mode":"halted"},"set_values":{"mode":"done"},"note":"condition should not match"}]}'
+          for path in             "/v1/world-model/scenarios/project"             "/v1/unified-core/omega/cognitive-architecture/session-simulate"; do
+            unauth_code="$(curl --silent --show-error -o /tmp/versal-world-model-scenario-unauth.json -w "%{http_code}" -X POST -H "Content-Type: application/json" --data "$payload" "$base_url$path" || true)"
+            test "$unauth_code" = "401" || { echo "Expected unauthenticated scenario request to return 401 for $path; got $unauth_code"; cat /tmp/versal-world-model-scenario-unauth.json; exit 1; }
+            response="$(curl --fail --silent --show-error --retry 6 --retry-all-errors --retry-delay 5 --retry-max-time 90 -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Content-Type: application/json" --data "$payload" "$base_url$path")"
+            printf '%s' "$response" | python -c '
+          import json, math, sys
+          p = json.load(sys.stdin)
+          assert p.get("engine") == "VERSAL WORLD MODEL SCENARIO PROJECTION", p
+          assert p.get("version") == "1.0.0", p
+          assert p.get("read_only") is True, p
+          assert p.get("final_state", {}).get("temperature") == 22.0, p
+          assert p.get("final_state", {}).get("mode") == "normal", p
+          counts = p.get("counts") or {}
+          assert counts.get("transitions_requested") == 2, counts
+          assert counts.get("transitions_applied") == 1, counts
+          assert counts.get("transitions_skipped") == 1, counts
+          policy = p.get("policy") or {}
+          assert policy.get("database_reads") == 0, policy
+          assert policy.get("database_writes") == 0, policy
+          assert policy.get("external_calls") == 0, policy
+          assert policy.get("automatic_fact_mutations") is False, policy
+          assert policy.get("causality_verified") is False, policy
+          print("PASS: deterministic projection is bounded, read-only, and does not claim causality.")
+          '
+          done
