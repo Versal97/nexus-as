@@ -30,6 +30,21 @@ async def account_session_auth(
     if API_TOKEN and secrets.compare_digest(credentials.credentials, API_TOKEN):
         return {"type": "service"}
     principal = {"type": "user", **(await user_auth(credentials))}
+    service_only_paths = (
+        "/v1/admin/",
+        "/v1/server-control/render",
+        "/v1/learning/run-due",
+        "/v1/evolution/global",
+        "/v1/evolution/experiments",
+    )
+    if any(
+        request.url.path == path or request.url.path.startswith(path)
+        for path in service_only_paths
+    ):
+        raise HTTPException(
+            403,
+            "Это действие доступно только служебной авторизации владельца",
+        )
     route = request.scope.get("route")
     dependant = getattr(route, "dependant", None)
     query_required = path_required = body_required = False
