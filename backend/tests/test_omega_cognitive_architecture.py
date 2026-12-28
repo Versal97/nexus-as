@@ -190,6 +190,14 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
                         "INSERT INTO world_relations(session_id, source_id, target_id, relation_type, evidence, confidence) VALUES (?, ?, ?, ?, ?, ?)",
                         ("session-a", "entity-a", "entity-b", "causes", "hypothesis", 0.4),
                     )
+                    db.execute(
+                        "INSERT INTO world_facts(session_id, fact_key, fact_value, valid_from, source, evidence, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        ("session-a", "service.state", "degraded", "2026-12-01T00:00:00Z", "monitor", "source_supported", "active"),
+                    )
+                    db.execute(
+                        "INSERT INTO world_facts(session_id, fact_key, fact_value, valid_from, source, evidence, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        ("session-b", "service.state", "healthy", "2026-12-01T00:00:00Z", "monitor", "observed", "active"),
+                    )
                     before = {
                         table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
                         for table in (
@@ -228,6 +236,10 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
         self.assertEqual([item["content"] for item in timeline["events"]], ["Owner observation"])
         self.assertEqual(len(timeline["causal_hypotheses"]), 1)
         self.assertFalse(timeline["causal_hypotheses"][0]["independently_verified"])
+        self.assertEqual(len(timeline["temporal_facts"]), 1)
+        self.assertEqual(timeline["temporal_facts"][0]["fact_value"], "degraded")
+        self.assertEqual(timeline["counts"]["temporal_facts"], 1)
+        self.assertEqual(timeline["counts"]["fact_history"], 0)
 
     def test_session_assess_route_requires_account_session_guard(self):
         route = next(
