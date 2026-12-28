@@ -45,9 +45,20 @@ class LocalVoiceDesignContractTests(unittest.TestCase):
         self.assertIn("voiceVisionAuto.checked=storageGet(voiceVisionAutoKey)==='true'", app)
         self.assertIn("setInterval(analyzeVoiceVisionFrame,20000)", app)
         self.assertIn("if(!voiceVisionAuto?.checked)return false", app)
-        self.assertIn("Date.now()-voiceVisionLastAt<5*60*1000", app)
+        self.assertIn("Date.now()-voiceVisionLastAt<2*60*1000", app)
         self.assertIn("app.js?v=159", page)
         self.assertIn("nexus-pwa-v221", worker)
+
+    def test_chat_answers_vision_questions_only_from_fresh_explicit_camera_observations(self):
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("const asksAboutVision=", app)
+        self.assertIn("if(asksAboutVision&&visionStream&&visionAnalyzeFrame&&!visionBusy)", app)
+        self.assertIn("visionLastDescription=String(result.description||'').slice(0,4000)", app)
+        self.assertIn("Date.now()-visionLastAt<2*60*1000", app)
+        self.assertIn("Date.now()-voiceVisionLastAt<2*60*1000", app)
+        self.assertIn("Состояние зрения: свежего анализа камеры сейчас нет", app)
+        self.assertIn("не придумывай содержимое кадра", app)
+        self.assertIn("voiceVisionAuto.checked=storageGet(voiceVisionAutoKey)==='true'", app)
 
     def test_camera_is_not_started_automatically_without_opt_in(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
