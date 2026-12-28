@@ -15,7 +15,7 @@ jobs:
       - name: Fetch database snapshot from VERSAL API
         env:
           VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
-          VERSAL_BACKUP_TOKEN: ${{ secrets.VERSAL_BACKUP_TOKEN }}
+          VERSAL_BACKUP_TOKEN: ${{ secrets.NEXUS_BACKUP_TOKEN }}
         run: |
           set -euo pipefail
           test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
