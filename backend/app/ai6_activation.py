@@ -315,3 +315,44 @@ def activation_audit(principal: dict, limit: int = 50) -> dict:
             (owner_id, bounded_limit),
         ).fetchall()
     return {"items": [dict(row) for row in rows], "count": len(rows)}
+
+
+def disable_all_ai6_adapters(principal: dict, confirmation: str,
+                            reason: str = "Owner-approved emergency rollback of all AI6 adapters") -> dict:
+    """Atomically disable every registered adapter for one owner and audit each rollback."""
+    init_ai6_activation_db()
+    owner_id = _owner_id(principal)
+    if confirmation != "DISABLE ALL 12 AI6 ADAPTERS":
+        raise HTTPException(422, "Точное подтверждение пакетного отключения не совпадает.")
+    registered_ids = sorted(ai6_status()["canonical_adapter_coverage"]["adapter_ids"])
+    with connect() as db:
+        rows = db.execute(
+            "SELECT adapter_id FROM ai6_adapter_activation "
+            "WHERE owner_id=? AND enabled=1 ORDER BY adapter_id",
+            (owner_id,),
+        ).fetchall()
+        enabled_ids = [row["adapter_id"] for row in rows]
+        for adapter_id in enabled_ids:
+            db.execute(
+                "UPDATE ai6_adapter_activation SET enabled=0, updated_at=CURRENT_TIMESTAMP "
+                "WHERE owner_id=? AND adapter_id=?",
+                (owner_id, adapter_id),
+            )
+            _audit(db, owner_id, adapter_id, "disabled", _actor_type(principal), reason)
+    status = activation_status(principal)
+    if status["enabled_count"] != 0 or status["runnable_enabled_count"] != 0:
+        raise HTTPException(500, "Проверка пакетного отката AI6 не прошла.")
+    return {
+        "updated": True,
+        "disabled_count": len(enabled_ids),
+        "disabled_adapter_ids": enabled_ids,
+        "registered_adapter_count": len(registered_ids),
+        "enabled_count": status["enabled_count"],
+        "audit_records_created": len(enabled_ids),
+        "verified": True,
+        "owner_scope": owner_id,
+        "automatic_chat_routing": False,
+        "provider_calls": 0,
+        "production_changes": False,
+    }
+}
