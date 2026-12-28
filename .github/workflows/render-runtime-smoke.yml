@@ -1287,7 +1287,7 @@ jobs:
           p = json.load(sys.stdin)
           assert p.get("faculty_count") == 10, p
           canonical = p.get("canonical_adapter_coverage") or {}
-          assert canonical.get("faculties_with_runtime_adapters") == 10, canonical
+          assert canonical.get("faculties_with_registered_adapters") == 10, canonical
           assert canonical.get("faculties_total") == 10, canonical
           assert canonical.get("adapter_count") == 12, canonical
           assert canonical.get("all_faculties_covered") is True, canonical
@@ -1298,16 +1298,20 @@ jobs:
           assert [stage.get("stage") for stage in stages] == [0, 1, 2, 3], rollout
           assert stages[1].get("status") == "completed", stages[1]
           assert stages[1].get("implemented_adapter_ids") == canonical.get("adapter_ids"), stages[1]
-          assert stages[2].get("status") == "completed", stages[2]
-          assert stages[2].get("all_implemented_adapters_validated") is True, stages[2]
+          assert stages[2].get("status") == "pending_ci_evidence", stages[2]
+          assert stages[2].get("all_implemented_adapters_validated") is False, stages[2]
           validated = set(stages[2].get("validated_adapter_ids", []))
+          declared = set(stages[2].get("declared_contract_test_ids", []))
           implemented = set(canonical.get("adapter_ids", []))
-          assert len(validated) == 12, stages[2]
-          assert validated == implemented, stages[2]
-          assert "collective_role_decomposition" in validated, stages[2]
+          assert stages[2].get("validation_scope") == "declared_contract_tests_only", stages[2]
+          assert stages[2].get("ci_validation_status") == "not_attached_to_runtime_status", stages[2]
+          assert stages[2].get("runtime_validation_evidence") == "not_observed", stages[2]
+          assert validated == set(), stages[2]
+          assert declared == implemented and len(declared) == 12, stages[2]
+          assert "collective_role_decomposition" in declared, stages[2]
           assert stages[3].get("status") == "not_started", stages[3]
           assert stages[3].get("requires_explicit_approval") is True, stages[3]
-          assert p.get("rollout_gates", [])[1].get("latest_adapter_coverage", {}).get("faculties_with_runtime_adapters") == 10, p
+          assert p.get("rollout_gates", [])[1].get("latest_adapter_coverage", {}).get("faculties_with_registered_adapters") == 10, p
           assert p.get("rollout_gates", [])[1].get("latest_adapter_coverage", {}).get("adapter_count") == 12, p
           faculties = {item["id"]: item for item in p.get("faculties", [])}
           expected = {
@@ -1324,10 +1328,14 @@ jobs:
           }
           for faculty, adapter in expected.items():
               gate = faculties[faculty]["integration_gate"]
-              assert gate.get("runtime_invocation_verified_current", gate.get("runtime_invocation_verified")) is True, (faculty, gate)
+              assert gate.get("runtime_invocation_verified_current", gate.get("runtime_invocation_verified")) is False, (faculty, gate)
+              assert gate.get("runtime_invocation_status") == "not_observed", (faculty, gate)
+              assert gate.get("adapter_registered") is True, (faculty, gate)
+              assert gate.get("implementation_available") is True, (faculty, gate)
+              assert gate.get("contract_tests_declared") is True, (faculty, gate)
               assert adapter in gate.get("adapter_ids_current", gate.get("adapter_ids", [])), (faculty, gate)
           assert p.get("execution", {}).get("provider_calls") == 0, p
-          print("PASS: live AI6 status reports all ten faculties with narrow runtime adapters and preserves staged activation gates.")
+          print("PASS: live AI6 status reports ten registered typed adapters, keeps runtime invocation unclaimed, and preserves staged activation gates.")
           '
           memory_unauth_code="$(curl --silent --show-error -o /tmp/versal-ai6-memory-unauth.json -w "%{http_code}" -X POST -H "Content-Type: application/json" --data '{"session_id":"versal-ai6-live-smoke","query":"runtime smoke","limit":2}' "$base_url/v1/cognition/ai6/memory/retrieve" || true)"
           test "$memory_unauth_code" = "401" || { echo "Expected unauthenticated AI6 memory retrieval to return 401; got $memory_unauth_code"; cat /tmp/versal-ai6-memory-unauth.json; exit 1; }
