@@ -1286,7 +1286,7 @@ jobs:
           test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
           test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
           base_url="${VERSAL_API_URL%/}"
-          unauth_code="$(curl --silent --show-error -o /tmp/versal-ai6-unauth.json -w "%{http_code}" "$base_url/v1/cognition/ai6/status" || true)"
+          unauth_code="$(curl --silent --show-error --connect-timeout 5 --max-time 15 -o /tmp/versal-ai6-unauth.json -w "%{http_code}" "$base_url/v1/cognition/ai6/status" || true)"
           test "$unauth_code" = "401" || { echo "Expected AI6 status to require authentication; got $unauth_code"; exit 1; }
           status_json=""
           expected_sha="$GITHUB_SHA"
@@ -1367,9 +1367,9 @@ jobs:
           assert p.get("execution", {}).get("provider_calls") == 0, p
           print("PASS: live AI6 status exposes exact-commit isolated CI attestation for all 12 adapters while keeping runtime invocation unclaimed and activation approval-gated.")
           '
-          memory_unauth_code="$(curl --silent --show-error -o /tmp/versal-ai6-memory-unauth.json -w "%{http_code}" -X POST -H "Content-Type: application/json" --data '{"session_id":"versal-ai6-live-smoke","query":"runtime smoke","limit":2}' "$base_url/v1/cognition/ai6/memory/retrieve" || true)"
+          memory_unauth_code="$(curl --silent --show-error --connect-timeout 5 --max-time 15 -o /tmp/versal-ai6-memory-unauth.json -w "%{http_code}" -X POST -H "Content-Type: application/json" --data '{"session_id":"versal-ai6-live-smoke","query":"runtime smoke","limit":2}' "$base_url/v1/cognition/ai6/memory/retrieve" || true)"
           test "$memory_unauth_code" = "401" || { echo "Expected unauthenticated AI6 memory retrieval to return 401; got $memory_unauth_code"; cat /tmp/versal-ai6-memory-unauth.json; exit 1; }
-          memory_json="$(curl --fail --silent --show-error --retry 6 --retry-all-errors --retry-delay 5 --retry-max-time 60 -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Content-Type: application/json" --data '{"session_id":"versal-ai6-live-smoke","query":"runtime smoke verification","limit":2}' "$base_url/v1/cognition/ai6/memory/retrieve")"
+          memory_json="$(curl --fail --silent --show-error --connect-timeout 10 --max-time 30 --retry 6 --retry-all-errors --retry-delay 5 --retry-max-time 60 -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Content-Type: application/json" --data '{"session_id":"versal-ai6-live-smoke","query":"runtime smoke verification","limit":2}' "$base_url/v1/cognition/ai6/memory/retrieve")"
           printf '%s' "$memory_json" | python -c '
           import json, sys
           p = json.load(sys.stdin)
@@ -1381,9 +1381,9 @@ jobs:
           assert policy.get("access_analytics_write") is False, policy
           print("PASS: live session-memory adapter reads only the supplied session and does not write memory or access analytics.")
           '
-          context_unauth_code="$(curl --silent --show-error -o /tmp/versal-ai6-context-unauth.json -w "%{http_code}" -X POST -H "Content-Type: application/json" --data '{"session_id":"versal-ai6-live-smoke","message":"runtime smoke"}' "$base_url/v1/cognition/ai6/context/retrieve" || true)"
+          context_unauth_code="$(curl --silent --show-error --connect-timeout 5 --max-time 15 -o /tmp/versal-ai6-context-unauth.json -w "%{http_code}" -X POST -H "Content-Type: application/json" --data '{"session_id":"versal-ai6-live-smoke","message":"runtime smoke"}' "$base_url/v1/cognition/ai6/context/retrieve" || true)"
           test "$context_unauth_code" = "401" || { echo "Expected unauthenticated AI6 context retrieval to return 401; got $context_unauth_code"; cat /tmp/versal-ai6-context-unauth.json; exit 1; }
-          context_json="$(curl --fail --silent --show-error --retry 6 --retry-all-errors --retry-delay 5 --retry-max-time 60 -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Content-Type: application/json" --data '{"session_id":"versal-ai6-live-smoke","message":"Проверь доступный контекст для runtime smoke без изменения данных."}' "$base_url/v1/cognition/ai6/context/retrieve")"
+          context_json="$(curl --fail --silent --show-error --connect-timeout 10 --max-time 30 --retry 6 --retry-all-errors --retry-delay 5 --retry-max-time 60 -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Content-Type: application/json" --data '{"session_id":"versal-ai6-live-smoke","message":"Проверь доступный контекст для runtime smoke без изменения данных."}' "$base_url/v1/cognition/ai6/context/retrieve")"
           printf '%s' "$context_json" | python -c '
           import json, sys
           p = json.load(sys.stdin)
@@ -1395,9 +1395,7 @@ jobs:
           assert policy.get("access_analytics_write") is False, policy
           print("PASS: live session-context adapter is read-only and records no memory access analytics.")
           '
-          assessment_json="$(curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --retry-max-time 120 \
-            -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Content-Type: application/json" \
-            --data-binary @- "$base_url/v1/cognition/ai6/assess" <<'JSON'
+          assessment_json="$(cat > /tmp/versal-ai6-assessment.json <<'JSON'
           {
             "task": "Проведи комплексную инженерную проверку и безопасное планирование.",
             "collective_review": {"perspectives": ["technical", "risk", "user_impact"]},
@@ -1441,7 +1439,9 @@ jobs:
             }
           }
           JSON
-          )"
+          assessment_json="$(curl --fail --silent --show-error --connect-timeout 10 --max-time 45 --retry 3 --retry-all-errors --retry-delay 5 --retry-max-time 120 \
+            -X POST -H "Authorization: Bearer ${VERSAL_API_TOKEN}" -H "Content-Type: application/json" \
+            --data-binary @/tmp/versal-ai6-assessment.json "$base_url/v1/cognition/ai6/assess")"
           printf '%s' "$assessment_json" | python -c '
           import json, sys
           p = json.load(sys.stdin)
