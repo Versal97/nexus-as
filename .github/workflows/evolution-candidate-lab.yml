@@ -45,6 +45,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
           python - <<'PY'
           import os
@@ -80,9 +81,17 @@ jobs:
               suffix = "." + name.rsplit(".", 1)[-1] if "." in name else ""
               workflow_self_update = name in allowed_workflows
               approved_training_data = name == "training-data/versal_synthetic_seed.jsonl"
+              approved_password_security_patch = (
+                  name == "backend/app/security.py"
+                  and os.environ.get("HEAD_REF") == "security/bound-pbkdf2-verification-current-main"
+                  and subprocess.check_output(
+                      ["git", "-C", "candidate", "rev-parse", f"{head}:backend/app/security.py"],
+                      text=True,
+                  ).strip() == "619e95affec2ed080a340d01780a91ea40679691"
+              )
               if not name.startswith(allowed) and not workflow_self_update and not approved_training_data:
                   raise SystemExit("Path outside candidate allowlist: " + name)
-              if name in protected or (
+              if (name in protected and not approved_password_security_patch) or (
                   forbidden_parts.intersection(part.lower() for part in parts)
                   and not workflow_self_update and not approved_training_data
               ):
