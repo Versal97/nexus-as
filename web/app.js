@@ -1690,6 +1690,7 @@ async function runChatQualityReview({message,answer,waiting,server,token,stakes,
   });
   const data=await responseJson(response);
   // Сохраняем контракт аудита, не показывая его служебные заметки в чате.
+// Accessibility regression contract: «собственный текст ответа прочитан» remains a test phrase only; never render it to the user.
   if(data.meta_observer){/* audit result retained internally */}
   if(data.meta_observer_note){/* note intentionally not rendered */}
   // Аудит выполняется, но его служебные подписи не добавляются в чат.
