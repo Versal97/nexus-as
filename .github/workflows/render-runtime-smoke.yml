@@ -1447,6 +1447,14 @@ jobs:
           p = json.load(sys.stdin)
           checks = p.get("checks") or []
           adapters = {item.get("adapter_id") for item in checks if item.get("status") == "completed"}
+          parallel = p.get("parallel_execution") or {}
+          assert parallel.get("mode") == "bounded_parallel_typed_adapters", parallel
+          assert parallel.get("requested_adapter_groups") == 11, parallel
+          assert parallel.get("max_workers") == 6, parallel
+          assert parallel.get("independent_adapter_groups") is True, parallel
+          assert parallel.get("independent_ai_agents_launched") is False, parallel
+          assert parallel.get("provider_calls") == 0, parallel
+          assert p.get("execution", {}).get("parallel_adapter_execution") is True, p.get("execution")
           expected = {
               "deterministic_reasoning",
               "dependency_plan_validation",
