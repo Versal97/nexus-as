@@ -39,6 +39,9 @@ on:
       - "backend/tests/test_agent_orchestrator.py"
       - "backend/app/cognitive_core.py"
       - "backend/app/versal_ai6.py"
+      - "backend/app/ai6_ci_attestation.py"
+      - "backend/app/ai6_activation.py"
+      - ".github/workflows/evolution-candidate-lab.yml"
       - "backend/app/plan_dependencies.py"
       - "backend/app/reasoning_lab.py"
       - "backend/app/formal_logic.py"
@@ -1273,6 +1276,7 @@ jobs:
           echo "PASS: out-of-range pagination is rejected."
 
       - name: Verify live VERSAL AI 6 typed reasoning and planning adapters
+        if: github.event_name == 'push'
         env:
           VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
           VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
@@ -1284,9 +1288,27 @@ jobs:
           base_url="${VERSAL_API_URL%/}"
           unauth_code="$(curl --silent --show-error -o /tmp/versal-ai6-unauth.json -w "%{http_code}" "$base_url/v1/cognition/ai6/status" || true)"
           test "$unauth_code" = "401" || { echo "Expected AI6 status to require authentication; got $unauth_code"; exit 1; }
-          status_json="$(curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --retry-max-time 120 -H "Authorization: Bearer ${VERSAL_API_TOKEN}" "$base_url/v1/cognition/ai6/status")"
+          status_json=""
+          expected_sha="$GITHUB_SHA"
+          for attempt in $(seq 1 30); do
+            candidate_status="$(curl --fail --silent --show-error --max-time 15 -H "Authorization: Bearer ${VERSAL_API_TOKEN}" "$base_url/v1/cognition/ai6/status" || true)"
+            if [ -n "$candidate_status" ] && printf '%s' "$candidate_status" | EXPECTED_SHA="$expected_sha" python -c '
+          import json, os, sys
+          p = json.load(sys.stdin)
+          stages = (p.get("canonical_rollout") or {}).get("stages", [])
+          assert len(stages) > 2
+          stage = stages[2]
+          assert stage.get("ci_commit_sha") == os.environ["EXPECTED_SHA"]
+          assert stage.get("ci_validation_status") == "passed"
+          ' >/dev/null 2>&1; then
+              status_json="$candidate_status"
+              break
+            fi
+            sleep 20
+          done
+          test -n "$status_json" || { echo "No commit-bound AI6 CI attestation became visible for $expected_sha"; exit 1; }
           printf '%s' "$status_json" | python -c '
-          import json, sys
+          import json, os, sys
           p = json.load(sys.stdin)
           assert p.get("faculty_count") == 10, p
           canonical = p.get("canonical_adapter_coverage") or {}
@@ -1301,15 +1323,20 @@ jobs:
           assert [stage.get("stage") for stage in stages] == [0, 1, 2, 3], rollout
           assert stages[1].get("status") == "completed", stages[1]
           assert stages[1].get("implemented_adapter_ids") == canonical.get("adapter_ids"), stages[1]
-          assert stages[2].get("status") == "pending_ci_evidence", stages[2]
-          assert stages[2].get("all_implemented_adapters_validated") is False, stages[2]
+          assert stages[2].get("status") == "completed", stages[2]
+          assert stages[2].get("all_implemented_adapters_validated") is True, stages[2]
           validated = set(stages[2].get("validated_adapter_ids", []))
           declared = set(stages[2].get("declared_contract_test_ids", []))
           implemented = set(canonical.get("adapter_ids", []))
-          assert stages[2].get("validation_scope") == "declared_contract_tests_only", stages[2]
-          assert stages[2].get("ci_validation_status") == "not_attached_to_runtime_status", stages[2]
+          assert stages[2].get("validation_scope") == "isolated_full_candidate_suite", stages[2]
+          assert stages[2].get("ci_validation_status") == "passed", stages[2]
+          assert stages[2].get("ci_commit_sha") == os.environ["GITHUB_SHA"], stages[2]
+          assert stages[2].get("ci_run_id") > 0, stages[2]
+          assert stages[2].get("ci_workflow_run_url", "").startswith("https://github.com/Versal97/nexus-as/actions/runs/"), stages[2]
+          assert len(stages[2].get("ci_artifact_sha256", "")) == 64, stages[2]
           assert stages[2].get("runtime_validation_evidence") == "not_observed", stages[2]
-          assert validated == set(), stages[2]
+          assert stages[2].get("runtime_invocation_status") == "not_observed", stages[2]
+          assert validated == implemented and len(validated) == 12, stages[2]
           assert declared == implemented and len(declared) == 12, stages[2]
           assert "collective_role_decomposition" in declared, stages[2]
           assert stages[3].get("status") == "not_started", stages[3]
@@ -1338,7 +1365,7 @@ jobs:
               assert gate.get("contract_tests_declared") is True, (faculty, gate)
               assert adapter in gate.get("adapter_ids_current", gate.get("adapter_ids", [])), (faculty, gate)
           assert p.get("execution", {}).get("provider_calls") == 0, p
-          print("PASS: live AI6 status reports ten registered typed adapters, keeps runtime invocation unclaimed, and preserves staged activation gates.")
+          print("PASS: live AI6 status exposes exact-commit isolated CI attestation for all 12 adapters while keeping runtime invocation unclaimed and activation approval-gated.")
           '
           memory_unauth_code="$(curl --silent --show-error -o /tmp/versal-ai6-memory-unauth.json -w "%{http_code}" -X POST -H "Content-Type: application/json" --data '{"session_id":"versal-ai6-live-smoke","query":"runtime smoke","limit":2}' "$base_url/v1/cognition/ai6/memory/retrieve" || true)"
           test "$memory_unauth_code" = "401" || { echo "Expected unauthenticated AI6 memory retrieval to return 401; got $memory_unauth_code"; cat /tmp/versal-ai6-memory-unauth.json; exit 1; }
