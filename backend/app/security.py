@@ -17,11 +17,16 @@ from .config import API_TOKEN, NEXUS_BACKUP_TOKEN, VERSAL_AUTH_SECRET, VERSAL_RE
 bearer_scheme = HTTPBearer(auto_error=False)
 router = APIRouter(prefix="/v1/auth", tags=["account-authentication"])
 PASSWORD_ITERATIONS = 310_000
+MIN_PASSWORD_VERIFY_ITERATIONS = 100_000
+MAX_PASSWORD_VERIFY_ITERATIONS = 2_000_000
 ACCESS_TOKEN_TTL_SECONDS = 12 * 60 * 60
 LOGIN_FAILURE_LIMIT = 5
 LOGIN_FAILURE_WINDOW_SECONDS = 15 * 60
 LOGIN_IP_FAILURE_LIMIT = 20
 LOGIN_BLOCK_SECONDS = 15 * 60
+REGISTRATION_IP_LIMIT = 10
+REGISTRATION_WINDOW_SECONDS = 15 * 60
+REGISTRATION_BLOCK_SECONDS = 15 * 60
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
@@ -98,13 +103,24 @@ def _hash_password(password: str, salt: Optional[bytes] = None) -> str:
 
 def _verify_password(password: str, encoded: str) -> bool:
     try:
-        algorithm, iterations, salt_hex, digest_hex = encoded.split("$", 3)
-        if algorithm != "pbkdf2_sha256":
+        algorithm, iterations_text, salt_hex, digest_hex = encoded.split("$", 3)
+        if (
+            algorithm != "pbkdf2_sha256"
+            or not iterations_text.isascii()
+            or not iterations_text.isdecimal()
+            or not re.fullmatch(r"[0-9a-fA-F]{32}", salt_hex)
+            or not re.fullmatch(r"[0-9a-fA-F]{64}", digest_hex)
+        ):
+            return False
+        iterations = int(iterations_text)
+        # Stored hashes are database input. Bound the work factor before invoking
+        # PBKDF2 so a corrupt row cannot request effectively unbounded CPU time.
+        if not MIN_PASSWORD_VERIFY_ITERATIONS <= iterations <= MAX_PASSWORD_VERIFY_ITERATIONS:
             return False
         digest = hashlib.pbkdf2_hmac(
-            "sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), int(iterations)
+            "sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), iterations
         )
-        return hmac.compare_digest(digest.hex(), digest_hex)
+        return hmac.compare_digest(digest.hex(), digest_hex.lower())
     except (ValueError, TypeError):
         return False
 
@@ -127,24 +143,46 @@ def _login_client_ip(request: Request) -> str:
     return host if isinstance(host, str) and host else "unknown"
 
 
-def _login_blocked_until(rate_keys: tuple[tuple[str, int], ...], now: int) -> int:
+def _reserve_login_attempts(rate_keys: tuple[tuple[str, int], ...], now: int) -> int:
+    """Atomically reserve bounded login attempts before expensive password hashing."""
     with _db() as db:
-        placeholders = ",".join("?" for _ in rate_keys)
-        rows = db.execute(
-            f"SELECT blocked_until FROM versal_login_attempts WHERE attempt_key IN ({placeholders})",
-            tuple(key for key, _ in rate_keys),
-        ).fetchall()
-    return max((int(row["blocked_until"] or 0) for row in rows), default=0)
-
-
-def _record_login_failure(rate_keys: tuple[tuple[str, int], ...], now: int) -> None:
-    with _db() as db:
+        db.execute("BEGIN IMMEDIATE")
+        rows = {}
+        blocked_until = 0
         for attempt_key, limit in rate_keys:
             row = db.execute(
                 "SELECT failures, window_started_at, blocked_until "
                 "FROM versal_login_attempts WHERE attempt_key = ?",
                 (attempt_key,),
             ).fetchone()
+            rows[attempt_key] = row
+            if row is None:
+                continue
+            existing_block = int(row["blocked_until"] or 0)
+            if existing_block > now:
+                blocked_until = max(blocked_until, existing_block)
+                continue
+            if now - int(row["window_started_at"]) >= LOGIN_FAILURE_WINDOW_SECONDS:
+                continue
+            failures = int(row["failures"])
+            if failures >= limit:
+                blocked_until = max(blocked_until, now + LOGIN_BLOCK_SECONDS)
+
+        if blocked_until:
+            for attempt_key, limit in rate_keys:
+                row = rows[attempt_key]
+                if row is None or now - int(row["window_started_at"]) >= LOGIN_FAILURE_WINDOW_SECONDS:
+                    continue
+                if int(row["failures"]) >= limit:
+                    db.execute(
+                        "UPDATE versal_login_attempts SET blocked_until = ?, updated_at = ? "
+                        "WHERE attempt_key = ?",
+                        (blocked_until, now, attempt_key),
+                    )
+            return blocked_until
+
+        for attempt_key, limit in rate_keys:
+            row = rows[attempt_key]
             if row is None or now - int(row["window_started_at"]) >= LOGIN_FAILURE_WINDOW_SECONDS:
                 db.execute(
                     "INSERT OR REPLACE INTO versal_login_attempts "
@@ -154,15 +192,55 @@ def _record_login_failure(rate_keys: tuple[tuple[str, int], ...], now: int) -> N
                 )
                 continue
             failures = int(row["failures"]) + 1
-            blocked_until = max(
-                int(row["blocked_until"] or 0),
-                now + LOGIN_BLOCK_SECONDS if failures >= limit else 0,
-            )
+            blocked = now + LOGIN_BLOCK_SECONDS if failures >= limit else 0
             db.execute(
                 "UPDATE versal_login_attempts SET failures = ?, blocked_until = ?, updated_at = ? "
                 "WHERE attempt_key = ?",
-                (failures, blocked_until, now, attempt_key),
+                (failures, blocked, now, attempt_key),
             )
+        return 0
+
+
+def _registration_rate_key(client_ip: str) -> str:
+    """Return a keyed IP bucket without persisting the raw address."""
+    secret = _signing_secret().encode("utf-8")
+    return hmac.new(
+        secret, b"versal-registration-ip:" + client_ip.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _consume_registration_attempt(client_ip: str, now: int) -> int:
+    """Atomically consume one registration attempt; return retry time if blocked."""
+    attempt_key = _registration_rate_key(client_ip)
+    with _db() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute(
+            "SELECT failures, window_started_at, blocked_until "
+            "FROM versal_login_attempts WHERE attempt_key = ?",
+            (attempt_key,),
+        ).fetchone()
+        if row and int(row["blocked_until"] or 0) > now:
+            return int(row["blocked_until"])
+        if row is None or now - int(row["window_started_at"]) >= REGISTRATION_WINDOW_SECONDS:
+            db.execute(
+                "INSERT OR REPLACE INTO versal_login_attempts "
+                "(attempt_key, failures, window_started_at, blocked_until, updated_at) "
+                "VALUES (?, 1, ?, 0, ?)",
+                (attempt_key, now, now),
+            )
+            return 0
+        failures = int(row["failures"]) + 1
+        blocked_until = (
+            now + REGISTRATION_BLOCK_SECONDS
+            if failures >= REGISTRATION_IP_LIMIT else 0
+        )
+        db.execute(
+            "UPDATE versal_login_attempts SET failures = ?, blocked_until = ?, updated_at = ? "
+            "WHERE attempt_key = ?",
+            (failures, blocked_until, now, attempt_key),
+        )
+        return 0
 
 
 def _clear_login_attempts(rate_keys: tuple[tuple[str, int], ...]) -> None:
@@ -267,18 +345,72 @@ def _route_requires_session(request: Request) -> bool:
     return False
 
 
-async def _request_session_id(request: Request) -> Optional[str]:
-    value = request.query_params.get("session_id")
-    if value:
-        return value
-    if request.method in {"POST", "PUT", "PATCH"}:
+async def _request_session_ids(request: Request) -> list[str]:
+    """Collect every session identifier the route actually consumes.
+
+    Never let a query parameter stand in for a session_id carried by the JSON
+    body (or vice versa). If a route declares more than one source, all of
+    them must be present and independently belong to the authenticated user.
+    """
+    route = request.scope.get("route")
+    dependant = getattr(route, "dependant", None)
+    query_required = False
+    path_required = False
+    body_required = False
+
+    if dependant is not None:
+        query_required = any(
+            getattr(parameter, "name", None) == "session_id"
+            for parameter in getattr(dependant, "query_params", [])
+        )
+        path_required = any(
+            getattr(parameter, "name", None) == "session_id"
+            for parameter in getattr(dependant, "path_params", [])
+        )
+        body_required = any(
+            _model_has_session_field(getattr(parameter, "type_", None))
+            for parameter in getattr(dependant, "body_params", [])
+        )
+    else:
+        endpoint = getattr(route, "endpoint", None)
+        if endpoint is not None:
+            try:
+                parameters = inspect.signature(endpoint).parameters.values()
+            except (TypeError, ValueError):
+                parameters = ()
+            for parameter in parameters:
+                if parameter.name == "session_id":
+                    query_required = True
+                if _model_has_session_field(parameter.annotation):
+                    body_required = True
+
+    session_ids: list[str] = []
+    if query_required:
+        query_values = request.query_params.getlist("session_id")
+        if not query_values or any(
+            not isinstance(value, str) or not value for value in query_values
+        ):
+            return []
+        session_ids.extend(query_values)
+    if path_required:
+        value = request.path_params.get("session_id")
+        if not isinstance(value, str) or not value:
+            return []
+        session_ids.append(value)
+    if body_required:
+        if request.method not in {"POST", "PUT", "PATCH"}:
+            return []
         try:
             body = await request.json()
-            if isinstance(body, dict):
-                value = body.get("session_id")
         except Exception:
-            value = None
-    return value if isinstance(value, str) and value else None
+            return []
+        if not isinstance(body, dict):
+            return []
+        value = body.get("session_id")
+        if not isinstance(value, str) or not value:
+            return []
+        session_ids.append(value)
+    return session_ids
 
 
 async def user_auth(
@@ -338,9 +470,10 @@ async def auth(
     ):
         raise HTTPException(403, "Это действие доступно только служебной авторизации владельца")
     if _route_requires_session(request):
-        session_id = await _request_session_id(request)
-        if not session_id or not verify_signed_session_id(
-            session_id, principal["user_id"]
+        session_ids = await _request_session_ids(request)
+        if not session_ids or any(
+            not verify_signed_session_id(session_id, principal["user_id"])
+            for session_id in session_ids
         ):
             raise HTTPException(
                 403,
@@ -350,13 +483,20 @@ async def auth(
 
 
 @router.post("/register")
-def register_account(body: AccountCredentials):
+def register_account(body: AccountCredentials, request: Request):
     if not VERSAL_REGISTRATION_ENABLED:
         raise HTTPException(403, "Регистрация новых аккаунтов временно закрыта")
     email = _normalize_email(body.email)
     if len(body.password) < 12:
         raise HTTPException(422, "Пароль должен содержать не менее 12 символов")
     _signing_secret()
+    retry_at = _consume_registration_attempt(_login_client_ip(request), int(time.time()))
+    if retry_at:
+        raise HTTPException(
+            429,
+            "Слишком много попыток регистрации с этого адреса. Повтори позже.",
+            headers={"Retry-After": str(max(1, retry_at - int(time.time())))},
+        )
     user_id = uuid.uuid4().hex
     try:
         with _db() as db:
@@ -381,7 +521,7 @@ def login_account(body: AccountCredentials, request: Request):
     email = _normalize_email(body.email)
     rate_keys = _login_rate_keys(email, _login_client_ip(request))
     now = int(time.time())
-    blocked_until = _login_blocked_until(rate_keys, now)
+    blocked_until = _reserve_login_attempts(rate_keys, now)
     if blocked_until > now:
         raise HTTPException(
             429,
@@ -394,7 +534,6 @@ def login_account(body: AccountCredentials, request: Request):
             (email,),
         ).fetchone()
     if not row or row["disabled"] or not _verify_password(body.password, row["password_hash"]):
-        _record_login_failure(rate_keys, now)
         raise HTTPException(401, "Неверный адрес электронной почты или пароль")
     _clear_login_attempts(rate_keys)
     return {
