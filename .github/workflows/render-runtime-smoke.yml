@@ -1395,7 +1395,7 @@ jobs:
           assert policy.get("access_analytics_write") is False, policy
           print("PASS: live session-context adapter is read-only and records no memory access analytics.")
           '
-          assessment_json="$(cat > /tmp/versal-ai6-assessment.json <<'JSON'
+          cat > /tmp/versal-ai6-assessment.json <<'JSON'
           {
             "task": "Проведи комплексную инженерную проверку и безопасное планирование.",
             "collective_review": {"perspectives": ["technical", "risk", "user_impact"]},
