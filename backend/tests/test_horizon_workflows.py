@@ -152,5 +152,30 @@ class HorizonWorkflowTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 422)
 
 
+
+class HorizonWorkflowRouteGuardTests(unittest.TestCase):
+    def test_all_session_workflow_routes_use_signed_account_guard(self):
+        from backend.app.horizon_workflows import router
+        from backend.app.session_authorization import account_session_auth
+
+        for endpoint_name in (
+            "create_workflow",
+            "list_workflows",
+            "get_workflow",
+            "checkpoint_workflow",
+        ):
+            with self.subTest(endpoint=endpoint_name):
+                route = next(
+                    route
+                    for route in router.routes
+                    if getattr(route.endpoint, "__name__", None) == endpoint_name
+                )
+                dependencies = {
+                    dependency.call for dependency in route.dependant.dependencies
+                }
+                self.assertIn(account_session_auth, dependencies)
+
+
+
 if __name__ == "__main__":
     unittest.main()
