@@ -556,5 +556,52 @@ class IdentitySecurityTests(unittest.TestCase):
         self.assertEqual(row["blocked_until"], 0)
 
 
+    def test_account_auth_validates_multipart_session_used_by_audio_routes(self):
+        from fastapi import Depends, FastAPI, File, Form, UploadFile
+        from fastapi.testclient import TestClient
+
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO versal_users(id, email, password_hash) VALUES (?, ?, ?)",
+                ("user-a", "a@example.com", security._hash_password("password-a-long-enough")),
+            )
+            db.execute(
+                "INSERT INTO versal_users(id, email, password_hash) VALUES (?, ?, ?)",
+                ("user-b", "b@example.com", security._hash_password("password-b-long-enough")),
+            )
+
+        app = FastAPI()
+
+        @app.post("/v1/audio/transcribe")
+        def audio_route(
+            file: UploadFile = File(...),
+            session_id: str = Form(...),
+            principal: dict = Depends(security.auth),
+        ):
+            return {"session_id": session_id, "user_id": principal["user_id"]}
+
+        client = TestClient(app)
+        headers = {"Authorization": f"Bearer {security._issue_access_token('user-a')}"}
+        own = security.create_signed_session_id("user-a")
+        foreign = security.create_signed_session_id("user-b")
+
+        accepted = client.post(
+            "/v1/audio/transcribe",
+            data={"session_id": own},
+            files={"file": ("voice.m4a", b"audio", "audio/mp4")},
+            headers=headers,
+        )
+        self.assertEqual(accepted.status_code, 200, accepted.text)
+        self.assertEqual(accepted.json()["session_id"], own)
+
+        rejected = client.post(
+            "/v1/audio/transcribe",
+            data={"session_id": foreign},
+            files={"file": ("voice.m4a", b"audio", "audio/mp4")},
+            headers=headers,
+        )
+        self.assertEqual(rejected.status_code, 403, rejected.text)
+
+
 if __name__ == "__main__":
     unittest.main()
