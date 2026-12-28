@@ -285,7 +285,8 @@ jobs:
           echo "PASS: candidate passed all tests; baseline result was separately recorded."
 
   ollama-blind-model-comparison:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # The expensive local-model run is only relevant to OMEGA/model-benchmark PRs.
+    if: github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.title, 'OMEGA')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
