@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -27,9 +30,7 @@ jobs:
         run: pip install -r backend/requirements.txt
       - name: Check Python syntax
         run: |
-          python -m compileall -q backend/app backend/tests
-          python -m py_compile backend/benchmarks/run_paired.py backend/benchmarks/evaluate_blind_scores.py
-          python -m py_compile scripts/versal_code_agent.py scripts/versal_train_lora.py scripts/versal_training_data.py scripts/versal_device_bridge.py scripts/versal_local_companion.py
+          python -m compileall -q backend scripts
       - name: Test unified ecosystem status
         run: python -m unittest backend.tests.test_ecosystem_hub -v
       - name: Test capability registry
@@ -60,23 +61,7 @@ jobs:
         run: python -m unittest backend.tests.test_meta_observer_chat_integration -v
       - name: Verify SQLite persistence settings
         run: python -m unittest backend.tests.test_db_persistence -v
-      - name: Check frontend JavaScript
+      - name: Check all frontend JavaScript
         run: |
-          node --check web/cognitive-horizons.js
-          node --check web/omni-intelligence.js
-          node --check web/app.js
-          node --check web/file-intelligence.js
-          node --check web/account-auth.js
-          node --check web/versal-avatar-3d-v90.js
-          node --check web/self-learning.js
-          node --check web/evolution-engine.js
-          node --check web/evolution-lab.js
-          node --check web/wallpaper-studio.js
-          node --check web/music-search.js
-          node --check web/apple-music.js
-          node --check web/scientific-lab.js
-          node --check web/autonomous-research.js
-          node --check web/device-compatibility.js
-          node --check web/versal-modules.js
-          node --check web/consciousness.js
-          node --check web/sw.js
+          find web -type f \\( -name '*.js' -o -name '*.mjs' -o -name '*.cjs' \\) -print0 | xargs -0 -r -n1 node --check
+
