@@ -79,7 +79,7 @@ async def account_session_auth(
         if not isinstance(path_value, str) or not path_value:
             raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.")
         session_ids.append(path_value)
-    body_value = None
+    body_ids = []
     if request.method in {"POST", "PUT", "PATCH"}:
         content_type = request.headers.get("content-type", "").lower()
         if "application/json" in content_type:
@@ -88,29 +88,22 @@ async def account_session_auth(
             except Exception:
                 body = None
             if isinstance(body, dict) and "session_id" in body:
-                body_value = body.get("session_id")
+                body_ids.append(body.get("session_id"))
         elif (
             "application/x-www-form-urlencoded" in content_type
             or "multipart/form-data" in content_type
         ):
             try:
                 form = await request.form()
-                form_values = form.getlist("session_id")
+                body_ids.extend(form.getlist("session_id"))
             except Exception:
-                form_values = []
-            if form_values:
-                session_ids.extend(form_values)
-    if body_required and body_value is None and not (
-        "application/x-www-form-urlencoded" in request.headers.get("content-type", "").lower()
-        or "multipart/form-data" in request.headers.get("content-type", "").lower()
-    ):
+                body_ids = []
+    if body_required and not body_ids:
         raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.")
-    if body_value is not None:
+    for body_value in body_ids:
         if not isinstance(body_value, str) or not body_value:
             raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.")
         session_ids.append(body_value)
-    if body_required and not session_ids:
-        raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.")
     if not session_ids or any(not verify_signed_session_id(value, principal.get("user_id", "")) for value in session_ids):
         raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.")
     return principal
