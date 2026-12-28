@@ -51,7 +51,11 @@ async def account_session_auth(
     if dependant is not None:
         query_required = any(getattr(p, "name", None) == "session_id" for p in getattr(dependant, "query_params", []))
         path_required = any(getattr(p, "name", None) == "session_id" for p in getattr(dependant, "path_params", []))
-        body_required = any(_model_has_session_field(getattr(p, "type_", None)) for p in getattr(dependant, "body_params", []))
+        body_required = any(
+            getattr(p, "name", None) == "session_id"
+            or _model_has_session_field(getattr(p, "type_", None))
+            for p in getattr(dependant, "body_params", [])
+        )
     else:
         endpoint = getattr(route, "endpoint", None)
         try:
@@ -60,7 +64,7 @@ async def account_session_auth(
             parameters = ()
         for parameter in parameters:
             query_required = query_required or parameter.name == "session_id"
-            body_required = body_required or _model_has_session_field(parameter.annotation)
+            body_required = body_required or parameter.name == "session_id" or _model_has_session_field(parameter.annotation)
     session_ids = []
     query_values = request.query_params.getlist("session_id")
     if query_required and not query_values:
@@ -77,18 +81,36 @@ async def account_session_auth(
         session_ids.append(path_value)
     body_value = None
     if request.method in {"POST", "PUT", "PATCH"}:
-        try:
-            body = await request.json()
-        except Exception:
-            body = None
-        if isinstance(body, dict) and "session_id" in body:
-            body_value = body.get("session_id")
-    if body_required and body_value is None:
+        content_type = request.headers.get("content-type", "").lower()
+        if "application/json" in content_type:
+            try:
+                body = await request.json()
+            except Exception:
+                body = None
+            if isinstance(body, dict) and "session_id" in body:
+                body_value = body.get("session_id")
+        elif (
+            "application/x-www-form-urlencoded" in content_type
+            or "multipart/form-data" in content_type
+        ):
+            try:
+                form = await request.form()
+                form_values = form.getlist("session_id")
+            except Exception:
+                form_values = []
+            if form_values:
+                session_ids.extend(form_values)
+    if body_required and body_value is None and not (
+        "application/x-www-form-urlencoded" in request.headers.get("content-type", "").lower()
+        or "multipart/form-data" in request.headers.get("content-type", "").lower()
+    ):
         raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.")
     if body_value is not None:
         if not isinstance(body_value, str) or not body_value:
             raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.")
         session_ids.append(body_value)
+    if body_required and not session_ids:
+        raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.")
     if not session_ids or any(not verify_signed_session_id(value, principal.get("user_id", "")) for value in session_ids):
         raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.")
     return principal
