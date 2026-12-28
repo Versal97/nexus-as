@@ -332,6 +332,11 @@ jobs:
                   "production_secrets_provided", "automatic_merge", "automatic_deployment",
               )
           }
+          for key in (
+              "baseline_exit_code", "candidate_exit_code",
+              "candidate_full_suite_exit_code", "candidate_javascript_exit_code",
+          ):
+              payload[key] = int(payload[key])
           Path("ai6-ci-attestation.json").write_text(json.dumps(payload), encoding="utf-8")
           print("Prepared exact-commit AI6 attestation for", payload["candidate_sha"])
           PY
