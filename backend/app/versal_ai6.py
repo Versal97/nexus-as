@@ -7,7 +7,7 @@ instantiate duplicate models, execute tools, call providers, or mutate memory.
 import base64
 import binascii
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -34,6 +34,12 @@ from .document_extractors import extract_docx_text, extract_tabular_or_presentat
 from .ai6_ci_attestation import current_ai6_ci_attestation
 
 MAX_TASK_CHARS = 8000
+
+AI6_ADAPTER_WORKERS = 6
+_AI6_ADAPTER_EXECUTOR = ThreadPoolExecutor(
+    max_workers=AI6_ADAPTER_WORKERS,
+    thread_name_prefix="versal-ai6-adapter",
+)
 
 # These are capability groupings, not new engines. Each points to existing
 # domain IDs and existing modules so the registry remains the source of truth.
@@ -1307,19 +1313,18 @@ def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
         single_body = body.model_copy(update=isolated)
         return _build_ai6_assessment_single(single_body, include_plan=False)["checks"]
 
-    max_workers = min(6, len(requested))
+    max_workers = min(AI6_ADAPTER_WORKERS, len(requested))
+    futures = {
+        field_name: _AI6_ADAPTER_EXECUTOR.submit(run_adapter, field_name)
+        for field_name in requested
+    }
+    # Drain every task before surfacing a failure; the shared pool caps total
+    # adapter threads across concurrent API requests, not just per request.
+    wait(futures.values())
     checks = []
-    with ThreadPoolExecutor(
-        max_workers=max_workers,
-        thread_name_prefix="versal-ai6-adapter",
-    ) as executor:
-        futures = {
-            field_name: executor.submit(run_adapter, field_name)
-            for field_name in requested
-        }
-        # Preserve the exact historical adapter ordering in the API response.
-        for field_name in requested:
-            checks.extend(futures[field_name].result())
+    # Preserve the exact historical adapter ordering in the API response.
+    for field_name in requested:
+        checks.extend(futures[field_name].result())
 
     return {
         "engine": "VERSAL AI 6 REASONING ASSESSMENT",
