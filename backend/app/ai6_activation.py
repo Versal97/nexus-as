@@ -10,10 +10,38 @@ from .versal_ai6 import ai6_status
 
 
 def validated_adapter_ids() -> list[str]:
+    """Return only adapters with explicit successful isolated-CI attestation.
+
+    Declared contract-test IDs are inventory metadata, not validation evidence.
+    The runtime status currently carries no commit-bound CI attestation, so the
+    safe result remains empty until a trusted evidence publisher supplies it.
+    """
     status = ai6_status()
     implemented = set(status["canonical_adapter_coverage"]["adapter_ids"])
-    validated = set(status["canonical_rollout"]["stages"][2]["validated_adapter_ids"])
-    return sorted(implemented & validated)
+    validation_stage = status["canonical_rollout"]["stages"][2]
+    commit_sha = validation_stage.get("ci_commit_sha")
+    run_id = validation_stage.get("ci_run_id")
+    run_url = validation_stage.get("ci_workflow_run_url")
+    commit_is_bound = (
+        isinstance(commit_sha, str)
+        and len(commit_sha) == 40
+        and all(character in "0123456789abcdefABCDEF" for character in commit_sha)
+    )
+    run_is_bound = isinstance(run_id, int) and not isinstance(run_id, bool) and run_id > 0
+    url_is_bound = (
+        isinstance(run_url, str)
+        and run_url.startswith("https://github.com/")
+        and "/actions/runs/" in run_url
+    )
+    if (
+        validation_stage.get("ci_validation_status") != "passed"
+        or not commit_is_bound
+        or not run_is_bound
+        or not url_is_bound
+    ):
+        return []
+    attested_ids = set(validation_stage.get("validated_adapter_ids", []))
+    return sorted(implemented & attested_ids)
 
 
 def init_ai6_activation_db() -> None:
@@ -85,24 +113,43 @@ def activation_status(principal: dict) -> dict:
             (owner_id,),
         ).fetchone()["n"]
     stored = {row["adapter_id"]: dict(row) for row in rows}
+    status = ai6_status()
+    registered_ids = sorted(status["canonical_adapter_coverage"]["adapter_ids"])
+    validated_ids = set(validated_adapter_ids())
+    declared_ids = set(
+        status["canonical_rollout"]["stages"][2]["declared_contract_test_ids"]
+    )
     adapters = []
-    for adapter_id in validated_adapter_ids():
+    for adapter_id in registered_ids:
         record = stored.get(adapter_id, {})
+        is_validated = adapter_id in validated_ids
         adapters.append({
             "adapter_id": adapter_id,
-            "validated": True,
+            "validated": is_validated,
+            "activation_eligible": is_validated,
+            "validation_basis": (
+                "commit_bound_ci_attestation"
+                if is_validated else "no_successful_commit_bound_ci_attestation"
+            ),
             "enabled": bool(record.get("enabled", 0)),
             "activated_at": record.get("activated_at"),
             "updated_at": record.get("updated_at"),
         })
     enabled = [item["adapter_id"] for item in adapters if item["enabled"]]
+    runnable_enabled = sorted(set(enabled) & validated_ids)
     return {
         "engine": "VERSAL AI 6 CONTROLLED ACTIVATION",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "scope": "authenticated_owner",
         "enabled_adapter_ids": enabled,
         "enabled_count": len(enabled),
-        "validated_adapter_count": len(adapters),
+        "runnable_enabled_adapter_ids": runnable_enabled,
+        "runnable_enabled_count": len(runnable_enabled),
+        "registered_adapter_count": len(registered_ids),
+        "validated_adapter_count": len(validated_ids),
+        "activation_eligible_count": len(validated_ids),
+        "contract_test_adapter_count": len(declared_ids),
+        "validation_basis": "commit_bound_ci_attestation_required; declared test IDs are not validation evidence",
         "adapters": adapters,
         "audit_event_count": audit_count,
         "automatic_chat_routing": False,
@@ -118,9 +165,17 @@ def set_adapter_activation(principal: dict, adapter_id: str, enabled: bool,
                            confirmation: str, reason: str = "") -> dict:
     init_ai6_activation_db()
     owner_id = _owner_id(principal)
-    allowed = set(validated_adapter_ids())
+    registered = set(ai6_status()["canonical_adapter_coverage"]["adapter_ids"])
+    allowed = set(validated_adapter_ids()) if enabled else registered
     if adapter_id not in allowed:
-        raise HTTPException(422, "Адаптер отсутствует в проверенном реестре AI6.")
+        raise HTTPException(409, {
+            "error": "ai6_validation_gate_closed",
+            "adapter_id": adapter_id,
+            "message": (
+                "Активация запрещена: для адаптера нет успешного commit-bound CI attestation."
+                if enabled else "Адаптер отсутствует в реестре AI6; отключение не выполнено."
+            ),
+        })
     expected = ("ENABLE " if enabled else "DISABLE ") + adapter_id
     if confirmation != expected:
         raise HTTPException(422, "Точное подтверждение операции не совпадает.")
@@ -155,15 +210,24 @@ def enable_all_validated_adapters(principal: dict, confirmation: str,
     """Atomically enable the complete validated AI6 adapter set for one owner."""
     init_ai6_activation_db()
     owner_id = _owner_id(principal)
+    if confirmation != "ENABLE ALL 12 AI6 ADAPTERS":
+        raise HTTPException(422, "Точное пакетное подтверждение не совпадает.")
     adapter_ids = validated_adapter_ids()
+    if not adapter_ids:
+        raise HTTPException(409, {
+            "error": "ai6_validation_gate_closed",
+            "registered_adapter_count": len(
+                ai6_status()["canonical_adapter_coverage"]["adapter_ids"]
+            ),
+            "validated_adapter_count": 0,
+            "message": "Пакетная активация запрещена: нет успешного commit-bound CI attestation.",
+        })
     if len(adapter_ids) != 12:
         raise HTTPException(409, {
             "error": "validated_adapter_set_mismatch",
             "expected_count": 12,
             "actual_count": len(adapter_ids),
         })
-    if confirmation != "ENABLE ALL 12 AI6 ADAPTERS":
-        raise HTTPException(422, "Точное пакетное подтверждение не совпадает.")
     with connect() as db:
         for adapter_id in adapter_ids:
             db.execute(
@@ -195,12 +259,20 @@ def require_enabled_adapters(principal: dict, adapter_ids: list[str],
     init_ai6_activation_db()
     owner_id = _owner_id(principal)
     requested = sorted(set(adapter_ids))
+    registered = set(ai6_status()["canonical_adapter_coverage"]["adapter_ids"])
     allowed = set(validated_adapter_ids())
-    unknown = sorted(set(requested) - allowed)
+    unknown = sorted(set(requested) - registered)
     if unknown:
-        raise HTTPException(422, {"error": "unvalidated_adapter_requested", "adapter_ids": unknown})
+        raise HTTPException(422, {"error": "unknown_adapter_requested", "adapter_ids": unknown})
     if not requested:
         raise HTTPException(422, "Не переданы адаптеры для запуска.")
+    unvalidated = sorted(set(requested) - allowed)
+    if unvalidated:
+        raise HTTPException(409, {
+            "error": "ai6_validation_gate_closed",
+            "adapter_ids": unvalidated,
+            "message": "Запуск запрещён: для адаптера нет успешного commit-bound CI attestation.",
+        })
     with connect() as db:
         rows = db.execute(
             "SELECT adapter_id FROM ai6_adapter_activation "
