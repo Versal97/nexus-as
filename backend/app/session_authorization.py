@@ -65,19 +65,18 @@ async def account_session_auth(request: Request, principal: dict = Depends(auth)
         if not isinstance(value, str) or not value:
             raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.")
         session_ids.append(value)
-    if body_required:
-        if request.method not in {"POST", "PUT", "PATCH"}:
-            raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.")
+    body_value = None
+    if request.method in {"POST", "PUT", "PATCH"}:
         try:
             body = await request.json()
-        except Exception as exc:
-            raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.") from exc
-        if not isinstance(body, dict):
+        except Exception:
+            body = None
+        if isinstance(body, dict) and "session_id" in body:
+            body_value = body.get("session_id")
+    if body_required or body_value is not None:
+        if not isinstance(body_value, str) or not body_value:
             raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.")
-        value = body.get("session_id")
-        if not isinstance(value, str) or not value:
-            raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.")
-        session_ids.append(value)
+        session_ids.append(body_value)
 
     if not session_ids or any(
         not verify_signed_session_id(value, principal.get("user_id", ""))
