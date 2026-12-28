@@ -7,10 +7,13 @@ without modifying the protected central security module.
 from __future__ import annotations
 
 import inspect
+import secrets
+from typing import Optional
 
 from fastapi import Depends, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials
 
-from .security import auth, verify_signed_session_id
+from .security import API_TOKEN, bearer_scheme, user_auth, verify_signed_session_id
 
 
 def _model_has_session_field(model_type) -> bool:
@@ -18,10 +21,34 @@ def _model_has_session_field(model_type) -> bool:
     return "session_id" in fields
 
 
-async def account_session_auth(request: Request, principal: dict = Depends(auth)) -> dict:
+async def account_session_auth(
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+) -> dict:
     """Authenticate and verify every declared session source belongs to the account."""
-    if isinstance(principal, dict) and principal.get("type") == "service":
-        return principal
+    if (
+        credentials is None
+        or credentials.scheme.lower() != "bearer"
+        or not credentials.credentials
+    ):
+        raise HTTPException(401, "Требуется авторизация VERSAL")
+
+    if API_TOKEN and secrets.compare_digest(credentials.credentials, API_TOKEN):
+        return {"type": "service"}
+
+    principal = await user_auth(credentials)
+    service_only_paths = (
+        "/v1/admin/",
+        "/v1/server-control/render",
+        "/v1/learning/run-due",
+        "/v1/evolution/global",
+        "/v1/evolution/experiments",
+    )
+    if any(
+        request.url.path == path or request.url.path.startswith(path)
+        for path in service_only_paths
+    ):
+        raise HTTPException(403, "Это действие доступно только служебной авторизации владельца")
 
     route = request.scope.get("route")
     dependant = getattr(route, "dependant", None)
