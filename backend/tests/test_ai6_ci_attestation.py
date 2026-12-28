@@ -69,9 +69,15 @@ class AI6CIAttestationTests(unittest.TestCase):
 
         with patch.dict(os.environ, {"RENDER_GIT_COMMIT": "a" * 40}, clear=False):
             attestation = ai6_ci_attestation.current_ai6_ci_attestation()
+            status = ai6_status()
         self.assertEqual(attestation["commit_sha"], "a" * 40)
         self.assertEqual(attestation["workflow_run_id"], 12345)
         self.assertEqual(attestation["validated_adapter_ids"], adapter_ids)
+        stage = status["canonical_rollout"]["stages"][2]
+        self.assertEqual(stage["status"], "completed")
+        self.assertEqual(stage["ci_commit_sha"], "a" * 40)
+        self.assertEqual(stage["validated_adapter_ids"], adapter_ids)
+        self.assertEqual(stage["runtime_validation_evidence"], "not_observed")
 
         with patch.dict(os.environ, {"RENDER_GIT_COMMIT": "d" * 40}, clear=False):
             self.assertIsNone(ai6_ci_attestation.current_ai6_ci_attestation())
