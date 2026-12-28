@@ -188,6 +188,8 @@ def enable_all_validated_adapters(principal: dict, confirmation: str,
     """Atomically enable the complete validated AI6 adapter set for one owner."""
     init_ai6_activation_db()
     owner_id = _owner_id(principal)
+    if confirmation != "ENABLE ALL 12 AI6 ADAPTERS":
+        raise HTTPException(422, "Точное пакетное подтверждение не совпадает.")
     adapter_ids = validated_adapter_ids()
     if not adapter_ids:
         raise HTTPException(409, {
@@ -204,8 +206,6 @@ def enable_all_validated_adapters(principal: dict, confirmation: str,
             "expected_count": 12,
             "actual_count": len(adapter_ids),
         })
-    if confirmation != "ENABLE ALL 12 AI6 ADAPTERS":
-        raise HTTPException(422, "Точное пакетное подтверждение не совпадает.")
     with connect() as db:
         for adapter_id in adapter_ids:
             db.execute(
