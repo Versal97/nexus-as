@@ -73,6 +73,7 @@ jobs:
               ".github/workflows/ci.yml",
               ".github/workflows/render-runtime-smoke.yml",
               ".github/workflows/versal-safe-self-improvement.yml",
+              ".github/workflows/self-learning-scheduler.yml",
               ".github/workflows/lora-campaign-tests.yml",
               ".github/workflows/free-database-backup.yml",
               "docs/NEURAL_TRAINING_RU.md",
