@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from backend.app import security
+from backend.app.session_authorization import account_session_auth
 
 
 class IdentitySecurityTests(unittest.TestCase):
@@ -312,7 +313,7 @@ class IdentitySecurityTests(unittest.TestCase):
         def private_route(
             body: SessionBody = Body(...),
             session_id: str = Query(...),
-            principal: dict = Depends(security.auth),
+            principal: dict = Depends(account_session_auth),
         ):
             return {"user_id": principal["user_id"], "body_session": body.session_id}
 
