@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from .config import OPENAI_API_KEY, MODEL
 from .db import connect
 from .security import auth
+from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/evolution", tags=["evolution-lab"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
@@ -248,7 +249,7 @@ def evolution_status():
     }
 
 
-@router.post("/benchmark", dependencies=[Depends(auth)])
+@router.post("/benchmark", dependencies=[Depends(account_session_auth)])
 def run_benchmark(body: BenchmarkIn):
     candidate = body.candidate_model.strip()
     if candidate not in ALLOWED_MODELS:
@@ -282,7 +283,7 @@ def run_benchmark(body: BenchmarkIn):
     }
 
 
-@router.get("/history", dependencies=[Depends(auth)])
+@router.get("/history", dependencies=[Depends(account_session_auth)])
 def evolution_history(
     session_id: str = Query(default="default", min_length=1, max_length=128),
     limit: int = Query(default=20, ge=1, le=100),
@@ -443,7 +444,7 @@ def _evolution_inventory(session_id: str) -> dict:
     return inventory
 
 
-@router.get("/engine/status", dependencies=[Depends(auth)])
+@router.get("/engine/status", dependencies=[Depends(account_session_auth)])
 def evolution_engine_status(session_id: str = Query(default="default", min_length=1, max_length=128)):
     with connect() as db:
         cycles = db.execute("SELECT COUNT(*) AS n FROM evolution_engine_cycles WHERE session_id=?", (session_id,)).fetchone()["n"]
@@ -626,7 +627,7 @@ def _adaptive_evolution_ideas(session_id: str) -> list[dict]:
     return ideas
 
 
-@router.post("/engine/cycles", dependencies=[Depends(auth)])
+@router.post("/engine/cycles", dependencies=[Depends(account_session_auth)])
 def run_evolution_cycle(body: EvolutionCycleIn):
     """Run a bounded analysis cycle and persist improvement proposals; no code is executed."""
     session_id = body.session_id
@@ -677,7 +678,7 @@ def run_evolution_cycle(body: EvolutionCycleIn):
     }
 
 
-@router.get("/engine/cycles", dependencies=[Depends(auth)])
+@router.get("/engine/cycles", dependencies=[Depends(account_session_auth)])
 def evolution_engine_cycles(
     session_id: str = Query(default="default", min_length=1, max_length=128),
     limit: int = Query(default=20, ge=1, le=100),
@@ -700,7 +701,7 @@ def evolution_engine_cycles(
     return {"items": items, "count": len(items)}
 
 
-@router.get("/engine/proposals", dependencies=[Depends(auth)])
+@router.get("/engine/proposals", dependencies=[Depends(account_session_auth)])
 def evolution_engine_proposals(
     session_id: str = Query(default="default", min_length=1, max_length=128),
     status: str = Query(default="all", pattern="^(all|pending|approved|rejected)$"),
@@ -737,7 +738,7 @@ def evolution_engine_proposals(
     return {"items": items, "count": len(items)}
 
 
-@router.post("/engine/proposals/{proposal_id}/decision", dependencies=[Depends(auth)])
+@router.post("/engine/proposals/{proposal_id}/decision", dependencies=[Depends(account_session_auth)])
 def decide_evolution_proposal(proposal_id: str, body: EvolutionDecisionIn):
     new_status = "approved" if body.decision == "approve" else "rejected"
     with connect() as db:
@@ -770,7 +771,7 @@ def decide_evolution_proposal(proposal_id: str, body: EvolutionDecisionIn):
     }
 
 
-@router.get("/engine/audit", dependencies=[Depends(auth)])
+@router.get("/engine/audit", dependencies=[Depends(account_session_auth)])
 def evolution_engine_audit(
     session_id: str = Query(default="default", min_length=1, max_length=128),
     limit: int = Query(default=30, ge=1, le=100),
