@@ -326,7 +326,8 @@ jobs:
                   "artifact_sha256", "baseline_exit_code", "candidate_exit_code",
                   "candidate_full_suite_exit_code", "candidate_javascript_exit_code",
                   "change_boundary_outcome", "validated_adapter_ids",
-                  "candidate_full_suite_includes_new_tests", "network_isolated_test_container",
+                  "baseline_checkout_suite_executed", "candidate_full_suite_executed",
+                  "candidate_full_suite_includes_new_tests", "runner", "network_isolated_test_container",
                   "production_secrets_provided", "automatic_merge", "automatic_deployment",
               )
           }
