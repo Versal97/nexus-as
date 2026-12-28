@@ -351,6 +351,22 @@ class IdentitySecurityTests(unittest.TestCase):
         )
         self.assertEqual(duplicate_query.status_code, 403, duplicate_query.text)
 
+        @app.get("/v1/private/session/{session_id}")
+        def private_path_session(
+            session_id: str,
+            principal: dict = Depends(security.auth),
+        ):
+            return {"user_id": principal["user_id"], "session_id": session_id}
+
+        own_path = client.get(
+            f"/v1/private/session/{session_a}", headers=headers
+        )
+        self.assertEqual(own_path.status_code, 200, own_path.text)
+        foreign_path = client.get(
+            f"/v1/private/session/{session_b}", headers=headers
+        )
+        self.assertEqual(foreign_path.status_code, 403, foreign_path.text)
+
     def test_ip_limit_applies_across_distinct_account_names(self):
         request = self.request_from("192.0.2.240")
         for index in range(security.LOGIN_IP_FAILURE_LIMIT):
