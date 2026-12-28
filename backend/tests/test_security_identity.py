@@ -43,6 +43,40 @@ class IdentitySecurityTests(unittest.TestCase):
         self.assertTrue(security._verify_password("correct horse battery staple", first))
         self.assertFalse(security._verify_password("wrong password", first))
 
+    def test_password_verification_rejects_out_of_range_iterations_before_pbkdf2(self):
+        salt = "00" * 16
+        digest = "00" * 32
+        invalid_hashes = (
+            "pbkdf2_sha256$999999999999999999999999$" + salt + "$" + digest,
+            "pbkdf2_sha256$99999$" + salt + "$" + digest,
+            "pbkdf2_sha256$2000001$" + salt + "$" + digest,
+        )
+        with patch.object(
+            security.hashlib, "pbkdf2_hmac",
+            side_effect=AssertionError("PBKDF2 must not run for an out-of-range work factor"),
+        ):
+            for encoded in invalid_hashes:
+                with self.subTest(encoded=encoded):
+                    self.assertFalse(security._verify_password("password", encoded))
+
+    def test_password_verification_rejects_malformed_hash_fields_before_pbkdf2(self):
+        salt = "00" * 16
+        digest = "00" * 32
+        invalid_hashes = (
+            "other_algorithm$310000$" + salt + "$" + digest,
+            "pbkdf2_sha256$３１００００$" + salt + "$" + digest,
+            "pbkdf2_sha256$310000$not-hex$" + digest,
+            "pbkdf2_sha256$310000$" + salt + "$not-hex,
+            "pbkdf2_sha256$310000$" + salt[:-2] + "$" + digest,
+            "pbkdf2_sha256$310000$" + salt + "$" + digest[:-2],
+        )
+        with patch.object(
+            security.hashlib, "pbkdf2_hmac",
+            side_effect=AssertionError("PBKDF2 must not run for malformed stored hashes"),
+        ):
+            for encoded in invalid_hashes:
+                with self.subTest(encoded=encoded):
+                    self.assertFalse(security._verify_password("password", encoded))
     def test_signed_session_is_bound_to_exact_account_and_tamper_evident(self):
         session_id = security.create_signed_session_id("user-a")
         self.assertLessEqual(len(session_id), 128)
