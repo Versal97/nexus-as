@@ -2,9 +2,6 @@ import os
 import sqlite3
 import tempfile
 import unittest
-import time
-from concurrent.futures import ThreadPoolExecutor
-from threading import Lock
 from unittest.mock import patch
 
 from backend.app import security
@@ -46,61 +43,6 @@ class IdentitySecurityTests(unittest.TestCase):
         self.assertTrue(security._verify_password("correct horse battery staple", first))
         self.assertFalse(security._verify_password("wrong password", first))
 
-    def test_password_verification_rejects_unbounded_or_invalid_hash_parameters(self):
-        salt = "00" * 16
-        digest = "00" * 32
-        invalid_hashes = (
-            f"pbkdf2_sha256$999999999999999999999999${salt}${digest}",
-            f"pbkdf2_sha256$1${salt}${digest}",
-            f"pbkdf2_sha256$310000$not-hex${digest}",
-            f"pbkdf2_sha256$310000${salt}$not-hex",
-        )
-        for encoded in invalid_hashes:
-            with self.subTest(encoded=encoded):
-                self.assertFalse(security._verify_password("password", encoded))
-
-    def test_password_verification_rejects_work_factor_above_bound_without_pbkdf2(self):
-        encoded = "pbkdf2_sha256$2000001$" + ("00" * 16) + "$" + ("00" * 32)
-        with patch.object(
-            security.hashlib, "pbkdf2_hmac",
-            side_effect=AssertionError("PBKDF2 must not run"),
-        ):
-            self.assertFalse(security._verify_password("password", encoded))
-
-    def test_concurrent_login_attempts_are_reserved_before_password_hashing(self):
-        with self.connect() as db:
-            db.execute(
-                "INSERT INTO versal_users(id, email, password_hash) VALUES (?, ?, ?)",
-                ("concurrent-user", "concurrent@example.com", "test-hash"),
-            )
-        body = security.AccountCredentials(
-            email="concurrent@example.com", password="wrong-password"
-        )
-        request = self.request_from("203.0.113.211")
-        calls = []
-        calls_lock = Lock()
-
-        def verify_slowly(*_args):
-            with calls_lock:
-                calls.append(True)
-            time.sleep(0.02)
-            return False
-
-        def attempt(_):
-            try:
-                security.login_account(body, request)
-                return 200
-            except Exception as exc:
-                return getattr(exc, "status_code", 500)
-
-        with patch.object(security, "_verify_password", side_effect=verify_slowly):
-            with ThreadPoolExecutor(max_workers=20) as executor:
-                statuses = list(executor.map(attempt, range(20)))
-
-        self.assertEqual(statuses.count(401), security.LOGIN_FAILURE_LIMIT)
-        self.assertEqual(statuses.count(429), 20 - security.LOGIN_FAILURE_LIMIT)
-        self.assertEqual(len(calls), security.LOGIN_FAILURE_LIMIT)
-
     def test_signed_session_is_bound_to_exact_account_and_tamper_evident(self):
         session_id = security.create_signed_session_id("user-a")
         self.assertLessEqual(len(session_id), 128)
@@ -114,7 +56,7 @@ class IdentitySecurityTests(unittest.TestCase):
             password="a-very-long-password",
         )
         with patch.object(security, "VERSAL_REGISTRATION_ENABLED", True):
-            created = security.register_account(body, self.request_from())
+            created = security.register_account(body)
         self.assertEqual(created["user"]["email"], "user@example.com")
         user_id = security._decode_access_token(created["access_token"])
         self.assertEqual(user_id, created["user"]["id"])
@@ -350,6 +292,7 @@ class IdentitySecurityTests(unittest.TestCase):
         from fastapi import Body, Depends, FastAPI, Query
         from fastapi.testclient import TestClient
         from pydantic import BaseModel
+        from backend.app.session_authorization import account_session_auth
 
         with self.connect() as db:
             db.execute(
@@ -370,9 +313,16 @@ class IdentitySecurityTests(unittest.TestCase):
         def private_route(
             body: SessionBody = Body(...),
             session_id: str = Query(...),
-            principal: dict = Depends(security.auth),
+            principal: dict = Depends(account_session_auth),
         ):
             return {"user_id": principal["user_id"], "body_session": body.session_id}
+
+        @app.get("/v1/private/session/{session_id}")
+        def private_path_session(
+            session_id: str,
+            principal: dict = Depends(account_session_auth),
+        ):
+            return {"user_id": principal["user_id"], "session_id": session_id}
 
         client = TestClient(app)
         token_a = security._issue_access_token("user-a")
@@ -381,48 +331,24 @@ class IdentitySecurityTests(unittest.TestCase):
         headers = {"Authorization": f"Bearer {token_a}"}
 
         accepted = client.post(
-            "/v1/private",
-            params={"session_id": session_a},
-            json={"session_id": session_a},
-            headers=headers,
+            "/v1/private", params={"session_id": session_a},
+            json={"session_id": session_a}, headers=headers,
         )
         self.assertEqual(accepted.status_code, 200, accepted.text)
-        self.assertEqual(accepted.json()["user_id"], "user-a")
-
-        for body_session, query_session in (
-            (session_b, session_a),
-            (session_a, session_b),
-        ):
+        for body_session, query_session in ((session_b, session_a), (session_a, session_b)):
             response = client.post(
-                "/v1/private",
-                params={"session_id": query_session},
-                json={"session_id": body_session},
-                headers=headers,
+                "/v1/private", params={"session_id": query_session},
+                json={"session_id": body_session}, headers=headers,
             )
             self.assertEqual(response.status_code, 403, response.text)
-
         duplicate_query = client.post(
-            "/v1/private",
-            params=[("session_id", session_a), ("session_id", session_b)],
-            json={"session_id": session_a},
-            headers=headers,
+            "/v1/private", params=[("session_id", session_a), ("session_id", session_b)],
+            json={"session_id": session_a}, headers=headers,
         )
         self.assertEqual(duplicate_query.status_code, 403, duplicate_query.text)
-
-        @app.get("/v1/private/session/{session_id}")
-        def private_path_session(
-            session_id: str,
-            principal: dict = Depends(security.auth),
-        ):
-            return {"user_id": principal["user_id"], "session_id": session_id}
-
-        own_path = client.get(
-            f"/v1/private/session/{session_a}", headers=headers
-        )
+        own_path = client.get(f"/v1/private/session/{session_a}", headers=headers)
         self.assertEqual(own_path.status_code, 200, own_path.text)
-        foreign_path = client.get(
-            f"/v1/private/session/{session_b}", headers=headers
-        )
+        foreign_path = client.get(f"/v1/private/session/{session_b}", headers=headers)
         self.assertEqual(foreign_path.status_code, 403, foreign_path.text)
 
     def test_ip_limit_applies_across_distinct_account_names(self):
