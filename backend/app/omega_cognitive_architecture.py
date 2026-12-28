@@ -134,8 +134,21 @@ class CognitiveArchitecturePlanIn(BaseModel):
     @field_validator("constraints")
     @classmethod
     def clean_constraints(cls, values: list[str]) -> list[str]:
-        cleaned = [item.strip()[:300] for item in values if item.strip()]
+        cleaned = [item.strip() for item in values]
+        if any(not item for item in cleaned):
+            raise ValueError("constraints_must_not_be_blank")
+        if any(len(item) > 300 for item in cleaned):
+            raise ValueError("constraint_items_must_be_at_most_300_chars")
+        if len(set(cleaned)) != len(cleaned):
+            raise ValueError("constraints_must_be_unique")
         return cleaned
+
+    @field_validator("available_inputs")
+    @classmethod
+    def unique_available_inputs(cls, values: list[str]) -> list[str]:
+        if len(set(values)) != len(values):
+            raise ValueError("available_inputs_must_be_unique")
+        return values
 
 
 def build_cognitive_architecture_status(routes, ai6_registry: dict | None = None) -> dict:
