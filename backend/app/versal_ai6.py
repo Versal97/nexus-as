@@ -7,6 +7,7 @@ instantiate duplicate models, execute tools, call providers, or mutate memory.
 import base64
 import binascii
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -1079,7 +1080,7 @@ def build_ai6_quality_summary(checks: list[dict], stakes: str = "normal") -> dic
     }
 
 
-def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
+def _build_ai6_assessment_single(body: AI6AssessmentIn) -> dict:
     """Invoke existing bounded math/logic engines through typed, side-effect-free adapters."""
     if body.collective_review is None and body.document_extract is None and body.autonomy_review is None and body.creativity is None and body.calculations is None and body.logic is None and body.dependency_steps is None and body.meta_reviews is None and body.scientific_model is None and body.epistemic_audit is None and body.genesis_plan is None:
         raise ValueError("at_least_one_reasoning_check_required")
@@ -1273,6 +1274,88 @@ def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
         "notice": "Проверки выполняются существующими ограниченными математическим и логическим модулями; формальная проверка не подтверждает истинность исходных фактов.",
     }
 
+
+
+def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
+    """Run requested independent, provider-free typed adapters concurrently.
+
+    Each adapter receives an isolated request containing only its own input.
+    Results are reassembled in the legacy deterministic order. This is
+    parallel local adapter execution, not a claim that independent AI agents
+    or model instances were launched.
+    """
+    adapter_fields = (
+        "collective_review",
+        "document_extract",
+        "autonomy_review",
+        "creativity",
+        "calculations",
+        "logic",
+        "dependency_steps",
+        "meta_reviews",
+        "scientific_model",
+        "epistemic_audit",
+        "genesis_plan",
+    )
+    requested = [name for name in adapter_fields if getattr(body, name) is not None]
+    if not requested:
+        return _build_ai6_assessment_single(body)
+
+    def run_adapter(field_name: str) -> list[dict]:
+        isolated = {name: None for name in adapter_fields}
+        isolated[field_name] = getattr(body, field_name)
+        single_body = body.model_copy(update=isolated)
+        return _build_ai6_assessment_single(single_body)["checks"]
+
+    max_workers = min(6, len(requested))
+    checks = []
+    with ThreadPoolExecutor(
+        max_workers=max_workers,
+        thread_name_prefix="versal-ai6-adapter",
+    ) as executor:
+        futures = {
+            field_name: executor.submit(run_adapter, field_name)
+            for field_name in requested
+        }
+        # Preserve the exact historical adapter ordering in the API response.
+        for field_name in requested:
+            checks.extend(futures[field_name].result())
+
+    return {
+        "engine": "VERSAL AI 6 REASONING ASSESSMENT",
+        "version": "6.0.0",
+        "task_plan": build_ai6_plan(body.task),
+        "checks": checks,
+        "quality_review": build_ai6_quality_summary(checks, body.review_stakes),
+        "execution": {
+            "typed_adapters_invoked": len(checks),
+            "provider_calls": 0,
+            "external_actions": False,
+            "memory_write": False,
+            "code_execution": False,
+            "production_changes": False,
+            "parallel_adapter_execution": len(requested) > 1,
+            "parallel_adapter_groups": len(requested),
+            "parallel_adapter_workers": max_workers,
+        },
+        "parallel_execution": {
+            "mode": "bounded_parallel_typed_adapters",
+            "requested_adapter_groups": len(requested),
+            "max_workers": max_workers,
+            "results_order": "deterministic_request_field_order",
+            "independent_adapter_groups": True,
+            "independent_ai_agents_launched": False,
+            "provider_calls": 0,
+            "external_actions": False,
+            "memory_write": False,
+            "production_changes": False,
+        },
+        "notice": (
+            "Независимые локальные адаптеры выполняются параллельно с ограничением "
+            "потоков; это не запуск отдельных ИИ-моделей или независимых ИИ-агентов. "
+            "Формальные проверки не подтверждают истинность исходных фактов."
+        ),
+    }
 
 
 def build_ai6_coordinated_assessment(body: AI6AssessmentIn) -> dict:
