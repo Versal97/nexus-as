@@ -16,7 +16,6 @@ from pydantic import BaseModel, Field
 from .config import OPENAI_API_KEY, MODEL
 from .db import connect
 from .security import auth
-from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/mind-forge", tags=["VERSAL Mind Forge"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
@@ -129,7 +128,7 @@ def mind_forge_status():
     }
 
 
-@router.post("/synthesize", dependencies=[Depends(account_session_auth)])
+@router.post("/synthesize", dependencies=[Depends(auth)])
 def synthesize(body: ForgeIn):
     if not client:
         raise HTTPException(503, "На сервере не настроен исследовательский провайдер.")
@@ -190,7 +189,7 @@ def synthesize(body: ForgeIn):
     }
 
 
-@router.post("/from-knowledge", dependencies=[Depends(account_session_auth)])
+@router.post("/from-knowledge", dependencies=[Depends(auth)])
 def synthesize_from_approved_knowledge(body: KnowledgeForgeIn):
     """Synthesize new methods only from approved, session-scoped research records."""
     ids = list(dict.fromkeys(body.research_ids))
@@ -236,7 +235,7 @@ def synthesize_from_approved_knowledge(body: KnowledgeForgeIn):
     ))
 
 
-@router.get("/items", dependencies=[Depends(account_session_auth)])
+@router.get("/items", dependencies=[Depends(auth)])
 def list_mind_forge_items(
     session_id: str = Query(default="default", min_length=1, max_length=128),
     status: Literal["all", "pending", "approved", "rejected"] = "all",
@@ -273,7 +272,7 @@ def list_mind_forge_items(
     }
 
 
-@router.post("/items/{item_id}/critique", dependencies=[Depends(account_session_auth)])
+@router.post("/items/{item_id}/critique", dependencies=[Depends(auth)])
 def critique_mind_forge_item(
     item_id: int,
     session_id: str = Query(default="default", min_length=1, max_length=128),
@@ -356,7 +355,7 @@ def critique_mind_forge_item(
     }
 
 
-@router.post("/items/{item_id}/decision", dependencies=[Depends(account_session_auth)])
+@router.post("/items/{item_id}/decision", dependencies=[Depends(auth)])
 def decide_mind_forge_item(item_id: int, body: DecisionIn):
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
