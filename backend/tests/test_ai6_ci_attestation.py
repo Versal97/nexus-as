@@ -7,6 +7,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from backend.app import ai6_ci_attestation
+from backend.app.ai6_activation import validated_adapter_ids
 from backend.app.cognitive_core import (
     AI6CIAttestationIn,
     publish_ai6_ci_attestation,
@@ -134,6 +135,8 @@ class AI6CIAttestationTests(unittest.TestCase):
         self.assertEqual(stage["ci_commit_sha"], "a" * 40)
         self.assertEqual(stage["runtime_validation_evidence"], "not_observed")
         self.assertEqual(stage["runtime_invocation_status"], "not_observed")
+        with patch("backend.app.versal_ai6.current_ai6_ci_attestation", return_value=attestation):
+            self.assertEqual(validated_adapter_ids(), adapter_ids)
 
     def test_ci_attestation_route_is_service_only(self):
         route = next(
