@@ -1080,7 +1080,7 @@ def build_ai6_quality_summary(checks: list[dict], stakes: str = "normal") -> dic
     }
 
 
-def _build_ai6_assessment_single(body: AI6AssessmentIn) -> dict:
+def _build_ai6_assessment_single(body: AI6AssessmentIn, *, include_plan: bool = True) -> dict:
     """Invoke existing bounded math/logic engines through typed, side-effect-free adapters."""
     if body.collective_review is None and body.document_extract is None and body.autonomy_review is None and body.creativity is None and body.calculations is None and body.logic is None and body.dependency_steps is None and body.meta_reviews is None and body.scientific_model is None and body.epistemic_audit is None and body.genesis_plan is None:
         raise ValueError("at_least_one_reasoning_check_required")
@@ -1260,7 +1260,7 @@ def _build_ai6_assessment_single(body: AI6AssessmentIn) -> dict:
     return {
         "engine": "VERSAL AI 6 REASONING ASSESSMENT",
         "version": "6.0.0",
-        "task_plan": build_ai6_plan(body.task),
+        "task_plan": build_ai6_plan(body.task) if include_plan else None,
         "checks": checks,
         "quality_review": build_ai6_quality_summary(checks, body.review_stakes),
         "execution": {
@@ -1305,7 +1305,7 @@ def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
         isolated = {name: None for name in adapter_fields}
         isolated[field_name] = getattr(body, field_name)
         single_body = body.model_copy(update=isolated)
-        return _build_ai6_assessment_single(single_body)["checks"]
+        return _build_ai6_assessment_single(single_body, include_plan=False)["checks"]
 
     max_workers = min(6, len(requested))
     checks = []
