@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from .db import connect
 from .security import auth
+from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/world-model", tags=["world-model"])
 
@@ -400,7 +401,7 @@ def world_model_integrity_audit(
     }
 
 
-@router.get("/integrity-audit", dependencies=[Depends(auth)])
+@router.get("/integrity-audit", dependencies=[Depends(account_session_auth)])
 def world_model_integrity_audit_endpoint(
     session_id: str = Query(min_length=1, max_length=128),
     limit: int = Query(default=100, ge=1, le=500),
