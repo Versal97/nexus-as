@@ -178,6 +178,37 @@ class PatchProposalTests(unittest.TestCase):
         self.assertFalse(result["checks"]["candidate_syntax_valid"])
         self.assertFalse(result["execution"])
 
+    def test_candidate_experiment_holds_excessive_line_growth(self):
+        candidate = "value = 1\n" + ("extra = 2\n" * 201)
+        result = proposals.assess_patch_candidate("python", "value = 1\n", candidate)
+        self.assertEqual(result["status"], "held")
+        self.assertFalse(result["checks"]["change_budget_within_limits"])
+        self.assertIn({"metric": "lines", "increase": 201, "limit": 200}, result["budget_violations"])
+        self.assertFalse(result["execution"])
+
+    def test_candidate_experiment_holds_large_rewrite_even_without_net_growth(self):
+        baseline = "".join(f"value_{i} = 0\n" for i in range(300))
+        candidate = "".join(f"value_{i} = 1\n" for i in range(300))
+        result = proposals.assess_patch_candidate("python", baseline, candidate)
+        self.assertEqual(result["metrics_delta"]["lines"], 0)
+        self.assertEqual(result["status"], "held")
+        self.assertIn("changed_lines", [item["metric"] for item in result["budget_violations"]])
+        self.assertFalse(result["execution"])
+
+    def test_candidate_experiment_holds_excessive_ast_growth_on_one_line(self):
+        candidate = "value = 1\n" + ";".join(f"v{i} = {i}" for i in range(600)) + "\n"
+        result = proposals.assess_patch_candidate("python", "value = 1\n", candidate)
+        self.assertEqual(result["status"], "held")
+        self.assertIn("ast_nodes", [item["metric"] for item in result["budget_violations"]])
+        self.assertFalse(result["execution"])
+
+    def test_candidate_experiment_holds_excessive_new_functions(self):
+        candidate = "value = 1\n" + "".join(f"def added_{i}():\n    return {i}\n" for i in range(26))
+        result = proposals.assess_patch_candidate("python", "value = 1\n", candidate)
+        self.assertEqual(result["status"], "held")
+        self.assertIn("functions", [item["metric"] for item in result["budget_violations"]])
+        self.assertFalse(result["execution"])
+
     def test_candidate_experiment_requires_manual_ci_for_javascript(self):
         result = proposals.assess_patch_candidate("javascript", "const a = 1;", "const a = 2;")
         self.assertEqual(result["status"], "manual_ci_required")
