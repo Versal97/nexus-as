@@ -16,7 +16,6 @@ from pydantic import BaseModel, Field
 
 from .db import connect
 from .security import auth
-from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/world-model", tags=["world-model"])
 
@@ -141,7 +140,7 @@ def _entity_exists(db, session_id: str, entity_id: str) -> bool:
     ).fetchone() is not None
 
 
-@router.get("/status", dependencies=[Depends(account_session_auth)])
+@router.get("/status", dependencies=[Depends(auth)])
 def world_model_status(
     session_id: str = Query(min_length=1, max_length=128),
 ):
@@ -178,7 +177,7 @@ def world_model_status(
     }
 
 
-@router.post("/entities", dependencies=[Depends(account_session_auth)])
+@router.post("/entities", dependencies=[Depends(auth)])
 def create_entity(body: EntityIn):
     entity_id = body.entity_id or uuid.uuid4().hex
     properties = _json_properties(body.properties)
@@ -193,7 +192,7 @@ def create_entity(body: EntityIn):
     return {"created": True, "entity_id": entity_id, "session_id": body.session_id}
 
 
-@router.get("/entities", dependencies=[Depends(account_session_auth)])
+@router.get("/entities", dependencies=[Depends(auth)])
 def list_entities(session_id: str = Query(min_length=1, max_length=128), limit: int = Query(default=100, ge=1, le=500)):
     with connect() as db:
         rows = db.execute(
@@ -213,7 +212,7 @@ def list_entities(session_id: str = Query(min_length=1, max_length=128), limit: 
     return {"items": items, "count": len(items), "session_id": session_id}
 
 
-@router.post("/relations", dependencies=[Depends(account_session_auth)])
+@router.post("/relations", dependencies=[Depends(auth)])
 def create_relation(body: RelationIn):
     with connect() as db:
         if not _entity_exists(db, body.session_id, body.source_id) or not _entity_exists(db, body.session_id, body.target_id):
@@ -230,7 +229,7 @@ def create_relation(body: RelationIn):
     return {"created": True, "relation_id": relation_id}
 
 
-@router.get("/relations", dependencies=[Depends(account_session_auth)])
+@router.get("/relations", dependencies=[Depends(auth)])
 def list_relations(session_id: str = Query(min_length=1, max_length=128), limit: int = Query(default=200, ge=1, le=1000)):
     with connect() as db:
         rows = db.execute(
@@ -241,7 +240,7 @@ def list_relations(session_id: str = Query(min_length=1, max_length=128), limit:
     return {"items": [dict(row) for row in rows], "count": len(rows), "session_id": session_id}
 
 
-@router.post("/observations", dependencies=[Depends(account_session_auth)])
+@router.post("/observations", dependencies=[Depends(auth)])
 def add_observation(body: ObservationIn):
     with connect() as db:
         if body.entity_id and not _entity_exists(db, body.session_id, body.entity_id):
@@ -254,7 +253,7 @@ def add_observation(body: ObservationIn):
     return {"saved": True, "observation_id": observation_id}
 
 
-@router.get("/observations", dependencies=[Depends(account_session_auth)])
+@router.get("/observations", dependencies=[Depends(auth)])
 def list_observations(session_id: str = Query(min_length=1, max_length=128), limit: int = Query(default=100, ge=1, le=500)):
     with connect() as db:
         rows = db.execute(
@@ -271,7 +270,7 @@ _CAUSAL_RELATION_TYPES = {"causes", "caused_by", "triggers", "triggered_by", "pr
 _CONFLICT_RELATION_TYPES = {"contradicts", "conflicts_with", "supersedes"}
 
 
-@router.get("/timeline", dependencies=[Depends(account_session_auth)])
+@router.get("/timeline", dependencies=[Depends(auth)])
 def world_model_timeline(
     session_id: str = Query(min_length=1, max_length=128),
     limit: int = Query(default=100, ge=1, le=500),
@@ -374,7 +373,7 @@ class CausalEvaluationIn(BaseModel):
     confounders_considered: list[str] = Field(default_factory=list, max_length=20)
 
 
-@router.post("/causal-hypotheses/{relation_id}/evaluations", dependencies=[Depends(account_session_auth)])
+@router.post("/causal-hypotheses/{relation_id}/evaluations", dependencies=[Depends(auth)])
 def evaluate_causal_hypothesis(relation_id: int, body: CausalEvaluationIn):
     """Append a human/model-entered assessment; never convert it into verified causation."""
     evidence_summary = body.evidence_summary.strip()
@@ -410,7 +409,7 @@ def evaluate_causal_hypothesis(relation_id: int, body: CausalEvaluationIn):
     }
 
 
-@router.get("/causal-hypotheses/{relation_id}/evaluations", dependencies=[Depends(account_session_auth)])
+@router.get("/causal-hypotheses/{relation_id}/evaluations", dependencies=[Depends(auth)])
 def list_causal_hypothesis_evaluations(
     relation_id: int,
     session_id: str = Query(min_length=1, max_length=128),
@@ -485,7 +484,7 @@ def _fact_history(db, session_id: str, fact_id: int, action: str, row) -> None:
     )
 
 
-@router.post("/facts", dependencies=[Depends(account_session_auth)])
+@router.post("/facts", dependencies=[Depends(auth)])
 def add_temporal_fact(body: TemporalFactIn):
     fact_key, fact_value = body.fact_key.strip().casefold(), body.fact_value.strip()
     if not fact_key or not fact_value:
@@ -547,7 +546,7 @@ def add_temporal_fact(body: TemporalFactIn):
     }
 
 
-@router.get("/facts", dependencies=[Depends(account_session_auth)])
+@router.get("/facts", dependencies=[Depends(auth)])
 def list_temporal_facts(
     session_id: str = Query(min_length=1, max_length=128),
     limit: int = 100,
@@ -574,7 +573,7 @@ def list_temporal_facts(
     }
 
 
-@router.post("/facts/{fact_id}/resolve", dependencies=[Depends(account_session_auth)])
+@router.post("/facts/{fact_id}/resolve", dependencies=[Depends(auth)])
 def resolve_temporal_fact(fact_id: int, body: TemporalFactResolutionIn):
     with connect() as db:
         row = db.execute(
