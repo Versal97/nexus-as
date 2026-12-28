@@ -125,7 +125,7 @@ class AI6ActivationTests(unittest.TestCase):
         self.assertFalse(record["activation_eligible"])
         with self.assertRaises(HTTPException) as blocked:
             require_enabled_adapters(principal, [adapter_id])
-        self.assertEqual(blocked.exception.status_code, 422)
+        self.assertEqual(blocked.exception.status_code, 409)
 
     def test_unvalidated_adapter_cannot_be_activated(self):
         with self.assertRaises(HTTPException) as error:
@@ -144,7 +144,7 @@ class AI6ActivationTests(unittest.TestCase):
         with patch("backend.app.cognitive_core.build_ai6_assessment") as builder:
             with self.assertRaises(HTTPException) as blocked:
                 run_activated_ai6_adapters(body, principal)
-            self.assertEqual(blocked.exception.status_code, 422)
+            self.assertEqual(blocked.exception.status_code, 409)
             builder.assert_not_called()
 
     def test_assessment_gate_maps_each_explicit_typed_adapter(self):
