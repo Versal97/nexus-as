@@ -16,6 +16,7 @@ from .db import connect
 from .config import OPENAI_API_KEY, MODEL
 from .proactive_dialogue import _owner_signals
 from .security import auth
+from .session_authorization import account_session_auth
 from .companion_self_audit import audit_companion_output
 
 router = APIRouter(prefix="/v1/companion", tags=["companion-cycle"])
@@ -251,7 +252,7 @@ def _steps(value):
 
 
 @router.post("/cycle")
-def run_companion_cycle(body: CompanionCycleIn, principal: dict = Depends(auth)):
+def run_companion_cycle(body: CompanionCycleIn, principal: dict = Depends(account_session_auth)):
     """Run one deliberate cognition cycle; no background surveillance or actions."""
     if not client:
         raise HTTPException(503, "На сервере не настроена облачная модель.")
