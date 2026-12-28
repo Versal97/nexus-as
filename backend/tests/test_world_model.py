@@ -7,7 +7,6 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from backend.app import world_model
-from backend.app.session_authorization import account_session_auth
 
 
 class PersistentWorldModelTests(unittest.TestCase):
@@ -131,7 +130,7 @@ class PersistentWorldModelTests(unittest.TestCase):
             if route.path == "/v1/world-model/integrity-audit"
         )
         dependencies = {dependency.call for dependency in route.dependant.dependencies}
-        self.assertIn(account_session_auth, dependencies)
+        self.assertIn(world_model._world_model_session_auth, dependencies)
 
     def test_integrity_audit_reports_clean_session_without_cross_session_leakage(self):
         world_model.create_entity(world_model.EntityIn(
