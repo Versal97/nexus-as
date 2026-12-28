@@ -29,7 +29,7 @@ def _client(monkeypatch):
         session_id: str = Query(...),
         principal: dict = Depends(session_authorization.account_session_auth),
     ):
-        return {"user_id": principal["user_id"], "session_id": body.session_id}
+        return {"user_id": principal.get("user_id"), "principal_type": principal["type"], "session_id": body.session_id}
 
     @app.post("/body-only")
     def body_only(
@@ -43,7 +43,7 @@ def _client(monkeypatch):
         session_id: str,
         principal: dict = Depends(session_authorization.account_session_auth),
     ):
-        return {"user_id": principal["user_id"], "session_id": session_id}
+        return {"user_id": principal.get("user_id"), "principal_type": principal["type"], "session_id": session_id}
 
     return TestClient(app)
 
@@ -114,4 +114,5 @@ def test_service_principal_keeps_explicit_session_independent_access(monkeypatch
         headers={"Authorization": "Bearer service-token"},
     )
     assert response.status_code == 200, response.text
-    assert response.json()["user_id"] == "service"
+    assert response.json()["principal_type"] == "service"
+    assert response.json()["user_id"] is None
