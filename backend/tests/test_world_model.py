@@ -79,11 +79,15 @@ class PersistentWorldModelTests(unittest.TestCase):
             )
             db.execute(
                 "INSERT INTO world_facts(session_id, fact_key, fact_value, valid_from, valid_to, source, evidence, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                ("session-a", "service.invalid", "bad", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "test", "observed", "active"),
+                ("session-a", "service.invalid", "bad", "2026-02-01T00:00:00Z", "2026-01-01T00:00:00Z", "test", "observed", "active"),
             )
             db.execute(
                 "INSERT INTO world_facts(session_id, fact_key, fact_value, valid_from, valid_to, source, evidence, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 ("session-a", "service.state", "degraded", "2026-01-01T00:00:00Z", "2026-03-01T00:00:00Z", "test", "observed", "active"),
+            )
+            db.execute(
+                "INSERT INTO world_facts(session_id, fact_key, fact_value, valid_from, valid_to, source, evidence, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                ("session-a", "service.invalid", "good", "2026-01-15T00:00:00Z", None, "test", "observed", "active"),
             )
             db.execute(
                 "INSERT INTO world_facts(session_id, fact_key, fact_value, valid_from, valid_to, source, evidence, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
