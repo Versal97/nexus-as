@@ -102,7 +102,7 @@ class AI6ActivationTests(unittest.TestCase):
                 {"type": "service"}, "arbitrary_code_execution", True,
                 "ENABLE arbitrary_code_execution"
             )
-        self.assertEqual(error.exception.status_code, 422)
+        self.assertEqual(error.exception.status_code, 409)
 
     def test_gated_run_stays_blocked_until_ci_attestation_and_owner_activation(self):
         principal = {"type": "user", "user_id": "owner-run"}
