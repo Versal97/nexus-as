@@ -70,7 +70,7 @@ class EpisodicTimelineTests(unittest.TestCase):
         self.assertEqual(result["counts"]["temporal_facts"], 1)
         self.assertGreaterEqual(result["counts"]["fact_history"], 1)
         self.assertEqual(result["fact_history"][0]["action"], "created")
-        self.assertFalse(result["interpretation_policy"]["fact_history_is_append_only_audit_context"] is False)
+        self.assertTrue(result["interpretation_policy"]["fact_history_is_append_only_audit_context"])
         self.assertFalse(result["interpretation_policy"]["temporal_facts_are_verified_truth"])
         self.assertFalse(result["interpretation_policy"]["causation_inferred_automatically"])
         self.assertFalse(result["interpretation_policy"]["conflicts_resolved_automatically"])
