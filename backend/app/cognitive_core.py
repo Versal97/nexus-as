@@ -12,7 +12,6 @@ from pydantic import BaseModel, Field
 from .db import connect
 from .security import auth
 from .session_authorization import account_session_auth
-from .session_authorization import account_session_auth
 from .versal_ai6 import (
     AI6AssessmentIn,
     AI6ContextQueryIn,
