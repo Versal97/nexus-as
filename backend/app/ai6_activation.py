@@ -19,7 +19,26 @@ def validated_adapter_ids() -> list[str]:
     status = ai6_status()
     implemented = set(status["canonical_adapter_coverage"]["adapter_ids"])
     validation_stage = status["canonical_rollout"]["stages"][2]
-    if validation_stage.get("ci_validation_status") != "passed":
+    commit_sha = validation_stage.get("ci_commit_sha")
+    run_id = validation_stage.get("ci_run_id")
+    run_url = validation_stage.get("ci_workflow_run_url")
+    commit_is_bound = (
+        isinstance(commit_sha, str)
+        and len(commit_sha) == 40
+        and all(character in "0123456789abcdefABCDEF" for character in commit_sha)
+    )
+    run_is_bound = isinstance(run_id, int) and not isinstance(run_id, bool) and run_id > 0
+    url_is_bound = (
+        isinstance(run_url, str)
+        and run_url.startswith("https://github.com/")
+        and "/actions/runs/" in run_url
+    )
+    if (
+        validation_stage.get("ci_validation_status") != "passed"
+        or not commit_is_bound
+        or not run_is_bound
+        or not url_is_bound
+    ):
         return []
     attested_ids = set(validation_stage.get("validated_adapter_ids", []))
     return sorted(implemented & attested_ids)
