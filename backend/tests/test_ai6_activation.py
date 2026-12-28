@@ -43,6 +43,35 @@ class AI6ActivationTests(unittest.TestCase):
         self.assertTrue(all(not item["validated"] for item in status["adapters"]))
         self.assertTrue(all(not item["activation_eligible"] for item in status["adapters"]))
 
+    def test_only_commit_and_workflow_bound_ci_attestation_unlocks_registered_ids(self):
+        fake_status = {
+            "canonical_adapter_coverage": {
+                "adapter_ids": ["deterministic_reasoning", "dependency_plan_validation"],
+            },
+            "canonical_rollout": {
+                "stages": [
+                    {},
+                    {},
+                    {
+                        "ci_validation_status": "passed",
+                        "ci_commit_sha": "a" * 40,
+                        "ci_run_id": 12345,
+                        "ci_workflow_run_url": "https://github.com/Versal97/nexus-as/actions/runs/12345",
+                        "validated_adapter_ids": [
+                            "deterministic_reasoning",
+                            "unregistered_adapter",
+                        ],
+                    },
+                ],
+            },
+        }
+        with patch("backend.app.ai6_activation.ai6_status", return_value=fake_status):
+            self.assertEqual(validated_adapter_ids(), ["deterministic_reasoning"])
+
+        fake_status["canonical_rollout"]["stages"][2]["ci_commit_sha"] = "not-a-commit"
+        with patch("backend.app.ai6_activation.ai6_status", return_value=fake_status):
+            self.assertEqual(validated_adapter_ids(), [])
+
     def test_batch_enable_is_blocked_until_ci_attestation_exists(self):
         principal = {"type": "user", "user_id": "owner-batch"}
         with self.assertRaises(HTTPException) as error:
