@@ -16,7 +16,6 @@ from pydantic import BaseModel, Field
 from .config import OPENAI_API_KEY, MODEL
 from .db import connect
 from .security import auth
-from .session_authorization import account_session_auth
 from .advanced_intelligence import get_domain
 
 router = APIRouter(prefix="/v1/knowledge", tags=["research-knowledge"])
@@ -105,7 +104,7 @@ def extract_citations(response) -> list[dict]:
     return sources[:20]
 
 
-@router.post("/research", dependencies=[Depends(account_session_auth)])
+@router.post("/research", dependencies=[Depends(auth)])
 def research_knowledge(body: ResearchIn):
     """Research one question; save a pending record only with multi-domain citations."""
     domain = get_domain(body.domain_id) if body.domain_id else None
@@ -196,7 +195,7 @@ def research_knowledge(body: ResearchIn):
     }
 
 
-@router.post("/autonomous-research", dependencies=[Depends(account_session_auth)])
+@router.post("/autonomous-research", dependencies=[Depends(auth)])
 def autonomous_research(body: AutonomousResearchIn):
     """Plan a bounded research batch, then research each question independently.
 
@@ -318,7 +317,7 @@ def autonomous_research(body: AutonomousResearchIn):
     }
 
 
-@router.get("/items", dependencies=[Depends(account_session_auth)])
+@router.get("/items", dependencies=[Depends(auth)])
 def list_knowledge_items(
     session_id: str = Query(default="default", min_length=1, max_length=128),
     status: str = Query(default="all", pattern="^(all|pending|approved|rejected)$"),
@@ -355,7 +354,7 @@ def list_knowledge_items(
     }
 
 
-@router.post("/items/{item_id}/decision", dependencies=[Depends(account_session_auth)])
+@router.post("/items/{item_id}/decision", dependencies=[Depends(auth)])
 def decide_knowledge_item(item_id: int, body: KnowledgeDecisionIn):
     """Approve a researched summary into this session's memories, or reject it."""
     with connect() as db:
