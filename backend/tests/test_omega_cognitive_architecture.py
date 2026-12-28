@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from backend.app.omega_cognitive_architecture import (
     CognitiveArchitecturePlanIn,
@@ -8,8 +9,15 @@ from backend.app.omega_cognitive_architecture import (
 )
 from backend.app.unified_core import router as unified_core_router
 from backend.app.main import app as fastapi_app
-from backend.app.versal_ai6 import AI6AssessmentIn, AI6CreativityIn, ai6_status
-from backend.app.unified_core import omega_cognitive_architecture_assess_endpoint
+from backend.app.versal_ai6 import (
+    AI6AssessmentIn, AI6CreativityIn, AI6SessionAssessmentIn, ai6_status,
+    build_ai6_session_coordinated_assessment,
+)
+from backend.app.session_authorization import account_session_auth
+from backend.app.unified_core import (
+    omega_cognitive_architecture_assess_endpoint,
+    omega_cognitive_architecture_session_assess_endpoint,
+)
 
 
 class OmegaCognitiveArchitectureTests(unittest.TestCase):
@@ -95,6 +103,7 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
             "/v1/unified-core/omega/cognitive-architecture/status",
             "/v1/unified-core/omega/cognitive-architecture/plan",
             "/v1/unified-core/omega/cognitive-architecture/assess",
+            "/v1/unified-core/omega/cognitive-architecture/session-assess",
         }
         self.assertTrue(expected.issubset(routes))
         for path in expected:
@@ -138,6 +147,55 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
         self.assertFalse(omega["independent_multi_agent_execution"])
         self.assertEqual(omega["provider_calls"], 0)
         self.assertFalse(omega["production_changes"])
+
+    def test_session_assessment_executes_read_only_world_model_stage(self):
+        timeline = {
+            "events": [{"event_id": "observation:1", "content": "Observed state"}],
+            "relations": [{"relation_id": 7, "relation_type": "hypothesis", "confidence": 0.4}],
+            "entities": [{"id": "entity-1", "name": "Example"}],
+        }
+        body = AI6SessionAssessmentIn(
+            session_id="signed-session-a",
+            assessment=AI6AssessmentIn(
+                task="Сопоставить задачу с сохранёнными наблюдениями",
+                creativity=AI6CreativityIn(count=2, seed=31),
+            ),
+            world_model_limit=25,
+        )
+        with (
+            patch("backend.app.world_model.init_world_model_db") as init_db,
+            patch("backend.app.world_model.world_model_timeline", return_value=timeline) as read_timeline,
+        ):
+            result = build_ai6_session_coordinated_assessment(body)
+
+        init_db.assert_called_once_with()
+        read_timeline.assert_called_once_with("signed-session-a", limit=25)
+        world_stage = next(
+            item for item in result["omega_execution"]["stages"]
+            if item["layer_id"] == "world_model"
+        )
+        self.assertEqual(world_stage["status"], "completed")
+        self.assertEqual(world_stage["invoked_adapter_count"], 1)
+        self.assertTrue(result["omega_execution"]["world_model_execution"])
+        self.assertTrue(result["omega_execution"]["world_model_read_only"])
+        self.assertFalse(result["omega_execution"]["world_model_simulation"])
+        self.assertTrue(result["execution"]["memory_read"])
+        self.assertFalse(result["execution"]["memory_write"])
+        self.assertEqual(result["execution"]["provider_calls"], 0)
+        self.assertEqual(
+            result["checks"][-1]["result"]["events"],
+            timeline["events"],
+        )
+
+    def test_session_assess_route_requires_account_session_guard(self):
+        route = next(
+            route for route in unified_core_router.routes
+            if route.path == "/v1/unified-core/omega/cognitive-architecture/session-assess"
+        )
+        dependencies = {
+            dependency.call for dependency in route.dependant.dependencies
+        }
+        self.assertIn(account_session_auth, dependencies)
 
     def test_omega_assessment_distinguishes_role_routing_from_quality_synthesis(self):
         result = omega_cognitive_architecture_assess_endpoint(
