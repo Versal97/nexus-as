@@ -1,5 +1,6 @@
+import sqlite3
+import tempfile
 import unittest
-from unittest.mock import patch
 
 from backend.app.omega_cognitive_architecture import (
     CognitiveArchitecturePlanIn,
@@ -146,26 +147,69 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
         self.assertEqual(omega["provider_calls"], 0)
         self.assertFalse(omega["production_changes"])
 
-    def test_session_assessment_executes_read_only_world_model_stage(self):
-        timeline = {
-            "events": [{"event_id": "observation:1", "content": "Observed state"}],
-            "relations": [{"relation_id": 7, "relation_type": "hypothesis", "confidence": 0.4}],
-            "entities": [{"id": "entity-1", "name": "Example"}],
-        }
+    def test_session_assessment_reads_real_world_model_without_writes_or_cross_session_leakage(self):
+        from backend.app import world_model
+
         body = AI6SessionAssessmentIn(
-            session_id="signed-session-a",
+            session_id="session-a",
             assessment=AI6AssessmentIn(
                 task="Сопоставить задачу с сохранёнными наблюдениями",
                 creativity=AI6CreativityIn(count=2, seed=31),
             ),
             world_model_limit=25,
         )
-        with patch(
-            "backend.app.world_model.world_model_timeline", return_value=timeline
-        ) as read_timeline:
-            result = build_ai6_session_coordinated_assessment(body)
+        with tempfile.TemporaryDirectory() as directory:
+            database_path = f"{directory}/world-model.sqlite3"
 
-        read_timeline.assert_called_once_with("signed-session-a", limit=25)
+            def connect():
+                db = sqlite3.connect(database_path)
+                db.row_factory = sqlite3.Row
+                return db
+
+            with patch("backend.app.world_model.connect", side_effect=connect):
+                world_model.init_world_model_db()
+                with connect() as db:
+                    db.execute(
+                        "INSERT INTO world_entities(id, session_id, name, entity_type) VALUES (?, ?, ?, ?)",
+                        ("entity-a", "session-a", "A", "test"),
+                    )
+                    db.execute(
+                        "INSERT INTO world_entities(id, session_id, name, entity_type) VALUES (?, ?, ?, ?)",
+                        ("entity-b", "session-a", "B", "test"),
+                    )
+                    db.execute(
+                        "INSERT INTO world_observations(session_id, entity_id, content, source, evidence) VALUES (?, ?, ?, ?, ?)",
+                        ("session-a", "entity-a", "Owner observation", "test", "observed"),
+                    )
+                    db.execute(
+                        "INSERT INTO world_observations(session_id, entity_id, content, source, evidence) VALUES (?, ?, ?, ?, ?)",
+                        ("session-b", "entity-b", "Foreign observation", "test", "observed"),
+                    )
+                    db.execute(
+                        "INSERT INTO world_relations(session_id, source_id, target_id, relation_type, evidence, confidence) VALUES (?, ?, ?, ?, ?, ?)",
+                        ("session-a", "entity-a", "entity-b", "causes", "hypothesis", 0.4),
+                    )
+                    before = {
+                        table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                        for table in (
+                            "world_entities",
+                            "world_observations",
+                            "world_relations",
+                            "world_causal_evaluations",
+                            "world_facts",
+                            "world_fact_history",
+                        )
+                    }
+
+                result = build_ai6_session_coordinated_assessment(body)
+
+                with connect() as db:
+                    after = {
+                        table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                        for table in before
+                    }
+
+        self.assertEqual(before, after)
         world_stage = next(
             item for item in result["omega_execution"]["stages"]
             if item["layer_id"] == "world_model"
@@ -178,10 +222,11 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
         self.assertTrue(result["execution"]["memory_read"])
         self.assertFalse(result["execution"]["memory_write"])
         self.assertEqual(result["execution"]["provider_calls"], 0)
-        self.assertEqual(
-            result["checks"][-1]["result"]["events"],
-            timeline["events"],
-        )
+        timeline = result["checks"][-1]["result"]
+        self.assertEqual(timeline["session_id"], "session-a")
+        self.assertEqual([item["content"] for item in timeline["events"]], ["Owner observation"])
+        self.assertEqual(len(timeline["causal_hypotheses"]), 1)
+        self.assertFalse(timeline["causal_hypotheses"][0]["independently_verified"])
 
     def test_session_assess_route_requires_account_session_guard(self):
         route = next(
