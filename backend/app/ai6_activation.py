@@ -10,11 +10,11 @@ from .versal_ai6 import ai6_status
 
 
 def validated_adapter_ids() -> list[str]:
-    """Return only adapters with explicit successful isolated-CI attestation.
+    """Return only adapters with successful isolated-CI evidence bound to the running commit.
 
     Declared contract-test IDs are inventory metadata, not validation evidence.
-    The runtime status currently carries no commit-bound CI attestation, so the
-    safe result remains empty until a trusted evidence publisher supplies it.
+    A trusted CI publisher must attach a passing full-suite attestation for the
+    exact Render commit before any adapter can become activation-eligible.
     """
     status = ai6_status()
     implemented = set(status["canonical_adapter_coverage"]["adapter_ids"])
@@ -30,14 +30,21 @@ def validated_adapter_ids() -> list[str]:
     run_is_bound = isinstance(run_id, int) and not isinstance(run_id, bool) and run_id > 0
     url_is_bound = (
         isinstance(run_url, str)
-        and run_url.startswith("https://github.com/")
-        and "/actions/runs/" in run_url
+        and run_url.startswith("https://github.com/Versal97/nexus-as/actions/runs/")
+        and run_url.rsplit("/", 1)[-1] == str(run_id)
+    )
+    artifact_digest = validation_stage.get("ci_artifact_sha256")
+    digest_is_bound = (
+        isinstance(artifact_digest, str)
+        and len(artifact_digest) == 64
+        and all(character in "0123456789abcdef" for character in artifact_digest)
     )
     if (
         validation_stage.get("ci_validation_status") != "passed"
         or not commit_is_bound
         or not run_is_bound
         or not url_is_bound
+        or not digest_is_bound
     ):
         return []
     attested_ids = set(validation_stage.get("validated_adapter_ids", []))
