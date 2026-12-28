@@ -1,6 +1,9 @@
 import unittest
+from pathlib import Path
 
 from backend.app.versal_ai6 import (
+    ADAPTER_CONTRACTS,
+    implemented_adapter_ids,
     AI6AssessmentIn,
     AI6CollectiveReviewIn,
     AI6DocumentExtractIn,
@@ -25,6 +28,25 @@ from backend.app.cognitive_core import router
 
 
 class VersalAI6CoordinatorTests(unittest.TestCase):
+    def test_single_adapter_registry_matches_models_handlers_and_named_tests(self):
+        implemented = implemented_adapter_ids()
+        self.assertEqual(implemented, frozenset(ADAPTER_CONTRACTS))
+        test_source = Path(__file__).read_text(encoding="utf-8")
+        declared_tests = {
+            test_id
+            for contract in ADAPTER_CONTRACTS.values()
+            for test_id in contract["test_contracts"]
+        }
+        self.assertTrue(declared_tests)
+        self.assertTrue(all(f"def {test_id}(" in test_source for test_id in declared_tests))
+        faculty_adapter_ids = {
+            adapter_id
+            for faculty in FACULTIES
+            for adapter_id in ADAPTER_CONTRACTS
+            if ADAPTER_CONTRACTS[adapter_id]["faculty"] == faculty["id"]
+        }
+        self.assertEqual(faculty_adapter_ids, set(ADAPTER_CONTRACTS))
+
     def test_collective_adapter_routes_roles_without_running_agents(self):
         request = AI6CollectiveReviewIn(perspectives=["technical", "risk", "user_impact"])
         first = build_ai6_collective_review("Проверь архитектуру, безопасность и влияние на пользователя", request)
