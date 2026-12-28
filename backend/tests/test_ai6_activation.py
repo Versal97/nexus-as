@@ -194,6 +194,23 @@ class AI6ActivationTests(unittest.TestCase):
         self.assertEqual(audit["count"], 2)
         self.assertTrue(all(item["action"] == "disabled" for item in audit["items"]))
 
+    def test_batch_rollback_is_atomic_when_audit_write_fails(self):
+        owner = {"type": "user", "user_id": "rollback-atomic"}
+        ids = ["deterministic_reasoning", "session_memory_retrieval"]
+        for adapter_id in ids:
+            self.db.execute(
+                "INSERT INTO ai6_adapter_activation (owner_id, adapter_id, enabled) VALUES (?, ?, 1)",
+                ("user:rollback-atomic", adapter_id),
+            )
+        self.db.commit()
+
+        with patch("backend.app.ai6_activation._audit", side_effect=RuntimeError("audit write failed")):
+            with self.assertRaises(RuntimeError):
+                disable_all_ai6_adapters(owner, "DISABLE ALL 12 AI6 ADAPTERS")
+
+        self.assertEqual(activation_status(owner)["enabled_count"], 2)
+        self.assertEqual(activation_audit(owner, limit=20)["count"], 0)
+
     def test_controlled_activation_routes_exist_without_replacing_legacy_routes(self):
         paths = {route.path for route in router.routes}
         self.assertIn("/v1/cognition/ai6/activation/status", paths)
