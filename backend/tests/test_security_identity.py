@@ -66,7 +66,7 @@ class IdentitySecurityTests(unittest.TestCase):
             "other_algorithm$310000$" + salt + "$" + digest,
             "pbkdf2_sha256$３１００００$" + salt + "$" + digest,
             "pbkdf2_sha256$310000$not-hex$" + digest,
-            "pbkdf2_sha256$310000$" + salt + "$not-hex,
+            "pbkdf2_sha256$310000$" + salt + "$not-hex",
             "pbkdf2_sha256$310000$" + salt[:-2] + "$" + digest,
             "pbkdf2_sha256$310000$" + salt + "$" + digest[:-2],
         )
@@ -77,6 +77,7 @@ class IdentitySecurityTests(unittest.TestCase):
             for encoded in invalid_hashes:
                 with self.subTest(encoded=encoded):
                     self.assertFalse(security._verify_password("password", encoded))
+
     def test_signed_session_is_bound_to_exact_account_and_tamper_evident(self):
         session_id = security.create_signed_session_id("user-a")
         self.assertLessEqual(len(session_id), 128)
