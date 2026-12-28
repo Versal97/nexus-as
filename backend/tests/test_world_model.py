@@ -7,6 +7,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from backend.app import world_model
+from backend.app.session_authorization import account_session_auth
 
 
 class PersistentWorldModelTests(unittest.TestCase):
@@ -62,6 +63,85 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertEqual(status_b["counts"]["observations"], 0)
         self.assertEqual(status_b["counts"]["temporal_facts"], 0)
         self.assertEqual(status_b["counts"]["fact_history_entries"], 0)
+
+    def test_integrity_audit_detects_session_local_dangling_records_and_time_conflicts(self):
+        with connect() as db:
+            db.execute(
+                "INSERT INTO world_observations(session_id, entity_id, content, source, evidence) VALUES (?, ?, ?, ?, ?)",
+                ("session-a", "foreign-entity", "Dangling observation", "test", "observed"),
+            )
+            db.execute(
+                "INSERT INTO world_relations(session_id, source_id, target_id, relation_type, evidence, confidence) VALUES (?, ?, ?, ?, ?, ?)",
+                ("session-a", "missing-source", "missing-target", "related_to", "hypothesis", 0.5),
+            )
+            db.execute(
+                "INSERT INTO world_causal_evaluations(session_id, relation_id, outcome, study_design, evidence_summary) VALUES (?, ?, ?, ?, ?)",
+                ("session-a", 987654, "inconclusive", "observational", "Legacy orphan evaluation"),
+            )
+            db.execute(
+                "INSERT INTO world_facts(session_id, fact_key, fact_value, valid_from, valid_to, source, evidence, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                ("session-a", "service.state", "degraded", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "test", "observed", "active"),
+            )
+            db.execute(
+                "INSERT INTO world_facts(session_id, fact_key, fact_value, valid_from, valid_to, source, evidence, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                ("session-a", "service.state", "healthy", "2026-01-01T00:00:00Z", None, "test", "observed", "conflict"),
+            )
+            db.execute(
+                "INSERT INTO world_facts(session_id, fact_key, fact_value, valid_from, source, evidence, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                ("session-b", "service.state", "foreign", "2026-01-01T00:00:00Z", "test", "observed", "active"),
+            )
+            db.execute(
+                "INSERT INTO world_fact_history(session_id, fact_id, action, snapshot_json) VALUES (?, ?, ?, ?)",
+                ("session-a", 987654, "legacy", "{}"),
+            )
+            before = {
+                table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                for table in (
+                    "world_entities", "world_relations", "world_observations",
+                    "world_causal_evaluations", "world_facts", "world_fact_history",
+                )
+            }
+
+        result = world_model.world_model_integrity_audit(session_id="session-a", limit=100)
+
+        with connect() as db:
+            after = {
+                table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                for table in before
+            }
+        self.assertEqual(before, after)
+        self.assertTrue(result["read_only"])
+        self.assertEqual(result["status"], "issues_found")
+        self.assertEqual(len(result["issues"]["observations_with_missing_or_foreign_entities"]), 1)
+        self.assertEqual(len(result["issues"]["relations_with_missing_or_foreign_entities"]), 1)
+        self.assertEqual(len(result["issues"]["causal_evaluations_with_missing_relations"]), 1)
+        self.assertEqual(len(result["issues"]["fact_history_with_missing_facts"]), 1)
+        self.assertEqual(len(result["issues"]["invalid_fact_intervals"]), 1)
+        self.assertEqual(len(result["issues"]["overlapping_conflicting_facts"]), 1)
+        self.assertNotIn("foreign", str(result))
+        self.assertFalse(result["policy"]["automatic_repairs_performed"])
+
+    def test_integrity_audit_route_requires_signed_account_session(self):
+        route = next(
+            route for route in world_model.router.routes
+            if route.path == "/v1/world-model/integrity-audit"
+        )
+        dependencies = {dependency.call for dependency in route.dependant.dependencies}
+        self.assertIn(account_session_auth, dependencies)
+
+    def test_integrity_audit_reports_clean_session_without_cross_session_leakage(self):
+        world_model.create_entity(world_model.EntityIn(
+            session_id="session-a", name="Local", entity_type="system",
+        ))
+        world_model.create_entity(world_model.EntityIn(
+            session_id="session-b", name="Other", entity_type="system",
+        ))
+        result = world_model.world_model_integrity_audit(session_id="session-a", limit=100)
+        self.assertEqual(result["status"], "no_issues_detected")
+        self.assertEqual(result["issue_count"], 0)
+        self.assertTrue(result["complete_within_limit"])
+        self.assertNotIn("Other", str(result))
+
 
     def test_entities_are_persisted_and_session_scoped(self):
         created = world_model.create_entity(world_model.EntityIn(
