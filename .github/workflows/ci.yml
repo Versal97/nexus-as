@@ -63,5 +63,5 @@ jobs:
         run: python -m unittest backend.tests.test_db_persistence -v
       - name: Check all frontend JavaScript
         run: |
-          find web -type f -name '*.js' -exec node --check {} \\;
+          find web -type f -name '*.js' -exec node --check {} +
 
