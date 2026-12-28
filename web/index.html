@@ -30,26 +30,14 @@
 @media(max-width:390px){.server-control-panel{inset:calc(env(safe-area-inset-top) + 6px) 6px calc(env(safe-area-inset-bottom) + 82px);padding:16px 12px}.server-panel-head h2{font-size:19px}.server-panel-toolbar{font-size:10px}}
 </style><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js","humanforge/human":"https://esm.sh/gh/abdulrehman043/humanforge@b629cbc9106f0565c909c4fa15cd91e5c98b38cf/src/human/index.ts?external=three"}}</script>
 <link rel="stylesheet" href="versal-modules.css?v=2"><link rel="stylesheet" href="scientific-lab.css?v=1"><link rel="stylesheet" href="code-review.css?v=1"><link rel="stylesheet" href="omni-intelligence.css?v=1"><link rel="stylesheet" href="cognitive-horizons.css?v=1"><!-- Legacy contract markers retained for older frontend verification: app.js?v=149; current app.js?v=156; legacy app.js?v=155; app.js?v=166; consciousness.js?v=3 -->
-<link rel="stylesheet" href="phone-control.css?v=1"></head>
+</head>
 <body>
 <aside id="historyPanel" class="history-panel" aria-label="История чатов" hidden><div class="history-heading"><b>История</b><button id="closeHistory" class="ghost" type="button" aria-label="Закрыть">✕</button></div><label class="history-search-wrap"><span aria-hidden="true">⌕</span><input id="historySearch" type="search" autocomplete="off" placeholder="Поиск запросов и диалогов" aria-label="Поиск запросов и диалогов"></label><div id="historyList" class="history-list"></div></aside>
 <main><section id="chat" class="chat"><div class="welcome"><div class="orb">✦</div><h1>Привет. Я VERSAL.</h1><p>Задай вопрос — начнём.</p></div></section>
 <div class="document-actions" id="toolsPanel" hidden>
  <section class="tools-sheet" aria-label="Инструменты VERSAL">
   <div class="tools-sheet-grabber"></div>
-  <div class="tools-sheet-header"><div><h2>Инструменты</h2><p>Создавай, загружай и настраивай</p></div>
-<button id="openPhoneControl" class="project-memory-launcher" type="button" aria-controls="phoneControlPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">📲</span><span class="project-memory-launcher-copy"><strong>Управление iPhone</strong><small>Локальные сценарии через Apple «Команды», без платного API</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
-<section id="phoneControlPanel" class="phone-control-panel" hidden aria-label="Локальное управление iPhone">
- <div class="phone-control-head"><div><h3>Управление iPhone</h3><p>Планирование выполняется прямо на устройстве. VERSAL ничего не отправляет на сервер.</p></div><button id="closePhoneControl" type="button" aria-label="Закрыть">✕</button></div>
- <label class="phone-control-label" for="phoneControlCommand">Что нужно сделать?</label>
- <textarea id="phoneControlCommand" rows="3" maxlength="1200" placeholder="Например: создай заметку «Купить продукты» или найди погоду в Стокгольме"></textarea>
- <div class="phone-control-examples"><button type="button" data-phone-example="Создай заметку: Купить продукты">Заметка</button><button type="button" data-phone-example="Поставь таймер на 10 минут">Таймер</button><button type="button" data-phone-example="Найди в интернете лучшие маршруты по Стокгольму">Поиск</button></div>
- <label class="phone-control-label" for="phoneControlShortcut">Название ярлыка Apple «Команды»</label><input id="phoneControlShortcut" maxlength="80" value="VERSAL AI" autocomplete="off">
- <div class="phone-control-actions"><button id="planPhoneCommand" type="button">Составить план</button><button id="copyPhoneCommand" type="button" class="secondary">Скопировать запрос</button></div>
- <div id="phoneControlPlan" class="phone-control-plan" aria-live="polite"></div>
- <p id="phoneControlStatus" class="phone-control-status" role="status" aria-live="polite">Готово к локальной обработке.</p>
-</section>
-<button id="closeTools" class="tools-close" type="button" aria-label="Закрыть инструменты">✕</button></div>
+  <div class="tools-sheet-header"><div><h2>Инструменты</h2><p>Создавай, загружай и настраивай</p></div><button id="closeTools" class="tools-close" type="button" aria-label="Закрыть инструменты">✕</button></div>
   <button id="openProjectMemory" class="project-memory-launcher" type="button" aria-controls="versalWorkspace" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">▤</span><span class="project-memory-launcher-copy"><strong>Проектная память</strong><small>Открыть проекты, цели, задачи и записи</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openDeviceSupport" class="project-memory-launcher device-support-launcher" type="button" aria-controls="deviceCompatibility" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">📱</span><span class="project-memory-launcher-copy"><strong>Поддержка устройств</strong><small>Открыть диагностику, совместимость и проверки</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
 <button id="openBuiltInMemory" class="project-memory-launcher built-in-memory-launcher" type="button" aria-controls="builtInMemoryPanel" aria-expanded="false"><span class="project-memory-launcher-icon" aria-hidden="true">💾</span><span class="project-memory-launcher-copy"><strong>Постоянная память</strong><small>Сохранённые факты, облачная синхронизация и управление записями</small></span><span class="project-memory-launcher-arrow" aria-hidden="true">⌄</span></button>
@@ -722,5 +710,4 @@ document.getElementById('closeEvolutionEngine')?.addEventListener('click',()=>{d
 <script>
 (()=>{const wrap=document.querySelector('.attach-menu-wrap'),toggle=document.getElementById('attachMenuToggle'),menu=document.getElementById('attachMenu');if(!wrap||!toggle||!menu)return;const close=()=>{menu.hidden=true;toggle.setAttribute('aria-expanded','false')};toggle.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();const open=menu.hidden;menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open))});menu.addEventListener('click',event=>{if(event.target.closest('button'))close()});document.addEventListener('click',event=>{if(!wrap.contains(event.target))close()});document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!menu.hidden){close();toggle.focus()}})})();
 </script>
-<script src="phone-control.js?v=1" defer></script>
 </body></html>
