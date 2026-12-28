@@ -6,6 +6,7 @@ This is a structured knowledge graph, not a live physical-world simulator.
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from datetime import datetime, timezone
 import uuid
@@ -821,3 +822,147 @@ def resolve_temporal_fact(fact_id: int, body: TemporalFactResolutionIn):
                 ).fetchone()
                 _fact_history(db, body.session_id, competitor["id"], "human_superseded_by_confirmation", superseded)
     return {"resolved": True, "fact_id": fact_id, "status": body.status, "history_preserved": True}
+
+
+class ScenarioTransitionIn(BaseModel):
+    transition_id: str = Field(min_length=1, max_length=64)
+    conditions: dict[str, Any] = Field(default_factory=dict)
+    set_values: dict[str, Any] = Field(default_factory=dict)
+    add_values: dict[str, Any] = Field(default_factory=dict)
+    note: str = Field(default="", max_length=400)
+
+
+class ScenarioProjectionIn(BaseModel):
+    session_id: str = Field(min_length=1, max_length=128)
+    initial_state: dict[str, Any] = Field(min_length=1, max_length=50)
+    transitions: list[ScenarioTransitionIn] = Field(min_length=1, max_length=20)
+
+
+def _scenario_scalar(value: Any, label: str):
+    if value is None or isinstance(value, (str, bool, int)):
+        if isinstance(value, str) and len(value) > 256:
+            raise HTTPException(422, f"{label}: строковое значение превышает 256 символов.")
+        return value
+    if isinstance(value, float) and math.isfinite(value):
+        return value
+    raise HTTPException(422, f"{label}: допускаются только конечные числа, строки, bool или null.")
+
+
+def _scenario_mapping(values: dict[str, Any], label: str) -> dict[str, Any]:
+    if len(values) > 50:
+        raise HTTPException(422, f"{label}: превышен лимит 50 полей.")
+    normalized = {}
+    for key, value in values.items():
+        if not isinstance(key, str) or not key.strip() or len(key.strip()) > 64:
+            raise HTTPException(422, f"{label}: ключ должен содержать от 1 до 64 символов.")
+        clean_key = key.strip()
+        if clean_key in normalized:
+            raise HTTPException(422, f"{label}: повторяющийся ключ после нормализации.")
+        normalized[clean_key] = _scenario_scalar(value, label + "." + clean_key)
+    return normalized
+
+
+def world_model_scenario_projection(body: ScenarioProjectionIn) -> dict:
+    """Apply explicit caller-supplied state transitions without learning or persisting them."""
+    state = _scenario_mapping(body.initial_state, "initial_state")
+    if not state:
+        raise HTTPException(422, "initial_state не должен быть пустым.")
+
+    seen_ids = set()
+    normalized_steps = []
+    for step in body.transitions:
+        transition_id = step.transition_id.strip()
+        if not transition_id or transition_id in seen_ids:
+            raise HTTPException(422, "Идентификаторы переходов должны быть непустыми и уникальными.")
+        seen_ids.add(transition_id)
+        conditions = _scenario_mapping(step.conditions, "conditions")
+        set_values = _scenario_mapping(step.set_values, "set_values")
+        if len(step.add_values) > 50:
+            raise HTTPException(422, "add_values: превышен лимит 50 полей.")
+        add_values = {}
+        for key, delta in step.add_values.items():
+            if not isinstance(key, str) or not key.strip() or len(key.strip()) > 64:
+                raise HTTPException(422, "add_values: ключ должен содержать от 1 до 64 символов.")
+            clean_key = key.strip()
+            if isinstance(delta, bool) or not isinstance(delta, (int, float)) or not math.isfinite(float(delta)):
+                raise HTTPException(422, "add_values: приращения должны быть конечными числами.")
+            if clean_key in add_values:
+                raise HTTPException(422, "add_values: повторяющийся ключ после нормализации.")
+            add_values[clean_key] = float(delta)
+        normalized_steps.append((transition_id, conditions, set_values, add_values, step.note.strip()))
+
+    trace = []
+    applied = 0
+    skipped = 0
+    for transition_id, conditions, set_values, add_values, note in normalized_steps:
+        before = dict(state)
+        conditions_met = all(key in state and state[key] == expected for key, expected in conditions.items())
+        if not conditions_met:
+            skipped += 1
+            trace.append({
+                "transition_id": transition_id,
+                "status": "skipped_condition_not_met",
+                "conditions_met": False,
+                "before": before,
+                "after": dict(state),
+                "note": note,
+            })
+            continue
+
+        if len(set(state) | set(set_values)) > 50:
+            raise HTTPException(422, "Переход превысит лимит 50 полей состояния.")
+        next_state = dict(state)
+        next_state.update(set_values)
+        for key, delta in add_values.items():
+            current = next_state.get(key)
+            if isinstance(current, bool) or not isinstance(current, (int, float)):
+                raise HTTPException(422, f"add_values.{key}: текущее значение должно быть числом.")
+            updated = float(current) + delta
+            if not math.isfinite(updated):
+                raise HTTPException(422, f"add_values.{key}: результат вышел за конечный диапазон.")
+            next_state[key] = updated
+        state = next_state
+        applied += 1
+        trace.append({
+            "transition_id": transition_id,
+            "status": "applied",
+            "conditions_met": True,
+            "before": before,
+            "after": dict(state),
+            "note": note,
+        })
+
+    return {
+        "engine": "VERSAL WORLD MODEL SCENARIO PROJECTION",
+        "version": "1.0.0",
+        "session_id": body.session_id,
+        "mode": "deterministic_explicit_rule_projection",
+        "read_only": True,
+        "initial_state": _scenario_mapping(body.initial_state, "initial_state"),
+        "final_state": state,
+        "trace": trace,
+        "counts": {
+            "transitions_requested": len(normalized_steps),
+            "transitions_applied": applied,
+            "transitions_skipped": skipped,
+        },
+        "policy": {
+            "database_reads": 0,
+            "database_writes": 0,
+            "external_calls": 0,
+            "automatic_fact_mutations": False,
+            "causality_verified": False,
+            "future_state_is_guaranteed": False,
+            "results_are_conditional_on_supplied_rules": True,
+        },
+        "limitations": [
+            "The projection applies only caller-supplied deterministic conditions and updates.",
+            "It does not learn transition rules, infer causality, or claim to be a verified digital twin.",
+            "It does not write simulated states back into persistent World Model facts.",
+        ],
+    }
+
+
+@router.post("/scenarios/project", dependencies=[Depends(account_session_auth)])
+def world_model_scenario_projection_endpoint(body: ScenarioProjectionIn):
+    return world_model_scenario_projection(body)

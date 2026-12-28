@@ -29,6 +29,7 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
         all_routes = {path for layer in LAYERS for path in layer["routes"]}
         all_routes.add("/v1/unified-core/omega/cognitive-architecture/assess")
         all_routes.add("/v1/unified-core/omega/cognitive-architecture/session-assess")
+        all_routes.add("/v1/unified-core/omega/cognitive-architecture/session-simulate")
         result = build_cognitive_architecture_status(all_routes, ai6_registry=ai6_status())
         self.assertEqual(result["status"], "all_routes_registered")
         self.assertEqual(result["counts"]["registered"], 10)
@@ -303,6 +304,15 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
     def test_blank_objective_is_rejected(self):
         with self.assertRaises(ValueError):
             CognitiveArchitecturePlanIn(objective="        ")
+
+
+    def test_session_simulate_route_requires_account_session_guard(self):
+        route = next(
+            route for route in unified_core_router.routes
+            if route.path == "/v1/unified-core/omega/cognitive-architecture/session-simulate"
+        )
+        dependencies = {dependency.call for dependency in route.dependant.dependencies}
+        self.assertIn(account_session_auth, dependencies)
 
 
 if __name__ == "__main__":
