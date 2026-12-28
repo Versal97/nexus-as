@@ -473,8 +473,8 @@ async def auth(
         for path in service_only_paths
     ):
         raise HTTPException(403, "Это действие доступно только служебной авторизации владельца")
-    if _route_requires_session(request):
-        session_ids = await _request_session_ids(request)
+    session_ids = await _request_session_ids(request)
+    if _route_requires_session(request) or session_ids:
         if not session_ids or any(
             not verify_signed_session_id(session_id, principal["user_id"])
             for session_id in session_ids
