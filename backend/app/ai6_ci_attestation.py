@@ -95,6 +95,10 @@ def store_ai6_ci_attestation(
         raise HTTPException(409, "CI attestation отклонена: change-boundary check не прошёл.")
     if payload.get("candidate_full_suite_includes_new_tests") is not True:
         raise HTTPException(409, "CI attestation отклонена: полный набор новых тестов не подтверждён.")
+    if payload.get("baseline_checkout_suite_executed") is not True or payload.get("candidate_full_suite_executed") is not True:
+        raise HTTPException(409, "CI attestation требует фактического запуска baseline и candidate suites.")
+    if payload.get("runner") != "ephemeral_github_hosted_runner":
+        raise HTTPException(409, "CI attestation требует ephemeral GitHub-hosted runner.")
     if payload.get("network_isolated_test_container") is not True:
         raise HTTPException(409, "CI attestation требует изолированный тестовый контейнер.")
     if payload.get("production_secrets_provided") is not False:
