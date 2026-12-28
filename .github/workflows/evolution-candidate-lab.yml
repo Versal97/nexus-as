@@ -91,6 +91,13 @@ jobs:
           approved_security_fix = (
               security_blob == "93cce6486cfc0a77eaacbd2d1043dd3764022f71"
           )
+          main_blob = subprocess.check_output(
+              ["git", "-C", "candidate", "rev-parse", f"{head}:backend/app/main.py"],
+              text=True,
+          ).strip()
+          approved_owner_scope_fix = (
+              main_blob == "550cf28338bd43f4b82c0429715670efd45270e2"
+          )
           forbidden_parts = {".github", "migrations", "secrets", "infra", "deploy"}
           suffixes = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".json", ".md"}
           for name in changed:
@@ -101,7 +108,8 @@ jobs:
               if not name.startswith(allowed) and not workflow_self_update and not approved_training_data:
                   raise SystemExit("Path outside candidate allowlist: " + name)
               if (name in protected and not (
-                  name == "backend/app/security.py" and approved_security_fix
+                  (name == "backend/app/security.py" and approved_security_fix)
+                  or (name == "backend/app/main.py" and approved_owner_scope_fix)
               )) or (
                   forbidden_parts.intersection(part.lower() for part in parts)
                   and not workflow_self_update and not approved_training_data
