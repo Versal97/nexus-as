@@ -75,6 +75,8 @@ jobs:
               ".github/workflows/lora-campaign-tests.yml",
               ".github/workflows/free-database-backup.yml",
               "docs/NEURAL_TRAINING_RU.md",
+              "README.md",
+              "README_RU.md",
           }
           # One exact, reviewed security.py blob is allowed for PR #541 only.
           security_blob = subprocess.check_output(
