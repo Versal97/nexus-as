@@ -234,10 +234,14 @@ def _adapter_implementation_available(adapter_id: str) -> bool:
     return fields_available and handlers_available
 
 
-_IMPLEMENTED_ADAPTER_IDS = frozenset(
-    adapter_id for adapter_id in ADAPTER_CONTRACTS
-    if _adapter_implementation_available(adapter_id)
-)
+def implemented_adapter_ids() -> frozenset[str]:
+    """Resolve implementation availability after typed request models are loaded."""
+    return frozenset(
+        adapter_id for adapter_id in ADAPTER_CONTRACTS
+        if _adapter_implementation_available(adapter_id)
+    )
+
+
 _DECLARED_CONTRACT_TEST_IDS = frozenset(
     test_id
     for contract in ADAPTER_CONTRACTS.values()
@@ -264,7 +268,8 @@ def _faculty_status(faculty: dict) -> dict:
         maturity = "planned"
     adapter_ids = list(_FACULTY_ADAPTERS.get(faculty["id"], []))
     adapter_registered = bool(adapter_ids)
-    implementation_available = bool(adapter_ids) and set(adapter_ids).issubset(_IMPLEMENTED_ADAPTER_IDS)
+    implemented_ids = implemented_adapter_ids()
+    implementation_available = bool(adapter_ids) and set(adapter_ids).issubset(implemented_ids)
     contract_tests_declared = bool(adapter_ids) and set(adapter_ids).issubset(_VALIDATED_ADAPTER_IDS)
     integration_stage = "typed_adapter_implemented" if implementation_available else "inventory_only"
     return {
