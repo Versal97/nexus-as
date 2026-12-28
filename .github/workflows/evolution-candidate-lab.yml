@@ -76,6 +76,8 @@ jobs:
               ".github/workflows/self-learning-scheduler.yml",
               ".github/workflows/lora-campaign-tests.yml",
               ".github/workflows/free-database-backup.yml",
+              ".github/workflows/ui-evolution.yml",
+              ".github/workflows/versal-code-agent.yml",
               "docs/NEURAL_TRAINING_RU.md",
               "README.md",
               "README_RU.md",
