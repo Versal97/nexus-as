@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.versal_code_agent import allowed_path, validate_patch_structure
+from scripts.versal_code_agent import allowed_path, redact, validate_patch_structure
 
 
 def make_patch(header_path="backend/app/example.py", old_path=None, new_path=None):
@@ -18,6 +18,27 @@ def make_patch(header_path="backend/app/example.py", old_path=None, new_path=Non
 
 
 class CodeAgentPatchValidationTests(unittest.TestCase):
+
+    def test_redacts_bearer_provider_and_github_tokens(self):
+        source = "Authorization: Bearer abcdefghijklmnop sk-abcdefghijklmnop ghp_123456789012345678901234"
+        cleaned = redact(source)
+        self.assertNotIn("abcdefghijklmnop", cleaned)
+        self.assertNotIn("ghp_123456789012345678901234", cleaned)
+        self.assertIn("[REDACTED]", cleaned)
+
+    def test_redacts_cloud_tokens_private_keys_and_contact_data(self):
+        source = (
+            "AWS=AKIA1234567890ABCDEF Slack=xoxb-1234567890-abcdefghijkl "
+            "Google=AIza1234567890abcdefghijklmnopqrstuv "
+            "email=owner@example.com phone=+1 (202) 555-0188 "
+            "-----BEGIN RSA PRIVATE KEY-----\\nPRIVATE-MATERIAL\\n-----END RSA PRIVATE KEY-----"
+        )
+        cleaned = redact(source)
+        for value in ("AKIA1234567890ABCDEF", "xoxb-1234567890-abcdefghijkl",
+                      "AIza1234567890abcdefghijklmnopqrstuv", "owner@example.com",
+                      "+1 (202) 555-0188", "PRIVATE-MATERIAL"):
+            self.assertNotIn(value, cleaned)
+
     def test_accepts_matching_allowlisted_patch(self):
         self.assertEqual(
             validate_patch_structure(make_patch()),
