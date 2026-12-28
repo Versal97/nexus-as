@@ -126,6 +126,18 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
         self.assertFalse(result["execution"]["code_execution"])
         self.assertFalse(result["execution"]["production_changes"])
         self.assertTrue(result["task_plan"]["execution"]["plan_only"])
+        omega = result["omega_execution"]
+        self.assertEqual(omega["stage_count"], 10)
+        self.assertEqual(len(omega["stages"]), 10)
+        parallel = next(item for item in omega["stages"] if item["layer_id"] == "parallel_reasoning")
+        world_model = next(item for item in omega["stages"] if item["layer_id"] == "world_model")
+        self.assertEqual(parallel["status"], "completed")
+        self.assertEqual(parallel["invoked_adapter_count"], 1)
+        self.assertEqual(world_model["status"], "not_requested_or_no_typed_adapter")
+        self.assertFalse(omega["world_model_execution"])
+        self.assertFalse(omega["independent_multi_agent_execution"])
+        self.assertEqual(omega["provider_calls"], 0)
+        self.assertFalse(omega["production_changes"])
 
     def test_omega_assessment_distinguishes_role_routing_from_quality_synthesis(self):
         result = omega_cognitive_architecture_assess_endpoint(
