@@ -5,6 +5,7 @@ Raw camera frames and audio bytes are deliberately never persisted by this bridg
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from .security import auth
+from .session_authorization import account_session_auth
 from .world_model import ObservationIn, add_observation
 
 router = APIRouter(prefix="/v1/multimodal", tags=["multimodal-world-model"])
@@ -32,7 +33,7 @@ def persist_derived_observation(session_id: str, modality: str, content: str) ->
     ))
     return {"observation_id": result["observation_id"], "session_id": session_id, "modality": modality}
 
-@router.post("/observations", dependencies=[Depends(auth)])
+@router.post("/observations", dependencies=[Depends(account_session_auth)])
 def store_multimodal_observation(body: DerivedObservationIn):
     return persist_derived_observation(body.session_id, body.modality, body.content)
 
