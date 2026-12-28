@@ -12,6 +12,14 @@ class CompanionPersonaTests(unittest.TestCase):
         self.assertIn("явного разрешения", text)
         self.assertIn("steps, verify", text)
 
+    def test_functional_self_model_separates_computed_state_from_subjective_awareness(self):
+        text = build_companion_persona_guidance([])
+        self.assertIn("ФУНКЦИОНАЛЬНАЯ МОДЕЛЬ СЕБЯ VERSAL", text)
+        self.assertIn("подтверждённое, выведенное и неизвестное", text)
+        self.assertIn("вычисляемое состояние системы", text)
+        self.assertIn("непрерывным осознанием между запросами", text)
+        self.assertIn("обучении весов без подтверждённого процесса", text)
+
     def test_empathy_is_cautious_and_does_not_assume_emotions(self):
         text = build_companion_persona_guidance([])
         self.assertIn("неоднозначен", text)

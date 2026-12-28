@@ -9,6 +9,18 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class FrontendVerificationContractTests(unittest.TestCase):
+    def test_companion_panel_displays_operational_self_model_and_inner_state(self):
+        app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        cycle = (ROOT / "backend" / "app" / "companion_cycle.py").read_text(encoding="utf-8")
+        consciousness = (ROOT / "backend" / "app" / "consciousness_core.py").read_text(encoding="utf-8")
+        self.assertIn("if(data.self_model)", app)
+        self.assertIn("ФУНКЦИОНАЛЬНАЯ МОДЕЛЬ СЕБЯ", app)
+        self.assertIn("if(data.inner_state)", app)
+        self.assertIn("ВНУТРЕННЕЕ ВЫЧИСЛЯЕМОЕ СОСТОЯНИЕ", app)
+        self.assertIn("subjective_consciousness_verified", cycle)
+        self.assertIn("autonomous_weight_training", cycle)
+        self.assertIn("background_monitoring", consciousness)
+
     def test_recursive_evolution_scorecard_is_connected_and_cached(self):
         page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
