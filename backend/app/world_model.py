@@ -312,6 +312,23 @@ def world_model_integrity_audit(
             "FROM world_facts WHERE session_id = ? ORDER BY id DESC LIMIT ?",
             (session_id, limit),
         ).fetchall()
+        # Count every source table independently of the finding queries. Without
+        # these totals, a clean result could be reported even when the audit's
+        # bounded result sets did not cover all records in the session.
+        record_counts = {
+            table: int(db.execute(
+                f"SELECT COUNT(*) FROM {table} WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()[0])
+            for table in (
+                "world_entities",
+                "world_relations",
+                "world_observations",
+                "world_causal_evaluations",
+                "world_facts",
+                "world_fact_history",
+            )
+        }
 
     def parse_time(value):
         if not value:
@@ -389,9 +406,9 @@ def world_model_integrity_audit(
         "overlapping_conflicting_facts": conflicting_pairs,
     }
     issue_count = sum(len(items) for items in categories.values())
-    complete_within_limit = (
-        len(facts) < limit and all(len(items) < limit for items in categories.values())
-    )
+    source_records_within_limit = all(count <= limit for count in record_counts.values())
+    conflict_results_within_limit = len(conflicting_pairs) < limit
+    complete_within_limit = source_records_within_limit and conflict_results_within_limit
     status = "issues_found" if issue_count else (
         "no_issues_detected" if complete_within_limit else "incomplete_scan"
     )
@@ -403,6 +420,8 @@ def world_model_integrity_audit(
         "complete_within_limit": complete_within_limit,
         "fact_records_scanned": len(facts),
         "fact_scan_limit": limit,
+        "record_counts": record_counts,
+        "record_scan_limit": limit,
         "issue_count": issue_count,
         "status": status,
         "issues": categories,
