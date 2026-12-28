@@ -15,7 +15,6 @@ from pydantic import BaseModel, Field
 from .config import OPENAI_API_KEY, MODEL
 from .db import connect
 from .security import auth
-from .session_authorization import account_session_auth
 from .self_learning import _redact_sensitive_data, ReflectIn, run_learning_experiment
 from .evolution_lab import EvolutionCycleIn, run_evolution_cycle
 from .capability_registry import CAPABILITY_DEFINITIONS
@@ -121,7 +120,7 @@ def _build_redacted_transcript(rows) -> str:
     return "\n".join(chunks)[:MAX_TRANSCRIPT_CHARS]
 
 
-@router.post("/evaluate", dependencies=[Depends(account_session_auth)])
+@router.post("/evaluate", dependencies=[Depends(auth)])
 def evaluate_recent_dialogue(body: EvaluationIn):
     """Evaluate only the requested session; do not persist transcript or change behavior."""
     if client is None:
@@ -207,7 +206,7 @@ def evaluate_recent_dialogue(body: EvaluationIn):
     }
 
 
-@router.get("/evaluations", dependencies=[Depends(account_session_auth)])
+@router.get("/evaluations", dependencies=[Depends(auth)])
 def list_evaluations(
     session_id: str = Query(default="default", min_length=1, max_length=128),
     limit: int = Query(default=10, ge=1, le=50),
@@ -287,7 +286,7 @@ def learning_governor_status():
     }
 
 
-@router.post("/governor/cycle", dependencies=[Depends(account_session_auth)])
+@router.post("/governor/cycle", dependencies=[Depends(auth)])
 def run_governed_learning_cycle(body: EvaluationIn):
     """Run the existing deterministic, provider-free regression suite."""
     experiment = run_learning_experiment(ReflectIn(session_id=body.session_id))
@@ -388,7 +387,7 @@ def run_self_improvement_cycle(session_id: str) -> dict:
     }
 
 
-@router.get("/improvement/status", dependencies=[Depends(account_session_auth)])
+@router.get("/improvement/status", dependencies=[Depends(auth)])
 def self_improvement_status(
     session_id: str = Query(default="default", min_length=1, max_length=128),
 ):
@@ -418,12 +417,12 @@ def self_improvement_status(
     }
 
 
-@router.post("/improvement/cycle", dependencies=[Depends(account_session_auth)])
+@router.post("/improvement/cycle", dependencies=[Depends(auth)])
 def self_improvement_cycle(body: EvaluationIn):
     return run_self_improvement_cycle(body.session_id)
 
 
-@router.get("/improvement/history", dependencies=[Depends(account_session_auth)])
+@router.get("/improvement/history", dependencies=[Depends(auth)])
 def self_improvement_history(
     session_id: str = Query(default="default", min_length=1, max_length=128),
     limit: int = Query(default=10, ge=1, le=50),
