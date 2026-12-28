@@ -70,6 +70,7 @@ jobs:
           }
           allowed_workflows = {
               ".github/workflows/evolution-candidate-lab.yml",
+              ".github/workflows/ci.yml",
               ".github/workflows/render-runtime-smoke.yml",
               ".github/workflows/versal-safe-self-improvement.yml",
               ".github/workflows/lora-campaign-tests.yml",
