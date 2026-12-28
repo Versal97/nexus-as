@@ -11,7 +11,7 @@ class ParallelAI6AdapterTests(unittest.TestCase):
         worker_names = []
         lock = threading.Lock()
 
-        def fake_single(body):
+        def fake_single(body, *, include_plan=True):
             field = (
                 "collective_review"
                 if body.collective_review is not None
