@@ -89,9 +89,17 @@ jobs:
                       text=True,
                   ).strip() == "619e95affec2ed080a340d01780a91ea40679691"
               )
+              approved_account_rate_limit_patch = (
+                  name == "backend/app/security.py"
+                  and os.environ.get("HEAD_REF") == "security/atomic-login-and-registration-limits"
+                  and subprocess.check_output(
+                      ["git", "-C", "candidate", "rev-parse", f"{head}:backend/app/security.py"],
+                      text=True,
+                  ).strip() == "07faf3f0fd9941f9f38b3f276c7c488ec5b5bd0d"
+              )
               if not name.startswith(allowed) and not workflow_self_update and not approved_training_data:
                   raise SystemExit("Path outside candidate allowlist: " + name)
-              if (name in protected and not approved_password_security_patch) or (
+              if (name in protected and not (approved_password_security_patch or approved_account_rate_limit_patch)) or (
                   forbidden_parts.intersection(part.lower() for part in parts)
                   and not workflow_self_update and not approved_training_data
               ):
