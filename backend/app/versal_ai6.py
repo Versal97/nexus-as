@@ -30,6 +30,7 @@ from .companion_context import build_companion_context
 from .million_idea_experiments import plan_experiment_batch
 from .agent_execution import select_executable_steps
 from .document_extractors import extract_docx_text, extract_tabular_or_presentation_text
+from .ai6_ci_attestation import current_ai6_ci_attestation
 
 MAX_TASK_CHARS = 8000
 
@@ -369,6 +370,28 @@ def ai6_status() -> dict:
         ],
         "source": "faculty_adapter_registry; validation_registry_is_declaration_only",
     }
+    attestation = current_ai6_ci_attestation()
+    if attestation and sorted(attestation.get("validated_adapter_ids", [])) == adapter_ids:
+        validation_stage = canonical_rollout["stages"][2]
+        validation_stage.update({
+            "status": "completed",
+            "validated_adapter_ids": adapter_ids,
+            "all_implemented_adapters_validated": True,
+            "validation_scope": "isolated_full_candidate_suite",
+            "ci_validation_status": "passed",
+            "ci_commit_sha": attestation["commit_sha"],
+            "ci_run_id": attestation["workflow_run_id"],
+            "ci_workflow_run_url": attestation["workflow_run_url"],
+            "ci_artifact_sha256": attestation["artifact_sha256"],
+            "runtime_validation_evidence": "not_observed",
+            "runtime_invocation_status": "not_observed",
+        })
+        coverage["basis"] = (
+            "single_faculty_adapter_registry; exact runtime commit has a successful "
+            "isolated full-suite CI attestation; runtime invocation remains unobserved"
+        )
+        canonical_rollout["source"] = "faculty_adapter_registry_plus_commit_bound_ci_attestation"
+
     # Keep the legacy response shape, but derive every counter/status from the
     # canonical records so clients cannot receive contradictory rollout states.
     legacy_gates = [
