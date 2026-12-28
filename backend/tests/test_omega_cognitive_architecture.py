@@ -1,6 +1,7 @@
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from backend.app.omega_cognitive_architecture import (
     CognitiveArchitecturePlanIn,
