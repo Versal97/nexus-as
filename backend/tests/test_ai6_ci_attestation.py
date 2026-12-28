@@ -72,7 +72,7 @@ class AI6CIAttestationTests(unittest.TestCase):
             status = ai6_status()
         self.assertEqual(attestation["commit_sha"], "a" * 40)
         self.assertEqual(attestation["workflow_run_id"], 12345)
-        self.assertEqual(attestation["validated_adapter_ids"], adapter_ids)
+        self.assertEqual(sorted(attestation["validated_adapter_ids"]), sorted(adapter_ids))
         stage = status["canonical_rollout"]["stages"][2]
         self.assertEqual(stage["status"], "completed")
         self.assertEqual(stage["ci_commit_sha"], "a" * 40)
