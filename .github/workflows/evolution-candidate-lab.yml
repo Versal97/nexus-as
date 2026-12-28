@@ -74,7 +74,7 @@ jobs:
               "docs/NEURAL_TRAINING_RU.md",
           }
           forbidden_parts = {".github", "migrations", "secrets", "infra", "deploy"}
-          suffixes = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".json"}
+          suffixes = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".json", ".md"}
           for name in changed:
               parts = name.split("/")
               suffix = "." + name.rsplit(".", 1)[-1] if "." in name else ""
@@ -270,7 +270,7 @@ jobs:
   ollama-blind-model-comparison:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
@@ -307,7 +307,7 @@ jobs:
       - name: Download two small open-weight models
         run: |
           ollama pull qwen2.5:0.5b
-          ollama pull smollm2:360m-instruct-q4_0
+          ollama pull qwen2.5:1.5b
           ollama list
 
       - name: Run 12-prompt paired blind comparison
@@ -315,8 +315,8 @@ jobs:
           python -m backend.app.omega_response_benchmark \
             --ollama-url http://127.0.0.1:11434 \
             --baseline-model qwen2.5:0.5b \
-            --candidate-model smollm2:360m-instruct-q4_0 \
-            --timeout 180 \
+            --candidate-model qwen2.5:1.5b \
+            --timeout 90 \
             --output versal-omega-blind-run.json
           python - <<'PY'
           import json

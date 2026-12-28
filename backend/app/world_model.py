@@ -15,7 +15,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from .db import connect
-from .security import auth
 from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/world-model", tags=["world-model"])
@@ -271,6 +270,174 @@ _CAUSAL_RELATION_TYPES = {"causes", "caused_by", "triggers", "triggered_by", "pr
 _CONFLICT_RELATION_TYPES = {"contradicts", "conflicts_with", "supersedes"}
 
 
+def world_model_integrity_audit(
+    session_id: str = Query(min_length=1, max_length=128),
+    limit: int = Query(default=100, ge=1, le=500),
+):
+    """Run a bounded, read-only integrity audit over one session's World Model."""
+    with connect() as db:
+        broken_observations = db.execute(
+            "SELECT o.id, o.entity_id FROM world_observations o "
+            "LEFT JOIN world_entities e ON e.id = o.entity_id AND e.session_id = o.session_id "
+            "WHERE o.session_id = ? AND o.entity_id IS NOT NULL AND e.id IS NULL "
+            "ORDER BY o.id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+        relation_rows = db.execute(
+            "SELECT r.id, r.source_id, r.target_id, "
+            "s.id AS source_found, t.id AS target_found "
+            "FROM world_relations r "
+            "LEFT JOIN world_entities s ON s.id = r.source_id AND s.session_id = r.session_id "
+            "LEFT JOIN world_entities t ON t.id = r.target_id AND t.session_id = r.session_id "
+            "WHERE r.session_id = ? AND (s.id IS NULL OR t.id IS NULL) "
+            "ORDER BY r.id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+        orphan_evaluations = db.execute(
+            "SELECT e.id, e.relation_id FROM world_causal_evaluations e "
+            "LEFT JOIN world_relations r ON r.id = e.relation_id AND r.session_id = e.session_id "
+            "WHERE e.session_id = ? AND r.id IS NULL ORDER BY e.id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+        orphan_history = db.execute(
+            "SELECT h.id, h.fact_id FROM world_fact_history h "
+            "LEFT JOIN world_facts f ON f.id = h.fact_id AND f.session_id = h.session_id "
+            "WHERE h.session_id = ? AND f.id IS NULL ORDER BY h.id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+        facts = db.execute(
+            "SELECT id, fact_key, fact_value, valid_from, valid_to, status "
+            "FROM world_facts WHERE session_id = ? ORDER BY id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+        # Count every source table independently of the finding queries. Without
+        # these totals, a clean result could be reported even when the audit's
+        # bounded result sets did not cover all records in the session.
+        record_counts = {
+            table: int(db.execute(
+                f"SELECT COUNT(*) FROM {table} WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()[0])
+            for table in (
+                "world_entities",
+                "world_relations",
+                "world_observations",
+                "world_causal_evaluations",
+                "world_facts",
+                "world_fact_history",
+            )
+        }
+
+    def parse_time(value):
+        if not value:
+            return None
+        try:
+            parsed = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed.astimezone(timezone.utc)
+        except (ValueError, TypeError, AttributeError):
+            return None
+
+    invalid_intervals = []
+    malformed_times = []
+    for fact in facts:
+        start = parse_time(fact["valid_from"])
+        end = parse_time(fact["valid_to"])
+        if start is None or (fact["valid_to"] is not None and end is None):
+            malformed_times.append(int(fact["id"]))
+        elif end is not None and end <= start:
+            invalid_intervals.append(int(fact["id"]))
+
+    conflicting_pairs = []
+    eligible = []
+    for row in facts:
+        if row["status"] not in {"active", "conflict", "confirmed"}:
+            continue
+        start, end = parse_time(row["valid_from"]), parse_time(row["valid_to"])
+        if start is None or (row["valid_to"] is not None and end is None):
+            continue
+        if end is not None and end <= start:
+            continue
+        eligible.append(row)
+    for index, left in enumerate(eligible):
+        left_start, left_end = parse_time(left["valid_from"]), parse_time(left["valid_to"])
+        for right in eligible[index + 1:]:
+            if str(left["fact_key"]).casefold() != str(right["fact_key"]).casefold():
+                continue
+            if str(left["fact_value"]).casefold() == str(right["fact_value"]).casefold():
+                continue
+            right_start, right_end = parse_time(right["valid_from"]), parse_time(right["valid_to"])
+            if right_start is None:
+                continue
+            if (right_end is None or left_start < right_end) and (left_end is None or right_start < left_end):
+                conflicting_pairs.append({
+                    "fact_ids": [int(left["id"]), int(right["id"])],
+                    "fact_key": left["fact_key"],
+                    "statuses": [left["status"], right["status"]],
+                })
+                if len(conflicting_pairs) >= limit:
+                    break
+        if len(conflicting_pairs) >= limit:
+            break
+
+    categories = {
+        "observations_with_missing_or_foreign_entities": [
+            {"observation_id": int(row["id"]), "entity_id": row["entity_id"]}
+            for row in broken_observations
+        ],
+        "relations_with_missing_or_foreign_entities": [
+            {"relation_id": int(row["id"]), "source_missing": row["source_found"] is None,
+             "target_missing": row["target_found"] is None}
+            for row in relation_rows
+        ],
+        "causal_evaluations_with_missing_relations": [
+            {"evaluation_id": int(row["id"]), "relation_id": int(row["relation_id"])}
+            for row in orphan_evaluations
+        ],
+        "fact_history_with_missing_facts": [
+            {"history_id": int(row["id"]), "fact_id": int(row["fact_id"])}
+            for row in orphan_history
+        ],
+        "invalid_fact_intervals": invalid_intervals,
+        "malformed_fact_timestamps": malformed_times,
+        "overlapping_conflicting_facts": conflicting_pairs,
+    }
+    issue_count = sum(len(items) for items in categories.values())
+    source_records_within_limit = all(count <= limit for count in record_counts.values())
+    conflict_results_within_limit = len(conflicting_pairs) < limit
+    complete_within_limit = source_records_within_limit and conflict_results_within_limit
+    status = "issues_found" if issue_count else (
+        "no_issues_detected" if complete_within_limit else "incomplete_scan"
+    )
+    return {
+        "engine": "VERSAL WORLD MODEL INTEGRITY AUDIT",
+        "version": "1.0.0",
+        "session_id": session_id,
+        "read_only": True,
+        "complete_within_limit": complete_within_limit,
+        "fact_records_scanned": len(facts),
+        "fact_scan_limit": limit,
+        "record_counts": record_counts,
+        "record_scan_limit": limit,
+        "issue_count": issue_count,
+        "status": status,
+        "issues": categories,
+        "policy": {
+            "automatic_repairs_performed": False,
+            "cross_session_records_disclosed": False,
+            "absence_of_detected_issues_proves_truth": False,
+        },
+    }
+
+
+@router.get("/integrity-audit", dependencies=[Depends(account_session_auth)])
+def world_model_integrity_audit_endpoint(
+    session_id: str = Query(min_length=1, max_length=128),
+    limit: int = Query(default=100, ge=1, le=500),
+):
+    return world_model_integrity_audit(session_id=session_id, limit=limit)
+
 @router.get("/timeline", dependencies=[Depends(account_session_auth)])
 def world_model_timeline(
     session_id: str = Query(min_length=1, max_length=128),
@@ -293,6 +460,19 @@ def world_model_timeline(
             "FROM world_relations WHERE session_id = ? "
             "ORDER BY created_at DESC, id DESC LIMIT ?",
             (session_id, limit),
+        ).fetchall()
+        temporal_facts = db.execute(
+            "SELECT id, fact_key, fact_value, valid_from, valid_to, source, evidence, "
+            "status, resolution_note, created_at, updated_at "
+            "FROM world_facts WHERE session_id = ? "
+            "ORDER BY valid_from DESC, id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+        fact_history = db.execute(
+            "SELECT id, fact_id, action, snapshot_json, created_at "
+            "FROM world_fact_history WHERE session_id = ? "
+            "ORDER BY id DESC LIMIT ?",
+            (session_id, min(limit * 3, 1000)),
         ).fetchall()
         referenced_ids = {
             row["entity_id"] for row in observations if row["entity_id"]
@@ -351,16 +531,23 @@ def world_model_timeline(
         "events": events[:limit],
         "causal_hypotheses": causal_links[:limit],
         "conflict_links": conflict_links[:limit],
+        "temporal_facts": [dict(row) for row in temporal_facts],
+        "fact_history": [dict(row) for row in fact_history],
         "counts": {
             "events": len(events),
             "causal_hypotheses": len(causal_links),
             "conflict_links": len(conflict_links),
+            "temporal_facts": len(temporal_facts),
+            "fact_history": len(fact_history),
+            "temporal_fact_conflicts": sum(row["status"] == "conflict" for row in temporal_facts),
         },
         "interpretation_policy": {
             "raw_observations_preserved": True,
             "causation_inferred_automatically": False,
             "conflicts_resolved_automatically": False,
             "links_are_verified_truth": False,
+            "temporal_facts_are_verified_truth": False,
+            "fact_history_is_append_only_audit_context": True,
         },
     }
 

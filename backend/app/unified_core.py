@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, field_validator
 from .capability_registry import build_capability_registry
 from .config import OPENAI_API_KEY
 from .security import auth
+from .session_authorization import account_session_auth
 from .meta_learning import RecommendationIn
 from .omega_intelligence import (
     MissionIn, ExperimentGateIn, DeliberateIn, omega_status, build_mission_plan,
@@ -22,6 +23,14 @@ from .omega_reproducibility import ReproducibilityBatchIn, evaluate_reproducibil
 from .omega_transfer_matrix import (
     TransferMatrixIn, evaluate_transfer_matrix,
     RobustnessEvaluationIn, evaluate_distribution_robustness,
+)
+from .versal_ai6 import (
+    AI6AssessmentIn, AI6SessionAssessmentIn, ai6_status,
+    build_ai6_coordinated_assessment, build_ai6_session_coordinated_assessment,
+)
+from .omega_cognitive_architecture import (
+    CognitiveArchitecturePlanIn, build_cognitive_architecture_status,
+    build_cognitive_architecture_plan,
 )
 from .omega_response_benchmark import (
     PairedResponseBenchmarkIn, get_response_benchmark, evaluate_paired_responses,
@@ -203,6 +212,42 @@ def unified_core_integration_audit(request: Request):
 @router.get("/omega/status", dependencies=[Depends(auth)])
 def omega_status_endpoint():
     return omega_status()
+
+
+@router.get("/omega/cognitive-architecture/status", dependencies=[Depends(auth)])
+def omega_cognitive_architecture_status_endpoint(request: Request):
+    """Return route-aware status and linked typed-adapter coverage for all ten OMEGA layers."""
+    return build_cognitive_architecture_status(
+        request.app.openapi()["paths"].keys(),
+        ai6_registry=ai6_status(),
+    )
+
+
+@router.post("/omega/cognitive-architecture/plan", dependencies=[Depends(auth)])
+def omega_cognitive_architecture_plan_endpoint(body: CognitiveArchitecturePlanIn, request: Request):
+    """Build a bounded, non-executing plan across the ten OMEGA layers."""
+    return build_cognitive_architecture_plan(body, request.app.openapi()["paths"].keys())
+
+@router.post("/omega/cognitive-architecture/assess", dependencies=[Depends(auth)])
+def omega_cognitive_architecture_assess_endpoint(body: AI6AssessmentIn):
+    """Run explicit typed, provider-free checks through the existing AI6 adapters."""
+    try:
+        return build_ai6_coordinated_assessment(body)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+
+@router.post("/omega/cognitive-architecture/session-assess")
+def omega_cognitive_architecture_session_assess_endpoint(
+    body: AI6SessionAssessmentIn,
+    principal: dict = Depends(account_session_auth),
+):
+    """Run OMEGA checks plus a read-only World Model pass for the signed session."""
+    try:
+        return build_ai6_session_coordinated_assessment(body)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.get("/omega/genome/status", dependencies=[Depends(auth)])

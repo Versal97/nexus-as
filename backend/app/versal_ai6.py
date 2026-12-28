@@ -112,32 +112,145 @@ _CORE_BY_KEY = {item["key"]: item for item in CORES}
 _MODULE_DIR = Path(__file__).resolve().parent
 
 
-_FACULTY_ADAPTERS = {
-    "neural_reasoning": ["deterministic_reasoning"],
-    "strategic": ["dependency_plan_validation"],
-    "metacognition": ["meta_output_audit", "epistemic_integrity_audit"],
-    "science": ["scientific_scenario_model"],
-    "evolution": ["genesis_evolution_plan"],
-    "memory": ["session_memory_retrieval", "session_context_retrieval"],
-    "creativity": ["creative_exploration_batch"],
-    "collective": ["collective_role_decomposition"],
-    "autonomy": ["execution_eligibility_review"],
-    "universal": ["offline_document_text_extraction"],
+# One registry ties each adapter ID to its faculty, callable implementation,
+# typed request contract, and named regression test. A declaration is not CI proof.
+ADAPTER_CONTRACTS = {
+    "deterministic_reasoning": {
+        "faculty": "neural_reasoning",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["calculations", "logic"],
+        "handler_symbols": ["calculate", "check_entailment"],
+        "module": "reasoning_lab.calculate; formal_logic.check_entailment",
+        "test_contracts": ["test_typed_reasoning_adapter_invokes_existing_math_and_logic_modules"],
+    },
+    "dependency_plan_validation": {
+        "faculty": "strategic",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["dependency_steps"],
+        "handler_symbols": ["normalize_plan_steps"],
+        "module": "plan_dependencies.normalize_plan_steps",
+        "test_contracts": ["test_strategic_adapter_orders_dependencies_before_dependents"],
+    },
+    "meta_output_audit": {
+        "faculty": "metacognition",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["meta_reviews"],
+        "handler_symbols": ["observe_outputs", "compare_outputs"],
+        "module": "omni_intelligence.observe_outputs; omni_intelligence.compare_outputs",
+        "test_contracts": ["test_meta_observer_adapter_audits_without_provider_calls"],
+    },
+    "scientific_scenario_model": {
+        "faculty": "science",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["scientific_model"],
+        "handler_symbols": ["SimulationIn", "_evaluate_outputs", "_sensitivity", "_error_metrics"],
+        "module": "scientific_lab.SimulationIn; scientific_lab._evaluate_outputs",
+        "test_contracts": ["test_scientific_adapter_runs_reproducible_scenarios_without_persistence"],
+    },
+    "epistemic_integrity_audit": {
+        "faculty": "metacognition",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["epistemic_audit"],
+        "handler_symbols": ["build_epistemic_summary"],
+        "module": "epistemic_audit.build_epistemic_summary",
+        "test_contracts": ["test_epistemic_adapter_detects_causal_cycles_and_orphan_relations"],
+    },
+    "genesis_evolution_plan": {
+        "faculty": "evolution",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["genesis_plan"],
+        "handler_symbols": ["GenesisPlanIn", "build_genesis_plan"],
+        "module": "genesis_engine.build_genesis_plan",
+        "test_contracts": ["test_genesis_adapter_builds_risk_gated_evolution_plan_without_execution"],
+    },
+    "session_memory_retrieval": {
+        "faculty": "memory",
+        "request_model": "AI6MemoryQueryIn",
+        "request_fields": ["session_id", "query"],
+        "handler_symbols": ["HyperMemorySearchIn", "retrieve_memories", "build_ai6_memory_retrieval"],
+        "module": "hypermemory.retrieve_memories",
+        "test_contracts": ["test_memory_adapter_uses_explicit_session_scope_and_disables_access_writes"],
+    },
+    "session_context_retrieval": {
+        "faculty": "memory",
+        "request_model": "AI6ContextQueryIn",
+        "request_fields": ["session_id", "message"],
+        "handler_symbols": ["build_companion_context", "build_ai6_context_retrieval"],
+        "module": "companion_context.build_companion_context",
+        "test_contracts": ["test_context_adapter_reuses_companion_context_without_memory_writes"],
+    },
+    "creative_exploration_batch": {
+        "faculty": "creativity",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["creativity"],
+        "handler_symbols": ["plan_experiment_batch"],
+        "module": "million_idea_experiments.plan_experiment_batch",
+        "test_contracts": ["test_creativity_adapter_is_deterministic_bounded_and_provider_free"],
+    },
+    "execution_eligibility_review": {
+        "faculty": "autonomy",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["autonomy_review"],
+        "handler_symbols": ["select_executable_steps"],
+        "module": "agent_execution.select_executable_steps",
+        "test_contracts": ["test_autonomy_adapter_only_previews_eligibility_and_blocks_gated_dependencies"],
+    },
+    "offline_document_text_extraction": {
+        "faculty": "universal",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["document_extract"],
+        "handler_symbols": ["extract_docx_text", "extract_tabular_or_presentation_text"],
+        "module": "document_extractors",
+        "test_contracts": ["test_offline_document_extraction_is_bounded_and_provider_free"],
+    },
+    "collective_role_decomposition": {
+        "faculty": "collective",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["collective_review"],
+        "handler_symbols": ["coordinate_task", "build_ai6_collective_review"],
+        "module": "cognitive_architecture.coordinate_task",
+        "test_contracts": ["test_collective_adapter_routes_roles_without_running_agents"],
+    },
 }
-_VALIDATED_ADAPTER_IDS = frozenset({
-    "deterministic_reasoning",
-    "dependency_plan_validation",
-    "meta_output_audit",
-    "scientific_scenario_model",
-    "epistemic_integrity_audit",
-    "genesis_evolution_plan",
-    "session_memory_retrieval",
-    "session_context_retrieval",
-    "creative_exploration_batch",
-    "execution_eligibility_review",
-    "offline_document_text_extraction",
-    "collective_role_decomposition",
-})
+
+_FACULTY_ADAPTERS = {
+    faculty["id"]: [
+        adapter_id
+        for adapter_id, contract in ADAPTER_CONTRACTS.items()
+        if contract["faculty"] == faculty["id"]
+    ]
+    for faculty in FACULTIES
+}
+
+
+def _adapter_implementation_available(adapter_id: str) -> bool:
+    contract = ADAPTER_CONTRACTS.get(adapter_id)
+    if not contract:
+        return False
+    request_model = globals().get(contract["request_model"])
+    model_fields = getattr(request_model, "model_fields", {})
+    fields_available = all(field in model_fields for field in contract["request_fields"])
+    handlers_available = all(callable(globals().get(name)) for name in contract["handler_symbols"])
+    return fields_available and handlers_available
+
+
+def implemented_adapter_ids() -> frozenset[str]:
+    """Resolve implementation availability after typed request models are loaded."""
+    return frozenset(
+        adapter_id for adapter_id in ADAPTER_CONTRACTS
+        if _adapter_implementation_available(adapter_id)
+    )
+
+
+_DECLARED_CONTRACT_TEST_IDS = frozenset(
+    test_id
+    for contract in ADAPTER_CONTRACTS.values()
+    for test_id in contract["test_contracts"]
+)
+_VALIDATED_ADAPTER_IDS = frozenset(
+    adapter_id for adapter_id, contract in ADAPTER_CONTRACTS.items()
+    if contract["test_contracts"]
+)
 
 
 def _faculty_status(faculty: dict) -> dict:
@@ -154,8 +267,11 @@ def _faculty_status(faculty: dict) -> dict:
     else:
         maturity = "planned"
     adapter_ids = list(_FACULTY_ADAPTERS.get(faculty["id"], []))
-    adapter_available = bool(adapter_ids)
-    integration_stage = "typed_adapter_implemented" if adapter_available else "inventory_only"
+    adapter_registered = bool(adapter_ids)
+    implemented_ids = implemented_adapter_ids()
+    implementation_available = bool(adapter_ids) and set(adapter_ids).issubset(implemented_ids)
+    contract_tests_declared = bool(adapter_ids) and set(adapter_ids).issubset(_VALIDATED_ADAPTER_IDS)
+    integration_stage = "typed_adapter_implemented" if implementation_available else "inventory_only"
     return {
         "id": faculty["id"],
         "name": faculty["name"],
@@ -174,8 +290,13 @@ def _faculty_status(faculty: dict) -> dict:
             "stage_current": integration_stage,
             "module_files_found": bool(available_modules),
             "all_referenced_modules_found": len(available_modules) == len(faculty["modules"]),
-            "runtime_invocation_verified": adapter_available,
-            "runtime_invocation_verified_current": adapter_available,
+            "adapter_registered": adapter_registered,
+            "implementation_available": implementation_available,
+            "contract_tests_declared": contract_tests_declared,
+            "contract_test_status": "declared_not_ci_verified" if contract_tests_declared else "not_declared",
+            "runtime_invocation_verified": False,
+            "runtime_invocation_status": "not_observed",
+            "runtime_invocation_verified_current": False,
             "adapter_ids": adapter_ids,
             "adapter_ids_current": adapter_ids,
             "invocation_scope": "explicit_ai6_assess_or_coordinate_payload",
@@ -208,16 +329,15 @@ def ai6_status() -> dict:
         item for item in faculties
         if item["integration_gate"]["adapter_ids"]
     ]
-    adapters_match_validation = faculty_adapter_ids == _VALIDATED_ADAPTER_IDS
     all_faculties_covered = len(covered_faculties) == len(faculties)
     typed_adapters_complete = all_faculties_covered
     coverage = {
-        "faculties_with_runtime_adapters": len(covered_faculties),
+        "faculties_with_registered_adapters": len(covered_faculties),
         "faculties_total": len(faculties),
         "adapter_count": len(adapter_ids),
         "adapter_ids": adapter_ids,
         "all_faculties_covered": all_faculties_covered,
-        "basis": "single_faculty_adapter_registry; invocation requires explicit typed AI6 assessment payload",
+        "basis": "single_faculty_adapter_registry; invocation requires explicit typed AI6 assessment payload; registration does not prove runtime invocation or CI success",
     }
     canonical_rollout = {
         "mode": "staged",
@@ -232,10 +352,13 @@ def ai6_status() -> dict:
             {
                 "stage": 2,
                 "name": "isolated_validation",
-                "status": "completed" if adapters_match_validation else "in_progress",
-                "validated_adapter_ids": validated_ids,
-                "all_implemented_adapters_validated": adapters_match_validation,
-                "validation_scope": "all_implemented_adapters",
+                "status": "pending_ci_evidence",
+                "validated_adapter_ids": [],
+                "declared_contract_test_ids": validated_ids,
+                "all_implemented_adapters_validated": False,
+                "validation_scope": "declared_contract_tests_only",
+                "ci_validation_status": "not_attached_to_runtime_status",
+                "runtime_validation_evidence": "not_observed",
             },
             {
                 "stage": 3,
@@ -244,7 +367,7 @@ def ai6_status() -> dict:
                 "requires_explicit_approval": True,
             },
         ],
-        "source": "single_faculty_adapter_registry_and_validation_registry",
+        "source": "faculty_adapter_registry; validation_registry_is_declaration_only",
     }
     # Keep the legacy response shape, but derive every counter/status from the
     # canonical records so clients cannot receive contradictory rollout states.
@@ -259,21 +382,19 @@ def ai6_status() -> dict:
             "implementation_status": canonical_rollout["stages"][1]["status"],
             "completion_status": canonical_rollout["stages"][1]["status"],
             "implemented": adapter_ids,
-            "faculties_with_runtime_adapters": len(covered_faculties),
-            "faculties_with_runtime_adapters_current": len(covered_faculties),
-            "faculties_with_runtime_adapters_latest": len(covered_faculties),
+            "faculties_with_registered_adapters": len(covered_faculties),
             "adapter_count_current": len(adapter_ids),
             "current_adapter_coverage": coverage,
             "latest_adapter_coverage": coverage,
             "faculties_total": len(faculties),
-            "exit_criteria": "Every faculty has a typed adapter and all adapters match the validation registry.",
+            "exit_criteria": "Every faculty has a declared typed adapter implementation; CI evidence is reported separately.",
         },
         {
             **canonical_rollout["stages"][2],
             "progress_status": canonical_rollout["stages"][2]["status"],
             "completion_status": canonical_rollout["stages"][2]["status"],
-            "validation_scope_current": "all_implemented_adapters",
-            "exit_criteria": "Every declared adapter is represented in the isolated validation registry.",
+            "validation_scope_current": "declared_contract_tests_only",
+            "exit_criteria": "A successful isolated CI run must publish evidence for every declared adapter; runtime status alone cannot certify this gate.",
         },
         {
             **canonical_rollout["stages"][3],
@@ -691,6 +812,14 @@ class AI6AssessmentIn(AI6PlanIn):
     scientific_model: AI6ScientificModelIn | None = None
     epistemic_audit: AI6EpistemicAuditIn | None = None
     genesis_plan: AI6GenesisOptionsIn | None = None
+
+
+class AI6SessionAssessmentIn(BaseModel):
+    """Session-scoped OMEGA assessment with a read-only world-model context pass."""
+
+    session_id: str = Field(min_length=1, max_length=128)
+    assessment: AI6AssessmentIn
+    world_model_limit: int = Field(default=50, ge=1, le=200)
 
 
 def build_ai6_quality_summary(checks: list[dict], stakes: str = "normal") -> dict:
@@ -1136,11 +1265,133 @@ def build_ai6_coordinated_assessment(body: AI6AssessmentIn) -> dict:
             update={"collective_review": AI6CollectiveReviewIn()}
         )
     result = build_ai6_assessment(coordinated_body)
+    layer_adapters = {
+        "meta_intelligence": {"meta_output_audit"},
+        "world_model": {"world_model_session_timeline"},
+        "abstract_reasoning": {"deterministic_reasoning"},
+        "recursive_improvement": {"genesis_evolution_plan"},
+        "knowledge_synthesis": {"epistemic_integrity_audit"},
+        "discovery": {"scientific_scenario_model"},
+        "parallel_reasoning": {"collective_role_decomposition"},
+        "epistemic_intelligence": {"meta_output_audit", "epistemic_integrity_audit"},
+        "architecture_evolution": {"genesis_evolution_plan"},
+        "multimodal_unification": {"offline_document_text_extraction"},
+    }
+    checks_by_id = {}
+    for check in result["checks"]:
+        checks_by_id.setdefault(check["adapter_id"], []).append(check)
+    stage_results = []
+    for order, layer in enumerate((
+        "meta_intelligence",
+        "world_model",
+        "abstract_reasoning",
+        "recursive_improvement",
+        "knowledge_synthesis",
+        "discovery",
+        "parallel_reasoning",
+        "epistemic_intelligence",
+        "architecture_evolution",
+        "multimodal_unification",
+    ), start=1):
+        adapter_ids = sorted(layer_adapters[layer])
+        matched = [
+            check
+            for adapter_id in adapter_ids
+            for check in checks_by_id.get(adapter_id, [])
+        ]
+        stage_results.append({
+            "order": order,
+            "layer_id": layer,
+            "status": (
+                "completed"
+                if matched and all(item.get("status") == "completed" for item in matched)
+                else "partially_rejected"
+                if matched
+                else "not_requested_or_no_typed_adapter"
+            ),
+            "adapter_ids": adapter_ids,
+            "invoked_adapter_count": len(matched),
+            "results": matched,
+        })
+    result["omega_execution"] = {
+        "mode": "bounded_typed_adapter_coordinator",
+        "stage_count": len(stage_results),
+        "completed_stage_count": sum(item["status"] == "completed" for item in stage_results),
+        "partially_rejected_stage_count": sum(item["status"] == "partially_rejected" for item in stage_results),
+        "not_invoked_stage_count": sum(item["status"] == "not_requested_or_no_typed_adapter" for item in stage_results),
+        "stages": stage_results,
+        "execution_scope": "Only typed adapters explicitly supplied in the request are invoked; unrequested layers remain unexecuted.",
+        "world_model_execution": False,
+        "independent_multi_agent_execution": False,
+        "provider_calls": 0,
+        "external_actions": False,
+        "memory_write": False,
+        "production_changes": False,
+    }
     result["coordination"] = {
         "mode": "default_provider_free_role_decomposition",
         "automatic_default_routing": body.collective_review is None,
         "synthesis_performed": False,
+        "perspective_synthesis_performed": False,
+        "quality_synthesis_performed": result["quality_review"]["synthesis"]["performed"],
+        "quality_synthesis_type": result["quality_review"]["synthesis"]["type"],
         "provider_calls": 0,
         "external_actions": False,
     }
+    return result
+
+
+def build_ai6_session_coordinated_assessment(body: AI6SessionAssessmentIn) -> dict:
+    """Execute one real, read-only World Model pass inside the authenticated session.
+
+    The world model is a session-scoped evidence graph, not a simulator. This
+    adapter returns stored observations and declared relations without writing
+    memory, inferring causation, or invoking an external provider.
+    """
+    from .world_model import world_model_timeline
+
+    result = build_ai6_coordinated_assessment(body.assessment)
+    timeline = world_model_timeline(
+        body.session_id,
+        limit=body.world_model_limit,
+    )
+    world_check = {
+        "adapter_id": "world_model_session_timeline",
+        "module": "world_model.world_model_timeline",
+        "status": "completed",
+        "result": {
+            **timeline,
+            "interpretation": (
+                "Stored observations and owner-declared relations only; "
+                "no independent fact verification or causal inference."
+            ),
+        },
+    }
+    result["checks"].append(world_check)
+    result["quality_review"] = build_ai6_quality_summary(
+        result["checks"],
+        body.assessment.review_stakes,
+    )
+    stage = next(
+        item for item in result["omega_execution"]["stages"]
+        if item["layer_id"] == "world_model"
+    )
+    stage["status"] = "completed"
+    stage["adapter_ids"] = ["world_model_session_timeline"]
+    stage["invoked_adapter_count"] = 1
+    stage["results"] = [world_check]
+    result["omega_execution"]["completed_stage_count"] = sum(
+        item["status"] == "completed"
+        for item in result["omega_execution"]["stages"]
+    )
+    result["omega_execution"]["not_invoked_stage_count"] = sum(
+        item["status"] == "not_requested_or_no_typed_adapter"
+        for item in result["omega_execution"]["stages"]
+    )
+    result["omega_execution"]["world_model_execution"] = True
+    result["omega_execution"]["world_model_read_only"] = True
+    result["omega_execution"]["world_model_simulation"] = False
+    result["execution"]["world_model_reads"] = 1
+    result["execution"]["memory_read"] = True
+    result["execution"]["memory_write"] = False
     return result

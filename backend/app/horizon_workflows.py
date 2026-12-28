@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from .db import connect
 from .horizon_engine import HorizonPlanIn, build_horizon_plan
 from .security import auth
+from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/horizons/workflows", tags=["VERSAL Horizon Workflows"])
 
@@ -78,7 +79,9 @@ def _get_workflow(db, workflow_id: str, session_id: str):
     return row
 
 
-def _verify_artifact(db, stage: int, artifact_id: str, session_id: str):
+def _verify_artifact(
+    db, stage: int, artifact_id: str, session_id: str, owner_id: str | None = None
+):
     if not artifact_id:
         raise HTTPException(422, "Для этого этапа требуется ID сохранённого результата.")
     if stage == 2:
@@ -114,17 +117,24 @@ def _verify_artifact(db, stage: int, artifact_id: str, session_id: str):
             raise HTTPException(422, "Этап критики требует pending-предложение Mind Forge с сохранённой критикой.")
         return {"artifact_type": "critiqued_mind_forge_item", "artifact_id": artifact_id, "artifact_status": "critiqued"}
     if stage == 6:
-        row = db.execute(
-            "SELECT status, evidence, metric_value FROM evolution_experiments WHERE id=?",
-            (artifact_id,),
-        ).fetchone()
+        if owner_id is None:
+            row = db.execute(
+                "SELECT status, evidence, metric_value FROM evolution_experiments WHERE id=?",
+                (artifact_id,),
+            ).fetchone()
+        else:
+            row = db.execute(
+                "SELECT status, evidence, metric_value FROM evolution_experiments "
+                "WHERE id=? AND owner_id=?",
+                (artifact_id, owner_id),
+            ).fetchone()
         if not row or row["status"] != "validated" or not row["evidence"].strip() or not row["metric_value"].strip():
             raise HTTPException(422, "Этап оценки требует эксперимент со статусом validated, записанными доказательствами и значением метрики.")
         return {"artifact_type": "validated_experiment", "artifact_id": artifact_id, "artifact_status": "validated"}
     raise HTTPException(422, "Для этого этапа проверка артефакта не предусмотрена.")
 
 
-@router.post("", dependencies=[Depends(auth)])
+@router.post("", dependencies=[Depends(account_session_auth)])
 def create_workflow(body: WorkflowCreateIn):
     plan = build_horizon_plan(HorizonPlanIn(
         objective=body.objective,
@@ -167,7 +177,7 @@ def create_workflow(body: WorkflowCreateIn):
     }
 
 
-@router.get("", dependencies=[Depends(auth)])
+@router.get("", dependencies=[Depends(account_session_auth)])
 def list_workflows(
     session_id: str = Query(default="default", min_length=1, max_length=128),
     limit: int = Query(default=20, ge=1, le=50),
@@ -181,7 +191,7 @@ def list_workflows(
     return {"items": [dict(row) for row in rows], "count": len(rows)}
 
 
-@router.get("/{workflow_id}", dependencies=[Depends(auth)])
+@router.get("/{workflow_id}", dependencies=[Depends(account_session_auth)])
 def get_workflow(
     workflow_id: str,
     session_id: str = Query(default="default", min_length=1, max_length=128),
@@ -202,8 +212,10 @@ def get_workflow(
     }
 
 
-@router.post("/{workflow_id}/checkpoint", dependencies=[Depends(auth)])
-def checkpoint_workflow(workflow_id: str, body: WorkflowCheckpointIn):
+@router.post("/{workflow_id}/checkpoint")
+def checkpoint_workflow(
+    workflow_id: str, body: WorkflowCheckpointIn, principal: dict = Depends(account_session_auth)
+):
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
         row = _get_workflow(db, workflow_id, body.session_id)
@@ -227,7 +239,15 @@ def checkpoint_workflow(workflow_id: str, body: WorkflowCheckpointIn):
         else:
             if body.decision is not None:
                 raise HTTPException(422, "Решение approve/reject допустимо только на последнем этапе.")
-            artifact = _verify_artifact(db, body.stage, body.artifact_id, body.session_id)
+            owner_id = None
+            if isinstance(principal, dict) and principal.get("type") == "user":
+                user_id = principal.get("user_id")
+                if not isinstance(user_id, str) or not user_id:
+                    raise HTTPException(403, "Не удалось определить владельца аккаунта.")
+                owner_id = "user:" + user_id
+            artifact = _verify_artifact(
+                db, body.stage, body.artifact_id, body.session_id, owner_id
+            )
             status = "in_progress"
         checkpoints.append({
             "stage": body.stage,
