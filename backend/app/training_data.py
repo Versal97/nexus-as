@@ -16,7 +16,6 @@ from pydantic import BaseModel, Field
 
 from .db import connect
 from .security import auth
-from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/training-data", tags=["training-data"])
 
@@ -155,7 +154,7 @@ def list_training_examples(session_id: str, status: str = "pending", limit: int 
             "automatic_chat_collection": False}
 
 
-@router.get("/examples", dependencies=[Depends(account_session_auth)])
+@router.get("/examples", dependencies=[Depends(auth)])
 def list_training_examples_route(
     session_id: str = Query(min_length=1, max_length=128),
     status: str = Query(default="pending", pattern="^(pending|approved|rejected|all)$"),
@@ -164,22 +163,22 @@ def list_training_examples_route(
     return list_training_examples(session_id, status, limit)
 
 
-@router.post("/examples", dependencies=[Depends(account_session_auth)])
+@router.post("/examples", dependencies=[Depends(auth)])
 def create_training_example(body: TrainingExampleIn):
     return submit_training_example(body)
 
 
-@router.post("/examples/{record_id}/review", dependencies=[Depends(account_session_auth)])
+@router.post("/examples/{record_id}/review", dependencies=[Depends(auth)])
 def review_training_example_route(record_id: str, body: TrainingReviewIn):
     return review_training_example(record_id, body)
 
 
-@router.get("/export", dependencies=[Depends(account_session_auth)])
+@router.get("/export", dependencies=[Depends(auth)])
 def export_training_data(session_id: str = Query(min_length=1, max_length=128)):
     return export_approved_training_data(session_id)
 
 
-@router.get("/status", dependencies=[Depends(account_session_auth)])
+@router.get("/status", dependencies=[Depends(auth)])
 def training_data_status(session_id: str = Query(default="default", min_length=1, max_length=128)):
     with connect() as db:
         row = db.execute(
