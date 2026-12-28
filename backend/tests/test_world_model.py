@@ -464,6 +464,20 @@ class PersistentWorldModelTests(unittest.TestCase):
                 )
             )
         self.assertEqual(delta.exception.status_code, 422)
+        with self.assertRaises(HTTPException) as boolean_delta:
+            world_model.world_model_scenario_projection(
+                world_model.ScenarioProjectionIn(
+                    session_id="session-a",
+                    initial_state={"load": 1},
+                    transitions=[
+                        world_model.ScenarioTransitionIn(
+                            transition_id="boolean-delta",
+                            add_values={"load": True},
+                        ),
+                    ],
+                )
+            )
+        self.assertEqual(boolean_delta.exception.status_code, 422)
 
     def test_scenario_projection_route_requires_signed_account_session(self):
         route = next(
