@@ -7,6 +7,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from backend.app import world_model
+from backend.app.session_authorization import account_session_auth
 
 
 class PersistentWorldModelTests(unittest.TestCase):
@@ -119,6 +120,14 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertEqual(len(result["issues"]["overlapping_conflicting_facts"]), 1)
         self.assertNotIn("foreign", str(result))
         self.assertFalse(result["policy"]["automatic_repairs_performed"])
+
+    def test_integrity_audit_route_requires_signed_account_session(self):
+        route = next(
+            route for route in world_model.router.routes
+            if route.path == "/v1/world-model/integrity-audit"
+        )
+        dependencies = {dependency.call for dependency in route.dependant.dependencies}
+        self.assertIn(account_session_auth, dependencies)
 
     def test_integrity_audit_reports_clean_session_without_cross_session_leakage(self):
         world_model.create_entity(world_model.EntityIn(
