@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from .db import connect
 from .security import auth
+from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/consciousness", tags=["consciousness-core"])
 MAX_ACTIVE_GOALS = 30
@@ -354,13 +355,13 @@ def build_consciousness_guidance(principal: dict, session_id: str, message: str)
 
 
 @router.get("/state")
-def consciousness_state(principal: dict = Depends(auth)):
+def consciousness_state(principal: dict = Depends(account_session_auth)):
     with connect() as db:
         return _fetch_state(db, _owner_id(principal))
 
 
 @router.post("/experiences")
-def add_experience(body: ExperienceIn, principal: dict = Depends(auth)):
+def add_experience(body: ExperienceIn, principal: dict = Depends(account_session_auth)):
     owner_id = _owner_id(principal)
     event_id = uuid.uuid4().hex
     with connect() as db:
@@ -374,7 +375,7 @@ def add_experience(body: ExperienceIn, principal: dict = Depends(auth)):
 
 
 @router.get("/goals")
-def list_goals(principal: dict = Depends(auth)):
+def list_goals(principal: dict = Depends(account_session_auth)):
     with connect() as db:
         rows = db.execute(
             "SELECT id, title, description, priority, status, progress, next_step, created_at, updated_at "
@@ -395,7 +396,7 @@ def _record_goal_history(db, owner_id: str, goal_id: str, action: str, row):
 
 
 @router.post("/goals")
-def create_goal(body: GoalIn, principal: dict = Depends(auth)):
+def create_goal(body: GoalIn, principal: dict = Depends(account_session_auth)):
     owner_id = _owner_id(principal)
     goal_id = uuid.uuid4().hex
     with connect() as db:
@@ -423,7 +424,7 @@ def create_goal(body: GoalIn, principal: dict = Depends(auth)):
 
 
 @router.patch("/goals/{goal_id}")
-def update_goal(goal_id: str, body: GoalUpdateIn, principal: dict = Depends(auth)):
+def update_goal(goal_id: str, body: GoalUpdateIn, principal: dict = Depends(account_session_auth)):
     changes = []
     values = []
     if body.status is not None:
@@ -493,7 +494,7 @@ def _clean_strings(value, limit=6, max_length=500):
 
 
 @router.get("/timeline")
-def consciousness_timeline(limit: int = 100, principal: dict = Depends(auth)):
+def consciousness_timeline(limit: int = 100, principal: dict = Depends(account_session_auth)):
     if not 1 <= limit <= 300:
         raise HTTPException(422, "Лимит должен быть от 1 до 300.")
     owner_id = _owner_id(principal)
@@ -703,7 +704,7 @@ def _normalize_forecast_learning(report, valid_record_ids):
 
 
 @router.post("/analyze")
-def analyze_experience(body: AnalysisIn, principal: dict = Depends(auth)):
+def analyze_experience(body: AnalysisIn, principal: dict = Depends(account_session_auth)):
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     owner_id = _owner_id(principal)
@@ -909,7 +910,7 @@ def analyze_experience(body: AnalysisIn, principal: dict = Depends(auth)):
 
 
 @router.get("/analyses")
-def list_analyses(principal: dict = Depends(auth)):
+def list_analyses(principal: dict = Depends(account_session_auth)):
     with connect() as db:
         rows = db.execute(
             "SELECT id, summary, report_json, created_at FROM versal_consciousness_analyses "
@@ -927,7 +928,7 @@ def list_analyses(principal: dict = Depends(auth)):
 
 
 @router.post("/forecast")
-def forecast_scenario(body: ForecastIn, principal: dict = Depends(auth)):
+def forecast_scenario(body: ForecastIn, principal: dict = Depends(account_session_auth)):
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
     owner_id = _owner_id(principal)
@@ -1034,7 +1035,7 @@ def _summarize_forecast_evaluations(rows):
     }
 
 @router.get("/forecasts/calibration/report")
-def forecast_calibration_report(principal: dict = Depends(auth)):
+def forecast_calibration_report(principal: dict = Depends(account_session_auth)):
     owner_id = _owner_id(principal)
     with connect() as db:
         rows = db.execute(
@@ -1063,7 +1064,7 @@ def forecast_calibration_report(principal: dict = Depends(auth)):
 
 
 @router.get("/forecasts")
-def list_forecasts(principal: dict = Depends(auth)):
+def list_forecasts(principal: dict = Depends(account_session_auth)):
     owner_id = _owner_id(principal)
     with connect() as db:
         rows = db.execute(
@@ -1099,7 +1100,7 @@ def list_forecasts(principal: dict = Depends(auth)):
 
 
 @router.post("/forecasts/{forecast_id}/causal-hypotheses/{relation_id}")
-def link_forecast_to_causal_hypothesis(forecast_id: str, relation_id: int, body: ForecastHypothesisLinkIn, principal: dict = Depends(auth)):
+def link_forecast_to_causal_hypothesis(forecast_id: str, relation_id: int, body: ForecastHypothesisLinkIn, principal: dict = Depends(account_session_auth)):
     owner_id = _owner_id(principal)
     with connect() as db:
         forecast = db.execute("SELECT id FROM versal_consciousness_forecasts WHERE id = ? AND owner_id = ?", (forecast_id, owner_id)).fetchone()
@@ -1115,7 +1116,7 @@ def link_forecast_to_causal_hypothesis(forecast_id: str, relation_id: int, body:
 
 
 @router.get("/forecasts/{forecast_id}/causal-hypotheses")
-def list_forecast_causal_hypotheses(forecast_id: str, principal: dict = Depends(auth)):
+def list_forecast_causal_hypotheses(forecast_id: str, principal: dict = Depends(account_session_auth)):
     owner_id = _owner_id(principal)
     with connect() as db:
         forecast = db.execute("SELECT id FROM versal_consciousness_forecasts WHERE id = ? AND owner_id = ?", (forecast_id, owner_id)).fetchone()
@@ -1132,7 +1133,7 @@ def list_forecast_causal_hypotheses(forecast_id: str, principal: dict = Depends(
 
 
 @router.post("/forecasts/{forecast_id}/evaluate")
-def evaluate_forecast(forecast_id: str, body: ForecastEvaluationIn, principal: dict = Depends(auth)):
+def evaluate_forecast(forecast_id: str, body: ForecastEvaluationIn, principal: dict = Depends(account_session_auth)):
     owner_id = _owner_id(principal)
     evaluation_id = uuid.uuid4().hex
     with connect() as db:
