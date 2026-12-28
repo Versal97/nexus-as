@@ -157,6 +157,37 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
         self.assertTrue(result["quality_review"]["synthesis"]["performed"])
         self.assertEqual(result["execution"]["provider_calls"], 0)
 
+    def test_constraints_reject_blank_oversized_and_duplicate_items(self):
+        invalid = (
+            ["valid constraint", "   "],
+            ["x" * 301],
+            ["same", " same "],
+        )
+        for constraints in invalid:
+            with self.subTest(constraints=constraints):
+                with self.assertRaises(ValueError):
+                    CognitiveArchitecturePlanIn(
+                        objective="Проверить ограничение входных данных",
+                        constraints=constraints,
+                    )
+
+    def test_available_inputs_reject_duplicates(self):
+        with self.assertRaises(ValueError):
+            CognitiveArchitecturePlanIn(
+                objective="Проверить дублирование входных данных",
+                available_inputs=["text", "image", "text"],
+            )
+
+    def test_constraints_are_trimmed_without_silent_truncation(self):
+        body = CognitiveArchitecturePlanIn(
+            objective="Проверить нормализацию ограничений",
+            constraints=["  не менять production  ", "не использовать платные API"],
+        )
+        self.assertEqual(
+            body.constraints,
+            ["не менять production", "не использовать платные API"],
+        )
+
     def test_blank_objective_is_rejected(self):
         with self.assertRaises(ValueError):
             CognitiveArchitecturePlanIn(objective="        ")
