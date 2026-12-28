@@ -12,6 +12,7 @@ from .universal_task_executor import (
 )
 from .project_workspaces import ProjectCreate, create_project
 from .security import auth
+from .session_authorization import account_session_auth
 from .living_brain import update_step_run
 
 router = APIRouter(prefix="/v1/agent", tags=["intelligence"])
@@ -248,7 +249,7 @@ def workspace_path_for_step(step: dict) -> str:
     return f"generated/step-{int(step.get('number', 1)):02d}{suffix}"
 
 
-@router.post("/execute-plan", dependencies=[Depends(auth)])
+@router.post("/execute-plan", dependencies=[Depends(account_session_auth)])
 def execute_plan(body: ExecutePlanIn):
     """Execute every currently supported, non-confirmation-gated step in order."""
     from .db import connect

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from .db import connect
 from .security import auth
+from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/hypermemory", tags=["hypermemory"])
 _WORDS = re.compile(r"[a-zа-яё0-9]{2,}", re.IGNORECASE)
@@ -150,13 +151,13 @@ def retrieve_memories_across_sessions(session_ids: list[str], query: str, limit:
                             "Stored facts are not automatically verified."]}
 
 
-@router.post("/records", dependencies=[Depends(auth)])
+@router.post("/records", dependencies=[Depends(account_session_auth)])
 def create_hypermemory_record(body: HyperMemoryIn): return store_memory(body)
 
-@router.post("/retrieve", dependencies=[Depends(auth)])
+@router.post("/retrieve", dependencies=[Depends(account_session_auth)])
 def search_hypermemory(body: HyperMemorySearchIn): return retrieve_memories(body)
 
-@router.get("/status", dependencies=[Depends(auth)])
+@router.get("/status", dependencies=[Depends(account_session_auth)])
 def hypermemory_status(session_id: str=Query(default="default",min_length=1,max_length=128)):
     with connect() as db:
         row=db.execute("SELECT COUNT(*) AS total,SUM(CASE WHEN status='active' THEN 1 ELSE 0 END) AS active,SUM(access_count) AS accesses FROM hypermemory_records WHERE session_id=?",(session_id,)).fetchone()
@@ -164,7 +165,7 @@ def hypermemory_status(session_id: str=Query(default="default",min_length=1,max_
             "records_active":row["active"] or 0,"retrieval_accesses":row["accesses"] or 0,"memory_types":list(_TYPES),
             "isolation":"session_scoped","semantic_embeddings":False,"autonomous_fact_creation":False}
 
-@router.delete("/records/{record_id}", dependencies=[Depends(auth)])
+@router.delete("/records/{record_id}", dependencies=[Depends(account_session_auth)])
 def archive_hypermemory_record(record_id: str,session_id: str=Query(min_length=1,max_length=128)):
     with connect() as db:
         result=db.execute("UPDATE hypermemory_records SET status='archived' WHERE id=? AND session_id=? AND status='active'",(record_id,session_id))

@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from .config import OPENAI_API_KEY, MODEL
 from .db import using_turso
 from .security import auth
+from .session_authorization import account_session_auth
 from .living_brain import (
     save_planned_task, save_step_run, update_step_run,
     claim_step_execution, release_step_execution_claim,
@@ -209,7 +210,7 @@ def get_runtime_snapshot():
 def capabilities():
     return {"name": "VERSAL INTELLIGENCE 6", "capabilities": CAPABILITIES}
 
-@router.post("/plan", dependencies=[Depends(auth)])
+@router.post("/plan", dependencies=[Depends(account_session_auth)])
 def create_plan(body: PlanIn):
     if not client:
         raise HTTPException(503, "На сервере не настроена облачная модель.")
@@ -264,7 +265,7 @@ def create_plan(body: PlanIn):
 
 
 
-@router.post("/recover", dependencies=[Depends(auth)])
+@router.post("/recover", dependencies=[Depends(account_session_auth)])
 def recover_failed_task(body: RecoveryIn):
     """Diagnose failed steps and create a fresh, bounded alternative plan.
 
@@ -371,7 +372,7 @@ class ExecuteStepIn(BaseModel):
     file_path: str | None = Field(default=None, min_length=1, max_length=240)
 
 
-@router.post("/execute-step", dependencies=[Depends(auth)])
+@router.post("/execute-step", dependencies=[Depends(account_session_auth)])
 def execute_step(body: ExecuteStepIn):
     claim_token = claim_step_execution(
         body.task_id, body.session_id, body.step_number, connect_factory=connect
@@ -598,7 +599,7 @@ def _execute_step_claimed(body: ExecuteStepIn):
         update_step_run(run_id, "failed", "Ошибка выполнения: " + type(exc).__name__)
         raise HTTPException(502, "Не удалось выполнить шаг: " + type(exc).__name__) from exc
 
-@router.get("/diagnostics", dependencies=[Depends(auth)])
+@router.get("/diagnostics", dependencies=[Depends(account_session_auth)])
 def agent_diagnostics(
     session_id: str = "default",
     task_limit: int = 10,

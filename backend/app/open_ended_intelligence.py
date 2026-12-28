@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from .db import connect
 from .security import auth
+from .session_authorization import account_session_auth
 from .capability_registry import CAPABILITY_DEFINITIONS
 
 router = APIRouter(prefix="/open-ended", tags=["open-ended-intelligence"])
@@ -838,14 +839,14 @@ def decide_open_ended_hypothesis(
     }
 
 
-@router.post("/hypotheses/record", dependencies=[Depends(auth)])
+@router.post("/hypotheses/record", dependencies=[Depends(account_session_auth)])
 def record_open_ended_hypothesis_endpoint(
     session_id: str = Query(default="default", min_length=1, max_length=128)
 ):
     return record_open_ended_hypothesis(session_id)
 
 
-@router.get("/hypotheses/history", dependencies=[Depends(auth)])
+@router.get("/hypotheses/history", dependencies=[Depends(account_session_auth)])
 def open_ended_hypothesis_history(
     session_id: str = Query(default="default", min_length=1, max_length=128),
     limit: int = Query(default=20, ge=1, le=100),
@@ -853,21 +854,21 @@ def open_ended_hypothesis_history(
     return list_open_ended_hypotheses(session_id, limit)
 
 
-@router.post("/hypotheses/{hypothesis_id}/decision", dependencies=[Depends(auth)])
+@router.post("/hypotheses/{hypothesis_id}/decision", dependencies=[Depends(account_session_auth)])
 def open_ended_hypothesis_decision(
     hypothesis_id: str, body: HypothesisDecisionIn
 ):
     return decide_open_ended_hypothesis(hypothesis_id, body)
 
 
-@router.get("/diagnostics", dependencies=[Depends(auth)])
+@router.get("/diagnostics", dependencies=[Depends(account_session_auth)])
 def open_ended_diagnostics(
     session_id: str = Query(default="default", min_length=1, max_length=128)
 ):
     return build_open_ended_diagnostics(session_id)
 
 
-@router.get("/next-hypothesis", dependencies=[Depends(auth)])
+@router.get("/next-hypothesis", dependencies=[Depends(account_session_auth)])
 def next_open_ended_hypothesis(
     session_id: str = Query(default="default", min_length=1, max_length=128)
 ):
@@ -875,14 +876,14 @@ def next_open_ended_hypothesis(
 
 
 
-@router.get("/improvement-plan", dependencies=[Depends(auth)])
+@router.get("/improvement-plan", dependencies=[Depends(account_session_auth)])
 def open_ended_improvement_plan(
     session_id: str = Query(default="default", min_length=1, max_length=128)
 ):
     return build_open_ended_improvement_plan(session_id)
 
 
-@router.get("/next-experiment", dependencies=[Depends(auth)])
+@router.get("/next-experiment", dependencies=[Depends(account_session_auth)])
 def next_open_ended_experiment(
     session_id: str = Query(default="default", min_length=1, max_length=128)
 ):
@@ -890,7 +891,7 @@ def next_open_ended_experiment(
     return build_next_experiment_recommendation(session_id)
 
 
-@router.post("/schedule-next-cycle", dependencies=[Depends(auth)])
+@router.post("/schedule-next-cycle", dependencies=[Depends(account_session_auth)])
 def schedule_next_open_ended_cycle(
     session_id: str = Query(default="default", min_length=1, max_length=128)
 ):
@@ -1021,7 +1022,7 @@ def build_candidate_evaluation(body: CandidateEvaluationIn) -> dict:
     }
 
 
-@router.post("/evaluate-candidate", dependencies=[Depends(auth)])
+@router.post("/evaluate-candidate", dependencies=[Depends(account_session_auth)])
 def evaluate_open_ended_candidate(body: CandidateEvaluationIn):
     init_open_ended_db()
     report = build_candidate_evaluation(body)
@@ -1057,7 +1058,7 @@ def evaluate_open_ended_candidate(body: CandidateEvaluationIn):
     return report
 
 
-@router.get("/candidate-evaluations", dependencies=[Depends(auth)])
+@router.get("/candidate-evaluations", dependencies=[Depends(account_session_auth)])
 def open_ended_candidate_evaluations(
     session_id: str = Query(default="default", min_length=1, max_length=128),
     limit: int = Query(default=20, ge=1, le=100),
@@ -1088,7 +1089,7 @@ def open_ended_candidate_evaluations(
     }
 
 
-@router.get("/progress", dependencies=[Depends(auth)])
+@router.get("/progress", dependencies=[Depends(account_session_auth)])
 def open_ended_progress(session_id: str = Query(default="default", min_length=1, max_length=128)):
     return build_open_ended_progress(session_id)
 
@@ -1141,13 +1142,13 @@ def build_open_ended_status(session_id: str = "default") -> dict:
     }
 
 
-@router.get("/status", dependencies=[Depends(auth)])
+@router.get("/status", dependencies=[Depends(account_session_auth)])
 def open_ended_status(session_id: str = Query(default="default", min_length=1, max_length=128)):
     init_open_ended_db()
     return build_open_ended_status(session_id)
 
 
-@router.post("/cycle", dependencies=[Depends(auth)])
+@router.post("/cycle", dependencies=[Depends(account_session_auth)])
 def create_open_ended_cycle(body: OpenEndedCycleIn):
     init_open_ended_db()
     with connect() as db:
@@ -1193,7 +1194,7 @@ def create_open_ended_cycle(body: OpenEndedCycleIn):
     }
 
 
-@router.post("/cycle/{cycle_id}/results", dependencies=[Depends(auth)])
+@router.post("/cycle/{cycle_id}/results", dependencies=[Depends(account_session_auth)])
 def record_open_ended_results(cycle_id: str, body: OpenEndedResultsIn):
     init_open_ended_db()
     with connect() as db:
@@ -1243,7 +1244,7 @@ def record_open_ended_results(cycle_id: str, body: OpenEndedResultsIn):
     }
 
 
-@router.get("/history", dependencies=[Depends(auth)])
+@router.get("/history", dependencies=[Depends(account_session_auth)])
 def open_ended_history(
     session_id: str = Query(default="default", min_length=1, max_length=128),
     limit: int = Query(default=10, ge=1, le=50),

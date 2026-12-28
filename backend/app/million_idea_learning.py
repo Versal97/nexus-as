@@ -21,6 +21,7 @@ from .open_ended_intelligence import (
     init_open_ended_db,
 )
 from .security import auth
+from .session_authorization import account_session_auth
 from .self_learning import _evaluate_proposal, init_learning_db
 
 router = APIRouter(prefix="/idea-learning", tags=["million-idea-learning"])
@@ -95,7 +96,7 @@ def _skill_instruction(idea: dict) -> tuple[str, str]:
     return content[:1000], rationale[:500]
 
 
-@router.get("/next", dependencies=[Depends(auth)])
+@router.get("/next", dependencies=[Depends(account_session_auth)])
 def next_unprepared_idea(
     session_id: str = Query(default="default", min_length=1, max_length=128),
 ):
@@ -132,7 +133,7 @@ def next_unprepared_idea(
     }
 
 
-@router.post("/prepare", dependencies=[Depends(auth)])
+@router.post("/prepare", dependencies=[Depends(account_session_auth)])
 def prepare_idea_skill(body: PrepareIdeaSkillIn):
     """Turn one catalog proposal into a pending skill proposal; do not activate it."""
     init_idea_skill_db()
@@ -193,7 +194,7 @@ def prepare_idea_skill(body: PrepareIdeaSkillIn):
     }
 
 
-@router.post("/evaluate", dependencies=[Depends(auth)])
+@router.post("/evaluate", dependencies=[Depends(account_session_auth)])
 def evaluate_idea_skill(body: EvaluateIdeaSkillIn):
     """Evaluate an approved idea skill and create an isolated candidate only on a pass."""
     init_idea_skill_db()
@@ -310,7 +311,7 @@ def evaluate_idea_skill(body: EvaluateIdeaSkillIn):
     }
 
 
-@router.get("/skills", dependencies=[Depends(auth)])
+@router.get("/skills", dependencies=[Depends(account_session_auth)])
 def list_idea_skills(
     session_id: str = Query(default="default", min_length=1, max_length=128),
 ):

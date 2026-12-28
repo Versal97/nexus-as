@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from .db import connect
 from .security import auth
+from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/meta-learning", tags=["meta-learning"])
 _STRATEGY = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
@@ -282,18 +283,18 @@ def recommend_strategy(body: RecommendationIn, principal: dict):
 
 
 @router.post("/observations")
-def add_observation(body: LearningObservationIn, principal: dict = Depends(auth)):
+def add_observation(body: LearningObservationIn, principal: dict = Depends(account_session_auth)):
     return record_observation(body, principal)
 
 
 @router.post("/recommendation")
-def get_recommendation(body: RecommendationIn, principal: dict = Depends(auth)):
+def get_recommendation(body: RecommendationIn, principal: dict = Depends(account_session_auth)):
     return recommend_strategy(body, principal)
 
 
 @router.get("/status")
 def meta_learning_status(session_id: str = Query(default="default", min_length=1, max_length=128),
-                         principal: dict = Depends(auth)):
+                         principal: dict = Depends(account_session_auth)):
     owner_id = _owner_id(principal)
     with connect() as db:
         row = db.execute(
