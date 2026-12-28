@@ -797,6 +797,14 @@ def build_ai6_document_extract(body: AI6DocumentExtractIn) -> dict:
     }
 
 
+class AI6SessionAssessmentIn(BaseModel):
+    """Session-scoped OMEGA assessment with a read-only world-model context pass."""
+
+    session_id: str = Field(min_length=1, max_length=128)
+    assessment: AI6AssessmentIn
+    world_model_limit: int = Field(default=50, ge=1, le=200)
+
+
 class AI6AssessmentIn(AI6PlanIn):
     """Typed request for deterministic checks delegated to existing reasoning modules."""
 
@@ -1259,7 +1267,7 @@ def build_ai6_coordinated_assessment(body: AI6AssessmentIn) -> dict:
     result = build_ai6_assessment(coordinated_body)
     layer_adapters = {
         "meta_intelligence": {"meta_output_audit"},
-        "world_model": set(),
+        "world_model": {"world_model_session_timeline"},
         "abstract_reasoning": {"deterministic_reasoning"},
         "recursive_improvement": {"genesis_evolution_plan"},
         "knowledge_synthesis": {"epistemic_integrity_audit"},
@@ -1330,4 +1338,61 @@ def build_ai6_coordinated_assessment(body: AI6AssessmentIn) -> dict:
         "provider_calls": 0,
         "external_actions": False,
     }
+    return result
+
+
+def build_ai6_session_coordinated_assessment(body: AI6SessionAssessmentIn) -> dict:
+    """Execute one real, read-only World Model pass inside the authenticated session.
+
+    The world model is a session-scoped evidence graph, not a simulator. This
+    adapter returns stored observations and declared relations without writing
+    memory, inferring causation, or invoking an external provider.
+    """
+    from .world_model import init_world_model_db, world_model_timeline
+
+    result = build_ai6_coordinated_assessment(body.assessment)
+    init_world_model_db()
+    timeline = world_model_timeline(
+        body.session_id,
+        limit=body.world_model_limit,
+    )
+    world_check = {
+        "adapter_id": "world_model_session_timeline",
+        "module": "world_model.world_model_timeline",
+        "status": "completed",
+        "result": {
+            **timeline,
+            "interpretation": (
+                "Stored observations and owner-declared relations only; "
+                "no independent fact verification or causal inference."
+            ),
+        },
+    }
+    result["checks"].append(world_check)
+    result["quality_review"] = build_ai6_quality_summary(
+        result["checks"],
+        body.assessment.review_stakes,
+    )
+    stage = next(
+        item for item in result["omega_execution"]["stages"]
+        if item["layer_id"] == "world_model"
+    )
+    stage["status"] = "completed"
+    stage["adapter_ids"] = ["world_model_session_timeline"]
+    stage["invoked_adapter_count"] = 1
+    stage["results"] = [world_check]
+    result["omega_execution"]["completed_stage_count"] = sum(
+        item["status"] == "completed"
+        for item in result["omega_execution"]["stages"]
+    )
+    result["omega_execution"]["not_invoked_stage_count"] = sum(
+        item["status"] == "not_requested_or_no_typed_adapter"
+        for item in result["omega_execution"]["stages"]
+    )
+    result["omega_execution"]["world_model_execution"] = True
+    result["omega_execution"]["world_model_read_only"] = True
+    result["omega_execution"]["world_model_simulation"] = False
+    result["execution"]["world_model_reads"] = 1
+    result["execution"]["memory_read"] = True
+    result["execution"]["memory_write"] = False
     return result
