@@ -1348,10 +1348,9 @@ def build_ai6_session_coordinated_assessment(body: AI6SessionAssessmentIn) -> di
     adapter returns stored observations and declared relations without writing
     memory, inferring causation, or invoking an external provider.
     """
-    from .world_model import init_world_model_db, world_model_timeline
+    from .world_model import world_model_timeline
 
     result = build_ai6_coordinated_assessment(body.assessment)
-    init_world_model_db()
     timeline = world_model_timeline(
         body.session_id,
         limit=body.world_model_limit,
