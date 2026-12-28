@@ -7,7 +7,7 @@ not provide consciousness, subjective feelings, or physical-world perception.
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool, StrictInt, StrictStr
 
 from .db import connect
 from .security import auth
@@ -380,25 +380,25 @@ def get_ai6_status():
 
 
 class AI6CIAttestationIn(BaseModel):
-    candidate_sha: str = Field(min_length=40, max_length=40)
-    baseline_sha: str = Field(min_length=40, max_length=40)
-    workflow_run_id: int = Field(gt=0)
-    workflow_run_url: str = Field(min_length=1, max_length=300)
-    artifact_sha256: str = Field(min_length=64, max_length=64)
-    baseline_exit_code: int
-    candidate_exit_code: int
-    candidate_full_suite_exit_code: int
-    candidate_javascript_exit_code: int
-    change_boundary_outcome: str = Field(min_length=1, max_length=40)
-    validated_adapter_ids: list[str] = Field(min_length=12, max_length=12)
-    baseline_checkout_suite_executed: bool
-    candidate_full_suite_executed: bool
-    candidate_full_suite_includes_new_tests: bool
-    runner: str = Field(min_length=1, max_length=80)
-    network_isolated_test_container: bool
-    production_secrets_provided: bool
-    automatic_merge: bool
-    automatic_deployment: bool
+    candidate_sha: StrictStr = Field(min_length=40, max_length=40)
+    baseline_sha: StrictStr = Field(min_length=40, max_length=40)
+    workflow_run_id: StrictInt = Field(gt=0)
+    workflow_run_url: StrictStr = Field(min_length=1, max_length=300)
+    artifact_sha256: StrictStr = Field(min_length=64, max_length=64)
+    baseline_exit_code: StrictInt
+    candidate_exit_code: StrictInt
+    candidate_full_suite_exit_code: StrictInt
+    candidate_javascript_exit_code: StrictInt
+    change_boundary_outcome: StrictStr = Field(min_length=1, max_length=40)
+    validated_adapter_ids: list[StrictStr] = Field(min_length=12, max_length=12)
+    baseline_checkout_suite_executed: StrictBool
+    candidate_full_suite_executed: StrictBool
+    candidate_full_suite_includes_new_tests: StrictBool
+    runner: StrictStr = Field(min_length=1, max_length=80)
+    network_isolated_test_container: StrictBool
+    production_secrets_provided: StrictBool
+    automatic_merge: StrictBool
+    automatic_deployment: StrictBool
 
 
 @router.post("/ai6/ci-attestation")
