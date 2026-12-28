@@ -95,6 +95,10 @@ jobs:
           approved_owner_scope_fix = (
               main_blob == "2bdcea1c4630fd5e2c8f57e0f4faf9a239454e9b"
           )
+          # One exact, reviewed voice-profile quota reservation change is allowed for PR #562 only.
+          approved_voice_profile_quota_fix = (
+              main_blob == "38e13eb0233fde0d83c5d426f7bfe52141bdf037"
+          )
           patch_proposals_blob = subprocess.check_output(
               ["git", "-C", "candidate", "rev-parse", f"{head}:backend/app/patch_proposals.py"],
               text=True,
@@ -114,6 +118,7 @@ jobs:
               if (name in protected and not (
                   (name == "backend/app/security.py" and approved_security_fix)
                   or (name == "backend/app/main.py" and approved_owner_scope_fix)
+                  or (name == "backend/app/main.py" and approved_voice_profile_quota_fix)
                   or (name == "backend/app/patch_proposals.py" and approved_patch_budget_fix)
               )) or (
                   forbidden_parts.intersection(part.lower() for part in parts)

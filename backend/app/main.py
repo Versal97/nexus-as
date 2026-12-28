@@ -91,6 +91,7 @@ from .profile_intelligence import init_profile_intelligence_db, record_profile_f
 from .answer_verification import review_answer, verification_note
 from .document_extractors import extract_tabular_or_presentation_text, extract_zip_members, extract_docx_text
 from .file_library import router as file_library_router, init_file_library_db, save_file_record
+from .voice_profile_quota import reserve_voice_profile_slot, release_voice_profile_slot
 from .unified_core import router as unified_core_router, build_unified_core_guidance
 from .companion_context import build_companion_context
 from .companion_persona import build_companion_persona_guidance
@@ -417,6 +418,18 @@ def init_voice_profiles_db():
                 if "duplicate column" not in str(exc).casefold():
                     raise
         db.execute("""
+            CREATE TABLE IF NOT EXISTS versal_voice_profile_reservations (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL
+            )
+        """)
+        db.execute("""
+            CREATE INDEX IF NOT EXISTS idx_voice_profile_reservations_owner_expiry
+            ON versal_voice_profile_reservations(user_id, expires_at)
+        """)
+        db.execute("""
             CREATE TABLE IF NOT EXISTS versal_voice_design_previews (
                 id TEXT PRIMARY KEY,
                 user_id TEXT NOT NULL,
@@ -447,14 +460,13 @@ def create_voice_profile(body: VoiceProfileIn, principal: dict = Depends(auth)):
     require_cloud_tts_disabled("openai")
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
+    reservation_id = uuid.uuid4().hex
+    reserved = False
     try:
-        with connect() as db:
-            count = db.execute(
-                "SELECT COUNT(*) AS n FROM versal_voice_profiles WHERE user_id = ?",
-                (owner_id,),
-            ).fetchone()["n"]
-            if count >= 30:
-                raise HTTPException(429, "Достигнут лимит: не более 30 собственных голосов")
+        # Reserve a slot before any external generation call so concurrent requests
+        # cannot exceed the owner's 30-profile limit.
+        reserve_voice_profile_slot(owner_id, reservation_id)
+        reserved = True
         response = client.responses.create(
             model=MODEL,
             instructions=(
@@ -478,6 +490,8 @@ def create_voice_profile(body: VoiceProfileIn, principal: dict = Depends(auth)):
         profile_id = uuid.uuid4().hex
         created_at = int(time.time())
         with connect() as db:
+            # Persist the profile and consume its reservation atomically.
+            db.execute("BEGIN IMMEDIATE")
             db.execute(
                 "INSERT INTO versal_voice_profiles "
                 "(id, user_id, name, concept, base_voice, instructions, created_at, engine, "
@@ -487,6 +501,11 @@ def create_voice_profile(body: VoiceProfileIn, principal: dict = Depends(auth)):
                  body.base_voice, instructions, created_at, body.engine, body.minimax_voice_id,
                  body.speed, body.pitch, body.timbre, body.intensity, body.emotion, body.eleven_voice_id),
             )
+            db.execute(
+                "DELETE FROM versal_voice_profile_reservations WHERE id = ? AND user_id = ?",
+                (reservation_id, owner_id),
+            )
+        reserved = False
         return {
             "id": profile_id, "name": body.name.strip(), "concept": body.concept.strip(),
             "base_voice": body.base_voice, "instructions": instructions, "created_at": created_at,
@@ -496,8 +515,18 @@ def create_voice_profile(body: VoiceProfileIn, principal: dict = Depends(auth)):
             "eleven_voice_id": body.eleven_voice_id
         }
     except HTTPException:
+        if reserved:
+            try:
+                release_voice_profile_slot(reservation_id, owner_id)
+            except Exception:
+                logger.exception("Could not release failed voice-profile reservation")
         raise
     except Exception as exc:
+        if reserved:
+            try:
+                release_voice_profile_slot(reservation_id, owner_id)
+            except Exception:
+                logger.exception("Could not release failed voice-profile reservation")
         if "unique" in str(exc).casefold() or "constraint" in str(exc).casefold():
             raise HTTPException(409, "Голос с таким названием уже существует") from exc
         logger.exception("Could not create VERSAL voice profile")
