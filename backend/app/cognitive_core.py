@@ -24,6 +24,7 @@ from .versal_ai6 import (
     build_ai6_memory_retrieval,
     build_ai6_plan,
 )
+from .ai6_ci_attestation import store_ai6_ci_attestation
 from .ai6_activation import (
     activation_audit,
     enable_all_validated_adapters,
@@ -376,6 +377,37 @@ def build_speech_control_plan(
 def get_ai6_status():
     """Expose the staged VERSAL AI 6 capability map through the existing core router."""
     return ai6_status()
+
+
+class AI6CIAttestationIn(BaseModel):
+    candidate_sha: str = Field(min_length=40, max_length=40)
+    baseline_sha: str = Field(min_length=40, max_length=40)
+    workflow_run_id: int = Field(gt=0)
+    workflow_run_url: str = Field(min_length=1, max_length=300)
+    artifact_sha256: str = Field(min_length=64, max_length=64)
+    baseline_exit_code: int
+    candidate_exit_code: int
+    candidate_full_suite_exit_code: int
+    candidate_javascript_exit_code: int
+    change_boundary_outcome: str = Field(min_length=1, max_length=40)
+    validated_adapter_ids: list[str] = Field(min_length=12, max_length=12)
+    baseline_checkout_suite_executed: bool
+    candidate_full_suite_executed: bool
+    candidate_full_suite_includes_new_tests: bool
+    runner: str = Field(min_length=1, max_length=80)
+    network_isolated_test_container: bool
+    production_secrets_provided: bool
+    automatic_merge: bool
+    automatic_deployment: bool
+
+
+@router.post("/ai6/ci-attestation")
+def publish_ai6_ci_attestation(body: AI6CIAttestationIn, principal: dict = Depends(auth)):
+    """Accept commit-bound isolated-CI evidence only from the trusted service token."""
+    if principal.get("type") != "service":
+        raise HTTPException(403, "Только CI service principal может публиковать attestation.")
+    expected_ids = ai6_status()["canonical_adapter_coverage"]["adapter_ids"]
+    return store_ai6_ci_attestation(principal, body.model_dump(), expected_ids)
 
 
 class AI6ActivationChangeIn(BaseModel):
