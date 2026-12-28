@@ -29,7 +29,7 @@ async def account_session_auth(
         raise HTTPException(401, "Требуется авторизация VERSAL")
     if API_TOKEN and secrets.compare_digest(credentials.credentials, API_TOKEN):
         return {"type": "service"}
-    principal = await user_auth(credentials)
+    principal = {"type": "user", **(await user_auth(credentials))}
     route = request.scope.get("route")
     dependant = getattr(route, "dependant", None)
     query_required = path_required = body_required = False
