@@ -336,11 +336,18 @@ def world_model_integrity_audit(
             invalid_intervals.append(int(fact["id"]))
 
     conflicting_pairs = []
-    eligible = [row for row in facts if row["status"] in {"active", "conflict", "confirmed"}]
+    eligible = []
+    for row in facts:
+        if row["status"] not in {"active", "conflict", "confirmed"}:
+            continue
+        start, end = parse_time(row["valid_from"]), parse_time(row["valid_to"])
+        if start is None or (row["valid_to"] is not None and end is None):
+            continue
+        if end is not None and end <= start:
+            continue
+        eligible.append(row)
     for index, left in enumerate(eligible):
         left_start, left_end = parse_time(left["valid_from"]), parse_time(left["valid_to"])
-        if left_start is None:
-            continue
         for right in eligible[index + 1:]:
             if str(left["fact_key"]).casefold() != str(right["fact_key"]).casefold():
                 continue
