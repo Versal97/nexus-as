@@ -355,7 +355,7 @@ class IdentitySecurityTests(unittest.TestCase):
         @app.get("/v1/private/session/{session_id}")
         def private_path_session(
             session_id: str,
-            principal: dict = Depends(security.auth),
+            principal: dict = Depends(account_session_auth),
         ):
             return {"user_id": principal["user_id"], "session_id": session_id}
 
