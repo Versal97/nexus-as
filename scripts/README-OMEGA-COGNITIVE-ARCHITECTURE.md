@@ -9,6 +9,7 @@ All endpoints are authenticated and belong to the existing /v1/unified-core rout
 - GET /v1/unified-core/omega/cognitive-architecture/status — reports route registration and linked AI6 faculty/adapter coverage.
 - POST /v1/unified-core/omega/cognitive-architecture/plan — builds a bounded, non-executing plan.
 - POST /v1/unified-core/omega/cognitive-architecture/assess — invokes explicitly supplied typed AI6 adapters and returns deterministic quality synthesis.
+- POST /v1/unified-core/omega/cognitive-architecture/session-assess — performs a read-only assessment against the authenticated account's signed World Model session.
 
 ## Ten OMEGA layers
 
@@ -62,10 +63,17 @@ POST /v1/unified-core/omega/cognitive-architecture/assess
 
 The coordinator adds a deterministic perspective-decomposition check if one was not supplied. It invokes only the typed adapters represented in the request; it does not automatically run every possible adapter. Results report invoked adapter IDs and their outcomes.
 
+## Example: signed-session assessment
+
+POST /v1/unified-core/omega/cognitive-architecture/session-assess
+
+This route requires a signed session owned by the authenticated account. It reads the session's World Model timeline (observations, declared relations, temporal facts, and append-only fact history) without writing to those records or returning another session's data. It does not simulate the physical world or infer verified causation.
+
 ## Safety and limitations
 
 - These endpoints do not make cloud-provider calls.
-- The assessment path uses bounded existing adapters; it does not execute external actions, write memories, run generated code, train model weights, modify production, or deploy.
+- The assessment paths use bounded existing adapters; the signed-session path is read-only. They do not execute external actions, write memories, run generated code, train model weights, modify production, or deploy.
+- World Model integrity audit is bounded and read-only; a clean result can be reported as incomplete when any source table exceeds its scan limit.
 - Parallel workstreams are proposals, not concurrent agent execution.
 - A registered route or adapter is not proof of factual correctness or broad general intelligence.
 - Source verification, independent human review, and task-specific tests remain necessary.
