@@ -127,6 +127,22 @@ def main():
 
     rows, counts = load_dataset(Path(args.dataset))
     train_rows, validation_rows = split_dataset(rows)
+    if args.check_only:
+        report = {
+            "engine": "VERSAL_KAGGLE_LORA_PILOT",
+            "model": args.model,
+            "gpu": [],
+            "dataset": counts,
+            "train_examples": len(train_rows),
+            "validation_examples": len(validation_rows),
+            "chat_history_imported": False,
+            "production_api_calls": 0,
+            "automatic_promotion": False,
+            "preflight_only": True,
+        }
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
+
     import torch
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA GPU is required. Select GPU in Kaggle Notebook settings.")
@@ -147,9 +163,6 @@ def main():
         "automatic_promotion": False,
     }
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    if args.check_only:
-        return 0
-
     try:
         from peft import LoraConfig, TaskType, get_peft_model
         from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingArguments
