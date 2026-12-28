@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from .db import connect
 from .security import auth
+from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/consciousness", tags=["consciousness-core"])
 MAX_ACTIVE_GOALS = 30
@@ -360,7 +361,7 @@ def consciousness_state(principal: dict = Depends(auth)):
 
 
 @router.post("/experiences")
-def add_experience(body: ExperienceIn, principal: dict = Depends(auth)):
+def add_experience(body: ExperienceIn, principal: dict = Depends(account_session_auth)):
     owner_id = _owner_id(principal)
     event_id = uuid.uuid4().hex
     with connect() as db:
@@ -1099,7 +1100,7 @@ def list_forecasts(principal: dict = Depends(auth)):
 
 
 @router.post("/forecasts/{forecast_id}/causal-hypotheses/{relation_id}")
-def link_forecast_to_causal_hypothesis(forecast_id: str, relation_id: int, body: ForecastHypothesisLinkIn, principal: dict = Depends(auth)):
+def link_forecast_to_causal_hypothesis(forecast_id: str, relation_id: int, body: ForecastHypothesisLinkIn, principal: dict = Depends(account_session_auth)):
     owner_id = _owner_id(principal)
     with connect() as db:
         forecast = db.execute("SELECT id FROM versal_consciousness_forecasts WHERE id = ? AND owner_id = ?", (forecast_id, owner_id)).fetchone()
