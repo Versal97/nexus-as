@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - "backend/app/ai6_activation.py"
+      - "backend/tests/test_ai6_activation.py"
       - "backend/app/ai6_ci_attestation.py"
       - "backend/app/versal_ai6.py"
       - "backend/app/cognitive_core.py"
@@ -335,12 +336,27 @@ jobs:
           print("Prepared exact-commit AI6 attestation for", payload["candidate_sha"])
           PY
           base_url="${VERSAL_API_URL%/}"
-          curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 10 --retry-max-time 600 \
-            -X POST \
-            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
-            -H "Content-Type: application/json" \
-            --data-binary @ai6-ci-attestation.json \
-            "$base_url/v1/cognition/ai6/ci-attestation"
+          for attempt in $(seq 1 60); do
+            http_code="$(curl --silent --show-error --max-time 30 -o /tmp/ai6-ci-attestation-response.json -w "%{http_code}" \
+              -X POST \
+              -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+              -H "Content-Type: application/json" \
+              --data-binary @ai6-ci-attestation.json \
+              "$base_url/v1/cognition/ai6/ci-attestation" || true)"
+            if [ "$http_code" = "200" ]; then
+              cat /tmp/ai6-ci-attestation-response.json
+              exit 0
+            fi
+            if [ "$http_code" = "401" ] || [ "$http_code" = "403" ] || [ "$http_code" = "409" ] || [ "$http_code" = "422" ]; then
+              cat /tmp/ai6-ci-attestation-response.json
+              echo "AI6 CI attestation rejected with HTTP $http_code"
+              exit 1
+            fi
+            echo "AI6 attestation endpoint not ready yet (HTTP $http_code); retry $attempt/60"
+            sleep 10
+          done
+          echo "AI6 CI attestation endpoint did not become ready within 10 minutes."
+          exit 1
 
   ollama-blind-model-comparison:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
