@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from backend.app import ai6_ci_attestation
 from backend.app.ai6_activation import validated_adapter_ids
@@ -89,6 +90,13 @@ class AI6CIAttestationTests(unittest.TestCase):
                 {"type": "user"}, valid_payload(adapter_ids), adapter_ids
             )
         self.assertEqual(raised.exception.status_code, 403)
+
+    def test_attestation_payload_rejects_boolean_exit_codes_as_non_integer(self):
+        adapter_ids = [f"adapter-{index}" for index in range(12)]
+        payload = valid_payload(adapter_ids)
+        payload["baseline_exit_code"] = False
+        with self.assertRaises(ValidationError):
+            AI6CIAttestationIn(**payload)
 
     def test_attestation_requires_all_registered_adapter_ids_and_passing_gates(self):
         adapter_ids = [f"adapter-{index}" for index in range(12)]
