@@ -59,7 +59,7 @@ class AI6CIAttestationTests(unittest.TestCase):
         self.temp_dir.cleanup()
 
     def test_service_attestation_is_stored_and_exposed_only_for_matching_runtime_commit(self):
-        adapter_ids = [f"adapter-{index}" for index in range(12)]
+        adapter_ids = ai6_status()["canonical_adapter_coverage"]["adapter_ids"]
         payload = valid_payload(adapter_ids)
         result = ai6_ci_attestation.store_ai6_ci_attestation(
             {"type": "service"}, payload, adapter_ids
