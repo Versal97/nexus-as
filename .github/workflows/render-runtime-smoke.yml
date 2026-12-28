@@ -1275,6 +1275,7 @@ jobs:
           echo "PASS: out-of-range pagination is rejected."
 
       - name: Verify live VERSAL AI 6 typed reasoning and planning adapters
+        if: github.event_name == 'push'
         env:
           VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
           VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
