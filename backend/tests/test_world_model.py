@@ -160,6 +160,7 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertEqual(result["fact_records_scanned"], 1)
         self.assertEqual(result["fact_scan_limit"], 1)
         self.assertFalse(result["complete_within_limit"])
+        self.assertEqual(result["status"], "incomplete_scan")
 
     def test_entities_are_persisted_and_session_scoped(self):
         created = world_model.create_entity(world_model.EntityIn(
