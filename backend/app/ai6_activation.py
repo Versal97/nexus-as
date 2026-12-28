@@ -117,12 +117,15 @@ def activation_status(principal: dict) -> dict:
             "updated_at": record.get("updated_at"),
         })
     enabled = [item["adapter_id"] for item in adapters if item["enabled"]]
+    runnable_enabled = sorted(set(enabled) & validated_ids)
     return {
         "engine": "VERSAL AI 6 CONTROLLED ACTIVATION",
         "version": "1.1.0",
         "scope": "authenticated_owner",
         "enabled_adapter_ids": enabled,
         "enabled_count": len(enabled),
+        "runnable_enabled_adapter_ids": runnable_enabled,
+        "runnable_enabled_count": len(runnable_enabled),
         "registered_adapter_count": len(registered_ids),
         "validated_adapter_count": len(validated_ids),
         "activation_eligible_count": len(validated_ids),
@@ -237,12 +240,20 @@ def require_enabled_adapters(principal: dict, adapter_ids: list[str],
     init_ai6_activation_db()
     owner_id = _owner_id(principal)
     requested = sorted(set(adapter_ids))
+    registered = set(ai6_status()["canonical_adapter_coverage"]["adapter_ids"])
     allowed = set(validated_adapter_ids())
-    unknown = sorted(set(requested) - allowed)
+    unknown = sorted(set(requested) - registered)
     if unknown:
-        raise HTTPException(422, {"error": "unvalidated_adapter_requested", "adapter_ids": unknown})
+        raise HTTPException(422, {"error": "unknown_adapter_requested", "adapter_ids": unknown})
     if not requested:
         raise HTTPException(422, "Не переданы адаптеры для запуска.")
+    unvalidated = sorted(set(requested) - allowed)
+    if unvalidated:
+        raise HTTPException(409, {
+            "error": "ai6_validation_gate_closed",
+            "adapter_ids": unvalidated,
+            "message": "Запуск запрещён: для адаптера нет успешного commit-bound CI attestation.",
+        })
     with connect() as db:
         rows = db.execute(
             "SELECT adapter_id FROM ai6_adapter_activation "
