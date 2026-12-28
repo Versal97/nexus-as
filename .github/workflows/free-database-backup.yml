@@ -14,12 +14,11 @@ jobs:
     steps:
       - name: Fetch database snapshot from VERSAL API
         env:
-          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
-          VERSAL_BACKUP_TOKEN: ${{ secrets.NEXUS_BACKUP_TOKEN }}
+          VERSAL_API_URL: https://nexus-ai-api-5zcj.onrender.com
+          VERSAL_BACKUP_TOKEN: ${{ secrets.NEXUS_BACKUP_TOKEN || secrets.VERSAL_BACKUP_TOKEN }}
         run: |
           set -euo pipefail
-          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
-          test -n "$VERSAL_BACKUP_TOKEN" || { echo "Missing VERSAL_BACKUP_TOKEN secret"; exit 1; }
+          test -n "$VERSAL_BACKUP_TOKEN" || { echo "Missing repository/org Actions secret: NEXUS_BACKUP_TOKEN or VERSAL_BACKUP_TOKEN"; exit 1; }
           mkdir -p backup
           curl --fail-with-body --silent --show-error --retry 2 \
             "${VERSAL_API_URL%/}/v1/admin/backup" \
@@ -43,7 +42,7 @@ jobs:
           VERSAL_BACKUP_ENCRYPTION_KEY: ${{ secrets.VERSAL_BACKUP_ENCRYPTION_KEY }}
         run: |
           set -euo pipefail
-          test -n "$VERSAL_BACKUP_ENCRYPTION_KEY" || { echo "Missing VERSAL_BACKUP_ENCRYPTION_KEY secret"; exit 1; }
+          test -n "$VERSAL_BACKUP_ENCRYPTION_KEY" || { echo "Missing VERSAL_BACKUP_ENCRYPTION_KEY Actions secret"; exit 1; }
           openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -md sha256 \
             -in backup/versal-ai-backup.sqlite3 \
             -out backup/versal-ai-backup.sqlite3.enc \
@@ -67,7 +66,7 @@ jobs:
               dklen=32,
           )
           tag = hmac.new(key, ciphertext, hashlib.sha256).hexdigest()
-          Path("backup/versal-ai-backup.sqlite3.enc.hmac").write_text(tag + "\\n", encoding="ascii")
+          Path("backup/versal-ai-backup.sqlite3.enc.hmac").write_text(tag + chr(10), encoding="ascii")
           print("Backup ciphertext authentication tag created.")
           PY
           rm -f backup/versal-ai-backup.sqlite3
