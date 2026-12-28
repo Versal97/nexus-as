@@ -706,6 +706,40 @@ def ollama_chat(base_url: str, model: str, prompt: str, timeout: int = 120) -> s
     return answer
 
 
+def _response_hygiene_diagnostics(cases: list[dict], response_key: str) -> dict:
+    """Measure obvious repetition/verbosity signals without judging answer correctness."""
+    repeated_cases = 0
+    repeated_lines = 0
+    nonempty_lines = 0
+    lengths = []
+    for case in cases:
+        answer = case[response_key]
+        lengths.append(len(answer))
+        lines = [line.strip().casefold() for line in answer.splitlines() if line.strip()]
+        nonempty_lines += len(lines)
+        seen: set[str] = set()
+        case_repeats = 0
+        for line in lines:
+            if line in seen:
+                case_repeats += 1
+            else:
+                seen.add(line)
+        repeated_lines += case_repeats
+        if case_repeats:
+            repeated_cases += 1
+    repetition_ratio = round(repeated_lines / nonempty_lines, 4) if nonempty_lines else 0.0
+    return {
+        "cases_with_repeated_lines": repeated_cases,
+        "repeated_nonempty_lines": repeated_lines,
+        "nonempty_lines": nonempty_lines,
+        "repeated_line_ratio": repetition_ratio,
+        "average_response_chars": round(sum(lengths) / len(lengths), 2) if lengths else 0,
+        "max_response_chars": max(lengths, default=0),
+        "warning": "repetition_detected" if repeated_cases else None,
+        "scope": "mechanical_output_hygiene_only_not_correctness_or_model_quality",
+    }
+
+
 def run_ollama_blind_benchmark(
     base_url: str, baseline_model: str, candidate_model: str, timeout: int = 120,
 ) -> dict:
@@ -733,6 +767,10 @@ def run_ollama_blind_benchmark(
         "session_id": f"ollama-{uuid4().hex}",
         "cases": cases,
         "run_metadata": {
+            "response_hygiene": {
+                "baseline": _response_hygiene_diagnostics(cases, "baseline_response"),
+                "candidate": _response_hygiene_diagnostics(cases, "candidate_response"),
+            },
             "runner": "VERSAL OMEGA LOCAL OLLAMA",
             "endpoint": endpoint,
             "baseline_model": baseline_model,
