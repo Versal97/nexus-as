@@ -2,9 +2,13 @@ import ast
 import json
 import tempfile
 import unittest
+from unittest import mock
+import contextlib
+import io
+import sys
 from pathlib import Path
 
-from scripts.kaggle.train_lora import load_dataset, split_dataset, validate_record
+from scripts.kaggle.train_lora import load_dataset, main, split_dataset, validate_record
 
 
 class KaggleLoRATests(unittest.TestCase):
@@ -76,6 +80,24 @@ class KaggleLoRATests(unittest.TestCase):
         self.assertEqual(a_train, b_train)
         self.assertEqual(a_valid, b_valid)
         self.assertFalse(set(map(str, a_train)) & set(map(str, a_valid)))
+
+    def test_check_only_preflight_uses_approved_synthetic_seed_without_cuda(self):
+        repo_root = Path(__file__).resolve().parents[2]
+        dataset = repo_root / "training-data" / "versal_synthetic_seed.jsonl"
+        output = io.StringIO()
+        with tempfile.TemporaryDirectory() as directory:
+            output_dir = Path(directory) / "candidate"
+            argv = [
+                "train_lora.py", "--dataset", str(dataset), "--check-only",
+                "--output", str(output_dir),
+            ]
+            with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(output):
+                self.assertEqual(main(), 0)
+        report = json.loads(output.getvalue())
+        self.assertTrue(report["preflight_only"])
+        self.assertEqual(report["dataset"]["accepted"], 10)
+        self.assertEqual(report["production_api_calls"], 0)
+        self.assertFalse(report["automatic_promotion"])
 
     def test_training_script_parses(self):
         source = (Path(__file__).resolve().parents[2] / "scripts/kaggle/train_lora.py").read_text(encoding="utf-8")
