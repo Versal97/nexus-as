@@ -6,17 +6,18 @@ This is a structured knowledge graph, not a live physical-world simulator.
 from __future__ import annotations
 
 import json
+import secrets
 import sqlite3
 from datetime import datetime, timezone
 import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 
 from .db import connect
-from .security import auth
-from .session_authorization import account_session_auth
+from .security import API_TOKEN, auth, bearer_scheme, user_auth, verify_signed_session_id
 
 router = APIRouter(prefix="/v1/world-model", tags=["world-model"])
 
@@ -399,7 +400,21 @@ def world_model_integrity_audit(
     }
 
 
-@router.get("/integrity-audit", dependencies=[Depends(account_session_auth)])
+async def _world_model_session_auth(
+    session_id: str = Query(min_length=1, max_length=128),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+):
+    if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
+        raise HTTPException(401, "Требуется авторизация VERSAL")
+    if API_TOKEN and secrets.compare_digest(credentials.credentials, API_TOKEN):
+        return {"type": "service"}
+    principal = await user_auth(credentials)
+    if not verify_signed_session_id(session_id, principal.get("user_id", "")):
+        raise HTTPException(403, "Сессия отсутствует или не принадлежит этому аккаунту.")
+    return {"type": "user", **principal}
+
+
+@router.get("/integrity-audit", dependencies=[Depends(_world_model_session_auth)])
 def world_model_integrity_audit_endpoint(
     session_id: str = Query(min_length=1, max_length=128),
     limit: int = Query(default=100, ge=1, le=500),
