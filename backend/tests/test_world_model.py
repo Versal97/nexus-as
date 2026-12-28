@@ -384,13 +384,17 @@ class PersistentWorldModelTests(unittest.TestCase):
 
 
     def test_scenario_projection_applies_explicit_rules_without_database_writes(self):
-        before = {
-            table: self.connect().execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-            for table in (
-                "world_entities", "world_relations", "world_observations",
-                "world_causal_evaluations", "world_facts", "world_fact_history",
-            )
-        }
+        def table_counts():
+            with world_model.connect() as db:
+                return {
+                    table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                    for table in (
+                        "world_entities", "world_relations", "world_observations",
+                        "world_causal_evaluations", "world_facts", "world_fact_history",
+                    )
+                }
+
+        before = table_counts()
         body = world_model.ScenarioProjectionIn(
             session_id="session-a",
             initial_state={"load": 4, "capacity": 10, "status": "normal"},
@@ -409,10 +413,7 @@ class PersistentWorldModelTests(unittest.TestCase):
             ],
         )
         result = world_model.world_model_scenario_projection(body)
-        after = {
-            table: self.connect().execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-            for table in before
-        }
+        after = table_counts()
         self.assertEqual(result["final_state"], {"load": 6.0, "capacity": 10, "status": "overloaded"})
         self.assertEqual(result["counts"]["transitions_applied"], 2)
         self.assertEqual(result["counts"]["transitions_skipped"], 0)
