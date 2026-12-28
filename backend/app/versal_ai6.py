@@ -1158,6 +1158,69 @@ def build_ai6_coordinated_assessment(body: AI6AssessmentIn) -> dict:
             update={"collective_review": AI6CollectiveReviewIn()}
         )
     result = build_ai6_assessment(coordinated_body)
+    layer_adapters = {
+        "meta_intelligence": {"meta_output_audit"},
+        "world_model": set(),
+        "abstract_reasoning": {"deterministic_reasoning"},
+        "recursive_improvement": {"genesis_evolution_plan"},
+        "knowledge_synthesis": {"epistemic_integrity_audit"},
+        "discovery": {"scientific_scenario_model"},
+        "parallel_reasoning": {"collective_role_decomposition"},
+        "epistemic_intelligence": {"meta_output_audit", "epistemic_integrity_audit"},
+        "architecture_evolution": {"genesis_evolution_plan"},
+        "multimodal_unification": {"offline_document_text_extraction"},
+    }
+    checks_by_id = {}
+    for check in result["checks"]:
+        checks_by_id.setdefault(check["adapter_id"], []).append(check)
+    stage_results = []
+    for order, layer in enumerate((
+        "meta_intelligence",
+        "world_model",
+        "abstract_reasoning",
+        "recursive_improvement",
+        "knowledge_synthesis",
+        "discovery",
+        "parallel_reasoning",
+        "epistemic_intelligence",
+        "architecture_evolution",
+        "multimodal_unification",
+    ), start=1):
+        adapter_ids = sorted(layer_adapters[layer])
+        matched = [
+            check
+            for adapter_id in adapter_ids
+            for check in checks_by_id.get(adapter_id, [])
+        ]
+        stage_results.append({
+            "order": order,
+            "layer_id": layer,
+            "status": (
+                "completed"
+                if matched and all(item.get("status") == "completed" for item in matched)
+                else "partially_rejected"
+                if matched
+                else "not_requested_or_no_typed_adapter"
+            ),
+            "adapter_ids": adapter_ids,
+            "invoked_adapter_count": len(matched),
+            "results": matched,
+        })
+    result["omega_execution"] = {
+        "mode": "bounded_typed_adapter_coordinator",
+        "stage_count": len(stage_results),
+        "completed_stage_count": sum(item["status"] == "completed" for item in stage_results),
+        "partially_rejected_stage_count": sum(item["status"] == "partially_rejected" for item in stage_results),
+        "not_invoked_stage_count": sum(item["status"] == "not_requested_or_no_typed_adapter" for item in stage_results),
+        "stages": stage_results,
+        "execution_scope": "Only typed adapters explicitly supplied in the request are invoked; unrequested layers remain unexecuted.",
+        "world_model_execution": False,
+        "independent_multi_agent_execution": False,
+        "provider_calls": 0,
+        "external_actions": False,
+        "memory_write": False,
+        "production_changes": False,
+    }
     result["coordination"] = {
         "mode": "default_provider_free_role_decomposition",
         "automatic_default_routing": body.collective_review is None,
