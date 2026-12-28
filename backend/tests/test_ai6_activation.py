@@ -6,6 +6,7 @@ from fastapi import HTTPException
 
 from backend.app.ai6_activation import (
     activation_audit,
+    disable_all_ai6_adapters,
     enable_all_validated_adapters,
     activation_status,
     init_ai6_activation_db,
@@ -161,12 +162,45 @@ class AI6ActivationTests(unittest.TestCase):
             "genesis_evolution_plan",
         ])
 
+    def test_batch_rollback_disables_only_current_owner_and_audits_each_change(self):
+        owner = {"type": "user", "user_id": "rollback-owner"}
+        other = {"type": "user", "user_id": "other-owner"}
+        ids = ["deterministic_reasoning", "session_memory_retrieval"]
+        for adapter_id in ids:
+            self.db.execute(
+                "INSERT INTO ai6_adapter_activation (owner_id, adapter_id, enabled) VALUES (?, ?, 1)",
+                ("user:rollback-owner", adapter_id),
+            )
+        self.db.execute(
+            "INSERT INTO ai6_adapter_activation (owner_id, adapter_id, enabled) VALUES (?, ?, 1)",
+            ("user:other-owner", "deterministic_reasoning"),
+        )
+        self.db.commit()
+
+        with self.assertRaises(HTTPException) as bad_confirmation:
+            disable_all_ai6_adapters(owner, "yes")
+        self.assertEqual(bad_confirmation.exception.status_code, 422)
+
+        result = disable_all_ai6_adapters(
+            owner, "DISABLE ALL 12 AI6 ADAPTERS", "Rollback verification test"
+        )
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["disabled_count"], 2)
+        self.assertEqual(result["enabled_count"], 0)
+        self.assertEqual(result["audit_records_created"], 2)
+        self.assertEqual(activation_status(owner)["enabled_count"], 0)
+        self.assertEqual(activation_status(other)["enabled_count"], 1)
+        audit = activation_audit(owner, limit=20)
+        self.assertEqual(audit["count"], 2)
+        self.assertTrue(all(item["action"] == "disabled" for item in audit["items"]))
+
     def test_controlled_activation_routes_exist_without_replacing_legacy_routes(self):
         paths = {route.path for route in router.routes}
         self.assertIn("/v1/cognition/ai6/activation/status", paths)
         self.assertIn("/v1/cognition/ai6/activation/audit", paths)
         self.assertIn("/v1/cognition/ai6/activation/enable", paths)
         self.assertIn("/v1/cognition/ai6/activation/enable-all", paths)
+        self.assertIn("/v1/cognition/ai6/activation/disable-all", paths)
         self.assertIn("/v1/cognition/ai6/activation/disable", paths)
         self.assertIn("/v1/cognition/ai6/run", paths)
         self.assertIn("/v1/cognition/ai6/run/memory", paths)
