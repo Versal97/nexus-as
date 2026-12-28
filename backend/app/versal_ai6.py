@@ -112,47 +112,141 @@ _CORE_BY_KEY = {item["key"]: item for item in CORES}
 _MODULE_DIR = Path(__file__).resolve().parent
 
 
-_FACULTY_ADAPTERS = {
-    "neural_reasoning": ["deterministic_reasoning"],
-    "strategic": ["dependency_plan_validation"],
-    "metacognition": ["meta_output_audit", "epistemic_integrity_audit"],
-    "science": ["scientific_scenario_model"],
-    "evolution": ["genesis_evolution_plan"],
-    "memory": ["session_memory_retrieval", "session_context_retrieval"],
-    "creativity": ["creative_exploration_batch"],
-    "collective": ["collective_role_decomposition"],
-    "autonomy": ["execution_eligibility_review"],
-    "universal": ["offline_document_text_extraction"],
+# One registry ties each adapter ID to its faculty, callable implementation,
+# typed request contract, and named regression test. A declaration is not CI proof.
+ADAPTER_CONTRACTS = {
+    "deterministic_reasoning": {
+        "faculty": "neural_reasoning",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["calculations", "logic"],
+        "handler_symbols": ["calculate", "check_entailment"],
+        "module": "reasoning_lab.calculate; formal_logic.check_entailment",
+        "test_contracts": ["test_typed_reasoning_adapter_invokes_existing_math_and_logic_modules"],
+    },
+    "dependency_plan_validation": {
+        "faculty": "strategic",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["dependency_steps"],
+        "handler_symbols": ["normalize_plan_steps"],
+        "module": "plan_dependencies.normalize_plan_steps",
+        "test_contracts": ["test_strategic_adapter_orders_dependencies_before_dependents"],
+    },
+    "meta_output_audit": {
+        "faculty": "metacognition",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["meta_reviews"],
+        "handler_symbols": ["observe_outputs", "compare_outputs"],
+        "module": "omni_intelligence.observe_outputs; omni_intelligence.compare_outputs",
+        "test_contracts": ["test_meta_observer_adapter_audits_without_provider_calls"],
+    },
+    "scientific_scenario_model": {
+        "faculty": "science",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["scientific_model"],
+        "handler_symbols": ["SimulationIn", "_evaluate_outputs", "_sensitivity", "_error_metrics"],
+        "module": "scientific_lab.SimulationIn; scientific_lab._evaluate_outputs",
+        "test_contracts": ["test_scientific_adapter_runs_reproducible_scenarios_without_persistence"],
+    },
+    "epistemic_integrity_audit": {
+        "faculty": "metacognition",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["epistemic_audit"],
+        "handler_symbols": ["build_epistemic_summary"],
+        "module": "epistemic_audit.build_epistemic_summary",
+        "test_contracts": ["test_epistemic_adapter_detects_causal_cycles_and_orphan_relations"],
+    },
+    "genesis_evolution_plan": {
+        "faculty": "evolution",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["genesis_plan"],
+        "handler_symbols": ["GenesisPlanIn", "build_genesis_plan"],
+        "module": "genesis_engine.build_genesis_plan",
+        "test_contracts": ["test_genesis_adapter_builds_risk_gated_evolution_plan_without_execution"],
+    },
+    "session_memory_retrieval": {
+        "faculty": "memory",
+        "request_model": "AI6MemoryQueryIn",
+        "request_fields": ["session_id", "query"],
+        "handler_symbols": ["HyperMemorySearchIn", "retrieve_memories"],
+        "module": "hypermemory.retrieve_memories",
+        "test_contracts": ["test_memory_adapter_uses_explicit_session_scope_and_disables_access_writes"],
+    },
+    "session_context_retrieval": {
+        "faculty": "memory",
+        "request_model": "AI6ContextQueryIn",
+        "request_fields": ["session_id", "query"],
+        "handler_symbols": ["build_companion_context"],
+        "module": "companion_context.build_companion_context",
+        "test_contracts": ["test_context_adapter_reuses_companion_context_without_memory_writes"],
+    },
+    "creative_exploration_batch": {
+        "faculty": "creativity",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["creativity"],
+        "handler_symbols": ["plan_experiment_batch"],
+        "module": "million_idea_experiments.plan_experiment_batch",
+        "test_contracts": ["test_creativity_adapter_is_deterministic_bounded_and_provider_free"],
+    },
+    "execution_eligibility_review": {
+        "faculty": "autonomy",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["autonomy_review"],
+        "handler_symbols": ["select_executable_steps"],
+        "module": "agent_execution.select_executable_steps",
+        "test_contracts": ["test_autonomy_adapter_only_previews_eligibility_and_blocks_gated_dependencies"],
+    },
+    "offline_document_text_extraction": {
+        "faculty": "universal",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["document_extract"],
+        "handler_symbols": ["extract_docx_text", "extract_tabular_or_presentation_text"],
+        "module": "document_extractors",
+        "test_contracts": ["test_offline_document_extraction_is_bounded_and_provider_free"],
+    },
+    "collective_role_decomposition": {
+        "faculty": "collective",
+        "request_model": "AI6AssessmentIn",
+        "request_fields": ["collective_review"],
+        "handler_symbols": ["coordinate_task", "build_ai6_collective_review"],
+        "module": "cognitive_architecture.coordinate_task",
+        "test_contracts": ["test_collective_adapter_routes_roles_without_running_agents"],
+    },
 }
-_IMPLEMENTED_ADAPTER_IDS = frozenset({
-    "deterministic_reasoning",
-    "dependency_plan_validation",
-    "meta_output_audit",
-    "scientific_scenario_model",
-    "epistemic_integrity_audit",
-    "genesis_evolution_plan",
-    "session_memory_retrieval",
-    "session_context_retrieval",
-    "creative_exploration_batch",
-    "execution_eligibility_review",
-    "offline_document_text_extraction",
-    "collective_role_decomposition",
-})
 
-_VALIDATED_ADAPTER_IDS = frozenset({
-    "deterministic_reasoning",
-    "dependency_plan_validation",
-    "meta_output_audit",
-    "scientific_scenario_model",
-    "epistemic_integrity_audit",
-    "genesis_evolution_plan",
-    "session_memory_retrieval",
-    "session_context_retrieval",
-    "creative_exploration_batch",
-    "execution_eligibility_review",
-    "offline_document_text_extraction",
-    "collective_role_decomposition",
-})
+_FACULTY_ADAPTERS = {
+    faculty["id"]: [
+        adapter_id
+        for adapter_id, contract in ADAPTER_CONTRACTS.items()
+        if contract["faculty"] == faculty["id"]
+    ]
+    for faculty in FACULTIES
+}
+
+
+def _adapter_implementation_available(adapter_id: str) -> bool:
+    contract = ADAPTER_CONTRACTS.get(adapter_id)
+    if not contract:
+        return False
+    request_model = globals().get(contract["request_model"])
+    model_fields = getattr(request_model, "model_fields", {})
+    fields_available = all(field in model_fields for field in contract["request_fields"])
+    handlers_available = all(callable(globals().get(name)) for name in contract["handler_symbols"])
+    return fields_available and handlers_available
+
+
+_IMPLEMENTED_ADAPTER_IDS = frozenset(
+    adapter_id for adapter_id in ADAPTER_CONTRACTS
+    if _adapter_implementation_available(adapter_id)
+)
+_DECLARED_CONTRACT_TEST_IDS = frozenset(
+    test_id
+    for contract in ADAPTER_CONTRACTS.values()
+    for test_id in contract["test_contracts"]
+)
+_VALIDATED_ADAPTER_IDS = frozenset(
+    adapter_id for adapter_id, contract in ADAPTER_CONTRACTS.items()
+    if contract["test_contracts"]
+)
 
 
 def _faculty_status(faculty: dict) -> dict:
