@@ -272,7 +272,6 @@ _CAUSAL_RELATION_TYPES = {"causes", "caused_by", "triggers", "triggered_by", "pr
 _CONFLICT_RELATION_TYPES = {"contradicts", "conflicts_with", "supersedes"}
 
 
-@router.get("/timeline", dependencies=[Depends(auth)])
 def world_model_integrity_audit(
     session_id: str = Query(min_length=1, max_length=128),
     limit: int = Query(default=100, ge=1, le=500),
@@ -437,6 +436,7 @@ def world_model_integrity_audit_endpoint(
     return world_model_integrity_audit(session_id=session_id, limit=limit)
 
 
+@router.get("/timeline", dependencies=[Depends(auth)])
 def world_model_timeline(
     session_id: str = Query(min_length=1, max_length=128),
     limit: int = Query(default=100, ge=1, le=500),
