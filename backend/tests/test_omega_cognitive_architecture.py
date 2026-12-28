@@ -14,10 +14,7 @@ from backend.app.versal_ai6 import (
     build_ai6_session_coordinated_assessment,
 )
 from backend.app.session_authorization import account_session_auth
-from backend.app.unified_core import (
-    omega_cognitive_architecture_assess_endpoint,
-    omega_cognitive_architecture_session_assess_endpoint,
-)
+from backend.app.unified_core import omega_cognitive_architecture_assess_endpoint
 
 
 class OmegaCognitiveArchitectureTests(unittest.TestCase):
@@ -29,6 +26,7 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
     def test_status_is_derived_from_registered_routes_and_is_read_only(self):
         all_routes = {path for layer in LAYERS for path in layer["routes"]}
         all_routes.add("/v1/unified-core/omega/cognitive-architecture/assess")
+        all_routes.add("/v1/unified-core/omega/cognitive-architecture/session-assess")
         result = build_cognitive_architecture_status(all_routes, ai6_registry=ai6_status())
         self.assertEqual(result["status"], "all_routes_registered")
         self.assertEqual(result["counts"]["registered"], 10)
