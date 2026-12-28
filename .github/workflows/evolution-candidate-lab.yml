@@ -88,7 +88,7 @@ jobs:
               text=True,
           ).strip()
           approved_owner_scope_fix = (
-              main_blob == "550cf28338bd43f4b82c0429715670efd45270e2"
+              main_blob == "2bdcea1c4630fd5e2c8f57e0f4faf9a239454e9b"
           )
           patch_proposals_blob = subprocess.check_output(
               ["git", "-C", "candidate", "rev-parse", f"{head}:backend/app/patch_proposals.py"],
