@@ -4,20 +4,30 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+    paths:
+      - "backend/app/ai6_activation.py"
+      - "backend/tests/test_ai6_activation.py"
+      - "backend/app/ai6_ci_attestation.py"
+      - "backend/app/versal_ai6.py"
+      - "backend/app/cognitive_core.py"
+      - "backend/tests/test_ai6_ci_attestation.py"
+      - ".github/workflows/evolution-candidate-lab.yml"
 
 permissions:
   contents: read
 
 jobs:
   candidate-validation:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Checkout baseline
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.pull_request.base.sha || github.event.before }}
           path: baseline
           fetch-depth: 0
           persist-credentials: false
@@ -25,7 +35,7 @@ jobs:
       - name: Checkout candidate
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           path: candidate
           fetch-depth: 0
           persist-credentials: false
@@ -43,9 +53,8 @@ jobs:
       - name: Enforce candidate change boundaries
         id: boundaries
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          HEAD_REF: ${{ github.head_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           python - <<'PY'
           import os
@@ -81,25 +90,9 @@ jobs:
               suffix = "." + name.rsplit(".", 1)[-1] if "." in name else ""
               workflow_self_update = name in allowed_workflows
               approved_training_data = name == "training-data/versal_synthetic_seed.jsonl"
-              approved_password_security_patch = (
-                  name == "backend/app/security.py"
-                  and os.environ.get("HEAD_REF") == "security/bound-pbkdf2-verification-current-main"
-                  and subprocess.check_output(
-                      ["git", "-C", "candidate", "rev-parse", f"{head}:backend/app/security.py"],
-                      text=True,
-                  ).strip() == "619e95affec2ed080a340d01780a91ea40679691"
-              )
-              approved_account_rate_limit_patch = (
-                  name == "backend/app/security.py"
-                  and os.environ.get("HEAD_REF") == "security/atomic-login-and-registration-limits"
-                  and subprocess.check_output(
-                      ["git", "-C", "candidate", "rev-parse", f"{head}:backend/app/security.py"],
-                      text=True,
-                  ).strip() == "07faf3f0fd9941f9f38b3f276c7c488ec5b5bd0d"
-              )
               if not name.startswith(allowed) and not workflow_self_update and not approved_training_data:
                   raise SystemExit("Path outside candidate allowlist: " + name)
-              if (name in protected and not (approved_password_security_patch or approved_account_rate_limit_patch)) or (
+              if name in protected or (
                   forbidden_parts.intersection(part.lower() for part in parts)
                   and not workflow_self_update and not approved_training_data
               ):
@@ -204,19 +197,21 @@ jobs:
       - name: Create version comparison evidence
         if: always()
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           BASELINE_EXIT: ${{ steps.baseline.outputs.exit_code }}
           BASELINE_KNOWN_FAILURE: ${{ steps.baseline.outputs.known_failure }}
           CANDIDATE_EXIT: ${{ steps.candidate.outputs.exit_code }}
           CANDIDATE_TEST_EXIT: ${{ steps.candidate.outputs.candidate_suite_exit_code }}
           CANDIDATE_JS_EXIT: ${{ steps.candidate.outputs.javascript_exit_code }}
           BOUNDARY_OUTCOME: ${{ steps.boundaries.outcome }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ github.event.pull_request.number || 0 }}
         run: |
           python - <<'PY'
+          import hashlib
           import json
           import os
+          import subprocess
           from datetime import datetime, timezone
 
           baseline = os.environ.get("BASELINE_EXIT", "")
@@ -254,7 +249,31 @@ jobs:
               "automatic_merge": False,
               "automatic_deployment": False,
               "created_at": datetime.now(timezone.utc).isoformat(),
+              "workflow_run_id": int(os.environ["GITHUB_RUN_ID"]),
+              "workflow_run_url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
           }
+          if outcome == "baseline_and_candidate_passed":
+              command = [
+                  "docker", "run", "--rm", "--network", "none", "--read-only",
+                  "--memory=1g", "--cpus=1", "--pids-limit=64", "--cap-drop=ALL",
+                  "--security-opt=no-new-privileges", "--user=10001:10001",
+                  "--tmpfs", "/tmp:rw,nosuid,nodev,size=128m",
+                  "-e", "HOME=/tmp", "-e", "PYTHONPATH=/workspace/candidate/backend",
+                  "-v", f"{os.environ['GITHUB_WORKSPACE']}/candidate:/workspace/candidate:ro",
+                  "-w", "/workspace/candidate", "versal-candidate-tests:local",
+                  "python", "-c",
+                  "from app.versal_ai6 import ai6_status; import json; s=ai6_status(); print(json.dumps({'adapter_ids': s['canonical_adapter_coverage']['adapter_ids'], 'declared_ids': s['canonical_rollout']['stages'][2]['declared_contract_test_ids']}))",
+              ]
+              contract_data = json.loads(subprocess.check_output(command, text=True))
+              adapter_ids = sorted(contract_data["adapter_ids"])
+              declared_ids = sorted(contract_data["declared_ids"])
+              if len(adapter_ids) != 12 or declared_ids != adapter_ids:
+                  raise SystemExit("All 12 registered AI6 adapters must have declared contract tests.")
+              report["validated_adapter_ids"] = adapter_ids
+          else:
+              report["validated_adapter_ids"] = []
+          digest_input = json.dumps(report, ensure_ascii=False, sort_keys=True).encode("utf-8")
+          report["artifact_sha256"] = hashlib.sha256(digest_input).hexdigest()
           with open("versal-candidate-evidence.json", "w", encoding="utf-8") as handle:
               json.dump(report, handle, ensure_ascii=False, indent=2)
           print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -264,7 +283,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: versal-candidate-evidence-pr-${{ github.event.pull_request.number }}
+          name: versal-candidate-evidence-${{ github.event_name }}-${{ github.run_id }}
           path: versal-candidate-evidence.json
           if-no-files-found: error
           retention-days: 30
@@ -284,8 +303,64 @@ jobs:
           fi
           echo "PASS: candidate passed all tests; baseline result was separately recorded."
 
+
+      - name: Publish commit-bound AI6 CI attestation
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("versal-candidate-evidence.json").read_text(encoding="utf-8"))
+          assert report.get("outcome") == "baseline_and_candidate_passed", report
+          assert report.get("candidate_full_suite_includes_new_tests") is True, report
+          assert len(report.get("validated_adapter_ids", [])) == 12, report
+          payload = {
+              key: report[key] for key in (
+                  "candidate_sha", "baseline_sha", "workflow_run_id", "workflow_run_url",
+                  "artifact_sha256", "baseline_exit_code", "candidate_exit_code",
+                  "candidate_full_suite_exit_code", "candidate_javascript_exit_code",
+                  "change_boundary_outcome", "validated_adapter_ids",
+                  "baseline_checkout_suite_executed", "candidate_full_suite_executed",
+                  "candidate_full_suite_includes_new_tests", "runner", "network_isolated_test_container",
+                  "production_secrets_provided", "automatic_merge", "automatic_deployment",
+              )
+          }
+          Path("ai6-ci-attestation.json").write_text(json.dumps(payload), encoding="utf-8")
+          print("Prepared exact-commit AI6 attestation for", payload["candidate_sha"])
+          PY
+          base_url="${VERSAL_API_URL%/}"
+          for attempt in $(seq 1 60); do
+            http_code="$(curl --silent --show-error --max-time 30 -o /tmp/ai6-ci-attestation-response.json -w "%{http_code}" \
+              -X POST \
+              -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
+              -H "Content-Type: application/json" \
+              --data-binary @ai6-ci-attestation.json \
+              "$base_url/v1/cognition/ai6/ci-attestation" || true)"
+            if [ "$http_code" = "200" ]; then
+              cat /tmp/ai6-ci-attestation-response.json
+              exit 0
+            fi
+            if [ "$http_code" = "401" ] || [ "$http_code" = "403" ] || [ "$http_code" = "409" ] || [ "$http_code" = "422" ]; then
+              cat /tmp/ai6-ci-attestation-response.json
+              echo "AI6 CI attestation rejected with HTTP $http_code"
+              exit 1
+            fi
+            echo "AI6 attestation endpoint not ready yet (HTTP $http_code); retry $attempt/60"
+            sleep 10
+          done
+          echo "AI6 CI attestation endpoint did not become ready within 10 minutes."
+          exit 1
+
   ollama-blind-model-comparison:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # The expensive local-model run is only relevant to OMEGA/model-benchmark PRs.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.title, 'OMEGA')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
