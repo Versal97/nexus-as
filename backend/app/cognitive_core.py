@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from .db import connect
 from .security import auth
+from .session_authorization import account_session_auth
 from .versal_ai6 import (
     AI6AssessmentIn,
     AI6ContextQueryIn,
@@ -461,7 +462,7 @@ def run_activated_ai6_adapters(body: AI6AssessmentIn, principal: dict = Depends(
 
 
 @router.post("/ai6/run/memory")
-def run_activated_ai6_memory(body: AI6MemoryQueryIn, principal: dict = Depends(auth)):
+def run_activated_ai6_memory(body: AI6MemoryQueryIn, principal: dict = Depends(account_session_auth)):
     require_enabled_adapters(principal, ["session_memory_retrieval"], "memory_retrieval")
     result = build_ai6_memory_retrieval(body)
     result["activation"] = {"mode": "owner_scoped_explicit", "adapter_id": "session_memory_retrieval"}
@@ -469,7 +470,7 @@ def run_activated_ai6_memory(body: AI6MemoryQueryIn, principal: dict = Depends(a
 
 
 @router.post("/ai6/run/context")
-def run_activated_ai6_context(body: AI6ContextQueryIn, principal: dict = Depends(auth)):
+def run_activated_ai6_context(body: AI6ContextQueryIn, principal: dict = Depends(account_session_auth)):
     require_enabled_adapters(principal, ["session_context_retrieval"], "context_retrieval")
     result = build_ai6_context_retrieval(body)
     result["activation"] = {"mode": "owner_scoped_explicit", "adapter_id": "session_context_retrieval"}
