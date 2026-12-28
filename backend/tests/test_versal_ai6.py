@@ -1,6 +1,9 @@
 import unittest
+from pathlib import Path
 
 from backend.app.versal_ai6 import (
+    ADAPTER_CONTRACTS,
+    implemented_adapter_ids,
     AI6AssessmentIn,
     AI6CollectiveReviewIn,
     AI6DocumentExtractIn,
@@ -25,6 +28,25 @@ from backend.app.cognitive_core import router
 
 
 class VersalAI6CoordinatorTests(unittest.TestCase):
+    def test_single_adapter_registry_matches_models_handlers_and_named_tests(self):
+        implemented = implemented_adapter_ids()
+        self.assertEqual(implemented, frozenset(ADAPTER_CONTRACTS))
+        test_source = Path(__file__).read_text(encoding="utf-8")
+        declared_tests = {
+            test_id
+            for contract in ADAPTER_CONTRACTS.values()
+            for test_id in contract["test_contracts"]
+        }
+        self.assertTrue(declared_tests)
+        self.assertTrue(all(f"def {test_id}(" in test_source for test_id in declared_tests))
+        faculty_adapter_ids = {
+            adapter_id
+            for faculty in FACULTIES
+            for adapter_id in ADAPTER_CONTRACTS
+            if ADAPTER_CONTRACTS[adapter_id]["faculty"] == faculty["id"]
+        }
+        self.assertEqual(faculty_adapter_ids, set(ADAPTER_CONTRACTS))
+
     def test_collective_adapter_routes_roles_without_running_agents(self):
         request = AI6CollectiveReviewIn(perspectives=["technical", "risk", "user_impact"])
         first = build_ai6_collective_review("Проверь архитектуру, безопасность и влияние на пользователя", request)
@@ -139,7 +161,7 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual(result["rollout"], "staged")
         self.assertEqual(result["existing_domain_count"], 25)
         coverage = result["canonical_adapter_coverage"]
-        self.assertEqual(coverage["faculties_with_runtime_adapters"], 10)
+        self.assertEqual(coverage["faculties_with_registered_adapters"], 10)
         self.assertEqual(coverage["faculties_total"], 10)
         self.assertEqual(coverage["adapter_count"], 12)
         self.assertTrue(coverage["all_faculties_covered"])
@@ -149,30 +171,42 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         self.assertEqual([stage["stage"] for stage in rollout["stages"]], [0, 1, 2, 3])
         self.assertEqual(rollout["stages"][1]["status"], "completed")
         self.assertEqual(rollout["stages"][1]["implemented_adapter_ids"], coverage["adapter_ids"])
-        self.assertEqual(rollout["stages"][2]["status"], "completed")
-        self.assertTrue(rollout["stages"][2]["all_implemented_adapters_validated"])
-        self.assertEqual(rollout["stages"][2]["validated_adapter_ids"], coverage["adapter_ids"])
+        self.assertEqual(rollout["stages"][2]["status"], "pending_ci_evidence")
+        self.assertFalse(rollout["stages"][2]["all_implemented_adapters_validated"])
+        self.assertEqual(rollout["stages"][2]["validated_adapter_ids"], [])
+        self.assertEqual(rollout["stages"][2]["declared_contract_test_ids"], coverage["adapter_ids"])
+        self.assertEqual(rollout["stages"][2]["ci_validation_status"], "not_attached_to_runtime_status")
         self.assertEqual(rollout["stages"][3]["status"], "not_started")
         self.assertTrue(rollout["stages"][3]["requires_explicit_approval"])
         gates = result["rollout_gates"]
         self.assertEqual([gate["stage"] for gate in gates], [0, 1, 2, 3])
-        self.assertEqual([gate["status"] for gate in gates], ["active", "completed", "completed", "not_started"])
-        self.assertEqual(gates[1]["faculties_with_runtime_adapters"], coverage["faculties_with_runtime_adapters"])
+        self.assertEqual([gate["status"] for gate in gates], ["active", "completed", "pending_ci_evidence", "not_started"])
+        self.assertEqual(gates[1]["faculties_with_registered_adapters"], coverage["faculties_with_registered_adapters"])
         self.assertEqual(gates[1]["adapter_count_current"], coverage["adapter_count"])
         self.assertEqual(gates[1]["current_adapter_coverage"], coverage)
         self.assertEqual(gates[1]["latest_adapter_coverage"], coverage)
-        self.assertEqual(gates[2]["validation_scope"], "all_implemented_adapters")
+        self.assertEqual(gates[2]["validation_scope"], "declared_contract_tests_only")
         for faculty in result["faculties"]:
             gate = faculty["integration_gate"]
             self.assertEqual(gate["adapter_ids"], gate["adapter_ids_current"])
             self.assertFalse(gate["automatic_chat_execution"])
             if faculty["id"] == "collective":
                 self.assertEqual(gate["stage"], "typed_adapter_implemented")
-                self.assertTrue(gate["runtime_invocation_verified"])
+                self.assertTrue(gate["adapter_registered"])
+                self.assertTrue(gate["implementation_available"])
+                self.assertTrue(gate["contract_tests_declared"])
+                self.assertEqual(gate["contract_test_status"], "declared_not_ci_verified")
+                self.assertFalse(gate["runtime_invocation_verified"])
+                self.assertEqual(gate["runtime_invocation_status"], "not_observed")
                 self.assertEqual(gate["adapter_ids"], ["collective_role_decomposition"])
             else:
                 self.assertEqual(gate["stage"], "typed_adapter_implemented")
-                self.assertTrue(gate["runtime_invocation_verified"])
+                self.assertTrue(gate["adapter_registered"])
+                self.assertTrue(gate["implementation_available"])
+                self.assertTrue(gate["contract_tests_declared"])
+                self.assertEqual(gate["contract_test_status"], "declared_not_ci_verified")
+                self.assertFalse(gate["runtime_invocation_verified"])
+                self.assertEqual(gate["runtime_invocation_status"], "not_observed")
                 self.assertEqual(gate["invocation_scope"], "explicit_ai6_assess_or_coordinate_payload")
         self.assertEqual(result["execution"]["provider_calls"], 0)
         self.assertFalse(result["execution"]["memory_write"])
@@ -185,7 +219,8 @@ class VersalAI6CoordinatorTests(unittest.TestCase):
         collective = next(item for item in result["faculties"] if item["id"] == "collective")
         self.assertIn("не являются независимыми экспертами", collective["purpose"])
         self.assertEqual(collective["integration_gate"]["stage"], "typed_adapter_implemented")
-        self.assertTrue(collective["integration_gate"]["runtime_invocation_verified"])
+        self.assertTrue(collective["integration_gate"]["adapter_registered"])
+        self.assertFalse(collective["integration_gate"]["runtime_invocation_verified"])
         self.assertEqual(
             collective["integration_gate"]["promotion_requirements"],
             ["typed_adapter_contract", "isolated_contract_tests", "quality_and_safety_evaluation"],
