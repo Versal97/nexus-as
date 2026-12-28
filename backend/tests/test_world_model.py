@@ -129,6 +129,20 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertNotIn("secret-from-session-b", str(result))
         self.assertFalse(result["policy"]["automatic_repairs_performed"])
 
+    def test_timeline_route_remains_registered_to_timeline_handler(self):
+        routes = {
+            route.path: route
+            for route in world_model.router.routes
+            if getattr(route, "path", None) in {
+                "/v1/world-model/timeline",
+                "/v1/world-model/integrity-audit",
+            }
+        }
+        self.assertIn("/v1/world-model/timeline", routes)
+        self.assertIn("/v1/world-model/integrity-audit", routes)
+        self.assertIs(routes["/v1/world-model/timeline"].endpoint, world_model.world_model_timeline)
+        self.assertIs(routes["/v1/world-model/integrity-audit"].endpoint, world_model.world_model_integrity_audit_endpoint)
+
     def test_integrity_audit_route_requires_signed_account_session(self):
         route = next(
             route for route in world_model.router.routes
