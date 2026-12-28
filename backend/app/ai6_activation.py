@@ -281,6 +281,9 @@ def require_enabled_adapters(principal: dict, adapter_ids: list[str],
             "message": "Запуск запрещён: для адаптера нет успешного commit-bound CI attestation.",
         })
     with connect() as db:
+        # Acquire the write lock before reading enabled rows so a concurrent
+        # activation cannot slip between the inventory read and rollback writes.
+        db.execute("BEGIN IMMEDIATE")
         rows = db.execute(
             "SELECT adapter_id FROM ai6_adapter_activation "
             "WHERE owner_id=? AND enabled=1",
