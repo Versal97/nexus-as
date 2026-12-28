@@ -156,5 +156,39 @@ class SessionAuthorizationHTTPTests(unittest.TestCase):
         self.assertEqual(service_only_response.json()["principal_type"], "service")
 
 
+    def test_remaining_session_routes_use_account_session_guard(self):
+        from backend.app import (
+            companion_cycle,
+            consciousness_core,
+            proactive_dialogue,
+            research_cycle,
+        )
+
+        checks = (
+            (research_cycle.router, "run_research_cycle"),
+            (proactive_dialogue.router, "suggest_next_steps"),
+            (companion_cycle.router, "run_companion_cycle"),
+            (consciousness_core.router, "add_experience"),
+            (
+                consciousness_core.router,
+                "link_forecast_to_causal_hypothesis",
+            ),
+        )
+        for router, endpoint_name in checks:
+            with self.subTest(endpoint=endpoint_name):
+                route = next(
+                    route
+                    for route in router.routes
+                    if getattr(route.endpoint, "__name__", None) == endpoint_name
+                )
+                dependencies = {
+                    dependency.call for dependency in route.dependant.dependencies
+                }
+                self.assertIn(
+                    session_authorization.account_session_auth,
+                    dependencies,
+                )
+
+
 if __name__ == "__main__":
     unittest.main()
