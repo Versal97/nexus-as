@@ -194,6 +194,23 @@ class AI6ActivationTests(unittest.TestCase):
         self.assertEqual(audit["count"], 2)
         self.assertTrue(all(item["action"] == "disabled" for item in audit["items"]))
 
+    def test_batch_rollback_acquires_write_lock_before_reading_enabled_rows(self):
+        owner = {"type": "user", "user_id": "rollback-lock"}
+        self.db.execute(
+            "INSERT INTO ai6_adapter_activation (owner_id, adapter_id, enabled) VALUES (?, ?, 1)",
+            ("user:rollback-lock", "deterministic_reasoning"),
+        )
+        self.db.commit()
+        statements = []
+        self.db.set_trace_callback(statements.append)
+
+        disable_all_ai6_adapters(owner, "DISABLE ALL 12 AI6 ADAPTERS")
+
+        self.db.set_trace_callback(None)
+        begin_index = next(i for i, sql in enumerate(statements) if sql.strip().upper() == "BEGIN IMMEDIATE")
+        select_index = next(i for i, sql in enumerate(statements) if "SELECT adapter_id FROM ai6_adapter_activation" in sql)
+        self.assertLess(begin_index, select_index)
+
     def test_batch_rollback_is_atomic_when_audit_write_fails(self):
         owner = {"type": "user", "user_id": "rollback-atomic"}
         ids = ["deterministic_reasoning", "session_memory_retrieval"]
