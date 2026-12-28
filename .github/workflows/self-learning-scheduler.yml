@@ -1,4 +1,4 @@
-name: VERSAL scheduled self-learning
+name: VERSAL provider-free self-learning
 
 on:
   workflow_dispatch:
@@ -6,57 +6,61 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: versal-provider-free-self-learning
+  cancel-in-progress: false
+
 jobs:
-  scheduled-reflection:
+  provider-free-learning:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Run due, explicitly enabled reflection cycles
+      - name: Run bounded provider-free improvement cycle
         env:
           VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
           VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
         run: |
           set -euo pipefail
-          test -n "$VERSAL_API_URL" || { echo 'Missing VERSAL_API_URL secret'; exit 1; }
-          test -n "$VERSAL_API_TOKEN" || { echo 'Missing VERSAL_API_TOKEN secret'; exit 1; }
-          learning_json="$(curl --fail-with-body --silent --show-error --retry 2 \
-            -X POST "${VERSAL_API_URL%/}/v1/learning/run-due" \
-            -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
-            -H "Accept: application/json")"
-          printf '%s' "$learning_json" | python -c '
-          import json, sys
-          payload = json.load(sys.stdin)
-          results = payload.get("results", [])
-          failed = sum(1 for item in results if item.get("status") != "ok")
-          successful = sum(1 for item in results if item.get("status") == "ok")
-          created = sum(int(item.get("created", 0) or 0) for item in results)
-          processed = int(payload.get("processed", 0) or 0)
-          print(
-              "VERSAL learning cycle: "
-              f"processed={processed}, successful={successful}, "
-              f"failed={failed}, proposals_created={created}"
-          )
-          if failed:
-              raise SystemExit("One or more scheduled learning cycles failed")
-          '
-
-          evolution_json="$(curl --fail-with-body --silent --show-error --retry 2 \
-            -X POST "${VERSAL_API_URL%/}/v1/evolution/engine/cycles" \
+          test -n "$VERSAL_API_URL" || { echo "Missing VERSAL_API_URL secret"; exit 1; }
+          test -n "$VERSAL_API_TOKEN" || { echo "Missing VERSAL_API_TOKEN secret"; exit 1; }
+          response="$(curl --fail-with-body --silent --show-error --retry 2 \
+            -X POST "${VERSAL_API_URL%/}/v1/learning/improvement/cycle" \
             -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
             -H "Content-Type: application/json" \
             -H "Accept: application/json" \
-            --data '{"session_id":"versal-autonomous","trigger_type":"scheduled"}')"
-          printf '%s' "$evolution_json" | python -c '
+            --data '{"session_id":"versal-autonomous"}')"
+          printf '%s' "$response" | python -c '
           import json, sys
-          payload = json.load(sys.stdin)
-          if payload.get("status") != "completed":
-              raise SystemExit("Scheduled evolution cycle did not complete")
-          if payload.get("trigger_type") != "scheduled":
-              raise SystemExit("Evolution cycle trigger was not recorded as scheduled")
-          if payload.get("code_executed") is not False or payload.get("production_changed") is not False:
-              raise SystemExit("Evolution cycle crossed the production safety boundary")
-          print("VERSAL autonomous proposal cycle completed; proposals_created=" + str(payload.get("created_count", 0)))
+          result = json.load(sys.stdin)
+          autonomy = result.get("autonomy", {})
+          if result.get("status") not in {"completed", "held"}:
+              raise SystemExit("Unexpected self-improvement cycle status")
+          if autonomy.get("provider_calls") != 0:
+              raise SystemExit("Provider calls are forbidden in this workflow")
+          if autonomy.get("automatic_source_changes") is not False:
+              raise SystemExit("Automatic source changes are forbidden")
+          if autonomy.get("automatic_model_training") is not False:
+              raise SystemExit("Automatic model training is forbidden")
+          if autonomy.get("automatic_production_promotion") is not False:
+              raise SystemExit("Automatic production promotion is forbidden")
+          experiment = result.get("experiment", {})
+          if experiment.get("passed") != experiment.get("total"):
+              raise SystemExit("Deterministic regression experiment did not fully pass")
+          print(
+              "VERSAL provider-free learning cycle: "
+              "status={}, regression={}/{}, provider_calls=0".format(
+                  result.get("status"), experiment.get("passed"),
+                  experiment.get("total")
+              )
+          )
           '
 
+      - name: Verify the runtime capability registry
+        env:
+          VERSAL_API_URL: ${{ secrets.VERSAL_API_URL }}
+          VERSAL_API_TOKEN: ${{ secrets.VERSAL_API_TOKEN }}
+        run: |
+          set -euo pipefail
           registry_json="$(curl --fail-with-body --silent --show-error --retry 2 \
             -H "Authorization: Bearer ${VERSAL_API_TOKEN}" \
             -H "Accept: application/json" \
@@ -73,9 +77,5 @@ jobs:
               item = items[capability]
               if item.get("verification", {}).get("route_registration") != "passed":
                   raise SystemExit("Route registration is not verified: " + capability)
-              if item.get("provider_state") not in {
-                  "missing", "configured_not_connectivity_tested"
-              }:
-                  raise SystemExit("Unexpected provider readiness state: " + capability)
-          print("VERSAL runtime capability smoke test passed")
+          print("VERSAL runtime capability registry passed")
           '
