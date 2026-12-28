@@ -72,8 +72,24 @@ jobs:
           tag = hmac.new(key, ciphertext, hashlib.sha256).hexdigest()
           Path("backup/versal-ai-backup.sqlite3.enc.hmac").write_text(tag + chr(10), encoding="ascii")
           print("Backup ciphertext authentication tag created.")
+          written_tag = Path("backup/versal-ai-backup.sqlite3.enc.hmac").read_text(encoding="ascii").strip()
+          if not hmac.compare_digest(written_tag, tag):
+              raise SystemExit("Backup HMAC sidecar verification failed")
           PY
-          rm -f backup/versal-ai-backup.sqlite3
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 \
+            -in backup/versal-ai-backup.sqlite3.enc \
+            -out backup/restore-check.sqlite3 \
+            -pass env:VERSAL_BACKUP_ENCRYPTION_KEY
+          python - <<'PY'
+          import sqlite3
+          db = sqlite3.connect("file:backup/restore-check.sqlite3?mode=ro", uri=True)
+          result = db.execute("PRAGMA integrity_check").fetchone()[0]
+          db.close()
+          if result != "ok":
+              raise SystemExit(f"Decrypted backup integrity check failed: {result}")
+          print("Encrypted backup round-trip integrity check: ok")
+          PY
+          rm -f backup/versal-ai-backup.sqlite3 backup/restore-check.sqlite3
 
       - name: Upload encrypted and authenticated backup artifacts
         uses: actions/upload-artifact@v4
