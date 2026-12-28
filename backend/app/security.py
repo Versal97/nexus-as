@@ -336,7 +336,10 @@ def _route_requires_session(request: Request) -> bool:
             return True
         for parameter in getattr(dependant, "body_params", []):
             model_type = getattr(parameter, "type_", None)
-            if _model_has_session_field(model_type):
+            if (
+                getattr(parameter, "name", None) == "session_id"
+                or _model_has_session_field(model_type)
+            ):
                 return True
 
     endpoint = getattr(route, "endpoint", None)
@@ -370,7 +373,8 @@ async def _request_session_ids(request: Request) -> list[str]:
             for parameter in getattr(dependant, "path_params", [])
         )
         body_required = any(
-            _model_has_session_field(getattr(parameter, "type_", None))
+            getattr(parameter, "name", None) == "session_id"
+            or _model_has_session_field(getattr(parameter, "type_", None))
             for parameter in getattr(dependant, "body_params", [])
         )
     else:
@@ -400,16 +404,29 @@ async def _request_session_ids(request: Request) -> list[str]:
     if body_required:
         if request.method not in {"POST", "PUT", "PATCH"}:
             return []
-        try:
-            body = await request.json()
-        except Exception:
+        content_type = request.headers.get("content-type", "").lower()
+        body_values = []
+        if "application/json" in content_type or not content_type:
+            try:
+                body = await request.json()
+            except Exception:
+                body = None
+            if isinstance(body, dict) and "session_id" in body:
+                body_values.append(body.get("session_id"))
+        elif (
+            "application/x-www-form-urlencoded" in content_type
+            or "multipart/form-data" in content_type
+        ):
+            try:
+                form = await request.form()
+                body_values.extend(form.getlist("session_id"))
+            except Exception:
+                return []
+        if not body_values or any(
+            not isinstance(value, str) or not value for value in body_values
+        ):
             return []
-        if not isinstance(body, dict):
-            return []
-        value = body.get("session_id")
-        if not isinstance(value, str) or not value:
-            return []
-        session_ids.append(value)
+        session_ids.extend(body_values)
     return session_ids
 
 
