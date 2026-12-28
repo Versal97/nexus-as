@@ -30,14 +30,21 @@ def validated_adapter_ids() -> list[str]:
     run_is_bound = isinstance(run_id, int) and not isinstance(run_id, bool) and run_id > 0
     url_is_bound = (
         isinstance(run_url, str)
-        and run_url.startswith("https://github.com/")
-        and "/actions/runs/" in run_url
+        and run_url.startswith("https://github.com/Versal97/nexus-as/actions/runs/")
+        and run_url.rsplit("/", 1)[-1] == str(run_id)
+    )
+    artifact_digest = validation_stage.get("ci_artifact_sha256")
+    digest_is_bound = (
+        isinstance(artifact_digest, str)
+        and len(artifact_digest) == 64
+        and all(character in "0123456789abcdef" for character in artifact_digest)
     )
     if (
         validation_stage.get("ci_validation_status") != "passed"
         or not commit_is_bound
         or not run_is_bound
         or not url_is_bound
+        or not digest_is_bound
     ):
         return []
     attested_ids = set(validation_stage.get("validated_adapter_ids", []))
