@@ -16,7 +16,6 @@ from pydantic import BaseModel, Field
 from .db import connect
 from .horizon_engine import HorizonPlanIn, build_horizon_plan
 from .security import auth
-from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/horizons/workflows", tags=["VERSAL Horizon Workflows"])
 
@@ -134,7 +133,7 @@ def _verify_artifact(
     raise HTTPException(422, "Для этого этапа проверка артефакта не предусмотрена.")
 
 
-@router.post("", dependencies=[Depends(account_session_auth)])
+@router.post("", dependencies=[Depends(auth)])
 def create_workflow(body: WorkflowCreateIn):
     plan = build_horizon_plan(HorizonPlanIn(
         objective=body.objective,
@@ -177,7 +176,7 @@ def create_workflow(body: WorkflowCreateIn):
     }
 
 
-@router.get("", dependencies=[Depends(account_session_auth)])
+@router.get("", dependencies=[Depends(auth)])
 def list_workflows(
     session_id: str = Query(default="default", min_length=1, max_length=128),
     limit: int = Query(default=20, ge=1, le=50),
@@ -191,7 +190,7 @@ def list_workflows(
     return {"items": [dict(row) for row in rows], "count": len(rows)}
 
 
-@router.get("/{workflow_id}", dependencies=[Depends(account_session_auth)])
+@router.get("/{workflow_id}", dependencies=[Depends(auth)])
 def get_workflow(
     workflow_id: str,
     session_id: str = Query(default="default", min_length=1, max_length=128),
@@ -214,7 +213,7 @@ def get_workflow(
 
 @router.post("/{workflow_id}/checkpoint")
 def checkpoint_workflow(
-    workflow_id: str, body: WorkflowCheckpointIn, principal: dict = Depends(account_session_auth)
+    workflow_id: str, body: WorkflowCheckpointIn, principal: dict = Depends(auth)
 ):
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
