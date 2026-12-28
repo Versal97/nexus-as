@@ -797,14 +797,6 @@ def build_ai6_document_extract(body: AI6DocumentExtractIn) -> dict:
     }
 
 
-class AI6SessionAssessmentIn(BaseModel):
-    """Session-scoped OMEGA assessment with a read-only world-model context pass."""
-
-    session_id: str = Field(min_length=1, max_length=128)
-    assessment: AI6AssessmentIn
-    world_model_limit: int = Field(default=50, ge=1, le=200)
-
-
 class AI6AssessmentIn(AI6PlanIn):
     """Typed request for deterministic checks delegated to existing reasoning modules."""
 
@@ -820,6 +812,14 @@ class AI6AssessmentIn(AI6PlanIn):
     scientific_model: AI6ScientificModelIn | None = None
     epistemic_audit: AI6EpistemicAuditIn | None = None
     genesis_plan: AI6GenesisOptionsIn | None = None
+
+
+class AI6SessionAssessmentIn(BaseModel):
+    """Session-scoped OMEGA assessment with a read-only world-model context pass."""
+
+    session_id: str = Field(min_length=1, max_length=128)
+    assessment: AI6AssessmentIn
+    world_model_limit: int = Field(default=50, ge=1, le=200)
 
 
 def build_ai6_quality_summary(checks: list[dict], stakes: str = "normal") -> dict:
