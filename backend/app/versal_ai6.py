@@ -371,7 +371,7 @@ def ai6_status() -> dict:
         "source": "faculty_adapter_registry; validation_registry_is_declaration_only",
     }
     attestation = current_ai6_ci_attestation()
-    if attestation and sorted(attestation.get("validated_adapter_ids", [])) == adapter_ids:
+    if attestation and set(attestation.get("validated_adapter_ids", [])) == set(adapter_ids) and len(adapter_ids) == 12:
         validation_stage = canonical_rollout["stages"][2]
         validation_stage.update({
             "status": "completed",
