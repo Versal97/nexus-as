@@ -74,7 +74,7 @@ jobs:
           for name in changed:
               parts = name.split("/")
               suffix = "." + name.rsplit(".", 1)[-1] if "." in name else ""
-              allowed_workflows = {".github/workflows/evolution-candidate-lab.yml", ".github/workflows/render-runtime-smoke.yml", ".github/workflows/versal-safe-self-improvement.yml", ".github/workflows/lora-campaign-tests.yml", "docs/NEURAL_TRAINING_RU.md"}
+              allowed_workflows = {".github/workflows/evolution-candidate-lab.yml", ".github/workflows/render-runtime-smoke.yml", ".github/workflows/versal-safe-self-improvement.yml", ".github/workflows/lora-campaign-tests.yml", ".github/workflows/free-database-backup.yml", "docs/NEURAL_TRAINING_RU.md"}
               workflow_self_update = name in allowed_workflows
               approved_training_data = name == "training-data/versal_synthetic_seed.jsonl"
               if not name.startswith(allowed) and not workflow_self_update and not approved_training_data:
