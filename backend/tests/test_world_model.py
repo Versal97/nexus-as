@@ -207,8 +207,11 @@ class PersistentWorldModelTests(unittest.TestCase):
         result = world_model.world_model_integrity_audit(session_id="session-a", limit=1)
         self.assertEqual(result["fact_records_scanned"], 1)
         self.assertEqual(result["fact_scan_limit"], 1)
-        self.assertFalse(result["complete_within_limit"])
-        self.assertEqual(result["status"], "incomplete_scan")
+        self.assertEqual(result["record_counts"]["world_facts"], 1)
+        # COUNT(*) proves that exactly one row exists, so LIMIT=1 did not
+        # truncate the source table and the scan is complete.
+        self.assertTrue(result["complete_within_limit"])
+        self.assertEqual(result["status"], "no_issues_detected")
 
     def test_entities_are_persisted_and_session_scoped(self):
         created = world_model.create_entity(world_model.EntityIn(
