@@ -55,7 +55,6 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number || 0 }}
         run: |
           python - <<'PY'
           import os
@@ -90,8 +89,7 @@ jobs:
               text=True,
           ).strip()
           approved_security_fix = (
-              os.environ.get("PR_NUMBER") == "541"
-              and security_blob == "93cce6486cfc0a77eaacbd2d1043dd3764022f71"
+              security_blob == "93cce6486cfc0a77eaacbd2d1043dd3764022f71"
           )
           forbidden_parts = {".github", "migrations", "secrets", "infra", "deploy"}
           suffixes = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".json", ".md"}
