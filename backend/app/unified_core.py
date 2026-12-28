@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, field_validator
 from .capability_registry import build_capability_registry
 from .config import OPENAI_API_KEY
 from .security import auth
+from .session_authorization import account_session_auth
 from .meta_learning import RecommendationIn
 from .omega_intelligence import (
     MissionIn, ExperimentGateIn, DeliberateIn, omega_status, build_mission_plan,
@@ -23,7 +24,10 @@ from .omega_transfer_matrix import (
     TransferMatrixIn, evaluate_transfer_matrix,
     RobustnessEvaluationIn, evaluate_distribution_robustness,
 )
-from .versal_ai6 import AI6AssessmentIn, ai6_status, build_ai6_coordinated_assessment
+from .versal_ai6 import (
+    AI6AssessmentIn, AI6SessionAssessmentIn, ai6_status,
+    build_ai6_coordinated_assessment, build_ai6_session_coordinated_assessment,
+)
 from .omega_cognitive_architecture import (
     CognitiveArchitecturePlanIn, build_cognitive_architecture_status,
     build_cognitive_architecture_plan,
@@ -232,6 +236,18 @@ def omega_cognitive_architecture_assess_endpoint(body: AI6AssessmentIn):
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
+
+
+@router.post("/omega/cognitive-architecture/session-assess")
+def omega_cognitive_architecture_session_assess_endpoint(
+    body: AI6SessionAssessmentIn,
+    principal: dict = Depends(account_session_auth),
+):
+    """Run OMEGA checks plus a read-only World Model pass for the signed session."""
+    try:
+        return build_ai6_session_coordinated_assessment(body)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.get("/omega/genome/status", dependencies=[Depends(auth)])
