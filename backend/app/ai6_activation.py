@@ -355,4 +355,3 @@ def disable_all_ai6_adapters(principal: dict, confirmation: str,
         "provider_calls": 0,
         "production_changes": False,
     }
-}
