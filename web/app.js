@@ -1219,6 +1219,28 @@ async function runNextSteps(){
   });
   const data=await responseJson(response);
   const sections=[];
+  if(data.self_model){
+   const m=data.self_model,lines=[];
+   if(m.identity)lines.push('Роль: '+m.identity);
+   if(m.role)lines.push('Назначение: '+m.role);
+   if(m.current_focus)lines.push('Текущий фокус: '+m.current_focus);
+   if(m.current_capabilities?.length)lines.push('Подтверждённые возможности: '+m.current_capabilities.join('; '));
+   if(m.limitations?.length)lines.push('Ограничения: '+m.limitations.join('; '));
+   if(m.continuity_note)lines.push('Контекстная непрерывность: '+m.continuity_note);
+   lines.push('Субъективное сознание: '+(m.subjective_consciousness_verified?'подтверждено':'не установлено')+'.');
+   lines.push('Автономное обучение весов: '+(m.autonomous_weight_training?'подтверждено':'не выполняется')+'.');
+   sections.push('ФУНКЦИОНАЛЬНАЯ МОДЕЛЬ СЕБЯ\n'+lines.join('\n'));
+  }
+  if(data.inner_state){
+   const state=data.inner_state,lines=[];
+   if(state.focus)lines.push('Фокус обработки: '+state.focus);
+   if(state.complexity)lines.push('Сложность запроса: '+state.complexity);
+   if(state.uncertainty)lines.push('Неопределённость: '+state.uncertainty);
+   if(state.continuity_signals)lines.push('Контекстные сигналы: активных целей '+(state.continuity_signals.active_goals||0)+', недавних записей опыта '+(state.continuity_signals.recent_experiences||0));
+   lines.push('Область: только текущий запрос; фоновое наблюдение '+(state.background_monitoring?'включено':'выключено')+'.');
+   lines.push('Эмоциональное состояние пользователя не выводится автоматически.');
+   sections.push('ВНУТРЕННЕЕ ВЫЧИСЛЯЕМОЕ СОСТОЯНИЕ\n'+lines.join('\n'));
+  }
   if(data.understanding?.intent)sections.push('ПОНИМАНИЕ НАМЕРЕНИЯ\n'+data.understanding.intent+(data.understanding.desired_outcome?'\nЖелаемый результат: '+data.understanding.desired_outcome:''));
   if(data.memory?.relevant_context)sections.push('РЕЛЕВАНТНАЯ ПАМЯТЬ\n'+data.memory.relevant_context);
   if(data.memory?.facts_used?.length)sections.push('УЧТЁННЫЙ КОНТЕКСТ\n'+data.memory.facts_used.map(x=>'• '+x).join('\n'));
