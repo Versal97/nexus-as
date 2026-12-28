@@ -390,16 +390,22 @@ def world_model_integrity_audit(
         "overlapping_conflicting_facts": conflicting_pairs,
     }
     issue_count = sum(len(items) for items in categories.values())
+    complete_within_limit = (
+        len(facts) < limit and all(len(items) < limit for items in categories.values())
+    )
+    status = "issues_found" if issue_count else (
+        "no_issues_detected" if complete_within_limit else "incomplete_scan"
+    )
     return {
         "engine": "VERSAL WORLD MODEL INTEGRITY AUDIT",
         "version": "1.0.0",
         "session_id": session_id,
         "read_only": True,
-        "complete_within_limit": len(facts) < limit and all(len(items) < limit for items in categories.values()),
+        "complete_within_limit": complete_within_limit,
         "fact_records_scanned": len(facts),
         "fact_scan_limit": limit,
         "issue_count": issue_count,
-        "status": "issues_found" if issue_count else "no_issues_detected",
+        "status": status,
         "issues": categories,
         "policy": {
             "automatic_repairs_performed": False,
