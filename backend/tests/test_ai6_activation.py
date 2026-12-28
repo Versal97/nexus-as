@@ -67,12 +67,11 @@ class AI6ActivationTests(unittest.TestCase):
         self.assertEqual(blocked.exception.status_code, 409)
 
         # A legacy enabled row must remain explicitly disable-able after the gate closes.
-        with self.connect_patch as _:
-            self.db.execute(
-                "INSERT INTO ai6_adapter_activation (owner_id, adapter_id, enabled) VALUES (?, ?, 1)",
-                ("user:owner-a", adapter_id),
-            )
-            self.db.commit()
+        self.db.execute(
+            "INSERT INTO ai6_adapter_activation (owner_id, adapter_id, enabled) VALUES (?, ?, 1)",
+            ("user:owner-a", adapter_id),
+        )
+        self.db.commit()
         disabled = set_adapter_activation(
             principal, adapter_id, False, "DISABLE " + adapter_id, "Emergency rollback"
         )
