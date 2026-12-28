@@ -57,6 +57,7 @@ class AI6ActivationTests(unittest.TestCase):
                         "ci_commit_sha": "a" * 40,
                         "ci_run_id": 12345,
                         "ci_workflow_run_url": "https://github.com/Versal97/nexus-as/actions/runs/12345",
+                        "ci_artifact_sha256": "c" * 64,
                         "validated_adapter_ids": [
                             "deterministic_reasoning",
                             "unregistered_adapter",
