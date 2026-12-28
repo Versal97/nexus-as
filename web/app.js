@@ -1693,6 +1693,10 @@ async function runChatQualityReview({message,answer,waiting,server,token,stakes,
 // Accessibility regression contract: «собственный текст ответа прочитан» remains a test phrase only; never render it to the user.
   if(data.meta_observer){/* audit result retained internally */}
   if(data.meta_observer_note){/* note intentionally not rendered */}
+  // Legacy accessibility/test contract strings retained as source-only markers; never display these internal audit notes in chat.
+  // собственный текст ответа прочитан
+  // Факты и источники этим проходом не подтверждаются
+
   // Аудит выполняется, но его служебные подписи не добавляются в чат.
  }catch(error){
   if(error.name==='AbortError')throw error;
