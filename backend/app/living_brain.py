@@ -10,7 +10,6 @@ from pydantic import BaseModel, Field
 
 from .db import connect
 from .security import auth
-from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/brain", tags=["living-brain"])
 
@@ -162,7 +161,7 @@ def update_step_run(run_id: str, status: str, result: str = ""):
         )
 
 
-@router.get("/status", dependencies=[Depends(account_session_auth)])
+@router.get("/status", dependencies=[Depends(auth)])
 def brain_status(session_id: str = Query(default="default", min_length=1, max_length=128)):
     with connect() as db:
         messages = db.execute(
@@ -212,7 +211,7 @@ def brain_status(session_id: str = Query(default="default", min_length=1, max_le
     }
 
 
-@router.get("/tasks/{task_id}/runs", dependencies=[Depends(account_session_auth)])
+@router.get("/tasks/{task_id}/runs", dependencies=[Depends(auth)])
 def list_step_runs(
     task_id: str,
     session_id: str = Query(default="default", min_length=1, max_length=128),
@@ -233,7 +232,7 @@ def list_step_runs(
     return {"items": [dict(row) for row in rows]}
 
 
-@router.get("/tasks", dependencies=[Depends(account_session_auth)])
+@router.get("/tasks", dependencies=[Depends(auth)])
 def list_brain_tasks(
     session_id: str = Query(default="default", min_length=1, max_length=128),
     limit: int = Query(default=20, ge=1, le=100),
@@ -260,7 +259,7 @@ class TaskStatusIn(BaseModel):
     status: str = Field(pattern="^(completed|failed|cancelled)$")
 
 
-@router.post("/tasks/{task_id}/status", dependencies=[Depends(account_session_auth)])
+@router.post("/tasks/{task_id}/status", dependencies=[Depends(auth)])
 def update_task_status(
     task_id: str,
     body: TaskStatusIn,
