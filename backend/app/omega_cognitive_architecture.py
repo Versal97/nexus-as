@@ -118,6 +118,7 @@ LAYERS = [
 COORDINATOR_ROUTES = [
     "/v1/unified-core/omega/cognitive-architecture/assess",
     "/v1/unified-core/omega/cognitive-architecture/session-assess",
+    "/v1/unified-core/omega/cognitive-architecture/session-simulate",
 ]
 
 
