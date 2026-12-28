@@ -271,6 +271,143 @@ _CONFLICT_RELATION_TYPES = {"contradicts", "conflicts_with", "supersedes"}
 
 
 @router.get("/timeline", dependencies=[Depends(auth)])
+def world_model_integrity_audit(
+    session_id: str = Query(min_length=1, max_length=128),
+    limit: int = Query(default=100, ge=1, le=500),
+):
+    """Run a bounded, read-only integrity audit over one session's World Model."""
+    with connect() as db:
+        broken_observations = db.execute(
+            "SELECT o.id, o.entity_id FROM world_observations o "
+            "LEFT JOIN world_entities e ON e.id = o.entity_id AND e.session_id = o.session_id "
+            "WHERE o.session_id = ? AND o.entity_id IS NOT NULL AND e.id IS NULL "
+            "ORDER BY o.id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+        relation_rows = db.execute(
+            "SELECT r.id, r.source_id, r.target_id, "
+            "s.id AS source_found, t.id AS target_found "
+            "FROM world_relations r "
+            "LEFT JOIN world_entities s ON s.id = r.source_id AND s.session_id = r.session_id "
+            "LEFT JOIN world_entities t ON t.id = r.target_id AND t.session_id = r.session_id "
+            "WHERE r.session_id = ? AND (s.id IS NULL OR t.id IS NULL) "
+            "ORDER BY r.id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+        orphan_evaluations = db.execute(
+            "SELECT e.id, e.relation_id FROM world_causal_evaluations e "
+            "LEFT JOIN world_relations r ON r.id = e.relation_id AND r.session_id = e.session_id "
+            "WHERE e.session_id = ? AND r.id IS NULL ORDER BY e.id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+        orphan_history = db.execute(
+            "SELECT h.id, h.fact_id FROM world_fact_history h "
+            "LEFT JOIN world_facts f ON f.id = h.fact_id AND f.session_id = h.session_id "
+            "WHERE h.session_id = ? AND f.id IS NULL ORDER BY h.id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+        facts = db.execute(
+            "SELECT id, fact_key, fact_value, valid_from, valid_to, status "
+            "FROM world_facts WHERE session_id = ? ORDER BY id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+
+    def parse_time(value):
+        if not value:
+            return None
+        try:
+            parsed = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed.astimezone(timezone.utc)
+        except (ValueError, TypeError, AttributeError):
+            return None
+
+    invalid_intervals = []
+    malformed_times = []
+    for fact in facts:
+        start = parse_time(fact["valid_from"])
+        end = parse_time(fact["valid_to"])
+        if start is None or (fact["valid_to"] is not None and end is None):
+            malformed_times.append(int(fact["id"]))
+        elif end is not None and end <= start:
+            invalid_intervals.append(int(fact["id"]))
+
+    conflicting_pairs = []
+    eligible = [row for row in facts if row["status"] in {"active", "conflict", "confirmed"}]
+    for index, left in enumerate(eligible):
+        left_start, left_end = parse_time(left["valid_from"]), parse_time(left["valid_to"])
+        if left_start is None:
+            continue
+        for right in eligible[index + 1:]:
+            if str(left["fact_key"]).casefold() != str(right["fact_key"]).casefold():
+                continue
+            if str(left["fact_value"]).casefold() == str(right["fact_value"]).casefold():
+                continue
+            right_start, right_end = parse_time(right["valid_from"]), parse_time(right["valid_to"])
+            if right_start is None:
+                continue
+            left_before_right_end = right_end is None or left_start < right_end
+            right_before_left_end = left_end is None or right_start < left_end
+            if left_before_right_end and right_before_left_end:
+                conflicting_pairs.append({
+                    "fact_ids": [int(left["id"]), int(right["id"])],
+                    "fact_key": left["fact_key"],
+                    "statuses": [left["status"], right["status"]],
+                })
+                if len(conflicting_pairs) >= limit:
+                    break
+        if len(conflicting_pairs) >= limit:
+            break
+
+    categories = {
+        "observations_with_missing_or_foreign_entities": [
+            {"observation_id": int(row["id"]), "entity_id": row["entity_id"]}
+            for row in broken_observations
+        ],
+        "relations_with_missing_or_foreign_entities": [
+            {"relation_id": int(row["id"]), "source_missing": row["source_found"] is None,
+             "target_missing": row["target_found"] is None}
+            for row in relation_rows
+        ],
+        "causal_evaluations_with_missing_relations": [
+            {"evaluation_id": int(row["id"]), "relation_id": int(row["relation_id"])}
+            for row in orphan_evaluations
+        ],
+        "fact_history_with_missing_facts": [
+            {"history_id": int(row["id"]), "fact_id": int(row["fact_id"])}
+            for row in orphan_history
+        ],
+        "invalid_fact_intervals": invalid_intervals,
+        "malformed_fact_timestamps": malformed_times,
+        "overlapping_conflicting_facts": conflicting_pairs,
+    }
+    issue_count = sum(len(items) for items in categories.values())
+    return {
+        "engine": "VERSAL WORLD MODEL INTEGRITY AUDIT",
+        "version": "1.0.0",
+        "session_id": session_id,
+        "read_only": True,
+        "complete_within_limit": all(len(items) < limit for items in categories.values()),
+        "issue_count": issue_count,
+        "status": "issues_found" if issue_count else "no_issues_detected",
+        "issues": categories,
+        "policy": {
+            "automatic_repairs_performed": False,
+            "cross_session_records_disclosed": False,
+            "absence_of_detected_issues_proves_truth": False,
+        },
+    }
+
+
+@router.get("/integrity-audit", dependencies=[Depends(auth)])
+def world_model_integrity_audit_endpoint(
+    session_id: str = Query(min_length=1, max_length=128),
+    limit: int = Query(default=100, ge=1, le=500),
+):
+    return world_model_integrity_audit(session_id=session_id, limit=limit)
+
+
 def world_model_timeline(
     session_id: str = Query(min_length=1, max_length=128),
     limit: int = Query(default=100, ge=1, le=500),
