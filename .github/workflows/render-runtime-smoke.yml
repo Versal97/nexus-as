@@ -40,6 +40,7 @@ on:
       - "backend/app/cognitive_core.py"
       - "backend/app/versal_ai6.py"
       - "backend/app/ai6_ci_attestation.py"
+      - "backend/app/ai6_activation.py"
       - ".github/workflows/evolution-candidate-lab.yml"
       - "backend/app/plan_dependencies.py"
       - "backend/app/reasoning_lab.py"
