@@ -2,9 +2,10 @@ import os
 import sqlite3
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from fastapi import HTTPException
+from fastapi.security import HTTPAuthorizationCredentials
 
 from backend.app import world_model
 
@@ -332,3 +333,48 @@ class PersistentWorldModelTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class WorldModelIntegrityAuditAuthorizationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_missing_bearer_credentials_are_rejected(self):
+        with self.assertRaises(HTTPException) as raised:
+            await world_model._world_model_session_auth(session_id="session-a", credentials=None)
+        self.assertEqual(raised.exception.status_code, 401)
+
+    async def test_user_must_own_signed_session(self):
+        credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="user-token")
+        with patch.object(
+            world_model, "user_auth",
+            new=AsyncMock(return_value={"user_id": "user-a", "email": "a@example.test"}),
+        ), patch.object(world_model, "verify_signed_session_id", return_value=False):
+            with self.assertRaises(HTTPException) as raised:
+                await world_model._world_model_session_auth(
+                    session_id="session-b", credentials=credentials,
+                )
+        self.assertEqual(raised.exception.status_code, 403)
+
+    async def test_valid_signed_session_is_authorized_for_its_owner(self):
+        credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="user-token")
+        with patch.object(
+            world_model, "user_auth",
+            new=AsyncMock(return_value={"user_id": "user-a", "email": "a@example.test"}),
+        ) as user_auth, patch.object(
+            world_model, "verify_signed_session_id", return_value=True,
+        ) as verify:
+            result = await world_model._world_model_session_auth(
+                session_id="signed-session-a", credentials=credentials,
+            )
+        self.assertEqual(result["user_id"], "user-a")
+        verify.assert_called_once_with("signed-session-a", "user-a")
+        user_auth.assert_awaited_once_with(credentials)
+
+    async def test_service_token_uses_existing_privileged_service_path(self):
+        credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="service-token")
+        with patch.object(world_model, "API_TOKEN", "service-token"), patch.object(
+            world_model, "user_auth", new=AsyncMock(),
+        ) as user_auth:
+            result = await world_model._world_model_session_auth(
+                session_id="service-session", credentials=credentials,
+            )
+        self.assertEqual(result, {"type": "service"})
+        user_auth.assert_not_awaited()
+
