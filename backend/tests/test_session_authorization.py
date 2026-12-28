@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import patch
 
-from fastapi import Body, Depends, FastAPI, Query
+from fastapi import Body, Depends, FastAPI, Form, Query
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
@@ -61,6 +61,17 @@ class SessionAuthorizationHTTPTests(unittest.TestCase):
                 "user_id": principal.get("user_id"),
                 "principal_type": principal["type"],
                 "session_id": body.session_id,
+            }
+
+        @app.post("/form-only")
+        def form_only(
+            session_id: str = Form(...),
+            principal: dict = Depends(session_authorization.account_session_auth),
+        ):
+            return {
+                "user_id": principal.get("user_id"),
+                "principal_type": principal["type"],
+                "session_id": session_id,
             }
 
         @app.get("/path/{session_id}")
@@ -133,6 +144,22 @@ class SessionAuthorizationHTTPTests(unittest.TestCase):
 
         foreign_path = self.client.get("/path/session-b", headers=self.headers)
         self.assertEqual(foreign_path.status_code, 403)
+
+    def test_urlencoded_form_session_is_required_and_account_scoped(self):
+        own = self.client.post(
+            "/form-only", data={"session_id": "session-a"}, headers=self.headers
+        )
+        self.assertEqual(own.status_code, 200, own.text)
+
+        foreign = self.client.post(
+            "/form-only", data={"session_id": "session-b"}, headers=self.headers
+        )
+        self.assertEqual(foreign.status_code, 403, foreign.text)
+
+        missing = self.client.post(
+            "/form-only", data={}, headers=self.headers
+        )
+        self.assertEqual(missing.status_code, 403, missing.text)
 
     def test_service_principal_keeps_explicit_access_and_users_cannot_call_service_routes(self):
         user_response = self.client.get(
