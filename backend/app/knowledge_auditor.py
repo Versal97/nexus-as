@@ -13,7 +13,6 @@ from pydantic import BaseModel, Field
 from .config import OPENAI_API_KEY, MODEL
 from .db import connect
 from .security import auth
-from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/knowledge", tags=["knowledge-auditor"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
@@ -49,7 +48,7 @@ def _extract_text(response):
     return value.strip() if isinstance(value, str) else ""
 
 
-@router.post("/items/{item_id}/audit", dependencies=[Depends(account_session_auth)])
+@router.post("/items/{item_id}/audit", dependencies=[Depends(auth)])
 def audit_knowledge_item(item_id: int, body: AuditIn):
     """Re-check one saved research item with fresh web evidence."""
     if not client:
@@ -130,7 +129,7 @@ def audit_knowledge_item(item_id: int, body: AuditIn):
     return result
 
 
-@router.get("/audits", dependencies=[Depends(account_session_auth)])
+@router.get("/audits", dependencies=[Depends(auth)])
 def list_knowledge_audits(
     session_id: str = Query(default="default", min_length=1, max_length=128),
     item_id: int | None = Query(default=None, ge=1),
