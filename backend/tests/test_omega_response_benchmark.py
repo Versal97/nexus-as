@@ -1,5 +1,8 @@
 import os
+import subprocess
+import sys
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from pydantic import ValidationError
@@ -503,6 +506,22 @@ class OmegaResponseBenchmarkTests(unittest.TestCase):
                 continue
             with self.subTest(case_id=case_id):
                 self.assertFalse(_grade(case_id, f"The answer is {expected}.", expected))
+
+
+    def test_objective_70_runner_help_is_offline_and_exposes_required_arguments(self):
+        script = Path(__file__).resolve().parents[2] / "scripts" / "run_versal_omega_objective_70.py"
+        result = subprocess.run(
+            [sys.executable, str(script), "--help"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--baseline-model", result.stdout)
+        self.assertIn("--candidate-model", result.stdout)
+        self.assertIn("--ollama-url", result.stdout)
+        self.assertIn("--timeout", result.stdout)
 
 
 if __name__ == "__main__":
