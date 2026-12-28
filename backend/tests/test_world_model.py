@@ -67,7 +67,7 @@ class PersistentWorldModelTests(unittest.TestCase):
         with world_model.connect() as db:
             db.execute(
                 "INSERT INTO world_observations(session_id, entity_id, content, source, evidence) VALUES (?, ?, ?, ?, ?)",
-                ("session-a", "foreign-entity", "Dangling observation", "test", "observed"),
+                ("session-a", "missing-entity", "Dangling observation", "test", "observed"),
             )
             db.execute(
                 "INSERT INTO world_relations(session_id, source_id, target_id, relation_type, evidence, confidence) VALUES (?, ?, ?, ?, ?, ?)",
@@ -121,7 +121,7 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertEqual(len(result["issues"]["fact_history_with_missing_facts"]), 1)
         self.assertEqual(len(result["issues"]["invalid_fact_intervals"]), 1)
         self.assertEqual(len(result["issues"]["overlapping_conflicting_facts"]), 1)
-        self.assertNotIn("foreign", str(result))
+        self.assertNotIn("secret-from-session-b", str(result))
         self.assertFalse(result["policy"]["automatic_repairs_performed"])
 
     def test_integrity_audit_route_requires_signed_account_session(self):
