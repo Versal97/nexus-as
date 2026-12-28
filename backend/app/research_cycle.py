@@ -7,11 +7,12 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from . import mind_forge
 from .security import auth
+from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/mind-forge", tags=["VERSAL research cycle"])
 
 
-@router.post("/research-cycle", dependencies=[Depends(auth)])
+@router.post("/research-cycle", dependencies=[Depends(account_session_auth)])
 def run_research_cycle(body: mind_forge.KnowledgeForgeIn):
     """Synthesize only approved same-session research, then critique the proposal."""
     synthesis = mind_forge.synthesize_from_approved_knowledge(body)
