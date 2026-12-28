@@ -29,74 +29,102 @@ class AI6ActivationTests(unittest.TestCase):
         self.connect_patch.stop()
         self.db.close()
 
-    def test_all_validated_adapters_start_disabled_and_chat_routing_stays_off(self):
+    def test_registered_adapters_are_not_eligible_without_ci_attestation(self):
         status = activation_status({"type": "user", "user_id": "owner-a"})
-        self.assertEqual(status["validated_adapter_count"], 12)
+        self.assertEqual(status["registered_adapter_count"], 12)
+        self.assertEqual(status["validated_adapter_count"], 0)
+        self.assertEqual(status["activation_eligible_count"], 0)
         self.assertEqual(status["enabled_count"], 0)
+        self.assertEqual(status["runnable_enabled_count"], 0)
         self.assertEqual(status["enabled_adapter_ids"], [])
         self.assertFalse(status["automatic_chat_routing"])
-        self.assertEqual(len(validated_adapter_ids()), 12)
+        self.assertEqual(validated_adapter_ids(), [])
+        self.assertEqual(len(status["adapters"]), 12)
+        self.assertTrue(all(not item["validated"] for item in status["adapters"]))
+        self.assertTrue(all(not item["activation_eligible"] for item in status["adapters"]))
 
-    def test_batch_enable_requires_exact_confirmation_and_enables_all_12_atomically(self):
+    def test_only_commit_and_workflow_bound_ci_attestation_unlocks_registered_ids(self):
+        fake_status = {
+            "canonical_adapter_coverage": {
+                "adapter_ids": ["deterministic_reasoning", "dependency_plan_validation"],
+            },
+            "canonical_rollout": {
+                "stages": [
+                    {},
+                    {},
+                    {
+                        "ci_validation_status": "passed",
+                        "ci_commit_sha": "a" * 40,
+                        "ci_run_id": 12345,
+                        "ci_workflow_run_url": "https://github.com/Versal97/nexus-as/actions/runs/12345",
+                        "validated_adapter_ids": [
+                            "deterministic_reasoning",
+                            "unregistered_adapter",
+                        ],
+                    },
+                ],
+            },
+        }
+        with patch("backend.app.ai6_activation.ai6_status", return_value=fake_status):
+            self.assertEqual(validated_adapter_ids(), ["deterministic_reasoning"])
+
+        fake_status["canonical_rollout"]["stages"][2]["ci_commit_sha"] = "not-a-commit"
+        with patch("backend.app.ai6_activation.ai6_status", return_value=fake_status):
+            self.assertEqual(validated_adapter_ids(), [])
+
+    def test_batch_enable_is_blocked_until_ci_attestation_exists(self):
         principal = {"type": "user", "user_id": "owner-batch"}
         with self.assertRaises(HTTPException) as error:
             enable_all_validated_adapters(principal, "yes")
         self.assertEqual(error.exception.status_code, 422)
 
-        result = enable_all_validated_adapters(
-            principal, "ENABLE ALL 12 AI6 ADAPTERS", "Approved batch activation"
-        )
-        self.assertTrue(result["verified"])
-        self.assertEqual(result["enabled_count"], 12)
-        self.assertEqual(result["validated_adapter_count"], 12)
+        with self.assertRaises(HTTPException) as blocked:
+            enable_all_validated_adapters(
+                principal, "ENABLE ALL 12 AI6 ADAPTERS", "Owner-approved batch activation"
+            )
+        self.assertEqual(blocked.exception.status_code, 409)
+        self.assertEqual(blocked.exception.detail["error"], "ai6_validation_gate_closed")
         status = activation_status(principal)
-        self.assertEqual(status["enabled_count"], 12)
-        self.assertEqual(len(status["enabled_adapter_ids"]), 12)
-        audit = activation_audit(principal, limit=20)
-        self.assertEqual(sum(item["action"] == "enabled" for item in audit["items"]), 12)
-        self.assertEqual(activation_status({"type": "user", "user_id": "other"})["enabled_count"], 0)
+        self.assertEqual(status["enabled_count"], 0)
+        self.assertEqual(status["validated_adapter_count"], 0)
+        self.assertEqual(activation_audit(principal, limit=20)["count"], 0)
 
-    def test_exact_owner_confirmation_is_required_to_enable_and_disable(self):
+    def test_enable_is_blocked_but_disable_remains_available_without_attestation(self):
         principal = {"type": "user", "user_id": "owner-a"}
         adapter_id = "collective_role_decomposition"
-        with self.assertRaises(HTTPException) as error:
-            set_adapter_activation(principal, adapter_id, True, "yes")
-        self.assertEqual(error.exception.status_code, 422)
-
-        enabled = set_adapter_activation(
-            principal, adapter_id, True, "ENABLE " + adapter_id, "Owner-approved test"
-        )
-        self.assertTrue(enabled["enabled"])
-        self.assertTrue(enabled["audit_recorded"])
-        require_enabled_adapters(principal, [adapter_id], "test")
-
-        disabled = set_adapter_activation(
-            principal, adapter_id, False, "DISABLE " + adapter_id, "Rollback test"
-        )
-        self.assertFalse(disabled["enabled"])
         with self.assertRaises(HTTPException) as blocked:
-            require_enabled_adapters(principal, [adapter_id], "test")
+            set_adapter_activation(principal, adapter_id, True, "ENABLE " + adapter_id)
         self.assertEqual(blocked.exception.status_code, 409)
 
-        audit = activation_audit(principal)
-        actions = [item["action"] for item in audit["items"]]
-        self.assertIn("enabled", actions)
-        self.assertIn("disabled", actions)
-        self.assertIn("blocked_test", actions)
+        # A legacy enabled row must remain explicitly disable-able after the gate closes.
+        self.db.execute(
+            "INSERT INTO ai6_adapter_activation (owner_id, adapter_id, enabled) VALUES (?, ?, 1)",
+            ("user:owner-a", adapter_id),
+        )
+        self.db.commit()
+        disabled = set_adapter_activation(
+            principal, adapter_id, False, "DISABLE " + adapter_id, "Emergency rollback"
+        )
+        self.assertFalse(disabled["enabled"])
+        self.assertTrue(disabled["audit_recorded"])
+        self.assertEqual(activation_status(principal)["enabled_count"], 0)
+        self.assertEqual(activation_status(principal)["runnable_enabled_count"], 0)
 
-    def test_activation_isolated_between_authenticated_owners(self):
+    def test_legacy_enabled_adapter_is_not_runnable_without_ci_attestation(self):
+        principal = {"type": "user", "user_id": "owner-a"}
         adapter_id = "deterministic_reasoning"
-        owner_a = {"type": "user", "user_id": "owner-a"}
-        owner_b = {"type": "user", "user_id": "owner-b"}
-        set_adapter_activation(owner_a, adapter_id, True, "ENABLE " + adapter_id)
-
-        self.assertTrue(activation_status(owner_a)["adapters"][0]["validated"])
-        enabled_a = set(activation_status(owner_a)["enabled_adapter_ids"])
-        enabled_b = set(activation_status(owner_b)["enabled_adapter_ids"])
-        self.assertIn(adapter_id, enabled_a)
-        self.assertNotIn(adapter_id, enabled_b)
+        self.db.execute(
+            "INSERT INTO ai6_adapter_activation (owner_id, adapter_id, enabled) VALUES (?, ?, 1)",
+            ("user:owner-a", adapter_id),
+        )
+        self.db.commit()
+        status = activation_status(principal)
+        record = next(item for item in status["adapters"] if item["adapter_id"] == adapter_id)
+        self.assertTrue(record["enabled"])
+        self.assertFalse(record["validated"])
+        self.assertFalse(record["activation_eligible"])
         with self.assertRaises(HTTPException) as blocked:
-            require_enabled_adapters(owner_b, [adapter_id])
+            require_enabled_adapters(principal, [adapter_id])
         self.assertEqual(blocked.exception.status_code, 409)
 
     def test_unvalidated_adapter_cannot_be_activated(self):
@@ -105,9 +133,9 @@ class AI6ActivationTests(unittest.TestCase):
                 {"type": "service"}, "arbitrary_code_execution", True,
                 "ENABLE arbitrary_code_execution"
             )
-        self.assertEqual(error.exception.status_code, 422)
+        self.assertEqual(error.exception.status_code, 409)
 
-    def test_gated_run_blocks_until_enabled_then_calls_only_explicit_assessment(self):
+    def test_gated_run_stays_blocked_until_ci_attestation_and_owner_activation(self):
         principal = {"type": "user", "user_id": "owner-run"}
         body = AI6AssessmentIn(
             task="Проверь риск",
@@ -118,15 +146,6 @@ class AI6ActivationTests(unittest.TestCase):
                 run_activated_ai6_adapters(body, principal)
             self.assertEqual(blocked.exception.status_code, 409)
             builder.assert_not_called()
-
-            adapter_id = "collective_role_decomposition"
-            set_adapter_activation(principal, adapter_id, True, "ENABLE " + adapter_id)
-            builder.return_value = {"checks": [], "execution": {"provider_calls": 0}}
-            result = run_activated_ai6_adapters(body, principal)
-
-        builder.assert_called_once_with(body)
-        self.assertEqual(result["activation"]["authorized_adapter_ids"], [adapter_id])
-        self.assertFalse(result["activation"]["automatic_chat_routing"])
 
     def test_assessment_gate_maps_each_explicit_typed_adapter(self):
         body = AI6AssessmentIn(
