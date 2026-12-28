@@ -12,7 +12,6 @@ from pydantic import BaseModel, Field, model_validator
 
 from .db import connect
 from .security import auth
-from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/workspaces", tags=["project-workspaces"])
 
@@ -151,7 +150,7 @@ def workspace_status():
     }
 
 
-@router.post("", dependencies=[Depends(account_session_auth)])
+@router.post("", dependencies=[Depends(auth)])
 def create_project(body: ProjectCreate):
     project_id = str(uuid.uuid4())
     with connect() as db:
@@ -163,7 +162,7 @@ def create_project(body: ProjectCreate):
     return _project_row(row)
 
 
-@router.get("", dependencies=[Depends(account_session_auth)])
+@router.get("", dependencies=[Depends(auth)])
 def list_projects(session_id: str = Query(min_length=1, max_length=128), include_archived: bool = False):
     sql = (
         "SELECT id, session_id, title, description, goal, status, created_at, updated_at "
@@ -188,7 +187,7 @@ def list_projects(session_id: str = Query(min_length=1, max_length=128), include
     return {"items": items, "count": len(items)}
 
 
-@router.get("/{project_id}", dependencies=[Depends(account_session_auth)])
+@router.get("/{project_id}", dependencies=[Depends(auth)])
 def get_project(project_id: str, session_id: str = Query(min_length=1, max_length=128)):
     with connect() as db:
         project = _project_row(_owned_project(db, project_id, session_id))
@@ -202,7 +201,7 @@ def get_project(project_id: str, session_id: str = Query(min_length=1, max_lengt
     return project
 
 
-@router.patch("/{project_id}", dependencies=[Depends(account_session_auth)])
+@router.patch("/{project_id}", dependencies=[Depends(auth)])
 def update_project(project_id: str, body: ProjectUpdate):
     changes = {key: getattr(body, key) for key in ("title", "description", "goal", "status") if getattr(body, key) is not None}
     changes = {key: value.strip() if isinstance(value, str) and key != "status" else value for key, value in changes.items()}
@@ -216,7 +215,7 @@ def update_project(project_id: str, body: ProjectUpdate):
         return _project_row(_owned_project(db, project_id, body.session_id))
 
 
-@router.delete("/{project_id}", dependencies=[Depends(account_session_auth)])
+@router.delete("/{project_id}", dependencies=[Depends(auth)])
 def delete_project(project_id: str, session_id: str = Query(min_length=1, max_length=128)):
     with connect() as db:
         _owned_project(db, project_id, session_id)
@@ -226,7 +225,7 @@ def delete_project(project_id: str, session_id: str = Query(min_length=1, max_le
     return {"deleted": True, "project_id": project_id}
 
 
-@router.post("/{project_id}/records", dependencies=[Depends(account_session_auth)])
+@router.post("/{project_id}/records", dependencies=[Depends(auth)])
 def create_record(project_id: str, body: RecordCreate):
     record_id = str(uuid.uuid4())
     with connect() as db:
@@ -249,7 +248,7 @@ def create_record(project_id: str, body: RecordCreate):
     return dict(row)
 
 
-@router.patch("/{project_id}/records/{record_id}", dependencies=[Depends(account_session_auth)])
+@router.patch("/{project_id}/records/{record_id}", dependencies=[Depends(auth)])
 def update_record(project_id: str, record_id: str, body: RecordUpdate):
     changes = {key: getattr(body, key) for key in ("title", "content", "status", "due_date") if getattr(body, key) is not None}
     changes = {key: value.strip() if isinstance(value, str) and key in ("title", "content") else value for key, value in changes.items()}
@@ -272,7 +271,7 @@ def update_record(project_id: str, record_id: str, body: RecordUpdate):
     return dict(row)
 
 
-@router.delete("/{project_id}/records/{record_id}", dependencies=[Depends(account_session_auth)])
+@router.delete("/{project_id}/records/{record_id}", dependencies=[Depends(auth)])
 def delete_record(project_id: str, record_id: str, session_id: str = Query(min_length=1, max_length=128)):
     with connect() as db:
         _owned_project(db, project_id, session_id)
@@ -343,7 +342,7 @@ def _project_file_row(row):
     }
 
 
-@router.get("/{project_id}/files", dependencies=[Depends(account_session_auth)])
+@router.get("/{project_id}/files", dependencies=[Depends(auth)])
 def list_project_files(project_id: str, session_id: str = Query(min_length=1, max_length=128)):
     with connect() as db:
         _owned_project(db, project_id, session_id)
@@ -358,7 +357,7 @@ def list_project_files(project_id: str, session_id: str = Query(min_length=1, ma
                        "max_session_files": MAX_PROJECT_FILES}}
 
 
-@router.post("/{project_id}/files", dependencies=[Depends(account_session_auth)])
+@router.post("/{project_id}/files", dependencies=[Depends(auth)])
 def write_project_file(project_id: str, body: ProjectFileCreate):
     path = _validate_project_file_path(body.path)
     encoded = body.content.encode("utf-8")
@@ -400,7 +399,7 @@ def write_project_file(project_id: str, body: ProjectFileCreate):
     return result
 
 
-@router.get("/{project_id}/files/{file_id}", dependencies=[Depends(account_session_auth)])
+@router.get("/{project_id}/files/{file_id}", dependencies=[Depends(auth)])
 def read_project_file(project_id: str, file_id: str,
                       session_id: str = Query(min_length=1, max_length=128)):
     with connect() as db:
@@ -415,7 +414,7 @@ def read_project_file(project_id: str, file_id: str,
     return {**_project_file_row(row), "content": row["content"]}
 
 
-@router.post("/{project_id}/files/{file_id}/validate-python", dependencies=[Depends(account_session_auth)])
+@router.post("/{project_id}/files/{file_id}/validate-python", dependencies=[Depends(auth)])
 def validate_project_python(project_id: str, file_id: str,
                             session_id: str = Query(min_length=1, max_length=128)):
     with connect() as db:
@@ -438,7 +437,7 @@ def validate_project_python(project_id: str, file_id: str,
             "note": "Проверен только синтаксис Python; код не запускался."}
 
 
-@router.delete("/{project_id}/files/{file_id}", dependencies=[Depends(account_session_auth)])
+@router.delete("/{project_id}/files/{file_id}", dependencies=[Depends(auth)])
 def delete_project_file(project_id: str, file_id: str,
                         session_id: str = Query(min_length=1, max_length=128)):
     with connect() as db:
