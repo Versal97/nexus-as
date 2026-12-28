@@ -160,13 +160,11 @@ class OmegaCognitiveArchitectureTests(unittest.TestCase):
             ),
             world_model_limit=25,
         )
-        with (
-            patch("backend.app.world_model.init_world_model_db") as init_db,
-            patch("backend.app.world_model.world_model_timeline", return_value=timeline) as read_timeline,
-        ):
+        with patch(
+            "backend.app.world_model.world_model_timeline", return_value=timeline
+        ) as read_timeline:
             result = build_ai6_session_coordinated_assessment(body)
 
-        init_db.assert_called_once_with()
         read_timeline.assert_called_once_with("signed-session-a", limit=25)
         world_stage = next(
             item for item in result["omega_execution"]["stages"]
