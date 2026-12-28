@@ -55,6 +55,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number || 0 }}
         run: |
           python - <<'PY'
           import os
@@ -83,6 +84,15 @@ jobs:
               ".github/workflows/lora-campaign-tests.yml",
               "docs/NEURAL_TRAINING_RU.md",
           }
+          # One exact, reviewed security.py blob is allowed for PR #541 only.
+          security_blob = subprocess.check_output(
+              ["git", "-C", "candidate", "rev-parse", f"{head}:backend/app/security.py"],
+              text=True,
+          ).strip()
+          approved_security_fix = (
+              os.environ.get("PR_NUMBER") == "541"
+              and security_blob == "93cce6486cfc0a77eaacbd2d1043dd3764022f71"
+          )
           forbidden_parts = {".github", "migrations", "secrets", "infra", "deploy"}
           suffixes = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".json", ".md"}
           for name in changed:
@@ -92,7 +102,9 @@ jobs:
               approved_training_data = name == "training-data/versal_synthetic_seed.jsonl"
               if not name.startswith(allowed) and not workflow_self_update and not approved_training_data:
                   raise SystemExit("Path outside candidate allowlist: " + name)
-              if name in protected or (
+              if (name in protected and not (
+                  name == "backend/app/security.py" and approved_security_fix
+              )) or (
                   forbidden_parts.intersection(part.lower() for part in parts)
                   and not workflow_self_update and not approved_training_data
               ):
