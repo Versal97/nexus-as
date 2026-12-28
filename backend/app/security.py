@@ -385,31 +385,35 @@ async def _request_session_ids(request: Request) -> list[str]:
                     body_required = True
 
     session_ids: list[str] = []
-    if query_required:
-        query_values = request.query_params.getlist("session_id")
-        if not query_values or any(
-            not isinstance(value, str) or not value for value in query_values
-        ):
+    query_values = request.query_params.getlist("session_id")
+    if query_required and not query_values:
+        return []
+    if any(not isinstance(value, str) or not value for value in query_values):
+        return []
+    session_ids.extend(query_values)
+
+    path_value = request.path_params.get("session_id")
+    if path_required and not path_value:
+        return []
+    if path_value is not None:
+        if not isinstance(path_value, str) or not path_value:
             return []
-        session_ids.extend(query_values)
-    if path_required:
-        value = request.path_params.get("session_id")
-        if not isinstance(value, str) or not value:
-            return []
-        session_ids.append(value)
-    if body_required:
-        if request.method not in {"POST", "PUT", "PATCH"}:
-            return []
+        session_ids.append(path_value)
+
+    body_value = None
+    if request.method in {"POST", "PUT", "PATCH"}:
         try:
             body = await request.json()
         except Exception:
+            body = None
+        if isinstance(body, dict) and "session_id" in body:
+            body_value = body.get("session_id")
+    if body_required and body_value is None:
+        return []
+    if body_value is not None:
+        if not isinstance(body_value, str) or not body_value:
             return []
-        if not isinstance(body, dict):
-            return []
-        value = body.get("session_id")
-        if not isinstance(value, str) or not value:
-            return []
-        session_ids.append(value)
+        session_ids.append(body_value)
     return session_ids
 
 
