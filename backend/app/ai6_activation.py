@@ -10,11 +10,11 @@ from .versal_ai6 import ai6_status
 
 
 def validated_adapter_ids() -> list[str]:
-    """Return only adapters with explicit successful isolated-CI attestation.
+    """Return only adapters with successful isolated-CI evidence bound to the running commit.
 
     Declared contract-test IDs are inventory metadata, not validation evidence.
-    The runtime status currently carries no commit-bound CI attestation, so the
-    safe result remains empty until a trusted evidence publisher supplies it.
+    A trusted CI publisher must attach a passing full-suite attestation for the
+    exact Render commit before any adapter can become activation-eligible.
     """
     status = ai6_status()
     implemented = set(status["canonical_adapter_coverage"]["adapter_ids"])
