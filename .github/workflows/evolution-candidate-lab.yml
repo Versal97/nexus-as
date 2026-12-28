@@ -6,14 +6,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
-    paths:
-      - "backend/app/ai6_activation.py"
-      - "backend/tests/test_ai6_activation.py"
-      - "backend/app/ai6_ci_attestation.py"
-      - "backend/app/versal_ai6.py"
-      - "backend/app/cognitive_core.py"
-      - "backend/tests/test_ai6_ci_attestation.py"
-      - ".github/workflows/evolution-candidate-lab.yml"
 
 permissions:
   contents: read
