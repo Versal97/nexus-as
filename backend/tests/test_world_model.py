@@ -383,5 +383,110 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 409)
 
 
+    def test_scenario_projection_applies_explicit_rules_without_database_writes(self):
+        def table_counts():
+            with world_model.connect() as db:
+                return {
+                    table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                    for table in (
+                        "world_entities", "world_relations", "world_observations",
+                        "world_causal_evaluations", "world_facts", "world_fact_history",
+                    )
+                }
+
+        before = table_counts()
+        body = world_model.ScenarioProjectionIn(
+            session_id="session-a",
+            initial_state={"load": 4, "capacity": 10, "status": "normal"},
+            transitions=[
+                world_model.ScenarioTransitionIn(
+                    transition_id="increase-load",
+                    conditions={"status": "normal"},
+                    add_values={"load": 2},
+                    note="Explicit load increase supplied by caller.",
+                ),
+                world_model.ScenarioTransitionIn(
+                    transition_id="mark-overload",
+                    conditions={"load": 6},
+                    set_values={"status": "overloaded"},
+                ),
+            ],
+        )
+        result = world_model.world_model_scenario_projection(body)
+        after = table_counts()
+        self.assertEqual(result["final_state"], {"load": 6.0, "capacity": 10, "status": "overloaded"})
+        self.assertEqual(result["counts"]["transitions_applied"], 2)
+        self.assertEqual(result["counts"]["transitions_skipped"], 0)
+        self.assertTrue(result["read_only"])
+        self.assertFalse(result["policy"]["causality_verified"])
+        self.assertTrue(result["policy"]["results_are_conditional_on_supplied_rules"])
+        self.assertEqual(before, after)
+
+    def test_scenario_projection_skips_transitions_when_conditions_do_not_match(self):
+        result = world_model.world_model_scenario_projection(
+            world_model.ScenarioProjectionIn(
+                session_id="session-a",
+                initial_state={"load": 4},
+                transitions=[
+                    world_model.ScenarioTransitionIn(
+                        transition_id="only-if-overloaded",
+                        conditions={"load": 10},
+                        set_values={"status": "overloaded"},
+                    ),
+                ],
+            )
+        )
+        self.assertEqual(result["counts"]["transitions_skipped"], 1)
+        self.assertEqual(result["final_state"], {"load": 4})
+        self.assertEqual(result["trace"][0]["status"], "skipped_condition_not_met")
+
+    def test_scenario_projection_rejects_nested_state_and_invalid_numeric_delta(self):
+        with self.assertRaises(HTTPException) as nested:
+            world_model.world_model_scenario_projection(
+                world_model.ScenarioProjectionIn(
+                    session_id="session-a",
+                    initial_state={"nested": {"value": 1}},
+                    transitions=[world_model.ScenarioTransitionIn(transition_id="noop")],
+                )
+            )
+        self.assertEqual(nested.exception.status_code, 422)
+        with self.assertRaises(HTTPException) as delta:
+            world_model.world_model_scenario_projection(
+                world_model.ScenarioProjectionIn(
+                    session_id="session-a",
+                    initial_state={"load": "unknown"},
+                    transitions=[
+                        world_model.ScenarioTransitionIn(
+                            transition_id="add-load",
+                            add_values={"load": 1},
+                        ),
+                    ],
+                )
+            )
+        self.assertEqual(delta.exception.status_code, 422)
+        with self.assertRaises(HTTPException) as boolean_delta:
+            world_model.world_model_scenario_projection(
+                world_model.ScenarioProjectionIn(
+                    session_id="session-a",
+                    initial_state={"load": 1},
+                    transitions=[
+                        world_model.ScenarioTransitionIn(
+                            transition_id="boolean-delta",
+                            add_values={"load": True},
+                        ),
+                    ],
+                )
+            )
+        self.assertEqual(boolean_delta.exception.status_code, 422)
+
+    def test_scenario_projection_route_requires_signed_account_session(self):
+        route = next(
+            route for route in world_model.router.routes
+            if route.path == "/v1/world-model/scenarios/project"
+        )
+        dependencies = {dependency.call for dependency in route.dependant.dependencies}
+        self.assertIn(account_session_auth, dependencies)
+
+
 if __name__ == "__main__":
     unittest.main()
