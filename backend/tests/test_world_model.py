@@ -147,10 +147,9 @@ class PersistentWorldModelTests(unittest.TestCase):
 
 
     def test_integrity_audit_marks_fact_scan_at_limit_as_incomplete(self):
-        world_model.create_fact(world_model.TemporalFactIn(
+        world_model.add_temporal_fact(world_model.TemporalFactIn(
             session_id="session-a", fact_key="bounded.fact", fact_value="one",
             valid_from="2026-01-01T00:00:00Z", source="test", evidence="observed",
-            status="active",
         ))
         result = world_model.world_model_integrity_audit(session_id="session-a", limit=1)
         self.assertEqual(result["fact_records_scanned"], 1)
