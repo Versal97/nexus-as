@@ -146,6 +146,17 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertNotIn("Other", str(result))
 
 
+    def test_integrity_audit_marks_fact_scan_at_limit_as_incomplete(self):
+        world_model.create_fact(world_model.TemporalFactIn(
+            session_id="session-a", fact_key="bounded.fact", fact_value="one",
+            valid_from="2026-01-01T00:00:00Z", source="test", evidence="observed",
+            status="active",
+        ))
+        result = world_model.world_model_integrity_audit(session_id="session-a", limit=1)
+        self.assertEqual(result["fact_records_scanned"], 1)
+        self.assertEqual(result["fact_scan_limit"], 1)
+        self.assertFalse(result["complete_within_limit"])
+
     def test_entities_are_persisted_and_session_scoped(self):
         created = world_model.create_entity(world_model.EntityIn(
             session_id="session-a", name="Earth", entity_type="planet",
