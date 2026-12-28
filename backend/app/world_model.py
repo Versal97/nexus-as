@@ -293,6 +293,19 @@ def world_model_timeline(
             "ORDER BY created_at DESC, id DESC LIMIT ?",
             (session_id, limit),
         ).fetchall()
+        temporal_facts = db.execute(
+            "SELECT id, fact_key, fact_value, valid_from, valid_to, source, evidence, "
+            "status, resolution_note, created_at, updated_at "
+            "FROM world_facts WHERE session_id = ? "
+            "ORDER BY valid_from DESC, id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+        fact_history = db.execute(
+            "SELECT id, fact_id, action, snapshot_json, created_at "
+            "FROM world_fact_history WHERE session_id = ? "
+            "ORDER BY id DESC LIMIT ?",
+            (session_id, min(limit * 3, 1000)),
+        ).fetchall()
         referenced_ids = {
             row["entity_id"] for row in observations if row["entity_id"]
         }
@@ -350,16 +363,23 @@ def world_model_timeline(
         "events": events[:limit],
         "causal_hypotheses": causal_links[:limit],
         "conflict_links": conflict_links[:limit],
+        "temporal_facts": [dict(row) for row in temporal_facts],
+        "fact_history": [dict(row) for row in fact_history],
         "counts": {
             "events": len(events),
             "causal_hypotheses": len(causal_links),
             "conflict_links": len(conflict_links),
+            "temporal_facts": len(temporal_facts),
+            "fact_history": len(fact_history),
+            "temporal_fact_conflicts": sum(row["status"] == "conflict" for row in temporal_facts),
         },
         "interpretation_policy": {
             "raw_observations_preserved": True,
             "causation_inferred_automatically": False,
             "conflicts_resolved_automatically": False,
             "links_are_verified_truth": False,
+            "temporal_facts_are_verified_truth": False,
+            "fact_history_is_append_only_audit_context": True,
         },
     }
 
