@@ -114,7 +114,7 @@ class IdentitySecurityTests(unittest.TestCase):
             password="a-very-long-password",
         )
         with patch.object(security, "VERSAL_REGISTRATION_ENABLED", True):
-            created = security.register_account(body)
+            created = security.register_account(body, self.request_from())
         self.assertEqual(created["user"]["email"], "user@example.com")
         user_id = security._decode_access_token(created["access_token"])
         self.assertEqual(user_id, created["user"]["id"])
