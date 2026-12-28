@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .reasoning_lab import evaluate_expression
 from .security import auth
+from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/scientific-lab", tags=["scientific-modeling"])
 
@@ -191,7 +192,7 @@ def scientific_lab_status():
     }
 
 
-@router.post("/simulate", dependencies=[Depends(auth)])
+@router.post("/simulate", dependencies=[Depends(account_session_auth)])
 def simulate(body: SimulationIn):
     try:
         baseline = _evaluate_outputs(body.outputs, body.variables)
@@ -268,7 +269,7 @@ def _save_experiment(body: SimulationIn, result: dict[str, Any]) -> int:
         return int(cursor.lastrowid)
 
 
-@router.get("/experiments", dependencies=[Depends(auth)])
+@router.get("/experiments", dependencies=[Depends(account_session_auth)])
 def list_experiments(session_id: str = Query(min_length=1, max_length=128), limit: int = Query(default=30, ge=1, le=100)):
     with connect() as db:
         rows = db.execute(
@@ -293,7 +294,7 @@ def list_experiments(session_id: str = Query(min_length=1, max_length=128), limi
     }
 
 
-@router.get("/experiments/{experiment_id}", dependencies=[Depends(auth)])
+@router.get("/experiments/{experiment_id}", dependencies=[Depends(account_session_auth)])
 def get_experiment(experiment_id: int, session_id: str = Query(min_length=1, max_length=128)):
     with connect() as db:
         row = db.execute(
@@ -319,7 +320,7 @@ class ExperimentReviewIn(BaseModel):
     note: str = Field(default="", max_length=1000)
 
 
-@router.post("/experiments/{experiment_id}/review", dependencies=[Depends(auth)])
+@router.post("/experiments/{experiment_id}/review", dependencies=[Depends(account_session_auth)])
 def review_experiment(experiment_id: int, body: ExperimentReviewIn):
     with connect() as db:
         cursor = db.execute(
