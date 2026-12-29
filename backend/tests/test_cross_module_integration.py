@@ -107,3 +107,60 @@ class CrossModuleWorldModelIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_world_model_integrity_audit_reports_overlapping_conflicts_without_writes(self):
+        with world_model.connect() as db:
+            db.execute(
+                "INSERT INTO world_facts(session_id, fact_key, fact_value, valid_from, valid_to, source, evidence, status) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                ("integrity-session", "service_state", "online", "2026-01-01T00:00:00Z",
+                 "2026-01-10T00:00:00Z", "integration-test", "observed", "active"),
+            )
+            db.execute(
+                "INSERT INTO world_facts(session_id, fact_key, fact_value, valid_from, valid_to, source, evidence, status) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                ("integrity-session", "service_state", "offline", "2026-01-05T00:00:00Z",
+                 "2026-01-15T00:00:00Z", "integration-test", "observed", "active"),
+            )
+            db.execute(
+                "INSERT INTO world_facts(session_id, fact_key, fact_value, valid_from, valid_to, source, evidence, status) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                ("integrity-session", "service_state", "degraded", "2026-01-16T00:00:00Z",
+                 "2026-01-20T00:00:00Z", "integration-test", "observed", "active"),
+            )
+
+        before = self._table_counts()
+        audit = world_model.world_model_integrity_audit(
+            session_id="integrity-session",
+            limit=100,
+        )
+        after = self._table_counts()
+
+        self.assertEqual(audit["status"], "issues_found")
+        self.assertTrue(audit["read_only"])
+        conflicts = audit["issues"]["overlapping_conflicting_facts"]
+        self.assertEqual(len(conflicts), 1)
+        self.assertEqual(conflicts[0]["fact_key"], "service_state")
+        self.assertEqual(before, after)
+
+    def test_world_model_rejects_cross_session_entity_references(self):
+        foreign = world_model.create_entity(world_model.EntityIn(
+            session_id="foreign-session",
+            name="Foreign entity",
+            entity_type="service",
+        ))
+
+        with self.assertRaises(world_model.HTTPException) as raised:
+            world_model.add_observation(world_model.ObservationIn(
+                session_id="local-session",
+                entity_id=foreign["entity_id"],
+                content="Should not attach across sessions",
+                source="integration-test",
+            ))
+
+        self.assertEqual(raised.exception.status_code, 404)
+        self.assertEqual(
+            world_model.list_observations(session_id="local-session")["count"],
+            0,
+        )
