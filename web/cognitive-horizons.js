@@ -117,12 +117,12 @@ $('horizonsWorkflowCreate').addEventListener('click',async()=>{
 $('horizonsWorkflowRefresh').addEventListener('click',loadWorkflow);
 function parseDiscoverySources(raw){
  const sources=[];
- for(const line of raw.split(/\\n+/).map(value=>value.trim()).filter(Boolean)){
+ for(const line of raw.split(/\n+/).map(value=>value.trim()).filter(Boolean)){
   const parts=line.split('|');
   if(parts.length<3)continue;
   const title=parts.shift().trim(),url=parts.shift().trim(),excerpt=parts.join('|').trim();
   let host='';
-  try{const parsed=new URL(url);if(parsed.protocol!=='https:')continue;host=parsed.hostname.toLowerCase().replace(/^www\\./,'');}catch{continue;}
+  try{const parsed=new URL(url);if(parsed.protocol!=='https:')continue;host=parsed.hostname.toLowerCase().replace(/^www\./,'');}catch{continue;}
   if(title.length>=2&&excerpt.length>=20)sources.push({title,url,excerpt,host});
  }
  if(new Set(sources.map(source=>source.host)).size<2)throw new Error('Нужно минимум два источника с разными HTTPS-доменами. Формат строки: Название | HTTPS-ссылка | выдержка не короче 20 символов.');
