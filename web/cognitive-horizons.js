@@ -99,7 +99,7 @@ function workflowSessionId(){
 }
 async function loadWorkflow(){
  const id=$('horizonsWorkflowId').value.trim();if(!id){setStatus('Укажи ID рабочего процесса.');return;}
- try{const session_id=workflowSessionId();const data=await request('/v1/horizons/workflows/'+encodeURIComponent(id)+'?session_id='+encodeURIComponent(session_id));renderWorkflow(data);setStatus('Рабочий процесс загружен. Следующий этап: '+(data.next_stage??'нет')+'.');}
+ try{const session_id=workflowSessionId();const data=await request('/v1/horizons/workflows/'+encodeURIComponent(id)+'?session_id='+encodeURIComponent(session_id));renderWorkflow(data);if(data.next_stage===3)await loadKnowledgeReview();setStatus('Рабочий процесс загружен. Следующий этап: '+(data.next_stage??'нет')+'.');}
  catch(error){setStatus('Не удалось загрузить процесс: '+error.message);}
 }
 function renderWorkflow(data){
@@ -109,6 +109,11 @@ function renderWorkflow(data){
  for(const item of data.checkpoints||[]){const card=node('article','horizon-card');card.append(node('strong','',item.stage+'. '+item.name),node('p','',item.status+' · '+(item.artifact_type||'решение')),node('small','',item.note||''));box.append(card);}
  box.hidden=false;
  if(data.next_stage)$('horizonsWorkflowStage').value=String(data.next_stage);
+ const researchCheckpoint=(data.checkpoints||[]).find(item=>item.stage===2);
+ if(data.next_stage===3&&researchCheckpoint?.artifact_id){
+  $('horizonsWorkflowArtifact').value=String(researchCheckpoint.artifact_id);
+  $('horizonsKnowledgeReview').hidden=false;
+ }
 }
 $('horizonsWorkflowCreate').addEventListener('click',async()=>{
  const objective=$('horizonsObjective').value.trim();if(objective.length<3){setStatus('Сначала введи цель.');return;}
@@ -119,6 +124,77 @@ $('horizonsWorkflowCreate').addEventListener('click',async()=>{
  finally{button.disabled=false;}
 });
 $('horizonsWorkflowRefresh').addEventListener('click',loadWorkflow);
+
+function renderKnowledgeItem(item){
+ const box=$('horizonsKnowledgeContent');box.replaceChildren();
+ box.append(node('h5','','Знание №'+item.id+' · '+item.status));
+ box.append(node('p','horizons-knowledge-summary',item.question));
+ box.append(node('p','horizons-knowledge-summary',item.summary));
+ const sources=node('div','horizons-knowledge-sources');
+ for(const source of item.sources||[]){
+  let parsed;try{parsed=new URL(source.url);}catch{continue;}
+  if(parsed.protocol!=='https:')continue;
+  const link=node('a','',String(source.title||source.domain||source.url));
+  link.href=parsed.href;link.target='_blank';link.rel='noopener noreferrer';
+  sources.append(link);
+ }
+ if(sources.childNodes.length){sources.prepend(node('strong','','Источники'));box.append(sources);}
+ if(item.decision_note)box.append(node('p','horizon-policy','Комментарий к решению: '+item.decision_note));
+ if(item.status==='pending'){
+  const actions=node('div','horizons-knowledge-actions');
+  const approve=node('button','','Одобрить и добавить в память');
+  const reject=node('button','reject','Отклонить материал');
+  approve.type='button';reject.type='button';
+  approve.addEventListener('click',()=>decideKnowledgeItem(item.id,'approve',approve,reject));
+  reject.addEventListener('click',()=>decideKnowledgeItem(item.id,'reject',approve,reject));
+  actions.append(approve,reject);box.append(actions);
+ }else{
+  box.append(node('p','horizon-policy',item.status==='approved'?'Материал одобрен и добавлен в память этой сессии.':'Материал отклонён и не добавлен в память.'));
+ }
+ box.hidden=false;
+}
+async function loadKnowledgeReview(){
+ const status=$('horizonsKnowledgeStatus'),box=$('horizonsKnowledgeReview');
+ const id=$('horizonsWorkflowArtifact').value.trim();
+ box.hidden=false;
+ if(!id){status.textContent='Укажи ID результата исследования в поле выше.';return;}
+ status.textContent='Загружаю запись знания №'+id+'…';
+ $('horizonsKnowledgeContent').hidden=true;
+ try{
+  const session_id=workflowSessionId();
+  if(!session_id||session_id==='default')throw new Error('Нужна подписанная сессия аккаунта. Войди в VERSAL заново.');
+  const result=await request('/v1/knowledge/items?session_id='+encodeURIComponent(session_id)+'&status=all&limit=100');
+  const item=(result.items||[]).find(value=>String(value.id)===id);
+  if(!item)throw new Error('Запись №'+id+' не найдена в текущей сессии. Проверь ID рабочего процесса и войди в тот же аккаунт.');
+  renderKnowledgeItem(item);
+  status.textContent='Материал загружен. Проверь вывод и источники, затем прими решение.';
+ }catch(error){status.textContent='Не удалось загрузить знание: '+error.message;}
+}
+async function decideKnowledgeItem(id,decision,approve,reject){
+ const status=$('horizonsKnowledgeStatus');
+ if(decision==='approve'&&!window.confirm('Одобрить знание №'+id+'? Материал будет добавлен в постоянную память этой сессии.'))return;
+ if(decision==='reject'&&!window.confirm('Отклонить знание №'+id+'? Оно не будет добавлено в память.'))return;
+ approve.disabled=true;reject.disabled=true;status.textContent='Сохраняю решение человека…';
+ try{
+  const result=await request('/v1/knowledge/items/'+encodeURIComponent(id)+'/decision',{method:'POST',body:JSON.stringify({
+   session_id:workflowSessionId(),decision,
+   note:decision==='approve'?'Проверено человеком в управляемом цикле развития VERSAL.':'Отклонено человеком в управляемом цикле развития VERSAL.'
+  })});
+  if(result.status!==(decision==='approve'?'approved':'rejected'))throw new Error('Сервер не подтвердил решение.');
+  if(decision==='approve'){
+   $('horizonsWorkflowStage').value='3';
+   if(!$('horizonsWorkflowNote').value.trim())$('horizonsWorkflowNote').value='Знание №'+id+' проверено и одобрено человеком; можно фиксировать этап 3.';
+   status.textContent='Знание одобрено и добавлено в память. Теперь зафиксируй этап 3 кнопкой ниже.';
+  }else{
+   status.textContent='Знание отклонено. Этап 3 закрыт до появления и одобрения другого материала.';
+  }
+  await loadKnowledgeReview();
+ }catch(error){
+  status.textContent='Не удалось сохранить решение: '+error.message;
+  approve.disabled=false;reject.disabled=false;
+ }
+}
+$('horizonsKnowledgeLoad').addEventListener('click',loadKnowledgeReview);
 function parseDiscoverySources(raw){
  const sources=[];
  for(const line of raw.split(/\n+/).map(value=>value.trim()).filter(Boolean)){
@@ -174,6 +250,7 @@ $('horizonsWorkflowCheckpoint').addEventListener('click',async()=>{
   }
   const data=await request('/v1/horizons/workflows/'+encodeURIComponent(id)+'/checkpoint',{method:'POST',body:JSON.stringify(body)});
   renderWorkflow(data);
+  if(stage===2){$('horizonsKnowledgeReview').hidden=false;await loadKnowledgeReview();}
   setStatus(stage===2?'Этап 2 сохранён. Номер знания: '+body.artifact_id+'. Материал ожидает проверки человеком.':(data.note||'Этап зафиксирован.'));
  }catch(error){
   setStatus('Не удалось выполнить действие: '+(error?.message||String(error)));
