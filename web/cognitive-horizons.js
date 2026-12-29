@@ -115,6 +115,9 @@ $('horizonsWorkflowCreate').addEventListener('click',async()=>{
  finally{button.disabled=false;}
 });
 $('horizonsWorkflowRefresh').addEventListener('click',loadWorkflow);
+const workflowResearchButton=node('button','', 'Сохранить бесплатное исследование');
+workflowResearchButton.type='button';workflowResearchButton.id='horizonsWorkflowResearch';
+$('horizonsWorkflowRefresh').insertAdjacentElement('afterend',workflowResearchButton);
 
 $('horizonsWorkflowResearch').addEventListener('click',async()=>{
  const workflowId=$('horizonsWorkflowId').value.trim();
