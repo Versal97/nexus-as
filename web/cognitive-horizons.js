@@ -33,9 +33,43 @@ function renderPlan(data){
  box.append(node('p','horizon-policy','Политика: без вызовов провайдеров, записи памяти, выполнения кода и изменений production. Одобрение человека обязательно.'));
  box.hidden=false;
 }
+let ai6ReadOnlyCheckDone=false;
+let ai6ReadOnlyCheckInFlight=null;
+async function runAI6ReadOnlyAdapters(){
+ if(ai6ReadOnlyCheckDone)return 'AI6: память и контекст уже проверены в этой загрузке.';
+ if(ai6ReadOnlyCheckInFlight)return ai6ReadOnlyCheckInFlight;
+ const session_id=workflowSessionId();
+ if(!session_id||session_id==='default')throw new Error('Нет подписанной сессии аккаунта.');
+ ai6ReadOnlyCheckInFlight=(async()=>{
+  const [memory,context]=await Promise.all([
+   request('/v1/cognition/ai6/run/memory',{method:'POST',body:JSON.stringify({session_id,query:'Проверка доступности памяти VERSAL AI 6',limit:3,max_chars:512})}),
+   request('/v1/cognition/ai6/run/context',{method:'POST',body:JSON.stringify({session_id,message:'Проверка доступности контекста VERSAL AI 6',max_chars:2000})})
+  ]);
+  const safe=result=>result?.execution?.memory_read===true
+   &&result.execution.memory_write===false
+   &&result.execution.access_analytics_write===false
+   &&result.execution.provider_calls===0
+   &&result.execution.code_execution===false
+   &&result.execution.external_actions===false
+   &&result.execution.model_training===false;
+  if(memory.adapter_id!=='session_memory_retrieval'||context.adapter_id!=='session_context_retrieval'||!safe(memory)||!safe(context)){
+   throw new Error('Ответ адаптера не прошёл проверку read-only гарантий.');
+  }
+  ai6ReadOnlyCheckDone=true;
+  return 'AI6: память и контекст проверены; только чтение, без записей и внешних действий.';
+ })();
+ try{return await ai6ReadOnlyCheckInFlight;}
+ finally{ai6ReadOnlyCheckInFlight=null;}
+}
 async function loadStatus(){
  refreshButton.disabled=true;setStatus('Проверяю API и загружаю 20 направлений…');
- try{const data=await request('/v1/horizons/status');renderInventory(data);setStatus('Модуль доступен: '+data.count+' направлений, версия '+data.version+'. Маршрут модулей: '+(data.integration?.handoff_pipeline_available?'подготовлен':'не подтверждён')+'.');}
+ try{
+  const data=await request('/v1/horizons/status');renderInventory(data);
+  let message='Модуль доступен: '+data.count+' направлений, версия '+data.version+'. Маршрут модулей: '+(data.integration?.handoff_pipeline_available?'подготовлен':'не подтверждён')+'.';
+  try{message+=' '+await runAI6ReadOnlyAdapters();}
+  catch(error){message+=' AI6 read-only тест заблокирован: '+error.message;}
+  setStatus(message);
+ }
  catch(error){setStatus('Не удалось проверить модуль: '+error.message);}
  finally{refreshButton.disabled=false;}
 }
