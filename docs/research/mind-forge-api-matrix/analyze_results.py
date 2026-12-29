@@ -21,7 +21,9 @@ def load_key(path):
     for r in rows:
         label=(r.get("adjudicated_label") or "").strip().lower()
         if label not in ("positive","negative"):raise ValueError(f"Unadjudicated key row: {r.get('scenario_id')}")
-        key[r["scenario_id"]]={"gold_label":label,"risk_id":(r.get("adjudicated_category") or "NONE").strip()}
+        category=(r.get("adjudicated_category") or "NONE").strip()
+        if label=="positive" and category=="NONE":raise ValueError(f"Positive scenario missing category: {r.get('scenario_id')}")
+        key[r["scenario_id"]]={"gold_label":label,"risk_id":category}
     return key
 def metrics(rows,key):
     tp=fp=fn=tn=0;times=[];cat=defaultdict(lambda:[0,0]);cat_correct=cat_total=0
@@ -84,6 +86,7 @@ def main():
         if sm["C"]["precision"] is not None and sm["A"]["precision"] is not None:pca.append(sm["C"]["precision"]-sm["A"]["precision"])
         if sm["A"]["median_time_seconds"] and sm["C"]["median_time_seconds"]:tr.append(sm["C"]["median_time_seconds"]/sm["A"]["median_time_seconds"])
     ci=lambda xs:{"low_95":percentile(xs,.025),"high_95":percentile(xs,.975),"bootstrap_n":len(xs)}
+    delta=lambda x,y:(x-y) if x is not None and y is not None else None
     result={"study_id":"MF-API-MATRIX-EXP-001","status":"descriptive_bootstrap_not_confirmatory",
       "participant_counts":{g:len(grouped[g]) for g in "ABC"},
       "row_counts":{g:sum(len(rs) for _,rs in grouped[g]) for g in "ABC"},
@@ -91,7 +94,7 @@ def main():
       "contrasts":{
        "recall_C_minus_A":{"estimate":observed["C"]["recall"]-observed["A"]["recall"],"cluster_bootstrap_ci":ci(ca)},
        "recall_C_minus_B":{"estimate":observed["C"]["recall"]-observed["B"]["recall"],"cluster_bootstrap_ci":ci(cb)},
-       "precision_C_minus_A":{"estimate":observed["C"]["precision"]-observed["A"]["precision"],"cluster_bootstrap_ci":ci(pca)},
+       "precision_C_minus_A":{"estimate":delta(observed["C"]["precision"],observed["A"]["precision"]),"cluster_bootstrap_ci":ci(pca)},
        "median_time_ratio_C_over_A":{"estimate":observed["C"]["median_time_seconds"]/observed["A"]["median_time_seconds"] if observed["A"]["median_time_seconds"] else None,"cluster_bootstrap_ci":ci(tr)}},
       "notes":["Bootstrap resamples participants within groups; it does not replace a prespecified crossed participant/scenario mixed-effects model.",
        "Category-level metrics are descriptive and may be unstable.",
