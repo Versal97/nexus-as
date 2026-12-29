@@ -193,10 +193,23 @@ INTEGRATION_ROUTE_GROUPS = {
         "/v1/files/{file_id}/extract",
         "/v1/audio/transcribe",
     ],
+    "discovery_engine": [
+        "/v1/discovery/status",
+        "/v1/discovery/run",
+        "/v1/discovery/runs",
+    ],
+    "universal_skill_genesis": [
+        "/v1/skill-genesis/status",
+        "/v1/skill-genesis/propose",
+        "/v1/skill-genesis/items/{proposal_id}/validate",
+        "/v1/skill-genesis/items/{proposal_id}/decision",
+        "/v1/skill-genesis/catalog",
+    ],
     "human_approval_gates": [
         "/v1/knowledge/items/{item_id}/decision",
         "/v1/mind-forge/items/{item_id}/decision",
         "/v1/evolution/engine/proposals/{proposal_id}/decision",
+        "/v1/skill-genesis/items/{proposal_id}/decision",
     ],
 }
 
