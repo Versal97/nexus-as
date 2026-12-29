@@ -77,8 +77,21 @@ def init_mind_forge_db():
             "CREATE INDEX IF NOT EXISTS mind_forge_session_status "
             "ON mind_forge_items(session_id, status, id)"
         )
-    from .universal_skill_genesis import init_skill_genesis_db
-    init_skill_genesis_db()
+        db.execute("""CREATE TABLE IF NOT EXISTS skill_genesis_proposals (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
+            goal TEXT NOT NULL, skill_json TEXT NOT NULL, source_refs_json TEXT NOT NULL,
+            validation_json TEXT, status TEXT NOT NULL DEFAULT 'pending'
+            CHECK(status IN ('pending', 'approved', 'rejected')),
+            decision_note TEXT NOT NULL DEFAULT '', created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            reviewed_at DATETIME)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS versal_skill_catalog (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
+            proposal_id INTEGER NOT NULL UNIQUE, name TEXT NOT NULL, slug TEXT NOT NULL,
+            skill_json TEXT NOT NULL, source_refs_json TEXT NOT NULL,
+            runtime_enabled INTEGER NOT NULL DEFAULT 0, automatic_routing INTEGER NOT NULL DEFAULT 0,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP)""")
+        db.execute("CREATE INDEX IF NOT EXISTS skill_genesis_session_status ON skill_genesis_proposals(session_id, status, id)")
+        db.execute("CREATE INDEX IF NOT EXISTS versal_skill_catalog_session ON versal_skill_catalog(session_id, id)")
 
 
 def _extract_object(text: str, error_message: str) -> dict:
