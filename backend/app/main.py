@@ -93,7 +93,7 @@ from .document_extractors import extract_tabular_or_presentation_text, extract_z
 from .file_library import router as file_library_router, init_file_library_db, save_file_record
 from .voice_profile_quota import reserve_voice_profile_slot, release_voice_profile_slot
 from .unified_core import router as unified_core_router, build_unified_core_guidance
-from .discovery_engine import router as discovery_router, init_discovery_db
+from .discovery_engine import init_discovery_db
 from .universal_skill_genesis import init_skill_genesis_db
 from .companion_context import build_companion_context
 from .companion_persona import build_companion_persona_guidance
@@ -215,7 +215,6 @@ app.include_router(world_model_router)
 app.include_router(multimodal_router)
 app.include_router(genesis_router)
 app.include_router(knowledge_router)
-app.include_router(discovery_router)
 app.include_router(skills_router)
 app.include_router(patch_proposals_router)
 app.include_router(github_patch_publish_router)
