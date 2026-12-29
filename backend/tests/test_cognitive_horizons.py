@@ -82,6 +82,13 @@ class CognitiveHorizonsFrontendContractTests(unittest.TestCase):
         service_worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
         self.assertIn("nexus-pwa-v244", service_worker)
         self.assertIn("'./cognitive-horizons.js?v=2'", service_worker)
+        self.assertIn("knowledgeReview.id='horizonsKnowledgeReview'", script)
+        self.assertIn("knowledgeLoad.id='horizonsKnowledgeLoad'", script)
+        self.assertIn("/v1/knowledge/items?session_id=", script)
+        self.assertIn("/decision", script)
+        self.assertIn("Одобрить и добавить в память", script)
+        self.assertIn("Отклонить материал", script)
+        self.assertIn("data.next_stage===3", script)
 
 
 if __name__ == "__main__":
