@@ -14,7 +14,7 @@ class IntelligenceEnginesTests(unittest.TestCase):
         os.close(handle)
         self.patches = [
             patch.object(discovery_engine, "connect", self.connect),
-            unittest.mock.patch.object(universal_skill_genesis, "connect", self.connect),
+            patch.object(universal_skill_genesis, "connect", self.connect),
         ]
         for item in self.patches:
             item.start()
