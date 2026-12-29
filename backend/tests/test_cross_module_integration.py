@@ -100,7 +100,7 @@ class CrossModuleWorldModelIntegrationTests(unittest.TestCase):
         self.assertIn("Own session observation", serialized)
         self.assertNotIn("Foreign session secret", serialized)
         self.assertEqual(result["execution"]["world_model_reads"], 1)
-        self.assertTrue(result["execution"]["world_model_read_only"])
+        self.assertTrue(result["omega_execution"]["world_model_read_only"])
         self.assertFalse(result["execution"]["memory_write"])
         self.assertEqual(before, after)
 
