@@ -154,7 +154,50 @@ INTEGRATION_ROUTE_GROUPS = {
     "task_planning_and_execution": ["/v1/agent/plan", "/v1/agent/execute-plan", "/v1/agent/runtime"],
     "unified_coordination": ["/v1/unified-core/status"],
     "free_device_speech": ["/v1/audio/speech/control", "/v1/audio/providers"],
-    "world_model": ["/v1/world-model/status"],
+    "self_model_and_metacognition": [
+        "/v1/consciousness/state",
+        "/v1/consciousness/analyze",
+        "/v1/self-awareness/status",
+        "/v1/self-awareness/benchmark/live",
+        "/v1/meta-observer/status",
+    ],
+    "memory_and_knowledge": [
+        "/v1/hypermemory/status",
+        "/v1/knowledge/items",
+        "/v1/knowledge/research",
+    ],
+    "deliberation_and_verification": [
+        "/v1/cognitive/council/status",
+        "/v1/cognitive/council",
+        "/v1/meta-architecture/status",
+        "/v1/meta-architecture/assess",
+    ],
+    "world_model_and_simulation": [
+        "/v1/world-model/status",
+        "/v1/world-model/entities",
+        "/v1/world-model/relations",
+        "/v1/world-model/observations",
+        "/v1/world-model/integrity-audit",
+        "/v1/world-model/scenarios/project",
+    ],
+    "safe_evolution": [
+        "/v1/mind-forge/status",
+        "/v1/mind-forge/synthesize",
+        "/v1/evolution/engine/status",
+        "/v1/evolution/engine/cycles",
+        "/v1/evolution/engine/proposals",
+    ],
+    "multimodal_perception": [
+        "/v1/vision/observe",
+        "/v1/multimodal/observations",
+        "/v1/files/{file_id}/extract",
+        "/v1/audio/providers",
+    ],
+    "human_approval_gates": [
+        "/v1/knowledge/items/{item_id}/decision",
+        "/v1/mind-forge/items/{item_id}/decision",
+        "/v1/evolution/engine/proposals/{proposal_id}/decision",
+    ],
 }
 
 
@@ -176,13 +219,18 @@ def build_integration_audit(routes, provider_configured: bool | None = None) -> 
         })
     missing = [path for group in groups for path in group["missing_routes"]]
     return {
-        "engine": "VERSAL COGNITIVE INTEGRATION AUDIT",
+        "engine": "VERSAL UNIVERSAL MIND INTEGRATION AUDIT",
         "version": "1.0.0",
         "status": "passed" if not missing else "needs_attention",
         "mode": "read_only_route_and_policy_audit",
         "groups": groups,
         "checks": {
             "all_critical_routes_registered": not missing,
+            "all_universal_mind_routes_registered": not missing,
+            "integration_groups_total": len(groups),
+            "integration_groups_complete": sum(1 for group in groups if group["status"] == "available"),
+            "required_routes_total": sum(len(group["required_routes"]) for group in groups),
+            "registered_routes_total": sum(len(group["required_routes"]) - len(group["missing_routes"]) for group in groups),
             "provider_calls": 0,
             "paid_api_required_for_audit": False,
             "production_data_modified": False,
