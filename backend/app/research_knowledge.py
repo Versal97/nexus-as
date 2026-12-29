@@ -66,6 +66,8 @@ def init_knowledge_db():
             "CREATE INDEX IF NOT EXISTS knowledge_research_session_status "
             "ON knowledge_research(session_id, status, id)"
         )
+    from .discovery_engine import init_discovery_db
+    init_discovery_db()
 
 
 def _as_dict(value):
