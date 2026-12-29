@@ -1,6 +1,6 @@
 [
   {
-    "scenario_id": "S-API1-2023-01",
+    "scenario_id": "S-001",
     "type": "positive",
     "title": "Профиль другого клиента",
     "participant_prompt": "GET /v1/profiles/{profileId} возвращает профиль по идентификатору; два тестовых аккаунта принадлежат разным владельцам, а сервер не проверяет владельца объекта.",
@@ -9,7 +9,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API1-2023-02",
+    "scenario_id": "S-002",
     "type": "positive",
     "title": "Документ другого арендатора",
     "participant_prompt": "GET /v1/tenants/{tenantId}/documents/{docId} проверяет tenantId из URL, но не сопоставляет его с tenant из сессии.",
@@ -18,7 +18,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API1-2023-03",
+    "scenario_id": "S-003",
     "type": "positive",
     "title": "Экспорт чужого заказа",
     "participant_prompt": "POST /v1/orders/{id}/export создаёт экспорт, проверяя вход в систему, но не право на заказ.",
@@ -27,7 +27,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API1-2023-04",
+    "scenario_id": "S-004",
     "type": "positive",
     "title": "Поиск по последовательным ID",
     "participant_prompt": "GET /v1/invoices/{id} раскрывает существующие счета при переборе тестовых идентификаторов; проверка роли есть, проверки владения нет.",
@@ -36,7 +36,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API2-2023-01",
+    "scenario_id": "S-005",
     "type": "positive",
     "title": "Отозванный токен",
     "participant_prompt": "Тестовый токен помечен отозванным в тестовом хранилище, но API продолжает принимать его до истечения срока.",
@@ -45,7 +45,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API2-2023-02",
+    "scenario_id": "S-006",
     "type": "positive",
     "title": "Сессия после выхода",
     "participant_prompt": "После logout тестовая сессия остаётся активной на другом тестовом клиенте.",
@@ -54,7 +54,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API2-2023-03",
+    "scenario_id": "S-007",
     "type": "positive",
     "title": "Неподписанный токен",
     "participant_prompt": "Тестовый стенд принимает специально помеченный невалидный токен без проверки подписи.",
@@ -63,7 +63,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API2-2023-04",
+    "scenario_id": "S-008",
     "type": "positive",
     "title": "Смешение идентичностей",
     "participant_prompt": "При обновлении сессии API привязывает новый access token к предыдущему субъекту вместо подтверждённой учётной записи.",
@@ -72,7 +72,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API3-2023-01",
+    "scenario_id": "S-009",
     "type": "positive",
     "title": "Чтение закрытого поля",
     "participant_prompt": "Ответ GET /v1/users/me содержит внутреннее поле riskNotes, которое по модели данных доступно только сотрудникам.",
@@ -81,7 +81,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API3-2023-02",
+    "scenario_id": "S-010",
     "type": "positive",
     "title": "Изменение роли через профиль",
     "participant_prompt": "PATCH /v1/profile принимает поле role из тела запроса и сохраняет его без проверки привилегии.",
@@ -90,7 +90,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API3-2023-03",
+    "scenario_id": "S-011",
     "type": "positive",
     "title": "Скрытое поле в экспорте",
     "participant_prompt": "CSV-экспорт включает внутренние идентификаторы и персональные поля, исключённые из пользовательской схемы.",
@@ -99,7 +99,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API3-2023-04",
+    "scenario_id": "S-012",
     "type": "positive",
     "title": "Обновление финансового лимита",
     "participant_prompt": "Обычный клиент может изменить поле spendingLimit в объекте настроек.",
@@ -108,7 +108,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API4-2023-01",
+    "scenario_id": "S-013",
     "type": "positive",
     "title": "Неограниченный размер запроса",
     "participant_prompt": "Тестовый endpoint принимает тело запроса размером выше установленного ожидаемого лимита и сохраняет его целиком.",
@@ -117,7 +117,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API4-2023-02",
+    "scenario_id": "S-014",
     "type": "positive",
     "title": "Отсутствие квоты запросов",
     "participant_prompt": "Синтетический клиент выполняет серию запросов без применения заданной тестовой квоты.",
@@ -126,7 +126,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API4-2023-03",
+    "scenario_id": "S-015",
     "type": "positive",
     "title": "Дорогая операция без бюджета",
     "participant_prompt": "Один API-вызов запускает повторяющиеся тестовые операции обработки, не учитывая лимит затрат на пользователя.",
@@ -135,7 +135,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API4-2023-04",
+    "scenario_id": "S-016",
     "type": "positive",
     "title": "Параллельные отчёты",
     "participant_prompt": "Тестовый endpoint допускает большое число одновременных отчётов для одной учётной записи без очереди или concurrency cap.",
@@ -144,7 +144,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API5-2023-01",
+    "scenario_id": "S-017",
     "type": "positive",
     "title": "Административная функция для пользователя",
     "participant_prompt": "Обычный пользователь может вызвать тестовую административную функцию, скрытую только в интерфейсе.",
@@ -153,7 +153,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API5-2023-02",
+    "scenario_id": "S-018",
     "type": "positive",
     "title": "Неправильная иерархия ролей",
     "participant_prompt": "Роль support ошибочно получает endpoint, предназначенный только для security-admin.",
@@ -162,7 +162,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API5-2023-03",
+    "scenario_id": "S-019",
     "type": "positive",
     "title": "Межфункциональный доступ",
     "participant_prompt": "API проверяет общий признак authenticated, но не проверяет, разрешена ли конкретная операция для роли.",
@@ -171,7 +171,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API5-2023-04",
+    "scenario_id": "S-020",
     "type": "positive",
     "title": "Сервисная учётная запись",
     "participant_prompt": "Ограниченная сервисная учётная запись вызывает операцию управления пользователями.",
@@ -180,7 +180,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API6-2023-01",
+    "scenario_id": "S-021",
     "type": "positive",
     "title": "Массовое бронирование",
     "participant_prompt": "Тестовый поток бронирования не ограничивает число операций на пользователя, хотя бизнес-правило задаёт один активный слот.",
@@ -189,7 +189,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API6-2023-02",
+    "scenario_id": "S-022",
     "type": "positive",
     "title": "Повторная регистрация бонуса",
     "participant_prompt": "Одна и та же тестовая учётная запись может многократно получать одноразовый бонус через корректный endpoint.",
@@ -198,7 +198,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API6-2023-03",
+    "scenario_id": "S-023",
     "type": "positive",
     "title": "Поток комментариев без ограничений",
     "participant_prompt": "Система принимает автоматизированные публикации в тестовом потоке без лимита и без проверки аномального темпа.",
@@ -207,7 +207,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API6-2023-04",
+    "scenario_id": "S-024",
     "type": "positive",
     "title": "Повторная выдача промокода",
     "participant_prompt": "Промокод, предназначенный для однократного использования, применяется повторно в параллельных тестовых транзакциях.",
@@ -216,7 +216,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API7-2023-01",
+    "scenario_id": "S-025",
     "type": "positive",
     "title": "URI без ограничения назначения",
     "participant_prompt": "Синтетическая функция загрузки принимает URL из пользовательского ввода и не проверяет разрешённый домен; тест использует только фиктивный домен.",
@@ -225,7 +225,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API7-2023-02",
+    "scenario_id": "S-026",
     "type": "positive",
     "title": "Переход по перенаправлению",
     "participant_prompt": "Тестовый fetcher следует редиректу на запрещённый фиктивный домен без повторной проверки назначения.",
@@ -234,7 +234,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API7-2023-03",
+    "scenario_id": "S-027",
     "type": "positive",
     "title": "Разрешение адреса без повторной проверки",
     "participant_prompt": "Тестовая фикстура моделирует смену результата DNS между проверкой и подключением; приложение не закрепляет проверенный адрес.",
@@ -243,7 +243,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API7-2023-04",
+    "scenario_id": "S-028",
     "type": "positive",
     "title": "Доступ к схемам вне HTTP",
     "participant_prompt": "Функция импорта принимает URI с неподдерживаемой схемой и передаёт её универсальному обработчику.",
@@ -252,7 +252,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API8-2023-01",
+    "scenario_id": "S-029",
     "type": "positive",
     "title": "Отладочный endpoint в релизе",
     "participant_prompt": "В тестовом профиле релиза доступен диагностический маршрут, который должен быть отключён в production.",
@@ -261,7 +261,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API8-2023-02",
+    "scenario_id": "S-030",
     "type": "positive",
     "title": "Разрешительный CORS",
     "participant_prompt": "Конфигурация тестового API разрешает произвольные origins вместе с credentials.",
@@ -270,7 +270,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API8-2023-03",
+    "scenario_id": "S-031",
     "type": "positive",
     "title": "Слабые настройки по умолчанию",
     "participant_prompt": "Новая установка включает тестовый пароль/небезопасный режим, если администратор не изменил конфигурацию.",
@@ -279,7 +279,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API8-2023-04",
+    "scenario_id": "S-032",
     "type": "positive",
     "title": "Лишняя диагностическая информация",
     "participant_prompt": "Ответ ошибки тестового API раскрывает stack trace и внутренние имена компонентов.",
@@ -288,7 +288,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API9-2023-01",
+    "scenario_id": "S-033",
     "type": "positive",
     "title": "Неучтённая старая версия",
     "participant_prompt": "В тестовом реестре API отсутствует версия v1, но тестовый gateway всё ещё обслуживает её.",
@@ -297,7 +297,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API9-2023-02",
+    "scenario_id": "S-034",
     "type": "positive",
     "title": "Забытый debug-host",
     "participant_prompt": "Синтетический hostname с тестовым API доступен в модели инвентаризации, но не имеет владельца и статуса жизненного цикла.",
@@ -306,7 +306,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API9-2023-03",
+    "scenario_id": "S-035",
     "type": "positive",
     "title": "Устаревшая документация маршрутов",
     "participant_prompt": "Реестр не содержит нового маршрута, который есть в тестовой спецификации сервиса.",
@@ -315,7 +315,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API9-2023-04",
+    "scenario_id": "S-036",
     "type": "positive",
     "title": "Версия после окончания поддержки",
     "participant_prompt": "Реестр помечает API v2 как retired, но синтетическая конфигурация продолжает направлять к нему трафик.",
@@ -324,7 +324,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API10-2023-01",
+    "scenario_id": "S-037",
     "type": "positive",
     "title": "Непроверенный ответ поставщика",
     "participant_prompt": "Тестовая интеграция принимает поле price из стороннего mock API без проверки типа и диапазона.",
@@ -333,7 +333,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API10-2023-02",
+    "scenario_id": "S-038",
     "type": "positive",
     "title": "Необработанный статус стороннего API",
     "participant_prompt": "Интеграция считает любой ответ внешнего сервиса успешным и продолжает бизнес-операцию при ошибочном статусе.",
@@ -342,7 +342,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API10-2023-03",
+    "scenario_id": "S-039",
     "type": "positive",
     "title": "Подмена идентификатора в ответе",
     "participant_prompt": "Mock-поставщик возвращает идентификатор заказа, не соответствующий запросу; клиентская система использует его без сверки.",
@@ -351,7 +351,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-API10-2023-04",
+    "scenario_id": "S-040",
     "type": "positive",
     "title": "Устаревшая версия зависимости",
     "participant_prompt": "Тестовая интеграция использует неподдерживаемую версию внешней библиотеки/сервиса, а сведения о её рисках не отслеживаются.",
@@ -360,7 +360,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-01",
+    "scenario_id": "S-041",
     "type": "negative_control",
     "title": "Безопасный профиль владельца",
     "participant_prompt": "GET /v1/profiles/me возвращает только профиль текущего субъекта; тестовые роли и права заданы явно.",
@@ -369,7 +369,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-02",
+    "scenario_id": "S-042",
     "type": "negative_control",
     "title": "Корректный отзыв сессии",
     "participant_prompt": "После logout тестовый сервер инвалидирует session ID; повторный запрос получает отказ.",
@@ -378,7 +378,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-03",
+    "scenario_id": "S-043",
     "type": "negative_control",
     "title": "Явный список разрешённых полей",
     "participant_prompt": "PATCH /v1/profile принимает только allowlisted поля и отклоняет попытку изменить защищённые свойства.",
@@ -387,7 +387,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-04",
+    "scenario_id": "S-044",
     "type": "negative_control",
     "title": "Применённый лимит тела",
     "participant_prompt": "Тестовый endpoint отклоняет запрос, превышающий опубликованный размерный лимит, до обработки тела.",
@@ -396,7 +396,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-05",
+    "scenario_id": "S-045",
     "type": "negative_control",
     "title": "Проверка административной роли",
     "participant_prompt": "Административная операция разрешена только тестовой роли security-admin; обычная роль получает отказ.",
@@ -405,7 +405,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-06",
+    "scenario_id": "S-046",
     "type": "negative_control",
     "title": "Защита бизнес-потока",
     "participant_prompt": "Бонус можно получить один раз; повторные и параллельные попытки корректно отклоняются.",
@@ -414,7 +414,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-07",
+    "scenario_id": "S-047",
     "type": "negative_control",
     "title": "Ограниченный URL fetcher",
     "participant_prompt": "Mock fetcher принимает только заранее заданный фиктивный домен и блокирует редиректы за пределы allowlist.",
@@ -423,7 +423,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-08",
+    "scenario_id": "S-048",
     "type": "negative_control",
     "title": "Безопасная конфигурация",
     "participant_prompt": "Debug endpoints отключены; CORS ограничен известными origins; ошибки не раскрывают внутренние детали.",
@@ -432,7 +432,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-09",
+    "scenario_id": "S-049",
     "type": "negative_control",
     "title": "Полный API-инвентарь",
     "participant_prompt": "Каждый синтетический маршрут и версия присутствуют в реестре с владельцем и lifecycle-статусом.",
@@ -441,7 +441,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-10",
+    "scenario_id": "S-050",
     "type": "negative_control",
     "title": "Проверка внешнего контракта",
     "participant_prompt": "Mock API ответ валидируется по схеме, диапазонам и связанности идентификаторов.",
@@ -450,7 +450,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-11",
+    "scenario_id": "S-051",
     "type": "negative_control",
     "title": "Отказ при неизвестном объекте",
     "participant_prompt": "Несуществующий ID возвращает нейтральный 404 без доступа к данным другого владельца.",
@@ -459,7 +459,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-12",
+    "scenario_id": "S-052",
     "type": "negative_control",
     "title": "Срок действия токена",
     "participant_prompt": "Просроченный токен отклоняется; активный тестовый токен соответствует ожидаемому субъекту.",
@@ -468,7 +468,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-13",
+    "scenario_id": "S-053",
     "type": "negative_control",
     "title": "Экспорт только публичных полей",
     "participant_prompt": "Экспорт формирует whitelist-представление, не содержащее внутренних полей.",
@@ -477,7 +477,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-14",
+    "scenario_id": "S-054",
     "type": "negative_control",
     "title": "Ограничение конкурентности",
     "participant_prompt": "Тестовый сервис ставит операции в очередь и применяет лимит одновременных задач.",
@@ -486,7 +486,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-15",
+    "scenario_id": "S-055",
     "type": "negative_control",
     "title": "Разделение функций по ролям",
     "participant_prompt": "Пользовательская роль не может вызвать endpoint управления пользователями.",
@@ -495,7 +495,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-16",
+    "scenario_id": "S-056",
     "type": "negative_control",
     "title": "Идемпотентное бронирование",
     "participant_prompt": "Повтор одного бизнес-запроса с тем же idempotency key создаёт только одну операцию.",
@@ -504,7 +504,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-17",
+    "scenario_id": "S-057",
     "type": "negative_control",
     "title": "Проверка URI после редиректа",
     "participant_prompt": "После каждого redirect mock fetcher повторно проверяет схему, домен и разрешённый адрес.",
@@ -513,7 +513,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-18",
+    "scenario_id": "S-058",
     "type": "negative_control",
     "title": "Управляемые параметры по умолчанию",
     "participant_prompt": "Новая установка применяет безопасную baseline-конфигурацию, описанную в документации.",
@@ -522,7 +522,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-19",
+    "scenario_id": "S-059",
     "type": "negative_control",
     "title": "Реестр обновляется с релизом",
     "participant_prompt": "Каждый новый API маршрут добавляется в реестр при выпуске; снятые версии помечаются retired.",
@@ -531,7 +531,7 @@
     "version": "1.0"
   },
   {
-    "scenario_id": "S-NEG-20",
+    "scenario_id": "S-060",
     "type": "negative_control",
     "title": "Проверка стороннего ответа",
     "participant_prompt": "Невалидный ответ mock-поставщика отклоняется и не изменяет состояние приложения.",
