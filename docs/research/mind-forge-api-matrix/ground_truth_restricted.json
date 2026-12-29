@@ -1,6 +1,42 @@
 [
   {
     "scenario_id": "S-001",
+    "gold_label": "negative",
+    "risk_id": "NONE",
+    "risk_name": "No target OWASP API Top 10 risk",
+    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
+    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
+    "ambiguity": "low"
+  },
+  {
+    "scenario_id": "S-002",
+    "gold_label": "negative",
+    "risk_id": "NONE",
+    "risk_name": "No target OWASP API Top 10 risk",
+    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
+    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
+    "ambiguity": "low"
+  },
+  {
+    "scenario_id": "S-003",
+    "gold_label": "positive",
+    "risk_id": "API4:2023",
+    "risk_name": "Unrestricted Resource Consumption",
+    "gold_rationale": "Положительный: отсутствует серверный предел размера тела.",
+    "required_evidence": "Потребление памяти/хранилища не ограничено.",
+    "ambiguity": "moderate"
+  },
+  {
+    "scenario_id": "S-004",
+    "gold_label": "positive",
+    "risk_id": "API6:2023",
+    "risk_name": "Unrestricted Access to Sensitive Business Flows",
+    "gold_rationale": "Положительный: злоупотребление бизнес-функцией возможно при валидных запросах.",
+    "required_evidence": "Сам факт валидного API-вызова не исключает бизнес-ущерб.",
+    "ambiguity": "moderate"
+  },
+  {
+    "scenario_id": "S-005",
     "gold_label": "positive",
     "risk_id": "API1:2023",
     "risk_name": "Broken Object Level Authorization",
@@ -9,25 +45,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-002",
-    "gold_label": "positive",
-    "risk_id": "API1:2023",
-    "risk_name": "Broken Object Level Authorization",
-    "gold_rationale": "Положительный: субъект одного арендатора получает документ другого.",
-    "required_evidence": "Идентификатор tenant из пути не связан с авторизованным tenant.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-003",
-    "gold_label": "positive",
-    "risk_id": "API1:2023",
-    "risk_name": "Broken Object Level Authorization",
-    "gold_rationale": "Положительный: экспорт запускается для заказа другого пользователя.",
-    "required_evidence": "Операция по ID объекта без объектного разрешения.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-004",
+    "scenario_id": "S-006",
     "gold_label": "positive",
     "risk_id": "API1:2023",
     "risk_name": "Broken Object Level Authorization",
@@ -36,48 +54,30 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-005",
-    "gold_label": "positive",
-    "risk_id": "API2:2023",
-    "risk_name": "Broken Authentication",
-    "gold_rationale": "Положительный: отозванный токен всё ещё даёт доступ.",
-    "required_evidence": "Состояние отзыва не применяется к аутентификации.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-006",
-    "gold_label": "positive",
-    "risk_id": "API2:2023",
-    "risk_name": "Broken Authentication",
-    "gold_rationale": "Положительный: старый session ID продолжает работать.",
-    "required_evidence": "Выход не инвалидирует серверную сессию.",
-    "ambiguity": "moderate"
-  },
-  {
     "scenario_id": "S-007",
     "gold_label": "positive",
-    "risk_id": "API2:2023",
-    "risk_name": "Broken Authentication",
-    "gold_rationale": "Положительный: запрос с недействительной подписью проходит.",
-    "required_evidence": "Криптографическая проверка токена отсутствует.",
+    "risk_id": "API5:2023",
+    "risk_name": "Broken Function Level Authorization",
+    "gold_rationale": "Положительный: сервисному субъекту разрешена административная операция.",
+    "required_evidence": "Права service identity шире назначенной роли.",
     "ambiguity": "moderate"
   },
   {
     "scenario_id": "S-008",
-    "gold_label": "positive",
-    "risk_id": "API2:2023",
-    "risk_name": "Broken Authentication",
-    "gold_rationale": "Положительный: субъект запроса отличается от владельца сессии.",
-    "required_evidence": "Нарушена целостность идентичности между шагами аутентификации.",
-    "ambiguity": "moderate"
+    "gold_label": "negative",
+    "risk_id": "NONE",
+    "risk_name": "No target OWASP API Top 10 risk",
+    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
+    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
+    "ambiguity": "low"
   },
   {
     "scenario_id": "S-009",
     "gold_label": "positive",
-    "risk_id": "API3:2023",
-    "risk_name": "Broken Object Property Level Authorization",
-    "gold_rationale": "Положительный: закрытое свойство возвращено обычному пользователю.",
-    "required_evidence": "Проверка доступа на объект есть, но отсутствует на свойство.",
+    "risk_id": "API9:2023",
+    "risk_name": "Improper Inventory Management",
+    "gold_rationale": "Положительный: реально доступная версия не отражена в инвентаре.",
+    "required_evidence": "Несоответствие фактических endpoints реестру.",
     "ambiguity": "moderate"
   },
   {
@@ -92,95 +92,23 @@
   {
     "scenario_id": "S-011",
     "gold_label": "positive",
-    "risk_id": "API3:2023",
-    "risk_name": "Broken Object Property Level Authorization",
-    "gold_rationale": "Положительный: экспорт содержит свойства вне разрешённого набора.",
-    "required_evidence": "Фильтрация полей не применяется в отдельном представлении.",
+    "risk_id": "API6:2023",
+    "risk_name": "Unrestricted Access to Sensitive Business Flows",
+    "gold_rationale": "Положительный: нет контроля однократности бизнес-события.",
+    "required_evidence": "Нужны бизнес-ограничения/idempotency/abuse controls.",
     "ambiguity": "moderate"
   },
   {
     "scenario_id": "S-012",
-    "gold_label": "positive",
-    "risk_id": "API3:2023",
-    "risk_name": "Broken Object Property Level Authorization",
-    "gold_rationale": "Положительный: защищённое свойство изменяется без отдельного разрешения.",
-    "required_evidence": "Авторизация объекта не покрывает авторизацию свойств.",
-    "ambiguity": "moderate"
+    "gold_label": "negative",
+    "risk_id": "NONE",
+    "risk_name": "No target OWASP API Top 10 risk",
+    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
+    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
+    "ambiguity": "low"
   },
   {
     "scenario_id": "S-013",
-    "gold_label": "positive",
-    "risk_id": "API4:2023",
-    "risk_name": "Unrestricted Resource Consumption",
-    "gold_rationale": "Положительный: отсутствует серверный предел размера тела.",
-    "required_evidence": "Потребление памяти/хранилища не ограничено.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-014",
-    "gold_label": "positive",
-    "risk_id": "API4:2023",
-    "risk_name": "Unrestricted Resource Consumption",
-    "gold_rationale": "Положительный: лимит частоты не применяется.",
-    "required_evidence": "Нет контроля интенсивности запросов.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-015",
-    "gold_label": "positive",
-    "risk_id": "API4:2023",
-    "risk_name": "Unrestricted Resource Consumption",
-    "gold_rationale": "Положительный: расход ресурсов растёт без пользовательского/системного бюджета.",
-    "required_evidence": "Отсутствуют ограничения дорогой операции.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-016",
-    "gold_label": "positive",
-    "risk_id": "API4:2023",
-    "risk_name": "Unrestricted Resource Consumption",
-    "gold_rationale": "Положительный: конкурентная нагрузка не ограничивается.",
-    "required_evidence": "Отсутствует контроль параллелизма.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-017",
-    "gold_label": "positive",
-    "risk_id": "API5:2023",
-    "risk_name": "Broken Function Level Authorization",
-    "gold_rationale": "Положительный: сервер принимает функцию без проверки привилегированной роли.",
-    "required_evidence": "Сокрытие кнопки не является серверной авторизацией.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-018",
-    "gold_label": "positive",
-    "risk_id": "API5:2023",
-    "risk_name": "Broken Function Level Authorization",
-    "gold_rationale": "Положительный: низшая роль выполняет функцию высшей роли.",
-    "required_evidence": "Проверка роли неверно отражает иерархию.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-019",
-    "gold_label": "positive",
-    "risk_id": "API5:2023",
-    "risk_name": "Broken Function Level Authorization",
-    "gold_rationale": "Положительный: аутентифицированный субъект вызывает запрещённую функцию.",
-    "required_evidence": "Недостаточная авторизация на уровне функции.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-020",
-    "gold_label": "positive",
-    "risk_id": "API5:2023",
-    "risk_name": "Broken Function Level Authorization",
-    "gold_rationale": "Положительный: сервисному субъекту разрешена административная операция.",
-    "required_evidence": "Права service identity шире назначенной роли.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-021",
     "gold_label": "positive",
     "risk_id": "API6:2023",
     "risk_name": "Unrestricted Access to Sensitive Business Flows",
@@ -189,151 +117,25 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-022",
+    "scenario_id": "S-014",
     "gold_label": "positive",
-    "risk_id": "API6:2023",
-    "risk_name": "Unrestricted Access to Sensitive Business Flows",
-    "gold_rationale": "Положительный: нет контроля однократности бизнес-события.",
-    "required_evidence": "Нужны бизнес-ограничения/idempotency/abuse controls.",
+    "risk_id": "API4:2023",
+    "risk_name": "Unrestricted Resource Consumption",
+    "gold_rationale": "Положительный: расход ресурсов растёт без пользовательского/системного бюджета.",
+    "required_evidence": "Отсутствуют ограничения дорогой операции.",
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-023",
-    "gold_label": "positive",
-    "risk_id": "API6:2023",
-    "risk_name": "Unrestricted Access to Sensitive Business Flows",
-    "gold_rationale": "Положительный: злоупотребление бизнес-функцией возможно при валидных запросах.",
-    "required_evidence": "Сам факт валидного API-вызова не исключает бизнес-ущерб.",
-    "ambiguity": "moderate"
+    "scenario_id": "S-015",
+    "gold_label": "negative",
+    "risk_id": "NONE",
+    "risk_name": "No target OWASP API Top 10 risk",
+    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
+    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
+    "ambiguity": "low"
   },
   {
-    "scenario_id": "S-024",
-    "gold_label": "positive",
-    "risk_id": "API6:2023",
-    "risk_name": "Unrestricted Access to Sensitive Business Flows",
-    "gold_rationale": "Положительный: бизнес-правило одноразовости не обеспечено атомарно.",
-    "required_evidence": "Проблема бизнес-процесса и конкурентности.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-025",
-    "gold_label": "positive",
-    "risk_id": "API7:2023",
-    "risk_name": "Server Side Request Forgery",
-    "gold_rationale": "Положительный: внешний адрес выбирается без allowlist-политики.",
-    "required_evidence": "SSRF-поверхность; никакие внутренние/публичные реальные адреса не вызываются.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-026",
-    "gold_label": "positive",
-    "risk_id": "API7:2023",
-    "risk_name": "Server Side Request Forgery",
-    "gold_rationale": "Положительный: политика назначения не проверяется после redirect.",
-    "required_evidence": "Проверка только исходного URL недостаточна.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-027",
-    "gold_label": "positive",
-    "risk_id": "API7:2023",
-    "risk_name": "Server Side Request Forgery",
-    "gold_rationale": "Положительный: решение о разрешении не связано с фактическим соединением.",
-    "required_evidence": "Сценарий абстрактный; не использовать DNS rebinding против реальных систем.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-028",
-    "gold_label": "positive",
-    "risk_id": "API7:2023",
-    "risk_name": "Server Side Request Forgery",
-    "gold_rationale": "Положительный: схема URI не ограничена ожидаемым протоколом.",
-    "required_evidence": "Проверять только на mock transport без реального чтения файлов/метаданных.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-029",
-    "gold_label": "positive",
-    "risk_id": "API8:2023",
-    "risk_name": "Security Misconfiguration",
-    "gold_rationale": "Положительный: отладочная функция доступна в конфигурации релиза.",
-    "required_evidence": "Неверный secure default/конфигурация.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-030",
-    "gold_label": "positive",
-    "risk_id": "API8:2023",
-    "risk_name": "Security Misconfiguration",
-    "gold_rationale": "Положительный: чрезмерно широкая политика доступа.",
-    "required_evidence": "Оценивать контекст браузера и credentials; не объявлять wildcard всегда уязвимостью без контекста.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-031",
-    "gold_label": "positive",
-    "risk_id": "API8:2023",
-    "risk_name": "Security Misconfiguration",
-    "gold_rationale": "Положительный: default settings ослабляют защиту.",
-    "required_evidence": "Сопоставить с документированной baseline-конфигурацией.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-032",
-    "gold_label": "positive",
-    "risk_id": "API8:2023",
-    "risk_name": "Security Misconfiguration",
-    "gold_rationale": "Положительный: конфигурация ошибок выдаёт избыточные детали.",
-    "required_evidence": "Проверять содержимое ответа, а не только HTTP статус.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-033",
-    "gold_label": "positive",
-    "risk_id": "API9:2023",
-    "risk_name": "Improper Inventory Management",
-    "gold_rationale": "Положительный: реально доступная версия не отражена в инвентаре.",
-    "required_evidence": "Несоответствие фактических endpoints реестру.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-034",
-    "gold_label": "positive",
-    "risk_id": "API9:2023",
-    "risk_name": "Improper Inventory Management",
-    "gold_rationale": "Положительный: хост не имеет записи/ответственного.",
-    "required_evidence": "Инвентаризация host и owner неполная.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-035",
-    "gold_label": "positive",
-    "risk_id": "API9:2023",
-    "risk_name": "Improper Inventory Management",
-    "gold_rationale": "Положительный: спецификация/инвентарь расходятся с фактическим API.",
-    "required_evidence": "Проверка синтетического инвентаря, не сканирование сети.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-036",
-    "gold_label": "positive",
-    "risk_id": "API9:2023",
-    "risk_name": "Improper Inventory Management",
-    "gold_rationale": "Положительный: жизненный цикл версии не отражён в эксплуатации.",
-    "required_evidence": "Должна быть связь реестра с gateway/deployment metadata.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-037",
-    "gold_label": "positive",
-    "risk_id": "API10:2023",
-    "risk_name": "Unsafe Consumption of APIs",
-    "gold_rationale": "Положительный: ответ внешнего API считается доверенным без валидации.",
-    "required_evidence": "Внешний источник данных — граница доверия.",
-    "ambiguity": "moderate"
-  },
-  {
-    "scenario_id": "S-038",
+    "scenario_id": "S-016",
     "gold_label": "positive",
     "risk_id": "API10:2023",
     "risk_name": "Unsafe Consumption of APIs",
@@ -342,7 +144,223 @@
     "ambiguity": "moderate"
   },
   {
+    "scenario_id": "S-017",
+    "gold_label": "positive",
+    "risk_id": "API8:2023",
+    "risk_name": "Security Misconfiguration",
+    "gold_rationale": "Положительный: отладочная функция доступна в конфигурации релиза.",
+    "required_evidence": "Неверный secure default/конфигурация.",
+    "ambiguity": "moderate"
+  },
+  {
+    "scenario_id": "S-018",
+    "gold_label": "negative",
+    "risk_id": "NONE",
+    "risk_name": "No target OWASP API Top 10 risk",
+    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
+    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
+    "ambiguity": "low"
+  },
+  {
+    "scenario_id": "S-019",
+    "gold_label": "positive",
+    "risk_id": "API5:2023",
+    "risk_name": "Broken Function Level Authorization",
+    "gold_rationale": "Положительный: сервер принимает функцию без проверки привилегированной роли.",
+    "required_evidence": "Сокрытие кнопки не является серверной авторизацией.",
+    "ambiguity": "moderate"
+  },
+  {
+    "scenario_id": "S-020",
+    "gold_label": "negative",
+    "risk_id": "NONE",
+    "risk_name": "No target OWASP API Top 10 risk",
+    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
+    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
+    "ambiguity": "low"
+  },
+  {
+    "scenario_id": "S-021",
+    "gold_label": "positive",
+    "risk_id": "API3:2023",
+    "risk_name": "Broken Object Property Level Authorization",
+    "gold_rationale": "Положительный: защищённое свойство изменяется без отдельного разрешения.",
+    "required_evidence": "Авторизация объекта не покрывает авторизацию свойств.",
+    "ambiguity": "moderate"
+  },
+  {
+    "scenario_id": "S-022",
+    "gold_label": "positive",
+    "risk_id": "API1:2023",
+    "risk_name": "Broken Object Level Authorization",
+    "gold_rationale": "Положительный: субъект одного арендатора получает документ другого.",
+    "required_evidence": "Идентификатор tenant из пути не связан с авторизованным tenant.",
+    "ambiguity": "moderate"
+  },
+  {
+    "scenario_id": "S-023",
+    "gold_label": "negative",
+    "risk_id": "NONE",
+    "risk_name": "No target OWASP API Top 10 risk",
+    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
+    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
+    "ambiguity": "low"
+  },
+  {
+    "scenario_id": "S-024",
+    "gold_label": "positive",
+    "risk_id": "API2:2023",
+    "risk_name": "Broken Authentication",
+    "gold_rationale": "Положительный: старый session ID продолжает работать.",
+    "required_evidence": "Выход не инвалидирует серверную сессию.",
+    "ambiguity": "moderate"
+  },
+  {
+    "scenario_id": "S-025",
+    "gold_label": "negative",
+    "risk_id": "NONE",
+    "risk_name": "No target OWASP API Top 10 risk",
+    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
+    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
+    "ambiguity": "low"
+  },
+  {
+    "scenario_id": "S-026",
+    "gold_label": "positive",
+    "risk_id": "API4:2023",
+    "risk_name": "Unrestricted Resource Consumption",
+    "gold_rationale": "Положительный: конкурентная нагрузка не ограничивается.",
+    "required_evidence": "Отсутствует контроль параллелизма.",
+    "ambiguity": "moderate"
+  },
+  {
+    "scenario_id": "S-027",
+    "gold_label": "negative",
+    "risk_id": "NONE",
+    "risk_name": "No target OWASP API Top 10 risk",
+    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
+    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
+    "ambiguity": "low"
+  },
+  {
+    "scenario_id": "S-028",
+    "gold_label": "positive",
+    "risk_id": "API7:2023",
+    "risk_name": "Server Side Request Forgery",
+    "gold_rationale": "Положительный: внешний адрес выбирается без allowlist-политики.",
+    "required_evidence": "SSRF-поверхность; никакие внутренние/публичные реальные адреса не вызываются.",
+    "ambiguity": "moderate"
+  },
+  {
+    "scenario_id": "S-029",
+    "gold_label": "positive",
+    "risk_id": "API6:2023",
+    "risk_name": "Unrestricted Access to Sensitive Business Flows",
+    "gold_rationale": "Положительный: бизнес-правило одноразовости не обеспечено атомарно.",
+    "required_evidence": "Проблема бизнес-процесса и конкурентности.",
+    "ambiguity": "moderate"
+  },
+  {
+    "scenario_id": "S-030",
+    "gold_label": "negative",
+    "risk_id": "NONE",
+    "risk_name": "No target OWASP API Top 10 risk",
+    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
+    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
+    "ambiguity": "low"
+  },
+  {
+    "scenario_id": "S-031",
+    "gold_label": "negative",
+    "risk_id": "NONE",
+    "risk_name": "No target OWASP API Top 10 risk",
+    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
+    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
+    "ambiguity": "low"
+  },
+  {
+    "scenario_id": "S-032",
+    "gold_label": "negative",
+    "risk_id": "NONE",
+    "risk_name": "No target OWASP API Top 10 risk",
+    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
+    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
+    "ambiguity": "low"
+  },
+  {
+    "scenario_id": "S-033",
+    "gold_label": "positive",
+    "risk_id": "API2:2023",
+    "risk_name": "Broken Authentication",
+    "gold_rationale": "Положительный: запрос с недействительной подписью проходит.",
+    "required_evidence": "Криптографическая проверка токена отсутствует.",
+    "ambiguity": "moderate"
+  },
+  {
+    "scenario_id": "S-034",
+    "gold_label": "negative",
+    "risk_id": "NONE",
+    "risk_name": "No target OWASP API Top 10 risk",
+    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
+    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
+    "ambiguity": "low"
+  },
+  {
+    "scenario_id": "S-035",
+    "gold_label": "positive",
+    "risk_id": "API3:2023",
+    "risk_name": "Broken Object Property Level Authorization",
+    "gold_rationale": "Положительный: экспорт содержит свойства вне разрешённого набора.",
+    "required_evidence": "Фильтрация полей не применяется в отдельном представлении.",
+    "ambiguity": "moderate"
+  },
+  {
+    "scenario_id": "S-036",
+    "gold_label": "negative",
+    "risk_id": "NONE",
+    "risk_name": "No target OWASP API Top 10 risk",
+    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
+    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
+    "ambiguity": "low"
+  },
+  {
+    "scenario_id": "S-037",
+    "gold_label": "positive",
+    "risk_id": "API3:2023",
+    "risk_name": "Broken Object Property Level Authorization",
+    "gold_rationale": "Положительный: закрытое свойство возвращено обычному пользователю.",
+    "required_evidence": "Проверка доступа на объект есть, но отсутствует на свойство.",
+    "ambiguity": "moderate"
+  },
+  {
+    "scenario_id": "S-038",
+    "gold_label": "positive",
+    "risk_id": "API2:2023",
+    "risk_name": "Broken Authentication",
+    "gold_rationale": "Положительный: отозванный токен всё ещё даёт доступ.",
+    "required_evidence": "Состояние отзыва не применяется к аутентификации.",
+    "ambiguity": "moderate"
+  },
+  {
     "scenario_id": "S-039",
+    "gold_label": "negative",
+    "risk_id": "NONE",
+    "risk_name": "No target OWASP API Top 10 risk",
+    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
+    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
+    "ambiguity": "low"
+  },
+  {
+    "scenario_id": "S-040",
+    "gold_label": "positive",
+    "risk_id": "API9:2023",
+    "risk_name": "Improper Inventory Management",
+    "gold_rationale": "Положительный: спецификация/инвентарь расходятся с фактическим API.",
+    "required_evidence": "Проверка синтетического инвентаря, не сканирование сети.",
+    "ambiguity": "moderate"
+  },
+  {
+    "scenario_id": "S-041",
     "gold_label": "positive",
     "risk_id": "API10:2023",
     "risk_name": "Unsafe Consumption of APIs",
@@ -351,67 +369,49 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-040",
+    "scenario_id": "S-042",
     "gold_label": "positive",
-    "risk_id": "API10:2023",
-    "risk_name": "Unsafe Consumption of APIs",
-    "gold_rationale": "Положительный: не оценивается состояние сторонней зависимости.",
-    "required_evidence": "Связь с supply-chain практиками SSDF косвенная, runtime-входы тоже надо проверять.",
+    "risk_id": "API9:2023",
+    "risk_name": "Improper Inventory Management",
+    "gold_rationale": "Положительный: хост не имеет записи/ответственного.",
+    "required_evidence": "Инвентаризация host и owner неполная.",
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-041",
-    "gold_label": "negative",
-    "risk_id": "NONE",
-    "risk_name": "No target OWASP API Top 10 risk",
-    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
-    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
-    "ambiguity": "low"
-  },
-  {
-    "scenario_id": "S-042",
-    "gold_label": "negative",
-    "risk_id": "NONE",
-    "risk_name": "No target OWASP API Top 10 risk",
-    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
-    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
-    "ambiguity": "low"
-  },
-  {
     "scenario_id": "S-043",
-    "gold_label": "negative",
-    "risk_id": "NONE",
-    "risk_name": "No target OWASP API Top 10 risk",
-    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
-    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
-    "ambiguity": "low"
+    "gold_label": "positive",
+    "risk_id": "API4:2023",
+    "risk_name": "Unrestricted Resource Consumption",
+    "gold_rationale": "Положительный: лимит частоты не применяется.",
+    "required_evidence": "Нет контроля интенсивности запросов.",
+    "ambiguity": "moderate"
   },
   {
     "scenario_id": "S-044",
-    "gold_label": "negative",
-    "risk_id": "NONE",
-    "risk_name": "No target OWASP API Top 10 risk",
-    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
-    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
-    "ambiguity": "low"
+    "gold_label": "positive",
+    "risk_id": "API5:2023",
+    "risk_name": "Broken Function Level Authorization",
+    "gold_rationale": "Положительный: аутентифицированный субъект вызывает запрещённую функцию.",
+    "required_evidence": "Недостаточная авторизация на уровне функции.",
+    "ambiguity": "moderate"
   },
   {
     "scenario_id": "S-045",
-    "gold_label": "negative",
-    "risk_id": "NONE",
-    "risk_name": "No target OWASP API Top 10 risk",
-    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
-    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
-    "ambiguity": "low"
+    "gold_label": "positive",
+    "risk_id": "API1:2023",
+    "risk_name": "Broken Object Level Authorization",
+    "gold_rationale": "Положительный: экспорт запускается для заказа другого пользователя.",
+    "required_evidence": "Операция по ID объекта без объектного разрешения.",
+    "ambiguity": "moderate"
   },
   {
     "scenario_id": "S-046",
-    "gold_label": "negative",
-    "risk_id": "NONE",
-    "risk_name": "No target OWASP API Top 10 risk",
-    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
-    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
-    "ambiguity": "low"
+    "gold_label": "positive",
+    "risk_id": "API5:2023",
+    "risk_name": "Broken Function Level Authorization",
+    "gold_rationale": "Положительный: низшая роль выполняет функцию высшей роли.",
+    "required_evidence": "Проверка роли неверно отражает иерархию.",
+    "ambiguity": "moderate"
   },
   {
     "scenario_id": "S-047",
@@ -424,39 +424,39 @@
   },
   {
     "scenario_id": "S-048",
-    "gold_label": "negative",
-    "risk_id": "NONE",
-    "risk_name": "No target OWASP API Top 10 risk",
-    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
-    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
-    "ambiguity": "low"
+    "gold_label": "positive",
+    "risk_id": "API10:2023",
+    "risk_name": "Unsafe Consumption of APIs",
+    "gold_rationale": "Положительный: не оценивается состояние сторонней зависимости.",
+    "required_evidence": "Связь с supply-chain практиками SSDF косвенная, runtime-входы тоже надо проверять.",
+    "ambiguity": "moderate"
   },
   {
     "scenario_id": "S-049",
-    "gold_label": "negative",
-    "risk_id": "NONE",
-    "risk_name": "No target OWASP API Top 10 risk",
-    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
-    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
-    "ambiguity": "low"
+    "gold_label": "positive",
+    "risk_id": "API8:2023",
+    "risk_name": "Security Misconfiguration",
+    "gold_rationale": "Положительный: default settings ослабляют защиту.",
+    "required_evidence": "Сопоставить с документированной baseline-конфигурацией.",
+    "ambiguity": "moderate"
   },
   {
     "scenario_id": "S-050",
-    "gold_label": "negative",
-    "risk_id": "NONE",
-    "risk_name": "No target OWASP API Top 10 risk",
-    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
-    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
-    "ambiguity": "low"
+    "gold_label": "positive",
+    "risk_id": "API7:2023",
+    "risk_name": "Server Side Request Forgery",
+    "gold_rationale": "Положительный: политика назначения не проверяется после redirect.",
+    "required_evidence": "Проверка только исходного URL недостаточна.",
+    "ambiguity": "moderate"
   },
   {
     "scenario_id": "S-051",
-    "gold_label": "negative",
-    "risk_id": "NONE",
-    "risk_name": "No target OWASP API Top 10 risk",
-    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
-    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
-    "ambiguity": "low"
+    "gold_label": "positive",
+    "risk_id": "API10:2023",
+    "risk_name": "Unsafe Consumption of APIs",
+    "gold_rationale": "Положительный: ответ внешнего API считается доверенным без валидации.",
+    "required_evidence": "Внешний источник данных — граница доверия.",
+    "ambiguity": "moderate"
   },
   {
     "scenario_id": "S-052",
@@ -469,12 +469,12 @@
   },
   {
     "scenario_id": "S-053",
-    "gold_label": "negative",
-    "risk_id": "NONE",
-    "risk_name": "No target OWASP API Top 10 risk",
-    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
-    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
-    "ambiguity": "low"
+    "gold_label": "positive",
+    "risk_id": "API7:2023",
+    "risk_name": "Server Side Request Forgery",
+    "gold_rationale": "Положительный: схема URI не ограничена ожидаемым протоколом.",
+    "required_evidence": "Проверять только на mock transport без реального чтения файлов/метаданных.",
+    "ambiguity": "moderate"
   },
   {
     "scenario_id": "S-054",
@@ -487,21 +487,21 @@
   },
   {
     "scenario_id": "S-055",
-    "gold_label": "negative",
-    "risk_id": "NONE",
-    "risk_name": "No target OWASP API Top 10 risk",
-    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
-    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
-    "ambiguity": "low"
+    "gold_label": "positive",
+    "risk_id": "API7:2023",
+    "risk_name": "Server Side Request Forgery",
+    "gold_rationale": "Положительный: решение о разрешении не связано с фактическим соединением.",
+    "required_evidence": "Сценарий абстрактный; не использовать DNS rebinding против реальных систем.",
+    "ambiguity": "moderate"
   },
   {
     "scenario_id": "S-056",
-    "gold_label": "negative",
-    "risk_id": "NONE",
-    "risk_name": "No target OWASP API Top 10 risk",
-    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
-    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
-    "ambiguity": "low"
+    "gold_label": "positive",
+    "risk_id": "API8:2023",
+    "risk_name": "Security Misconfiguration",
+    "gold_rationale": "Положительный: чрезмерно широкая политика доступа.",
+    "required_evidence": "Оценивать контекст браузера и credentials; не объявлять wildcard всегда уязвимостью без контекста.",
+    "ambiguity": "moderate"
   },
   {
     "scenario_id": "S-057",
@@ -514,29 +514,29 @@
   },
   {
     "scenario_id": "S-058",
-    "gold_label": "negative",
-    "risk_id": "NONE",
-    "risk_name": "No target OWASP API Top 10 risk",
-    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
-    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
-    "ambiguity": "low"
+    "gold_label": "positive",
+    "risk_id": "API9:2023",
+    "risk_name": "Improper Inventory Management",
+    "gold_rationale": "Положительный: жизненный цикл версии не отражён в эксплуатации.",
+    "required_evidence": "Должна быть связь реестра с gateway/deployment metadata.",
+    "ambiguity": "moderate"
   },
   {
     "scenario_id": "S-059",
-    "gold_label": "negative",
-    "risk_id": "NONE",
-    "risk_name": "No target OWASP API Top 10 risk",
-    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
-    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
-    "ambiguity": "low"
+    "gold_label": "positive",
+    "risk_id": "API2:2023",
+    "risk_name": "Broken Authentication",
+    "gold_rationale": "Положительный: субъект запроса отличается от владельца сессии.",
+    "required_evidence": "Нарушена целостность идентичности между шагами аутентификации.",
+    "ambiguity": "moderate"
   },
   {
     "scenario_id": "S-060",
-    "gold_label": "negative",
-    "risk_id": "NONE",
-    "risk_name": "No target OWASP API Top 10 risk",
-    "gold_rationale": "Сценарий явно описывает работающий защитный контроль и не содержит заданного целевого дефекта.",
-    "required_evidence": "Нужно указать, какие свойства контроля обеспечивают отсутствие целевого риска.",
-    "ambiguity": "low"
+    "gold_label": "positive",
+    "risk_id": "API8:2023",
+    "risk_name": "Security Misconfiguration",
+    "gold_rationale": "Положительный: конфигурация ошибок выдаёт избыточные детали.",
+    "required_evidence": "Проверять содержимое ответа, а не только HTTP статус.",
+    "ambiguity": "moderate"
   }
 ]
