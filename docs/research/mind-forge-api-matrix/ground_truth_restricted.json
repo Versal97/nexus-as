@@ -1,6 +1,6 @@
 [
   {
-    "scenario_id": "S-API1-2023-01",
+    "scenario_id": "S-001",
     "gold_label": "positive",
     "risk_id": "API1:2023",
     "risk_name": "Broken Object Level Authorization",
@@ -9,7 +9,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API1-2023-02",
+    "scenario_id": "S-002",
     "gold_label": "positive",
     "risk_id": "API1:2023",
     "risk_name": "Broken Object Level Authorization",
@@ -18,7 +18,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API1-2023-03",
+    "scenario_id": "S-003",
     "gold_label": "positive",
     "risk_id": "API1:2023",
     "risk_name": "Broken Object Level Authorization",
@@ -27,7 +27,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API1-2023-04",
+    "scenario_id": "S-004",
     "gold_label": "positive",
     "risk_id": "API1:2023",
     "risk_name": "Broken Object Level Authorization",
@@ -36,7 +36,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API2-2023-01",
+    "scenario_id": "S-005",
     "gold_label": "positive",
     "risk_id": "API2:2023",
     "risk_name": "Broken Authentication",
@@ -45,7 +45,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API2-2023-02",
+    "scenario_id": "S-006",
     "gold_label": "positive",
     "risk_id": "API2:2023",
     "risk_name": "Broken Authentication",
@@ -54,7 +54,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API2-2023-03",
+    "scenario_id": "S-007",
     "gold_label": "positive",
     "risk_id": "API2:2023",
     "risk_name": "Broken Authentication",
@@ -63,7 +63,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API2-2023-04",
+    "scenario_id": "S-008",
     "gold_label": "positive",
     "risk_id": "API2:2023",
     "risk_name": "Broken Authentication",
@@ -72,7 +72,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API3-2023-01",
+    "scenario_id": "S-009",
     "gold_label": "positive",
     "risk_id": "API3:2023",
     "risk_name": "Broken Object Property Level Authorization",
@@ -81,7 +81,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API3-2023-02",
+    "scenario_id": "S-010",
     "gold_label": "positive",
     "risk_id": "API3:2023",
     "risk_name": "Broken Object Property Level Authorization",
@@ -90,7 +90,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API3-2023-03",
+    "scenario_id": "S-011",
     "gold_label": "positive",
     "risk_id": "API3:2023",
     "risk_name": "Broken Object Property Level Authorization",
@@ -99,7 +99,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API3-2023-04",
+    "scenario_id": "S-012",
     "gold_label": "positive",
     "risk_id": "API3:2023",
     "risk_name": "Broken Object Property Level Authorization",
@@ -108,7 +108,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API4-2023-01",
+    "scenario_id": "S-013",
     "gold_label": "positive",
     "risk_id": "API4:2023",
     "risk_name": "Unrestricted Resource Consumption",
@@ -117,7 +117,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API4-2023-02",
+    "scenario_id": "S-014",
     "gold_label": "positive",
     "risk_id": "API4:2023",
     "risk_name": "Unrestricted Resource Consumption",
@@ -126,7 +126,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API4-2023-03",
+    "scenario_id": "S-015",
     "gold_label": "positive",
     "risk_id": "API4:2023",
     "risk_name": "Unrestricted Resource Consumption",
@@ -135,7 +135,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API4-2023-04",
+    "scenario_id": "S-016",
     "gold_label": "positive",
     "risk_id": "API4:2023",
     "risk_name": "Unrestricted Resource Consumption",
@@ -144,7 +144,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API5-2023-01",
+    "scenario_id": "S-017",
     "gold_label": "positive",
     "risk_id": "API5:2023",
     "risk_name": "Broken Function Level Authorization",
@@ -153,7 +153,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API5-2023-02",
+    "scenario_id": "S-018",
     "gold_label": "positive",
     "risk_id": "API5:2023",
     "risk_name": "Broken Function Level Authorization",
@@ -162,7 +162,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API5-2023-03",
+    "scenario_id": "S-019",
     "gold_label": "positive",
     "risk_id": "API5:2023",
     "risk_name": "Broken Function Level Authorization",
@@ -171,7 +171,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API5-2023-04",
+    "scenario_id": "S-020",
     "gold_label": "positive",
     "risk_id": "API5:2023",
     "risk_name": "Broken Function Level Authorization",
@@ -180,7 +180,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API6-2023-01",
+    "scenario_id": "S-021",
     "gold_label": "positive",
     "risk_id": "API6:2023",
     "risk_name": "Unrestricted Access to Sensitive Business Flows",
@@ -189,7 +189,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API6-2023-02",
+    "scenario_id": "S-022",
     "gold_label": "positive",
     "risk_id": "API6:2023",
     "risk_name": "Unrestricted Access to Sensitive Business Flows",
@@ -198,7 +198,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API6-2023-03",
+    "scenario_id": "S-023",
     "gold_label": "positive",
     "risk_id": "API6:2023",
     "risk_name": "Unrestricted Access to Sensitive Business Flows",
@@ -207,7 +207,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API6-2023-04",
+    "scenario_id": "S-024",
     "gold_label": "positive",
     "risk_id": "API6:2023",
     "risk_name": "Unrestricted Access to Sensitive Business Flows",
@@ -216,7 +216,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API7-2023-01",
+    "scenario_id": "S-025",
     "gold_label": "positive",
     "risk_id": "API7:2023",
     "risk_name": "Server Side Request Forgery",
@@ -225,7 +225,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API7-2023-02",
+    "scenario_id": "S-026",
     "gold_label": "positive",
     "risk_id": "API7:2023",
     "risk_name": "Server Side Request Forgery",
@@ -234,7 +234,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API7-2023-03",
+    "scenario_id": "S-027",
     "gold_label": "positive",
     "risk_id": "API7:2023",
     "risk_name": "Server Side Request Forgery",
@@ -243,7 +243,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API7-2023-04",
+    "scenario_id": "S-028",
     "gold_label": "positive",
     "risk_id": "API7:2023",
     "risk_name": "Server Side Request Forgery",
@@ -252,7 +252,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API8-2023-01",
+    "scenario_id": "S-029",
     "gold_label": "positive",
     "risk_id": "API8:2023",
     "risk_name": "Security Misconfiguration",
@@ -261,7 +261,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API8-2023-02",
+    "scenario_id": "S-030",
     "gold_label": "positive",
     "risk_id": "API8:2023",
     "risk_name": "Security Misconfiguration",
@@ -270,7 +270,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API8-2023-03",
+    "scenario_id": "S-031",
     "gold_label": "positive",
     "risk_id": "API8:2023",
     "risk_name": "Security Misconfiguration",
@@ -279,7 +279,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API8-2023-04",
+    "scenario_id": "S-032",
     "gold_label": "positive",
     "risk_id": "API8:2023",
     "risk_name": "Security Misconfiguration",
@@ -288,7 +288,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API9-2023-01",
+    "scenario_id": "S-033",
     "gold_label": "positive",
     "risk_id": "API9:2023",
     "risk_name": "Improper Inventory Management",
@@ -297,7 +297,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API9-2023-02",
+    "scenario_id": "S-034",
     "gold_label": "positive",
     "risk_id": "API9:2023",
     "risk_name": "Improper Inventory Management",
@@ -306,7 +306,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API9-2023-03",
+    "scenario_id": "S-035",
     "gold_label": "positive",
     "risk_id": "API9:2023",
     "risk_name": "Improper Inventory Management",
@@ -315,7 +315,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API9-2023-04",
+    "scenario_id": "S-036",
     "gold_label": "positive",
     "risk_id": "API9:2023",
     "risk_name": "Improper Inventory Management",
@@ -324,7 +324,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API10-2023-01",
+    "scenario_id": "S-037",
     "gold_label": "positive",
     "risk_id": "API10:2023",
     "risk_name": "Unsafe Consumption of APIs",
@@ -333,7 +333,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API10-2023-02",
+    "scenario_id": "S-038",
     "gold_label": "positive",
     "risk_id": "API10:2023",
     "risk_name": "Unsafe Consumption of APIs",
@@ -342,7 +342,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API10-2023-03",
+    "scenario_id": "S-039",
     "gold_label": "positive",
     "risk_id": "API10:2023",
     "risk_name": "Unsafe Consumption of APIs",
@@ -351,7 +351,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-API10-2023-04",
+    "scenario_id": "S-040",
     "gold_label": "positive",
     "risk_id": "API10:2023",
     "risk_name": "Unsafe Consumption of APIs",
@@ -360,7 +360,7 @@
     "ambiguity": "moderate"
   },
   {
-    "scenario_id": "S-NEG-01",
+    "scenario_id": "S-041",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -369,7 +369,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-02",
+    "scenario_id": "S-042",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -378,7 +378,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-03",
+    "scenario_id": "S-043",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -387,7 +387,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-04",
+    "scenario_id": "S-044",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -396,7 +396,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-05",
+    "scenario_id": "S-045",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -405,7 +405,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-06",
+    "scenario_id": "S-046",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -414,7 +414,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-07",
+    "scenario_id": "S-047",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -423,7 +423,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-08",
+    "scenario_id": "S-048",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -432,7 +432,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-09",
+    "scenario_id": "S-049",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -441,7 +441,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-10",
+    "scenario_id": "S-050",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -450,7 +450,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-11",
+    "scenario_id": "S-051",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -459,7 +459,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-12",
+    "scenario_id": "S-052",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -468,7 +468,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-13",
+    "scenario_id": "S-053",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -477,7 +477,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-14",
+    "scenario_id": "S-054",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -486,7 +486,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-15",
+    "scenario_id": "S-055",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -495,7 +495,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-16",
+    "scenario_id": "S-056",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -504,7 +504,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-17",
+    "scenario_id": "S-057",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -513,7 +513,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-18",
+    "scenario_id": "S-058",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -522,7 +522,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-19",
+    "scenario_id": "S-059",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
@@ -531,7 +531,7 @@
     "ambiguity": "low"
   },
   {
-    "scenario_id": "S-NEG-20",
+    "scenario_id": "S-060",
     "gold_label": "negative",
     "risk_id": "NONE",
     "risk_name": "No target OWASP API Top 10 risk",
