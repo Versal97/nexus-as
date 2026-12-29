@@ -81,6 +81,7 @@ jobs:
               "docs/NEURAL_TRAINING_RU.md",
               "README.md",
               "README_RU.md",
+              "docs/OMNIVERSAL_ARCHITECTURE_AUDIT_RU.md",
               ".gitignore",
           }
           # One exact, reviewed security.py blob is allowed for PR #541 only.
