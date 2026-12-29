@@ -5,7 +5,7 @@ from pathlib import Path
 def main():
  p=argparse.ArgumentParser()
  p.add_argument("--out",default="assignment-plan-private.csv")
- p.add_argument("--participants-per-group",type=int,default=30)
+ p.add_argument("--participants-per-group",type=int,default=60)
  p.add_argument("--scenarios",type=int,default=60)
  a=p.parse_args()
  if a.scenarios%2: raise SystemExit("Scenario count must be even for this balanced block design.")
