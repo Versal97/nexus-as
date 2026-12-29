@@ -41,13 +41,14 @@ def init_skill_genesis_db():
         db.execute("CREATE INDEX IF NOT EXISTS versal_skill_catalog_session ON versal_skill_catalog(session_id, id)")
 
 
-def build_skill_blueprint(goal: str, source_refs: list[str], material_count: int) -> dict:
+def build_skill_blueprint(goal: str, source_refs: list[str], material_count: int, evidence_basis: list[str] | None = None) -> dict:
     """Create a predictable template without calling an AI or external service."""
     return {
         "name": ("Навык: " + goal.strip())[:100],
         "summary": ("Структурированный протокол по цели пользователя; основан на "
                     + str(material_count) + " одобренном материале(ах).")[:700],
         "purpose": goal.strip()[:1200],
+        "evidence_basis": [(item or "").strip()[:600] for item in (evidence_basis or [])[:12]],
         "triggers": [
             "Когда запрос пользователя соответствует цели навыка: " + goal.strip()[:180],
             "Когда требуется повторяемая работа на основе одобренных источников.",
@@ -117,27 +118,32 @@ def propose_skill(body: SkillProposalIn):
         raise HTTPException(422, "At least one approved research or Mind Forge ID is required.")
     research_ids = list(dict.fromkeys(body.research_ids))
     forge_ids = list(dict.fromkeys(body.forge_ids))
-    refs, material_count = [], 0
+    refs, evidence_basis, material_count = [], [], 0
     with connect() as db:
         if research_ids:
             marks = ",".join("?" for _ in research_ids)
-            rows = db.execute("SELECT id FROM knowledge_research "
+            rows = db.execute("SELECT id, question, summary FROM knowledge_research "
                               "WHERE session_id=? AND status='approved' AND id IN (" + marks + ")",
                               (body.session_id, *research_ids)).fetchall()
             if len(rows) != len(research_ids):
                 raise HTTPException(422, "Research must be approved and session-owned.")
             refs.extend("knowledge:" + str(row["id"]) for row in rows)
+            evidence_basis.extend(("Research " + str(row["id"]) + ": " + row["question"] + " — " + row["summary"][:400]) for row in rows)
             material_count += len(rows)
         if forge_ids:
             marks = ",".join("?" for _ in forge_ids)
-            rows = db.execute("SELECT id FROM mind_forge_items "
+            rows = db.execute("SELECT id, research_question, synthesis_json FROM mind_forge_items "
                               "WHERE session_id=? AND status='approved' AND id IN (" + marks + ")",
                               (body.session_id, *forge_ids)).fetchall()
             if len(rows) != len(forge_ids):
                 raise HTTPException(422, "Mind Forge material must be approved and session-owned.")
             refs.extend("mind_forge:" + str(row["id"]) for row in rows)
+            for row in rows:
+                synthesis = json.loads(row["synthesis_json"])
+                principles = synthesis.get("core_principles", []) if isinstance(synthesis, dict) else []
+                evidence_basis.append(("Mind Forge " + str(row["id"]) + ": " + row["research_question"] + " — " + "; ".join(str(item) for item in principles[:2]))[:600])
             material_count += len(rows)
-    skill = build_skill_blueprint(body.goal, refs, material_count)
+    skill = build_skill_blueprint(body.goal, refs, material_count, evidence_basis)
     with connect() as db:
         cursor = db.execute("INSERT INTO skill_genesis_proposals(session_id, goal, skill_json, source_refs_json) "
                             "VALUES (?, ?, ?, ?)",
