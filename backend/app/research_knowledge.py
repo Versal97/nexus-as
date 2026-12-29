@@ -18,6 +18,7 @@ from .db import connect
 from .security import auth
 from .session_authorization import account_session_auth
 from .advanced_intelligence import get_domain
+from .discovery_engine import router as free_discovery_router
 
 router = APIRouter(prefix="/v1/knowledge", tags=["research-knowledge"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
@@ -400,3 +401,8 @@ def decide_knowledge_item(item_id: int, body: KnowledgeDecisionIn):
         "added_to_session_memory": body.decision == "approve",
         "production_changed": False,
     }
+
+
+# Expose the provider-free, evidence-intake route under the existing knowledge API.
+# This router is already mounted by the application; no protected entrypoint change is needed.
+router.include_router(free_discovery_router)
