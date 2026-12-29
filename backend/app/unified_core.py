@@ -1,5 +1,5 @@
 """VERSAL Unified Core 2.1: live, evidence-backed capability coordination."""
-from fastapi import APIRouter, Depends, Request, HTTPException
+from fastapi import APIRouter, Depends, Request, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
 from .capability_registry import build_capability_registry
@@ -33,6 +33,15 @@ from .omega_cognitive_architecture import (
     build_cognitive_architecture_plan,
 )
 from .world_model import ScenarioProjectionIn, world_model_scenario_projection
+from .discovery_engine import (
+    DiscoveryRunIn, discovery_status as _discovery_status,
+    run_discovery as _run_discovery, list_discovery_runs as _list_discovery_runs,
+)
+from .universal_skill_genesis import (
+    SkillProposalIn, SkillDecisionIn, skill_genesis_status as _skill_genesis_status,
+    propose_skill as _propose_skill, validate_skill_proposal as _validate_skill_proposal,
+    decide_skill_proposal as _decide_skill_proposal, list_skill_catalog as _list_skill_catalog,
+)
 from .omega_response_benchmark import (
     PairedResponseBenchmarkIn, get_response_benchmark, evaluate_paired_responses,
     evaluate_single_response, BlindComparisonIn, BlindReviewEvaluationIn,
@@ -154,7 +163,63 @@ INTEGRATION_ROUTE_GROUPS = {
     "task_planning_and_execution": ["/v1/agent/plan", "/v1/agent/execute-plan", "/v1/agent/runtime"],
     "unified_coordination": ["/v1/unified-core/status"],
     "free_device_speech": ["/v1/audio/speech/control", "/v1/audio/providers"],
-    "world_model": ["/v1/world-model/status"],
+    "self_model_and_metacognition": [
+        "/v1/consciousness/state",
+        "/v1/consciousness/analyze",
+        "/v1/self-awareness/status",
+        "/v1/self-awareness/benchmark/live",
+        "/v1/meta-observer/status",
+    ],
+    "memory_and_knowledge": [
+        "/v1/hypermemory/status",
+        "/v1/knowledge/items",
+        "/v1/knowledge/research",
+    ],
+    "deliberation_and_verification": [
+        "/v1/cognitive/council/status",
+        "/v1/cognitive/council",
+        "/v1/meta-architecture/status",
+        "/v1/meta-architecture/assess",
+    ],
+    "world_model_and_simulation": [
+        "/v1/world-model/status",
+        "/v1/world-model/entities",
+        "/v1/world-model/relations",
+        "/v1/world-model/observations",
+        "/v1/world-model/integrity-audit",
+        "/v1/world-model/scenarios/project",
+    ],
+    "safe_evolution": [
+        "/v1/mind-forge/status",
+        "/v1/mind-forge/synthesize",
+        "/v1/evolution/engine/status",
+        "/v1/evolution/engine/cycles",
+        "/v1/evolution/engine/proposals",
+    ],
+    "multimodal_perception": [
+        "/v1/vision/observe",
+        "/v1/multimodal/observations",
+        "/v1/files/{file_id}/extract",
+        "/v1/audio/transcribe",
+    ],
+    "discovery_engine": [
+        "/v1/unified-core/discovery/status",
+        "/v1/unified-core/discovery/run",
+        "/v1/unified-core/discovery/runs",
+    ],
+    "universal_skill_genesis": [
+        "/v1/unified-core/skill-genesis/status",
+        "/v1/unified-core/skill-genesis/propose",
+        "/v1/unified-core/skill-genesis/items/{proposal_id}/validate",
+        "/v1/unified-core/skill-genesis/items/{proposal_id}/decision",
+        "/v1/unified-core/skill-genesis/catalog",
+    ],
+    "human_approval_gates": [
+        "/v1/knowledge/items/{item_id}/decision",
+        "/v1/mind-forge/items/{item_id}/decision",
+        "/v1/evolution/engine/proposals/{proposal_id}/decision",
+        "/v1/unified-core/skill-genesis/items/{proposal_id}/decision",
+    ],
 }
 
 
@@ -176,13 +241,18 @@ def build_integration_audit(routes, provider_configured: bool | None = None) -> 
         })
     missing = [path for group in groups for path in group["missing_routes"]]
     return {
-        "engine": "VERSAL COGNITIVE INTEGRATION AUDIT",
-        "version": "1.0.0",
+        "engine": "VERSAL UNIVERSAL MIND INTEGRATION AUDIT",
+        "version": "1.1.0",
         "status": "passed" if not missing else "needs_attention",
         "mode": "read_only_route_and_policy_audit",
         "groups": groups,
         "checks": {
             "all_critical_routes_registered": not missing,
+            "all_universal_mind_routes_registered": not missing,
+            "integration_groups_total": len(groups),
+            "integration_groups_complete": sum(1 for group in groups if group["status"] == "available"),
+            "required_routes_total": sum(len(group["required_routes"]) for group in groups),
+            "registered_routes_total": sum(len(group["required_routes"]) - len(group["missing_routes"]) for group in groups),
             "provider_calls": 0,
             "paid_api_required_for_audit": False,
             "production_data_modified": False,
@@ -405,3 +475,54 @@ def omega_causal_design_evaluate_endpoint(body: CausalExperimentIn):
 def omega_calibration_evaluate_endpoint(body: CalibrationBatchIn):
     """Evaluate supplied confidence/outcome pairs using proper scoring rules."""
     return evaluate_calibration(body)
+
+
+# Provider-free Discovery Engine and Skill Genesis endpoints are mounted as
+# ordinary routes here so existing route-introspection contracts remain stable.
+@router.get("/discovery/status", dependencies=[Depends(account_session_auth)])
+def discovery_status_endpoint():
+    return _discovery_status()
+
+
+@router.post("/discovery/run", dependencies=[Depends(account_session_auth)])
+def discovery_run_endpoint(body: DiscoveryRunIn):
+    return _run_discovery(body)
+
+
+@router.get("/discovery/runs", dependencies=[Depends(account_session_auth)])
+def discovery_runs_endpoint(
+    session_id: str = Query(default="default", min_length=1, max_length=128),
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    return _list_discovery_runs(session_id=session_id, limit=limit)
+
+
+@router.get("/skill-genesis/status", dependencies=[Depends(account_session_auth)])
+def skill_genesis_status_endpoint():
+    return _skill_genesis_status()
+
+
+@router.post("/skill-genesis/propose", dependencies=[Depends(account_session_auth)])
+def skill_genesis_propose_endpoint(body: SkillProposalIn):
+    return _propose_skill(body)
+
+
+@router.post("/skill-genesis/items/{proposal_id}/validate", dependencies=[Depends(account_session_auth)])
+def skill_genesis_validate_endpoint(
+    proposal_id: int,
+    session_id: str = Query(default="default", min_length=1, max_length=128),
+):
+    return _validate_skill_proposal(proposal_id, session_id=session_id)
+
+
+@router.post("/skill-genesis/items/{proposal_id}/decision", dependencies=[Depends(account_session_auth)])
+def skill_genesis_decision_endpoint(proposal_id: int, body: SkillDecisionIn):
+    return _decide_skill_proposal(proposal_id, body)
+
+
+@router.get("/skill-genesis/catalog", dependencies=[Depends(account_session_auth)])
+def skill_genesis_catalog_endpoint(
+    session_id: str = Query(default="default", min_length=1, max_length=128),
+    limit: int = Query(default=50, ge=1, le=100),
+):
+    return _list_skill_catalog(session_id=session_id, limit=limit)

@@ -66,6 +66,11 @@ def init_knowledge_db():
             "CREATE INDEX IF NOT EXISTS knowledge_research_session_status "
             "ON knowledge_research(session_id, status, id)"
         )
+        db.execute("""CREATE TABLE IF NOT EXISTS discovery_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
+            question TEXT NOT NULL, status TEXT NOT NULL, result_json TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP)""")
+        db.execute("CREATE INDEX IF NOT EXISTS discovery_runs_session_id ON discovery_runs(session_id, id)")
 
 
 def _as_dict(value):
