@@ -7,6 +7,7 @@ from pydantic import AnyHttpUrl, BaseModel, Field
 
 from .db import connect
 from .session_authorization import account_session_auth
+from .advanced_intelligence import get_domain
 
 router = APIRouter(prefix="/v1/discovery", tags=["VERSAL Discovery Engine"])
 
@@ -56,6 +57,8 @@ def discovery_status():
 @router.post("/run", dependencies=[Depends(account_session_auth)])
 def run_discovery(body: DiscoveryRunIn):
     """Build a bounded evidence dossier without model/provider calls."""
+    if body.domain_id and get_domain(body.domain_id) is None:
+        raise HTTPException(422, "Unknown research domain.")
     sources, seen_urls = [], set()
     for item in body.sources:
         url = str(item.url).rstrip("/")
@@ -70,6 +73,8 @@ def run_discovery(body: DiscoveryRunIn):
             "excerpt": item.excerpt.strip(),
         })
     domains = sorted({item["domain"] for item in sources if item["domain"]})
+    if sum(len(item["excerpt"]) for item in sources) > 30000:
+        raise HTTPException(413, "Combined source excerpts exceed 30000 characters.")
     if len(domains) < 2:
         raise HTTPException(422, "At least two distinct source domains are required.")
     summary_parts = [
@@ -89,8 +94,7 @@ def run_discovery(body: DiscoveryRunIn):
             "INSERT INTO knowledge_research(session_id, question, domain_id, summary, sources_json, status) "
             "VALUES (?, ?, ?, ?, ?, 'pending')",
             (body.session_id, body.question, body.domain_id, summary,
-             json.dumps([{k: v for k, v in item.items() if k != "excerpt"} for item in sources],
-                        ensure_ascii=False)),
+             json.dumps(sources, ensure_ascii=False)),
         )
         knowledge_id = cursor.lastrowid
     result = {
