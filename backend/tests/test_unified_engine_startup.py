@@ -77,7 +77,7 @@ class UnifiedEngineStartupTests(unittest.TestCase):
         )
         self.assertTrue(discovery["run_persisted"])
         self.assertEqual(discovery["status"], "pending_review")
-        self.assertEqual(discovery_engine.list_discovery_runs("session-a")["count"], 1)
+        self.assertEqual(discovery_engine.list_discovery_runs(session_id="session-a", limit=20)["count"], 1)
 
         proposal = universal_skill_genesis.propose_skill(
             universal_skill_genesis.SkillProposalIn(
@@ -97,7 +97,7 @@ class UnifiedEngineStartupTests(unittest.TestCase):
             ),
         )
         self.assertEqual(decision["status"], "approved")
-        catalog = universal_skill_genesis.list_skill_catalog("session-a")
+        catalog = universal_skill_genesis.list_skill_catalog(session_id="session-a", limit=50)
         self.assertEqual(catalog["count"], 1)
         self.assertFalse(catalog["items"][0]["runtime_enabled"])
         self.assertFalse(catalog["items"][0]["automatic_routing"])
