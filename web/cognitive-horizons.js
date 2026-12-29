@@ -6,7 +6,11 @@ const status=$('horizonsStatus'),planButton=$('horizonsPlan'),refreshButton=$('h
 const safeGet=key=>{try{return window.localStorage.getItem(key)||'';}catch{return '';}};
 const config=()=>({server:(safeGet('nexus_server')||'https://nexus-ai-api-5zcj.onrender.com').trim().replace(/\/+$/,''),token:safeGet('nexus_token')});
 const node=(tag,cls,value)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;};
-const setStatus=value=>{status.textContent=value;const workflowStatus=$('horizonsWorkflowFeedback');if(workflowStatus)workflowStatus.textContent=value;};
+const checkpointButton=$('horizonsWorkflowCheckpoint');
+const checkpointFeedback=node('p','horizon-policy','Готов к проверке выбранного этапа.');
+checkpointFeedback.setAttribute('role','status');checkpointFeedback.setAttribute('aria-live','polite');
+checkpointButton?.insertAdjacentElement('afterend',checkpointFeedback);
+const setStatus=value=>{status.textContent=value;checkpointFeedback.textContent=value;};
 async function request(path,options={}){
  const {server,token}=config();if(!token)throw new Error('Сначала войди в VERSAL и сохрани доступ в профиле.');
  const response=await fetch(server+path,{...options,headers:{Authorization:'Bearer '+token,'Accept':'application/json','Content-Type':'application/json',...(options.headers||{})},cache:'no-store'});
