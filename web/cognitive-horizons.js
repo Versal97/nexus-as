@@ -115,6 +115,44 @@ $('horizonsWorkflowCreate').addEventListener('click',async()=>{
  finally{button.disabled=false;}
 });
 $('horizonsWorkflowRefresh').addEventListener('click',loadWorkflow);
+
+$('horizonsWorkflowResearch').addEventListener('click',async()=>{
+ const workflowId=$('horizonsWorkflowId').value.trim();
+ const objective=$('horizonsObjective').value.trim();
+ if(!workflowId){setStatus('Сначала загрузи сохранённый рабочий процесс.');return;}
+ if(objective.length<8){setStatus('Укажи исследовательскую задачу минимум из 8 символов.');return;}
+ let session_id;
+ try{session_id=workflowSessionId();if(!session_id||session_id==='default')throw new Error('Нет подписанной сессии аккаунта.');}
+ catch(error){setStatus(error.message);return;}
+ const button=$('horizonsWorkflowResearch');button.disabled=true;
+ setStatus('Сохраняю бесплатное исследование по исходному коду VERSAL и стандарту NIST…');
+ try{
+  const research=await request('/discovery/run',{method:'POST',body:JSON.stringify({
+   session_id,
+   question:objective+'\nКонтекст: '+$('horizonsContext').value.trim()+'\nЦель: проверить архитектурные ограничения, безопасность, проверяемость и пробелы интеграции без дублирования модулей.',
+   sources:[
+    {title:'Исходный код VERSAL Discovery Engine',url:'https://github.com/Versal97/nexus-as/blob/main/backend/app/discovery_engine.py',excerpt:'Реализация Discovery Engine принимает от 2 до 12 материалов, удаляет дубликаты URL, требует минимум два различных домена, сохраняет выдержки в knowledge_research со статусом pending и возвращает pending_review. Модуль явно указывает provider_calls=0, paid_api_required=false, automatic_knowledge_approval=false, automatic_memory_writes=false, code_execution=false и production_changes=false. Самостоятельный веб-поиск этим модулем не выполняется.'},
+    {title:'Правила переходов управляемого процесса VERSAL',url:'https://github.com/Versal97/nexus-as/blob/main/backend/app/horizon_workflows.py',excerpt:'В реализации управляемого процесса этап 2 принимается только при наличии записи knowledge_research в той же сессии со статусом pending или approved. Этап 3 допускает переход только для записи со статусом approved. Этапы идут строго по порядку, а решение о выпуске требует отдельного человеческого выбора и пояснения.'},
+    {title:'NIST Secure Software Development Framework',url:'https://csrc.nist.gov/Projects/ssdf',excerpt:'NIST SSDF группирует практики в четыре области: подготовка организации, защита программного обеспечения, создание защищённого ПО и реагирование на уязвимости. Подход ориентирован на результаты, риск и применимость к конкретному проекту; он рекомендует проверку дизайна, кода и тестирование, а не универсальный чек-лист без адаптации.'}
+   ]
+  })});
+  if(research.status!=='pending_review'||research.run_persisted!==true||research.provider_calls!==0||research.memory_writes!==false||research.production_changes!==false||research.distinct_domains<2||!research.knowledge_id){
+   throw new Error('Discovery Engine вернул результат, не прошедший проверку сохранения и безопасности.');
+  }
+  $('horizonsWorkflowArtifact').value=String(research.knowledge_id);
+  $('horizonsWorkflowStage').value='2';
+  const checkpoint=await request('/v1/horizons/workflows/'+encodeURIComponent(workflowId)+'/checkpoint',{method:'POST',body:JSON.stringify({
+   session_id,stage:2,artifact_id:String(research.knowledge_id),
+   note:'Бесплатный Discovery Engine: запись pending сохранена; источники из 2 доменов; provider_calls=0; автоматическое одобрение и запись в память отсутствуют.'
+  })});
+  renderWorkflow(checkpoint);
+  $('horizonsWorkflowStage').value='3';
+  setStatus('Этап 2 выполнен и проверен. Knowledge ID: '+research.knowledge_id+'. Статус pending_review; источники: '+research.distinct_domains+' домена; платных вызовов и записи в память нет. Этап 3 требует твоего отдельного одобрения.');
+ }catch(error){
+  setStatus('Исследование не завершено: '+error.message);
+ }finally{button.disabled=false;}
+});
+
 $('horizonsWorkflowCheckpoint').addEventListener('click',async()=>{
  const id=$('horizonsWorkflowId').value.trim();if(!id){setStatus('Сначала создай или загрузи рабочий процесс.');return;}
  const stage=Number($('horizonsWorkflowStage').value),decision=$('horizonsWorkflowDecision').value;
