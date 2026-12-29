@@ -33,6 +33,8 @@ from .omega_cognitive_architecture import (
     build_cognitive_architecture_plan,
 )
 from .world_model import ScenarioProjectionIn, world_model_scenario_projection
+from .discovery_engine import router as discovery_engine_router
+from .universal_skill_genesis import router as skill_genesis_router
 from .omega_response_benchmark import (
     PairedResponseBenchmarkIn, get_response_benchmark, evaluate_paired_responses,
     evaluate_single_response, BlindComparisonIn, BlindReviewEvaluationIn,
@@ -40,6 +42,8 @@ from .omega_response_benchmark import (
 )
 
 router = APIRouter(prefix="/v1/unified-core", tags=["unified-core"])
+router.include_router(discovery_engine_router)
+router.include_router(skill_genesis_router)
 VERSION = "2.1.0"
 
 # Groups reference capability IDs from capability_registry.py, not guessed
@@ -194,16 +198,16 @@ INTEGRATION_ROUTE_GROUPS = {
         "/v1/audio/transcribe",
     ],
     "discovery_engine": [
-        "/v1/discovery/status",
-        "/v1/discovery/run",
-        "/v1/discovery/runs",
+        "/v1/unified-core/discovery/status",
+        "/v1/unified-core/discovery/run",
+        "/v1/unified-core/discovery/runs",
     ],
     "universal_skill_genesis": [
-        "/v1/skill-genesis/status",
-        "/v1/skill-genesis/propose",
-        "/v1/skill-genesis/items/{proposal_id}/validate",
-        "/v1/skill-genesis/items/{proposal_id}/decision",
-        "/v1/skill-genesis/catalog",
+        "/v1/unified-core/skill-genesis/status",
+        "/v1/unified-core/skill-genesis/propose",
+        "/v1/unified-core/skill-genesis/items/{proposal_id}/validate",
+        "/v1/unified-core/skill-genesis/items/{proposal_id}/decision",
+        "/v1/unified-core/skill-genesis/catalog",
     ],
     "human_approval_gates": [
         "/v1/knowledge/items/{item_id}/decision",
