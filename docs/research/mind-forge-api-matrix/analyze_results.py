@@ -49,6 +49,7 @@ def main():
     ap.add_argument("--submissions",required=True)
     ap.add_argument("--key",required=True,help="Private adjudicated CSV; never commit it")
     ap.add_argument("--out",default="analysis-results.json")
+    ap.add_argument("--participants-per-group",type=int,default=60)
     ap.add_argument("--bootstrap",type=int,default=5000)
     ap.add_argument("--seed",type=int,default=20261230)
     a=ap.parse_args()
@@ -70,7 +71,7 @@ def main():
         if len(rs)!=30:raise ValueError(f"{pid} has {len(rs)} rows; expected 30.")
         grouped[g].append((pid,rs))
     for g in "ABC":
-        if len(grouped[g])!=30:raise ValueError(f"Group {g} has {len(grouped[g])} participants; expected 30.")
+        if len(grouped[g])!=a.participants_per_group:raise ValueError(f"Group {g} has {len(grouped[g])} participants; expected {a.participants_per_group}.")
     observed={g:metrics([r for _,rs in grouped[g] for r in rs],key) for g in "ABC"}
     rng=random.Random(a.seed);ca=[];cb=[];pca=[];tr=[]
     for _ in range(a.bootstrap):
