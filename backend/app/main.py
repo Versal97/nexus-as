@@ -93,6 +93,8 @@ from .document_extractors import extract_tabular_or_presentation_text, extract_z
 from .file_library import router as file_library_router, init_file_library_db, save_file_record
 from .voice_profile_quota import reserve_voice_profile_slot, release_voice_profile_slot
 from .unified_core import router as unified_core_router, build_unified_core_guidance
+from .discovery_engine import init_discovery_db
+from .universal_skill_genesis import init_skill_genesis_db
 from .companion_context import build_companion_context
 from .companion_persona import build_companion_persona_guidance
 from .self_awareness_benchmark import router as self_awareness_router
@@ -176,6 +178,8 @@ def startup():
     init_meta_learning_db()
     init_knowledge_auditor_db()
     init_mind_forge_db()
+    init_discovery_db()
+    init_skill_genesis_db()
     init_scientific_lab_db()
     init_workspace_db()
     init_profile_intelligence_db(connect)

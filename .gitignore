@@ -3,3 +3,15 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
+
+# Local secrets, databases, and backups
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3
+*.db
+*.db-*
+*.bak
+*.backup
+/backups/
