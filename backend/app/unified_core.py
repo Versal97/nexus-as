@@ -191,7 +191,7 @@ INTEGRATION_ROUTE_GROUPS = {
         "/v1/vision/observe",
         "/v1/multimodal/observations",
         "/v1/files/{file_id}/extract",
-        "/v1/audio/providers",
+        "/v1/audio/transcribe",
     ],
     "human_approval_gates": [
         "/v1/knowledge/items/{item_id}/decision",
@@ -220,7 +220,7 @@ def build_integration_audit(routes, provider_configured: bool | None = None) -> 
     missing = [path for group in groups for path in group["missing_routes"]]
     return {
         "engine": "VERSAL UNIVERSAL MIND INTEGRATION AUDIT",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "status": "passed" if not missing else "needs_attention",
         "mode": "read_only_route_and_policy_audit",
         "groups": groups,
