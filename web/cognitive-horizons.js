@@ -129,35 +129,51 @@ function parseDiscoverySources(raw){
  return sources.slice(0,12).map(({title,url,excerpt})=>({title,url,excerpt}));
 }
 $('horizonsWorkflowCheckpoint').addEventListener('click',async()=>{
- const id=$('horizonsWorkflowId').value.trim();if(!id){setStatus('Сначала создай или загрузи рабочий процесс.');return;}
- const stage=Number($('horizonsWorkflowStage').value),decision=$('horizonsWorkflowDecision').value;
- const body={session_id:workflowSessionId(),stage,artifact_id:$('horizonsWorkflowArtifact').value.trim(),note:$('horizonsWorkflowNote').value.trim()};
- if(stage===7){if(!decision){setStatus('Для этапа 7 выбери решение человека.');return;}body.decision=decision;}
- else if(decision){setStatus('Решение approve/reject допустимо только на этапе 7.');return;}
- const button=$('horizonsWorkflowCheckpoint');button.disabled=true;
+ const button=$('horizonsWorkflowCheckpoint');
+ button.disabled=true;
  try{
+  const id=$('horizonsWorkflowId').value.trim();
+  if(!id)throw new Error('Сначала создай или загрузи рабочий процесс.');
+  const stage=Number($('horizonsWorkflowStage').value);
+  const decision=$('horizonsWorkflowDecision').value;
+  const body={
+   session_id:workflowSessionId(),
+   stage,
+   artifact_id:$('horizonsWorkflowArtifact').value.trim(),
+   note:$('horizonsWorkflowNote').value.trim()
+  };
+  if(stage===7){
+   if(!decision)throw new Error('Для этапа 7 выбери решение человека.');
+   body.decision=decision;
+  }else if(decision){
+   throw new Error('Решение approve/reject допустимо только на этапе 7.');
+  }
   if(stage===2&&!body.artifact_id){
-   if(!body.session_id||body.session_id==='default')throw new Error('Для сохранения исследования нужна действующая авторизованная сессия аккаунта.');
-   setStatus('Проверяю источники и сохраняю бесплатное исследование в Knowledge…');
+   if(!body.session_id||body.session_id==='default')throw new Error('Нет действующей подписанной сессии. Войди в VERSAL заново.');
+   setStatus('Проверяю источники и сохраняю бесплатное исследование…');
+   const sources=parseDiscoverySources($('horizonsEvidence').value);
    const research=await request('/v1/unified-core/discovery/run',{method:'POST',body:JSON.stringify({
     session_id:body.session_id,
     question:$('horizonsObjective').value.trim()||'Исследование VERSAL AI',
-    sources:parseDiscoverySources($('horizonsEvidence').value)
+    sources
    })});
    if(research.status!=='pending_review'||!research.run_persisted||!Number.isInteger(research.knowledge_id)
       ||research.provider_calls!==0||research.paid_api_required!==false
       ||research.automatic_approval!==false||research.memory_writes!==false){
-    throw new Error('Discovery Engine не подтвердил все условия безопасного сохранения. Этап не зафиксирован.');
+    throw new Error('Сервер не подтвердил безопасное сохранение исследования. Этап не зафиксирован.');
    }
    body.artifact_id=String(research.knowledge_id);
    $('horizonsWorkflowArtifact').value=body.artifact_id;
-   if(!body.note)body.note='Сохранено бесплатным Discovery Engine как pending_review. Источники требуют проверки человеком; память не изменялась.';
-   setStatus('Материал сохранён. Проверяю запись и фиксирую этап 2…');
+   if(!body.note)body.note='Бесплатный Discovery Engine: pending_review. Источники требуют проверки человеком; память не изменялась.';
+   setStatus('Исследование сохранено. Проверяю фиксацию этапа 2…');
   }
   const data=await request('/v1/horizons/workflows/'+encodeURIComponent(id)+'/checkpoint',{method:'POST',body:JSON.stringify(body)});
   renderWorkflow(data);
-  setStatus(stage===2?'Этап 2 подтверждён. Knowledge ID: '+body.artifact_id+'. Материал ожидает твоей проверки; в память не добавлен.':(data.note||'Этап зафиксирован.'));
- }catch(error){setStatus('Этап не принят: '+error.message);}
- finally{button.disabled=false;}
+  setStatus(stage===2?'Этап 2 сохранён. Номер знания: '+body.artifact_id+'. Материал ожидает проверки человеком.':(data.note||'Этап зафиксирован.'));
+ }catch(error){
+  setStatus('Не удалось выполнить действие: '+(error?.message||String(error)));
+ }finally{
+  button.disabled=false;
+ }
 });
 })();
