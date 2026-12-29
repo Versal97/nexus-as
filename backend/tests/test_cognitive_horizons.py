@@ -80,7 +80,7 @@ class CognitiveHorizonsFrontendContractTests(unittest.TestCase):
         self.assertIn('id="horizonsPipeline"', page)
         self.assertIn("cognitive-horizons.js?v=2", page)
         service_worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
-        self.assertIn("nexus-pwa-v243", service_worker)
+        self.assertIn("nexus-pwa-v244", service_worker)
         self.assertIn("'./cognitive-horizons.js?v=2'", service_worker)
 
 
