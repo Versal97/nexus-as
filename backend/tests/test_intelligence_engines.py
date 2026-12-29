@@ -124,6 +124,14 @@ class IntelligenceEnginesTests(unittest.TestCase):
         self.assertEqual(row["runtime_enabled"], 0)
         self.assertEqual(row["automatic_routing"], 0)
 
+    def test_both_engines_are_mounted_as_regular_unified_core_routes(self):
+        from backend.app.unified_core import router as unified_router
+        paths = {route.path for route in unified_router.routes}
+        self.assertIn("/v1/unified-core/discovery/status", paths)
+        self.assertIn("/v1/unified-core/discovery/run", paths)
+        self.assertIn("/v1/unified-core/skill-genesis/propose", paths)
+        self.assertIn("/v1/unified-core/skill-genesis/items/{proposal_id}/decision", paths)
+
     def test_skill_validator_rejects_missing_governance_boundaries(self):
         invalid = universal_skill_genesis.build_skill_blueprint("A valid goal", ["knowledge:1"], 1)
         invalid["safety_boundaries"] = ["Be careful."]
