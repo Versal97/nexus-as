@@ -86,6 +86,15 @@ class DiscoveryEngineTests(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM knowledge_research").fetchone()[0], 0)
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM discovery_runs").fetchone()[0], 0)
 
+    def test_cognitive_horizons_exposes_free_research_action(self):
+        from pathlib import Path
+
+        script = Path(__file__).resolve().parents[2] / "web" / "cognitive-horizons.js"
+        content = script.read_text(encoding="utf-8")
+        self.assertIn("id='horizonsWorkflowResearch'", content)
+        self.assertIn("/v1/knowledge/discovery/run", content)
+        self.assertIn("research.provider_calls!==0", content)
+
     def test_discovery_route_is_registered_in_fastapi_app(self):
         from backend.app.main import app
 
