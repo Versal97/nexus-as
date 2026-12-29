@@ -1,115 +1,100 @@
 #!/usr/bin/env python3
-"""Descriptive + participant-cluster bootstrap analysis for MF-API-MATRIX-EXP-001.
+"""Descriptive participant-cluster bootstrap for MF-API-MATRIX-EXP-001.
 
-Input submissions.csv columns:
-participant_id,group,scenario_id,predicted_label,predicted_risk_id,confidence,time_seconds
-predicted_label: positive or negative. group: A, B, or C.
-
-This script is an auditable descriptive/bootstrap aid, not a substitute for the
-pre-specified mixed-effects confirmatory model or independent statistical review.
+The private adjudicated key is CSV with columns:
+scenario_id,adjudicated_label,adjudicated_category
+The public repository intentionally contains only an empty key template.
+This script is descriptive; it does not replace the preregistered mixed model.
 """
-import argparse, csv, json, random, statistics
+import argparse,csv,json,random,statistics
 from collections import defaultdict
 
-def load_csv(path):
-    with open(path, newline="", encoding="utf-8-sig") as f:
-        return list(csv.DictReader(f))
-
-def percentile(xs, p):
-    xs = sorted(xs)
-    if not xs: return None
-    pos = (len(xs)-1)*p
-    lo = int(pos); hi = min(lo+1, len(xs)-1)
-    return xs[lo] + (xs[hi]-xs[lo])*(pos-lo)
-
-def metrics(rows, key):
-    tp=fp=fn=tn=0
-    times=[]
-    by_risk=defaultdict(lambda:[0,0])
+def read_csv(path):
+    with open(path,newline="",encoding="utf-8-sig") as f:return list(csv.DictReader(f))
+def percentile(xs,p):
+    xs=sorted(xs)
+    if not xs:return None
+    pos=(len(xs)-1)*p;lo=int(pos);hi=min(lo+1,len(xs)-1)
+    return xs[lo]+(xs[hi]-xs[lo])*(pos-lo)
+def load_key(path):
+    rows=read_csv(path);key={}
     for r in rows:
-        gold=key[r["scenario_id"]]["gold_label"]
-        pred=r["predicted_label"].strip().lower()
-        if pred not in ("positive","negative"):
-            raise ValueError(f"Invalid predicted_label for {r['scenario_id']}: {pred}")
-        if gold=="positive":
-            by_risk[key[r["scenario_id"]]["risk_id"]][1]+=1
+        label=(r.get("adjudicated_label") or "").strip().lower()
+        if label not in ("positive","negative"):raise ValueError(f"Unadjudicated key row: {r.get('scenario_id')}")
+        key[r["scenario_id"]]={"gold_label":label,"risk_id":(r.get("adjudicated_category") or "NONE").strip()}
+    return key
+def metrics(rows,key):
+    tp=fp=fn=tn=0;times=[];cat=defaultdict(lambda:[0,0]);cat_correct=cat_total=0
+    for r in rows:
+        gold=key[r["scenario_id"]];pred=r["predicted_label"].strip().lower()
+        if pred not in ("positive","negative"):raise ValueError(f"Invalid prediction: {pred}")
+        if gold["gold_label"]=="positive":
+            cat[gold["risk_id"]][1]+=1
             if pred=="positive":
-                tp+=1; by_risk[key[r["scenario_id"]]["risk_id"]][0]+=1
-            else: fn+=1
-        else:
-            if pred=="positive": fp+=1
-            else: tn+=1
-        if r.get("time_seconds"):
-            times.append(float(r["time_seconds"]))
-    recall=tp/(tp+fn) if tp+fn else None
-    precision=tp/(tp+fp) if tp+fp else None
-    return {"tp":tp,"fp":fp,"fn":fn,"tn":tn,"recall":recall,"precision":precision,
-            "median_time_seconds":statistics.median(times) if times else None,
-            "category_recall":{k:(v[0]/v[1] if v[1] else None) for k,v in sorted(by_risk.items())}}
-
+                tp+=1;cat[gold["risk_id"]][0]+=1
+                cat_total+=1
+                if (r.get("predicted_risk_id") or "").strip()==gold["risk_id"]:cat_correct+=1
+            else:fn+=1
+        elif pred=="positive":fp+=1
+        else:tn+=1
+        if r.get("time_seconds"):times.append(float(r["time_seconds"]))
+    return {"tp":tp,"fp":fp,"fn":fn,"tn":tn,
+      "recall":tp/(tp+fn) if tp+fn else None,
+      "precision":tp/(tp+fp) if tp+fp else None,
+      "positive_category_accuracy":cat_correct/cat_total if cat_total else None,
+      "median_time_seconds":statistics.median(times) if times else None,
+      "category_recall":{k:(v[0]/v[1] if v[1] else None) for k,v in sorted(cat.items())}}
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--submissions",required=True)
-    ap.add_argument("--key",required=True,help="Restricted ground_truth_restricted.json")
+    ap.add_argument("--key",required=True,help="Private adjudicated CSV; never commit it")
     ap.add_argument("--out",default="analysis-results.json")
     ap.add_argument("--bootstrap",type=int,default=5000)
     ap.add_argument("--seed",type=int,default=20261230)
-    args=ap.parse_args()
-    submissions=load_csv(args.submissions)
-    with open(args.key,encoding="utf-8") as f: key={x["scenario_id"]:x for x in json.load(f)}
+    a=ap.parse_args()
+    submissions=read_csv(a.submissions);key=load_key(a.key)
     required={"participant_id","group","scenario_id","predicted_label","predicted_risk_id","confidence","time_seconds"}
-    if not submissions or not required.issubset(submissions[0]):
-        raise ValueError("Submission CSV is empty or missing required columns.")
-    participants=defaultdict(list)
-    seen=set()
+    if not submissions or not required.issubset(submissions[0]):raise ValueError("Submission CSV is empty or missing columns.")
+    participants=defaultdict(list);seen=set();pid_group={}
     for r in submissions:
-        if r["group"] not in ("A","B","C"): raise ValueError("group must be A/B/C")
-        if r["scenario_id"] not in key: raise ValueError(f"Unknown scenario_id {r['scenario_id']}")
-        pair=(r["participant_id"],r["scenario_id"])
-        if pair in seen: raise ValueError(f"Duplicate participant/scenario row: {pair}")
-        seen.add(pair); participants[(r["group"],r["participant_id"])].append(r)
+        g=r["group"];pid=r["participant_id"];sid=r["scenario_id"]
+        if g not in "ABC" or len(g)!=1:raise ValueError("group must be A/B/C")
+        if sid not in key:raise ValueError(f"Unknown or unadjudicated scenario: {sid}")
+        if pid in pid_group and pid_group[pid]!=g:raise ValueError(f"Participant assigned to multiple groups: {pid}")
+        pid_group[pid]=g
+        pair=(pid,sid)
+        if pair in seen:raise ValueError(f"Duplicate participant/scenario row: {pair}")
+        seen.add(pair);participants[(g,pid)].append(r)
     grouped={g:[] for g in "ABC"}
-    for (g,pid),rs in participants.items(): grouped[g].append((pid,rs))
+    for (g,pid),rs in participants.items():
+        if len(rs)!=30:raise ValueError(f"{pid} has {len(rs)} rows; expected 30.")
+        grouped[g].append((pid,rs))
     for g in "ABC":
-        if not grouped[g]: raise ValueError(f"No observations for group {g}")
+        if len(grouped[g])!=30:raise ValueError(f"Group {g} has {len(grouped[g])} participants; expected 30.")
     observed={g:metrics([r for _,rs in grouped[g] for r in rs],key) for g in "ABC"}
-    rng=random.Random(args.seed)
-    diffs_ca=[]; diffs_cb=[]; precision_ca=[]; time_ratios=[]
-    for _ in range(args.bootstrap):
-        sampled={}
+    rng=random.Random(a.seed);ca=[];cb=[];pca=[];tr=[]
+    for _ in range(a.bootstrap):
+        sm={}
         for g in "ABC":
-            pool=grouped[g]
-            draw=[rng.choice(pool)[1] for __ in range(len(pool))]
-            sampled[g]=metrics([r for part in draw for r in part],key)
-        if sampled["C"]["recall"] is not None and sampled["A"]["recall"] is not None:
-            diffs_ca.append(sampled["C"]["recall"]-sampled["A"]["recall"])
-        if sampled["C"]["recall"] is not None and sampled["B"]["recall"] is not None:
-            diffs_cb.append(sampled["C"]["recall"]-sampled["B"]["recall"])
-        if sampled["C"]["precision"] is not None and sampled["A"]["precision"] is not None:
-            precision_ca.append(sampled["C"]["precision"]-sampled["A"]["precision"])
-        ta=sampled["A"]["median_time_seconds"]; tc=sampled["C"]["median_time_seconds"]
-        if ta and tc: time_ratios.append(tc/ta)
-    def ci(xs):
-        return {"low_95":percentile(xs,.025),"high_95":percentile(xs,.975),"bootstrap_n":len(xs)}
-    result={
-      "study_id":"MF-API-MATRIX-EXP-001",
-      "status":"descriptive_analysis_only_not_confirmatory",
+            pool=grouped[g];draw=[rng.choice(pool)[1] for __ in range(len(pool))]
+            sm[g]=metrics([r for part in draw for r in part],key)
+        if sm["C"]["recall"] is not None and sm["A"]["recall"] is not None:ca.append(sm["C"]["recall"]-sm["A"]["recall"])
+        if sm["C"]["recall"] is not None and sm["B"]["recall"] is not None:cb.append(sm["C"]["recall"]-sm["B"]["recall"])
+        if sm["C"]["precision"] is not None and sm["A"]["precision"] is not None:pca.append(sm["C"]["precision"]-sm["A"]["precision"])
+        if sm["A"]["median_time_seconds"] and sm["C"]["median_time_seconds"]:tr.append(sm["C"]["median_time_seconds"]/sm["A"]["median_time_seconds"])
+    ci=lambda xs:{"low_95":percentile(xs,.025),"high_95":percentile(xs,.975),"bootstrap_n":len(xs)}
+    result={"study_id":"MF-API-MATRIX-EXP-001","status":"descriptive_bootstrap_not_confirmatory",
       "participant_counts":{g:len(grouped[g]) for g in "ABC"},
       "row_counts":{g:sum(len(rs) for _,rs in grouped[g]) for g in "ABC"},
       "metrics":observed,
       "contrasts":{
-        "recall_C_minus_A":{"estimate":(observed["C"]["recall"]-observed["A"]["recall"]) if observed["C"]["recall"] is not None and observed["A"]["recall"] is not None else None,"cluster_bootstrap_ci":ci(diffs_ca)},
-        "recall_C_minus_B":{"estimate":(observed["C"]["recall"]-observed["B"]["recall"]) if observed["C"]["recall"] is not None and observed["B"]["recall"] is not None else None,"cluster_bootstrap_ci":ci(diffs_cb)},
-        "precision_C_minus_A":{"estimate":(observed["C"]["precision"]-observed["A"]["precision"]) if observed["C"]["precision"] is not None and observed["A"]["precision"] is not None else None,"cluster_bootstrap_ci":ci(precision_ca)},
-        "median_time_ratio_C_over_A":{"estimate":(observed["C"]["median_time_seconds"]/observed["A"]["median_time_seconds"]) if observed["C"]["median_time_seconds"] and observed["A"]["median_time_seconds"] else None,"cluster_bootstrap_ci":ci(time_ratios)}
-      },
-      "notes":[
-        "Bootstrap resamples participants within groups; it does not fully replace a prespecified crossed participant/scenario mixed-effects model.",
-        "Category-level metrics are descriptive and may be unstable with small counts.",
-        "Do not interpret the protocol thresholds as evidence until independent statistical review and all protocol gates are met."
-      ]
-    }
-    with open(args.out,"w",encoding="utf-8") as f: json.dump(result,f,ensure_ascii=False,indent=2)
-    print(json.dumps({"out":args.out,"participants":result["participant_counts"],"rows":result["row_counts"],"status":result["status"]},ensure_ascii=False,indent=2))
-
-if __name__=="__main__": main()
+       "recall_C_minus_A":{"estimate":observed["C"]["recall"]-observed["A"]["recall"],"cluster_bootstrap_ci":ci(ca)},
+       "recall_C_minus_B":{"estimate":observed["C"]["recall"]-observed["B"]["recall"],"cluster_bootstrap_ci":ci(cb)},
+       "precision_C_minus_A":{"estimate":observed["C"]["precision"]-observed["A"]["precision"],"cluster_bootstrap_ci":ci(pca)},
+       "median_time_ratio_C_over_A":{"estimate":observed["C"]["median_time_seconds"]/observed["A"]["median_time_seconds"] if observed["A"]["median_time_seconds"] else None,"cluster_bootstrap_ci":ci(tr)}},
+      "notes":["Bootstrap resamples participants within groups; it does not replace a prespecified crossed participant/scenario mixed-effects model.",
+       "Category-level metrics are descriptive and may be unstable.",
+       "Do not interpret thresholds as evidence until independent statistical review and all protocol gates are met."]}
+    with open(a.out,"w",encoding="utf-8") as f:json.dump(result,f,ensure_ascii=False,indent=2)
+    print(json.dumps({"out":a.out,"participants":result["participant_counts"],"status":result["status"]},ensure_ascii=False,indent=2))
+if __name__=="__main__":main()
