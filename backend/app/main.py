@@ -59,6 +59,8 @@ from .multimodal_bridge import router as multimodal_router, persist_derived_obse
 from .meta_architecture import build_meta_architecture_guidance
 from .genesis_engine import router as genesis_router
 from .research_knowledge import router as knowledge_router, init_knowledge_db
+from .discovery_engine import router as discovery_engine_router, init_discovery_db
+from .universal_skill_genesis import router as skill_genesis_router, init_skill_genesis_db
 from .code_review_skill import router as skills_router
 from .patch_proposals import router as patch_proposals_router, init_patch_proposals_db
 from .github_patch_publish import router as github_patch_publish_router
@@ -167,6 +169,8 @@ def startup():
     init_global_evolution_db()
     init_evolution_lab_db()
     init_knowledge_db()
+    init_discovery_db()
+    init_skill_genesis_db()
     init_horizon_workflows_db()
     init_world_model_db()
     init_patch_proposals_db()
@@ -211,6 +215,8 @@ app.include_router(world_model_router)
 app.include_router(multimodal_router)
 app.include_router(genesis_router)
 app.include_router(knowledge_router)
+app.include_router(discovery_engine_router)
+app.include_router(skill_genesis_router)
 app.include_router(skills_router)
 app.include_router(patch_proposals_router)
 app.include_router(github_patch_publish_router)
