@@ -77,6 +77,8 @@ def init_mind_forge_db():
             "CREATE INDEX IF NOT EXISTS mind_forge_session_status "
             "ON mind_forge_items(session_id, status, id)"
         )
+    from .universal_skill_genesis import init_skill_genesis_db
+    init_skill_genesis_db()
 
 
 def _extract_object(text: str, error_message: str) -> dict:
