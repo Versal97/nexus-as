@@ -90,8 +90,8 @@ class DiscoveryEngineTests(unittest.TestCase):
         from backend.app.main import app
 
         paths = {route.path for route in app.routes}
-        self.assertIn("/discovery/run", paths)
-        self.assertIn("/discovery/status", paths)
+        self.assertIn("/v1/knowledge/discovery/run", paths)
+        self.assertIn("/v1/knowledge/discovery/status", paths)
 
 
 if __name__ == "__main__":
