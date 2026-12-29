@@ -9,7 +9,7 @@ from .db import connect
 from .session_authorization import account_session_auth
 from .advanced_intelligence import get_domain
 
-router = APIRouter(prefix="/v1/discovery", tags=["VERSAL Discovery Engine"])
+router = APIRouter(prefix="/discovery", tags=["VERSAL Discovery Engine"])
 
 
 class EvidenceSourceIn(BaseModel):
