@@ -121,10 +121,12 @@ function parseDiscoverySources(raw){
   const parts=line.split('|');
   if(parts.length<3)continue;
   const title=parts.shift().trim(),url=parts.shift().trim(),excerpt=parts.join('|').trim();
-  if(title.length>=2&&url&&excerpt.length>=20)sources.push({title,url,excerpt});
+  let host='';
+  try{const parsed=new URL(url);if(parsed.protocol!=='https:')continue;host=parsed.hostname.toLowerCase().replace(/^www\\./,'');}catch{continue;}
+  if(title.length>=2&&excerpt.length>=20)sources.push({title,url,excerpt,host});
  }
- if(sources.length<2)throw new Error('Для бесплатного исследования добавь минимум две строки в поле «Доказательства»: Название | HTTPS-ссылка | выдержка не короче 20 символов. Нужны два разных сайта.');
- return sources.slice(0,12);
+ if(new Set(sources.map(source=>source.host)).size<2)throw new Error('Нужно минимум два источника с разными HTTPS-доменами. Формат строки: Название | HTTPS-ссылка | выдержка не короче 20 символов.');
+ return sources.slice(0,12).map(({title,url,excerpt})=>({title,url,excerpt}));
 }
 $('horizonsWorkflowCheckpoint').addEventListener('click',async()=>{
  const id=$('horizonsWorkflowId').value.trim();if(!id){setStatus('Сначала создай или загрузи рабочий процесс.');return;}
