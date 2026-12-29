@@ -127,7 +127,7 @@ $('horizonsWorkflowResearch').addEventListener('click',async()=>{
  const button=$('horizonsWorkflowResearch');button.disabled=true;
  setStatus('Сохраняю бесплатное исследование по исходному коду VERSAL и стандарту NIST…');
  try{
-  const research=await request('/discovery/run',{method:'POST',body:JSON.stringify({
+  const research=await request('/v1/knowledge/discovery/run',{method:'POST',body:JSON.stringify({
    session_id,
    question:objective+'\nКонтекст: '+$('horizonsContext').value.trim()+'\nЦель: проверить архитектурные ограничения, безопасность, проверяемость и пробелы интеграции без дублирования модулей.',
    sources:[
