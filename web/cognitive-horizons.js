@@ -10,6 +10,21 @@ const checkpointButton=$('horizonsWorkflowCheckpoint');
 const checkpointFeedback=node('p','horizon-policy','Готов к проверке выбранного этапа.');
 checkpointFeedback.setAttribute('role','status');checkpointFeedback.setAttribute('aria-live','polite');
 checkpointButton?.insertAdjacentElement('afterend',checkpointFeedback);
+const knowledgeReview=node('section','horizons-results');
+knowledgeReview.id='horizonsKnowledgeReview';knowledgeReview.hidden=true;
+knowledgeReview.style.cssText='margin-top:14px;padding:14px;border:1px solid rgba(133,160,255,.3);border-radius:14px;background:rgba(9,20,43,.96)';
+const knowledgeHeading=node('h4','','Проверка знания');
+const knowledgeIntro=node('p','horizon-policy','Проверь сохранённый материал и источники. Одобрение добавляет его в постоянную память этой сессии.');
+const knowledgeLoadWrap=node('div','horizons-actions');
+const knowledgeLoad=node('button','secondary','Загрузить знание по ID результата');
+knowledgeLoad.id='horizonsKnowledgeLoad';knowledgeLoad.type='button';
+const knowledgeStatus=node('p','horizon-policy','Загрузи запись исследования для проверки.');
+knowledgeStatus.id='horizonsKnowledgeStatus';knowledgeStatus.setAttribute('role','status');knowledgeStatus.setAttribute('aria-live','polite');
+const knowledgeContent=node('div','horizons-results');
+knowledgeContent.id='horizonsKnowledgeContent';knowledgeContent.hidden=true;
+knowledgeReview.append(knowledgeHeading,knowledgeIntro,knowledgeLoadWrap,knowledgeStatus,knowledgeContent);
+knowledgeLoadWrap.append(knowledgeLoad);
+$('horizonsWorkflowState').insertAdjacentElement('afterend',knowledgeReview);
 const setStatus=value=>{status.textContent=value;checkpointFeedback.textContent=value;};
 async function request(path,options={}){
  const {server,token}=config();if(!token)throw new Error('Сначала войди в VERSAL и сохрани доступ в профиле.');
@@ -128,22 +143,22 @@ $('horizonsWorkflowRefresh').addEventListener('click',loadWorkflow);
 function renderKnowledgeItem(item){
  const box=$('horizonsKnowledgeContent');box.replaceChildren();
  box.append(node('h5','','Знание №'+item.id+' · '+item.status));
- box.append(node('p','horizons-knowledge-summary',item.question));
- box.append(node('p','horizons-knowledge-summary',item.summary));
- const sources=node('div','horizons-knowledge-sources');
+ box.append(node('p','horizon-policy',item.question));
+ box.append(node('p','horizon-card',item.summary));
+ const sources=node('div','horizons-actions');
  for(const source of item.sources||[]){
   let parsed;try{parsed=new URL(source.url);}catch{continue;}
   if(parsed.protocol!=='https:')continue;
-  const link=node('a','',String(source.title||source.domain||source.url));
+  const link=node('a','',String(source.title||source.domain||source.url));link.style.cssText='color:#9edbff;font-size:12px;overflow-wrap:anywhere';
   link.href=parsed.href;link.target='_blank';link.rel='noopener noreferrer';
   sources.append(link);
  }
  if(sources.childNodes.length){sources.prepend(node('strong','','Источники'));box.append(sources);}
  if(item.decision_note)box.append(node('p','horizon-policy','Комментарий к решению: '+item.decision_note));
  if(item.status==='pending'){
-  const actions=node('div','horizons-knowledge-actions');
+  const actions=node('div','horizons-actions');
   const approve=node('button','','Одобрить и добавить в память');
-  const reject=node('button','reject','Отклонить материал');
+  const reject=node('button','secondary','Отклонить материал');reject.style.cssText='background:#48252d;border-color:#ff9a9a55;color:#ffd9df';
   approve.type='button';reject.type='button';
   approve.addEventListener('click',()=>decideKnowledgeItem(item.id,'approve',approve,reject));
   reject.addEventListener('click',()=>decideKnowledgeItem(item.id,'reject',approve,reject));
