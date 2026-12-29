@@ -3,6 +3,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 from fastapi import HTTPException
 from backend.app import discovery_engine, universal_skill_genesis
 
@@ -12,7 +13,7 @@ class IntelligenceEnginesTests(unittest.TestCase):
         handle, self.db_path = tempfile.mkstemp(suffix=".sqlite3")
         os.close(handle)
         self.patches = [
-            unittest.mock.patch.object(discovery_engine, "connect", self.connect),
+            patch.object(discovery_engine, "connect", self.connect),
             unittest.mock.patch.object(universal_skill_genesis, "connect", self.connect),
         ]
         for item in self.patches:
