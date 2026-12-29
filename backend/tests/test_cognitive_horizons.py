@@ -78,10 +78,10 @@ class CognitiveHorizonsFrontendContractTests(unittest.TestCase):
         page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         self.assertIn("renderPipeline(data.handoff_pipeline)", script)
         self.assertIn('id="horizonsPipeline"', page)
-        self.assertIn("cognitive-horizons.js?v=2", page)
+        self.assertIn("cognitive-horizons.js?v=3", page)
         service_worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
-        self.assertIn("nexus-pwa-v243", service_worker)
-        self.assertIn("'./cognitive-horizons.js?v=2'", service_worker)
+        self.assertIn("nexus-pwa-v244", service_worker)
+        self.assertIn("'./cognitive-horizons.js?v=3'", service_worker)
 
 
 if __name__ == "__main__":
