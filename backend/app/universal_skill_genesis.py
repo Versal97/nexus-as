@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from .db import connect
 from .session_authorization import account_session_auth
 
-router = APIRouter(prefix="/v1/skill-genesis", tags=["VERSAL Universal Skill Genesis"])
+router = APIRouter(prefix="/skill-genesis", tags=["VERSAL Universal Skill Genesis"])
 
 
 class SkillProposalIn(BaseModel):
