@@ -6,7 +6,7 @@ const status=$('horizonsStatus'),planButton=$('horizonsPlan'),refreshButton=$('h
 const safeGet=key=>{try{return window.localStorage.getItem(key)||'';}catch{return '';}};
 const config=()=>({server:(safeGet('nexus_server')||'https://nexus-ai-api-5zcj.onrender.com').trim().replace(/\/+$/,''),token:safeGet('nexus_token')});
 const node=(tag,cls,value)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;};
-const setStatus=value=>{status.textContent=value;};
+const setStatus=value=>{status.textContent=value;const workflowStatus=$('horizonsWorkflowFeedback');if(workflowStatus)workflowStatus.textContent=value;};
 async function request(path,options={}){
  const {server,token}=config();if(!token)throw new Error('Сначала войди в VERSAL и сохрани доступ в профиле.');
  const response=await fetch(server+path,{...options,headers:{Authorization:'Bearer '+token,'Accept':'application/json','Content-Type':'application/json',...(options.headers||{})},cache:'no-store'});
@@ -151,7 +151,8 @@ $('horizonsWorkflowCheckpoint').addEventListener('click',async()=>{
   if(stage===2&&!body.artifact_id){
    if(!body.session_id||body.session_id==='default')throw new Error('Нет действующей подписанной сессии. Войди в VERSAL заново.');
    setStatus('Проверяю источники и сохраняю бесплатное исследование…');
-   const sources=parseDiscoverySources($('horizonsEvidence').value);
+   const sourceText=$('horizonsWorkflowNote').value.trim()||$('horizonsEvidence').value;
+   const sources=parseDiscoverySources(sourceText);
    const research=await request('/v1/unified-core/discovery/run',{method:'POST',body:JSON.stringify({
     session_id:body.session_id,
     question:$('horizonsObjective').value.trim()||'Исследование VERSAL AI',
