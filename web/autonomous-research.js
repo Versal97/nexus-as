@@ -147,4 +147,5 @@ $('synthesizeAutonomousResearch')?.addEventListener('click',async()=>{
 });
 window.versalRefreshAutonomousResearch=refresh;
 window.versalRestoreMindForge=restoreMindForge;
+void restoreMindForge();
 })();
