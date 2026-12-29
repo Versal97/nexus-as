@@ -213,7 +213,7 @@ INTEGRATION_ROUTE_GROUPS = {
         "/v1/knowledge/items/{item_id}/decision",
         "/v1/mind-forge/items/{item_id}/decision",
         "/v1/evolution/engine/proposals/{proposal_id}/decision",
-        "/v1/skill-genesis/items/{proposal_id}/decision",
+        "/v1/unified-core/skill-genesis/items/{proposal_id}/decision",
     ],
 }
 
