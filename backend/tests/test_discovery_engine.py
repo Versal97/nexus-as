@@ -98,7 +98,7 @@ class DiscoveryEngineTests(unittest.TestCase):
     def test_discovery_route_is_registered_in_fastapi_app(self):
         from backend.app.main import app
 
-        paths = {route.path for route in app.routes}
+        paths = set(app.openapi()["paths"])
         self.assertIn("/v1/knowledge/discovery/run", paths)
         self.assertIn("/v1/knowledge/discovery/status", paths)
 
