@@ -115,6 +115,17 @@ $('horizonsWorkflowCreate').addEventListener('click',async()=>{
  finally{button.disabled=false;}
 });
 $('horizonsWorkflowRefresh').addEventListener('click',loadWorkflow);
+function parseDiscoverySources(raw){
+ const sources=[];
+ for(const line of raw.split(/\\n+/).map(value=>value.trim()).filter(Boolean)){
+  const parts=line.split('|');
+  if(parts.length<3)continue;
+  const title=parts.shift().trim(),url=parts.shift().trim(),excerpt=parts.join('|').trim();
+  if(title.length>=2&&url&&excerpt.length>=20)sources.push({title,url,excerpt});
+ }
+ if(sources.length<2)throw new Error('Для бесплатного исследования добавь минимум две строки в поле «Доказательства»: Название | HTTPS-ссылка | выдержка не короче 20 символов. Нужны два разных сайта.');
+ return sources.slice(0,12);
+}
 $('horizonsWorkflowCheckpoint').addEventListener('click',async()=>{
  const id=$('horizonsWorkflowId').value.trim();if(!id){setStatus('Сначала создай или загрузи рабочий процесс.');return;}
  const stage=Number($('horizonsWorkflowStage').value),decision=$('horizonsWorkflowDecision').value;
@@ -122,8 +133,29 @@ $('horizonsWorkflowCheckpoint').addEventListener('click',async()=>{
  if(stage===7){if(!decision){setStatus('Для этапа 7 выбери решение человека.');return;}body.decision=decision;}
  else if(decision){setStatus('Решение approve/reject допустимо только на этапе 7.');return;}
  const button=$('horizonsWorkflowCheckpoint');button.disabled=true;
- try{const data=await request('/v1/horizons/workflows/'+encodeURIComponent(id)+'/checkpoint',{method:'POST',body:JSON.stringify(body)});renderWorkflow(data);setStatus(data.note||'Этап зафиксирован.');}
- catch(error){setStatus('Этап не принят: '+error.message);}
+ try{
+  if(stage===2&&!body.artifact_id){
+   if(!body.session_id||body.session_id==='default')throw new Error('Для сохранения исследования нужна действующая авторизованная сессия аккаунта.');
+   setStatus('Проверяю источники и сохраняю бесплатное исследование в Knowledge…');
+   const research=await request('/v1/unified-core/discovery/run',{method:'POST',body:JSON.stringify({
+    session_id:body.session_id,
+    question:$('horizonsObjective').value.trim()||'Исследование VERSAL AI',
+    sources:parseDiscoverySources($('horizonsEvidence').value)
+   })});
+   if(research.status!=='pending_review'||!research.run_persisted||!Number.isInteger(research.knowledge_id)
+      ||research.provider_calls!==0||research.paid_api_required!==false
+      ||research.automatic_approval!==false||research.memory_writes!==false){
+    throw new Error('Discovery Engine не подтвердил все условия безопасного сохранения. Этап не зафиксирован.');
+   }
+   body.artifact_id=String(research.knowledge_id);
+   $('horizonsWorkflowArtifact').value=body.artifact_id;
+   if(!body.note)body.note='Сохранено бесплатным Discovery Engine как pending_review. Источники требуют проверки человеком; память не изменялась.';
+   setStatus('Материал сохранён. Проверяю запись и фиксирую этап 2…');
+  }
+  const data=await request('/v1/horizons/workflows/'+encodeURIComponent(id)+'/checkpoint',{method:'POST',body:JSON.stringify(body)});
+  renderWorkflow(data);
+  setStatus(stage===2?'Этап 2 подтверждён. Knowledge ID: '+body.artifact_id+'. Материал ожидает твоей проверки; в память не добавлен.':(data.note||'Этап зафиксирован.'));
+ }catch(error){setStatus('Этап не принят: '+error.message);}
  finally{button.disabled=false;}
 });
 })();
