@@ -54,6 +54,8 @@ class UnifiedCoreTests(unittest.TestCase):
             "world_model_and_simulation",
             "safe_evolution",
             "multimodal_perception",
+            "discovery_engine",
+            "universal_skill_genesis",
             "human_approval_gates",
         }.issubset(group_ids))
         self.assertEqual(audit["version"], "1.1.0")
