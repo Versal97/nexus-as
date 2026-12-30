@@ -977,14 +977,14 @@ async function speakAnswer(text,force=false){
     setVoiceStatus('Готов к разговору');resumeVoiceCapture()
    };
    voiceAudioSource.start();
-   setVoiceStatus('VERSAL отвечает голосом…');startVoiceBargeInMonitor();
+   setVoiceStatus('VERSAL отвечает голосом…');
   }else{
    const audioUrl=URL.createObjectURL(new Blob([audioData],{type:'audio/mpeg'}));
    voiceAudio=new Audio(audioUrl);
    voiceAudio.onended=()=>{stopVoiceBargeInMonitor();URL.revokeObjectURL(audioUrl);voiceAudio=null;setVoiceStatus('Готов к разговору');resumeVoiceCapture()};
    voiceAudio.onerror=()=>{stopVoiceBargeInMonitor();URL.revokeObjectURL(audioUrl);voiceAudio=null;setVoiceStatus('Safari не смог воспроизвести аудио')};
    await voiceAudio.play();
-   setVoiceStatus('VERSAL отвечает голосом…');startVoiceBargeInMonitor();
+   setVoiceStatus('VERSAL отвечает голосом…');
   }
  }catch(error){setVoiceStatus(error.message||'Не удалось озвучить ответ')}
 }
