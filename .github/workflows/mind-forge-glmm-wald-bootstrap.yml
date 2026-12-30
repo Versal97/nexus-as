@@ -22,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mind-forge-glmm-wald-bootstrap-\${{ github.event.pull_request.number || github.ref }}
+  group: mind-forge-glmm-wald-bootstrap-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -50,28 +50,28 @@ jobs:
       - name: Run 8 paired datasets with 99 bootstrap refits each
         shell: bash
         run: |
-          case "\${{ matrix.scenario }}" in
+          case "${{ matrix.scenario }}" in
             conditional) scenario_offset=1 ;;
             marginal) scenario_offset=2 ;;
             alternative) scenario_offset=3 ;;
           esac
-          if [ "\${{ matrix.scenario }}" = "alternative" ]; then delta=0.07; else delta=0; fi
-          seed=$((830000 + scenario_offset * 100000 + \${{ matrix.shard }} * 10000))
+          if [ "${{ matrix.scenario }}" = "alternative" ]; then delta=0.07; else delta=0; fi
+          seed=$((830000 + scenario_offset * 100000 + ${{ matrix.shard }} * 10000))
           Rscript docs/research/mind-forge-api-matrix/glmm_wald_bootstrap.R \
             --n 60 \
-            --scenario "\${{ matrix.scenario }}" \
+            --scenario "${{ matrix.scenario }}" \
             --delta "$delta" \
             --reps 8 \
             --bootstrap-reps 99 \
             --seed "$seed" \
-            > glmm-wald-bootstrap-\${{ matrix.scenario }}-\${{ matrix.shard }}.txt
-          cat glmm-wald-bootstrap-\${{ matrix.scenario }}-\${{ matrix.shard }}.txt
+            > glmm-wald-bootstrap-${{ matrix.scenario }}-${{ matrix.shard }}.txt
+          cat glmm-wald-bootstrap-${{ matrix.scenario }}-${{ matrix.shard }}.txt
       - name: Upload paired comparison shard
         if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: mind-forge-glmm-wald-bootstrap-\${{ matrix.scenario }}-\${{ matrix.shard }}
-          path: glmm-wald-bootstrap-\${{ matrix.scenario }}-\${{ matrix.shard }}.txt
+          name: mind-forge-glmm-wald-bootstrap-${{ matrix.scenario }}-${{ matrix.shard }}
+          path: glmm-wald-bootstrap-${{ matrix.scenario }}-${{ matrix.shard }}.txt
           if-no-files-found: warn
           retention-days: 30
 
