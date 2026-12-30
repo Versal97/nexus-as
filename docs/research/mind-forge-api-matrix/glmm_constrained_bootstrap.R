@@ -27,7 +27,14 @@ fit_restricted_null <- function(d, contrast = c("H1_C_minus_A", "H2_C_minus_B"))
   if (length(messages) || (!is.null(code) && any(code != 0))) {
     return(list(ok = FALSE, error = paste(messages, collapse = "; ")))
   }
-  list(ok = TRUE, fit = fit, singular = isSingular(fit))
+  # Verify the requested fixed-effect equality directly from the restricted
+  # model matrix rather than relying only on the contrast-column label.
+  nd <- data.frame(group = factor(c("A", "B", "C"), levels = c("A", "B", "C")))
+  mm <- model.matrix(delete.response(terms(fit)), data = nd)
+  eta <- drop(mm %*% fixef(fit))
+  constrained_difference <- if (contrast == "H1_C_minus_A") eta[3L] - eta[1L] else eta[3L] - eta[2L]
+  list(ok = TRUE, fit = fit, singular = isSingular(fit),
+       constrained_difference = unname(constrained_difference))
 }
 
 singularity_components <- function(fit, threshold = 1e-4) {
@@ -201,6 +208,14 @@ run_glmm_constrained_bootstrap <- function(
     bootstrap_refits_singular = sum(vapply(rows, function(x) x$singular_refits, numeric(1))),
     bootstrap_familywise_rejections = sum(any_reject),
     bootstrap_familywise_rate = mean(any_reject),
+    bootstrap_p_h1 = vapply(rows, function(x) x$p[1], numeric(1)),
+    bootstrap_p_h2 = vapply(rows, function(x) x$p[2], numeric(1)),
+    observed_t_h1 = vapply(rows, function(x) x$observed_t[1], numeric(1)),
+    observed_t_h2 = vapply(rows, function(x) x$observed_t[2], numeric(1)),
+    observed_estimate_h1 = vapply(rows, function(x) x$observed_estimate[1], numeric(1)),
+    observed_estimate_h2 = vapply(rows, function(x) x$observed_estimate[2], numeric(1)),
+    bootstrap_t_max_h1 = vapply(rows, function(x) x$bootstrap_t_max[1], numeric(1)),
+    bootstrap_t_max_h2 = vapply(rows, function(x) x$bootstrap_t_max[2], numeric(1)),
     bootstrap_h1_evaluable = sum(vapply(rows, function(x) is.finite(x$p[1]), logical(1))),
     bootstrap_h2_evaluable = sum(vapply(rows, function(x) is.finite(x$p[2]), logical(1))),
     bootstrap_h1_rejections_raw = sum(h1), bootstrap_h2_rejections_raw = sum(h2),
