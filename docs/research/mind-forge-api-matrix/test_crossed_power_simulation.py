@@ -38,6 +38,13 @@ class CrossedPowerSimulationTests(unittest.TestCase):
         self.assertEqual(first["status"], "simulation_sensitivity_not_confirmatory")
         self.assertIn("both_contrasts_pass_Holm", first["estimated_power"])
 
+    def test_null_calibration_mode_is_available(self):
+        result = power(n=20, p0=0.65, delta=0.0, participant_sd=0.3,
+                       scenario_sd=0.2, reps=100, seed=92)
+        self.assertEqual(result["mode"], "null_type1_error_diagnostic")
+        self.assertEqual(result["status"], "simulation_sensitivity_not_confirmatory")
+        self.assertGreaterEqual(result["estimated_power"]["both_contrasts_pass_Holm"], 0.0)
+
     def test_rejects_invalid_sample_or_repetitions(self):
         with self.assertRaises(ValueError):
             power(n=10, reps=100)
