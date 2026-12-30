@@ -93,6 +93,13 @@ def simulate_once(n, p0, delta, participant_sd, scenario_sd, intercept, shift, r
     return groups
 
 
+def student_t_critical(z, degrees_freedom):
+    """Cornish-Fisher approximation to a two-sided Student-t critical value."""
+    v = max(1, degrees_freedom)
+    z2 = z * z
+    return z + (z*z2 + z) / (4*v) + (5*z*z2*z2 + 16*z*z2 + 3*z) / (96*v*v)
+
+
 def power(n=60, p0=0.70, delta=0.10, participant_sd=0.50,
           scenario_sd=0.35, reps=1000, seed=20261230):
     if n < 20 or reps < 100:
@@ -103,7 +110,7 @@ def power(n=60, p0=0.70, delta=0.10, participant_sd=0.50,
         raise ValueError("Random-effect standard deviations cannot be negative.")
 
     intercept = calibrate_intercept(p0, participant_sd, scenario_sd, 12000, seed)
-    target_shift = calibrate_intercept(p0 + delta, participant_sd, scenario_sd, 12000, seed + 1) - intercept
+    target_shift = calibrate_intercept(p0 + delta, participant_sd, scenario_sd, 12000, seed) - intercept
     rng = random.Random(seed + 2)
     h1 = h2 = both_holm = 0
     estimates = []
@@ -138,7 +145,7 @@ def power(n=60, p0=0.70, delta=0.10, participant_sd=0.50,
             "random_effects": "independent Gaussian participant and scenario intercepts; scenario effects shared across groups",
             "assignment": "20 of 40 positive scenarios sampled per participant; exposure counts balanced in expectation, not forced exactly",
             "test": "marginal risk difference with two-way participant × scenario cluster-robust CR0 variance",
-            "multiplicity": "Holm two-sided; conservative t critical values with approximately 39 scenario degrees of freedom",
+            "multiplicity": "Holm two-sided; Cornish-Fisher t critical values with df=min(n-1,39)",
         },
         "estimated_power": {
             "H1_C_vs_A_after_Holm": h1 / reps,
