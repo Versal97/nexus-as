@@ -154,8 +154,9 @@ run_glmm_constrained_bootstrap <- function(
         observed_t = c(NA_real_, NA_real_), observed_estimate = c(NA_real_, NA_real_),
         bootstrap_t_max = c(NA_real_, NA_real_),
         failed = 2L * bootstrap_reps, singular_refits = 0L,
-        null_failed = 2L, null_singular = c(NA, NA), components = list(),
-        optimizer_audit = list())
+        null_failed = 2L, null_singular = c(NA, NA),
+        null_error = c("base_model_fit_failed", "base_model_fit_failed"),
+        components = list(), optimizer_audit = list())
       next
     }
     obs <- glmm_contrast_statistics(base$fit)
@@ -165,6 +166,7 @@ run_glmm_constrained_bootstrap <- function(
         observed_estimate = c(NA_real_, NA_real_), bootstrap_t_max = c(NA_real_, NA_real_),
         failed = 2L * bootstrap_reps, singular_refits = 0L,
         null_failed = 2L, null_singular = c(NA, NA),
+        null_error = c("contrast_statistics_unavailable", "contrast_statistics_unavailable"),
         components = list(), optimizer_audit = list())
       next
     }
@@ -181,6 +183,8 @@ run_glmm_constrained_bootstrap <- function(
       singular_refits = h1$singular + h2$singular,
       null_failed = as.integer(h1$null_fit_failed) + as.integer(h2$null_fit_failed),
       null_singular = c(h1$null_singular, h2$null_singular),
+      null_error = c(if (is.null(h1$error)) NA_character_ else h1$error,
+                     if (is.null(h2$error)) NA_character_ else h2$error),
       components = c(h1$component_records, h2$component_records),
       optimizer_audit = c(h1$optimizer_audit, h2$optimizer_audit))
   }
@@ -215,6 +219,8 @@ run_glmm_constrained_bootstrap <- function(
     successful_dataset_fits = sum(ok), failed_dataset_fits = sum(!ok),
     singular_dataset_fits = sum(vapply(rows, function(x) isTRUE(x$singular), logical(1))),
     null_model_fit_failures = sum(vapply(rows, function(x) x$null_failed, numeric(1))),
+    null_model_error_messages = as.list(sort(table(unlist(lapply(rows, function(x)
+      x$null_error[!is.na(x$null_error)]))), decreasing = TRUE)),
     null_model_singular_fits = sum(vapply(rows, function(x) sum(x$null_singular, na.rm = TRUE), numeric(1))),
     bootstrap_refits_requested = reps * 2L * bootstrap_reps,
     bootstrap_refits_failed = sum(vapply(rows, function(x) x$failed, numeric(1))),
