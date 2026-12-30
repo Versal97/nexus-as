@@ -1,0 +1,130 @@
+name: Mind Forge crossed GLMM research checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "docs/research/mind-forge-api-matrix/glmm_crossed_power.R"
+      - "docs/research/mind-forge-api-matrix/test_glmm_crossed_power.R"
+      - ".github/workflows/mind-forge-glmm.yml"
+  push:
+    branches: [main]
+    paths:
+      - "docs/research/mind-forge-api-matrix/glmm_crossed_power.R"
+      - "docs/research/mind-forge-api-matrix/test_glmm_crossed_power.R"
+      - ".github/workflows/mind-forge-glmm.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mind-forge-glmm-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  research-glmm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        condition: ['null', alternative]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: "4.4"
+      - name: Install isolated research dependency
+        run: Rscript -e 'install.packages("lme4", repos = Sys.getenv("RSPM"))'
+      - name: Run GLMM allocation and model smoke tests
+        if: matrix.condition == 'null' && matrix.shard == 1
+        run: Rscript docs/research/mind-forge-api-matrix/test_glmm_crossed_power.R
+      - name: Run 500 replicates for this independent shard
+        shell: bash
+        run: |
+          if [ "${{ matrix.condition }}" = "null" ]; then
+            delta=0
+            seed=$((93001 + ${{ matrix.shard }} * 100000))
+          else
+            delta=0.07
+            seed=$((93002 + ${{ matrix.shard }} * 100000))
+          fi
+          Rscript docs/research/mind-forge-api-matrix/glmm_crossed_power.R --n 60 --delta "$delta" --reps 500 --seed "$seed" > glmm-${{ matrix.condition }}-${{ matrix.shard }}.txt
+          cat glmm-${{ matrix.condition }}-${{ matrix.shard }}.txt
+      - name: Upload shard diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mind-forge-glmm-${{ matrix.condition }}-${{ matrix.shard }}
+          path: glmm-${{ matrix.condition }}-${{ matrix.shard }}.txt
+          if-no-files-found: warn
+
+  aggregate:
+    needs: research-glmm
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mind-forge-glmm-*
+          path: diagnostics
+          merge-multiple: true
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: "4.4"
+      - name: Aggregate 10,000 null and 10,000 alternative replicates
+        shell: Rscript {0}
+        run: |
+          files <- list.files("diagnostics", pattern = "^glmm-(null|alternative)-[0-9]+[.]txt$", full.names = TRUE)
+          stopifnot(length(files) == 40L)
+          read_result <- function(path) dget(path)
+          summarize <- function(condition) {
+            selected <- files[grepl(paste0("^glmm-", condition, "-"), basename(files))]
+            stopifnot(length(selected) == 20L)
+            x <- lapply(selected, read_result)
+            stopifnot(all(vapply(x, function(z) z$repetitions == 500L, logical(1))))
+            total <- sum(vapply(x, function(z) z$repetitions, numeric(1)))
+            stopifnot(total == 10000L)
+            count <- function(field) sum(vapply(x, function(z) z[[field]], numeric(1)))
+            rejected <- function(field) sum(vapply(x, function(z) z[[field]] * z$repetitions, numeric(1)))
+            h1 <- rejected("h1_rejection_rate_all_replicates")
+            h2 <- rejected("h2_rejection_rate_all_replicates")
+            both <- rejected("both_rejection_rate_all_replicates")
+            list(
+              scenario = condition,
+              repetitions = total,
+              successful_fits = count("successful_fits"),
+              failed_fits = count("failed_fits"),
+              singular_fits = count("singular_fits"),
+              singular_successful_fits = count("singular_successful_fits"),
+              nonsingular_successful_fits = count("nonsingular_successful_fits"),
+              h1_rejections = h1,
+              h2_rejections = h2,
+              both_rejections = both,
+              h1_rate = h1 / total,
+              h2_rate = h2 / total,
+              both_rate = both / total,
+              h1_mcse = sqrt((h1 / total) * (1 - h1 / total) / total),
+              h2_mcse = sqrt((h2 / total) * (1 - h2 / total) / total),
+              both_mcse = sqrt((both / total) * (1 - both / total) / total)
+            )
+          }
+          result <- list(
+            status = "GLMM_simulation_sensitivity_not_confirmatory",
+            shard_count_per_scenario = 20L,
+            replicates_per_shard = 500L,
+            null = summarize("null"),
+            alternative = summarize("alternative")
+          )
+          writeLines(capture.output(dput(result)), "glmm-10k-aggregate.txt")
+          cat(readLines("glmm-10k-aggregate.txt"), sep = "\n")
+      - name: Upload aggregated diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: mind-forge-glmm-10k-aggregate
+          path: glmm-10k-aggregate.txt
+          if-no-files-found: error
