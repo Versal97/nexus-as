@@ -66,7 +66,7 @@ simulate_dataset <- function(n, p0, delta, participant_sd, scenario_sd,
   # Calibration is deterministic for fixed assumptions and can be reused
   # across replicates; this avoids repeating 200k-draw integrations per fit.
   if (is.null(intercepts)) {
-    bA <- calibrate_intercept(p0, participant_sd, scenario_sd, slope_sd,
+    bA <- calibrate_intercept(p0, participant_sd, scenario_sd, 0,
                               seed = seed + 100000L)
     bB <- calibrate_intercept(p0, participant_sd, scenario_sd, slope_sd,
                               seed = seed + 100000L)
@@ -163,7 +163,7 @@ run_glmm_power <- function(n = 60L, p0 = 0.70, delta = 0.07,
   # Marginal intercept calibration is invariant across Monte Carlo replicates.
   # Compute it once, then reuse the exact same values for every generated data set.
   calibration_seed <- seed + 100000L
-  bA <- calibrate_intercept(p0, participant_sd, scenario_sd, slope_sd,
+  bA <- calibrate_intercept(p0, participant_sd, scenario_sd, 0,
                             seed = calibration_seed)
   bB <- calibrate_intercept(p0, participant_sd, scenario_sd, slope_sd,
                             seed = calibration_seed)
