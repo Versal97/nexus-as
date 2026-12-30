@@ -16,12 +16,12 @@ stopifnot(identical(holm_two(0.30, 0.40), c(FALSE, FALSE)))
 # A small end-to-end null run checks the actual lme4 fit path and output contract.
 x <- run_glmm_power(n = 20L, p0 = 0.65, delta = 0,
                    participant_sd = 0.30, scenario_sd = 0.20,
-                   slope_sd = 0.15, reps = 10L, seed = 8127L)
+                   slope_sd = 0.15, reps = 20L, seed = 8127L)
 x_repeat <- run_glmm_power(n = 20L, p0 = 0.65, delta = 0,
                           participant_sd = 0.30, scenario_sd = 0.20,
-                          slope_sd = 0.15, reps = 10L, seed = 8127L)
+                          slope_sd = 0.15, reps = 20L, seed = 8127L)
 stopifnot(x$status == "GLMM_simulation_sensitivity_not_confirmatory")
-stopifnot(x$successful_fits + x$failed_fits == 10L)
+stopifnot(x$successful_fits + x$failed_fits == 20L)
 stopifnot(x$successful_fits > 0L)
 stopifnot(identical(x, x_repeat))
 stopifnot(x$h1_rejection_rate >= 0 && x$h1_rejection_rate <= 1)
