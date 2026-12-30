@@ -124,6 +124,24 @@ jobs:
                   near_zero_dimensions_total = sum(vapply(rows, function(z) z$near_zero_dimensions_total, numeric(1))))
               })
             }
+            p_values <- function(field) unlist(lapply(x, function(z) z[[field]]), use.names = FALSE)
+            p_summary <- function(field) {
+              p <- p_values(field)
+              p <- p[is.finite(p)]
+              if (!length(p)) return(list(evaluable = 0L))
+              list(evaluable = length(p), minimum = min(p),
+                q10 = unname(quantile(p, 0.10)), median = median(p),
+                q90 = unname(quantile(p, 0.90)),
+                below_005 = sum(p <= 0.05), below_0025 = sum(p <= 0.025))
+            }
+            t_summary <- function(field) {
+              v <- p_values(field)
+              v <- v[is.finite(v)]
+              if (!length(v)) return(list(evaluable = 0L))
+              list(evaluable = length(v), minimum = min(v),
+                median = median(v), q90 = unname(quantile(v, 0.90)),
+                maximum = max(v))
+            }
             datasets <- sum_field("repetitions")
             requested <- sum_field("bootstrap_refits_requested")
             singular <- sum_field("bootstrap_refits_singular")
@@ -143,6 +161,12 @@ jobs:
               bootstrap_familywise_rate = sum_field("bootstrap_familywise_rejections") / datasets,
               bootstrap_h1_evaluable = sum_field("bootstrap_h1_evaluable"),
               bootstrap_h2_evaluable = sum_field("bootstrap_h2_evaluable"),
+              bootstrap_p_h1_diagnostics = p_summary("bootstrap_p_h1"),
+              bootstrap_p_h2_diagnostics = p_summary("bootstrap_p_h2"),
+              observed_t_h1_diagnostics = t_summary("observed_t_h1"),
+              observed_t_h2_diagnostics = t_summary("observed_t_h2"),
+              bootstrap_null_t_max_h1_diagnostics = t_summary("bootstrap_t_max_h1"),
+              bootstrap_null_t_max_h2_diagnostics = t_summary("bootstrap_t_max_h2"),
               alternate_optimizer_audits = sum_field("alternate_optimizer_audits"),
               alternate_optimizer_converged = sum_field("alternate_optimizer_converged"),
               alternate_optimizer_remained_singular = sum_field("alternate_optimizer_remained_singular"),
