@@ -1,0 +1,196 @@
+name: Mind Forge GLMM Wald versus parametric bootstrap
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "docs/research/mind-forge-api-matrix/glmm_wald_bootstrap.R"
+      - "docs/research/mind-forge-api-matrix/test_glmm_wald_bootstrap.R"
+      - "docs/research/mind-forge-api-matrix/glmm_fit_diagnostics.R"
+      - "docs/research/mind-forge-api-matrix/glmm_crossed_power.R"
+      - ".github/workflows/mind-forge-glmm-wald-bootstrap.yml"
+  push:
+    branches: [main]
+    paths:
+      - "docs/research/mind-forge-api-matrix/glmm_wald_bootstrap.R"
+      - "docs/research/mind-forge-api-matrix/test_glmm_wald_bootstrap.R"
+      - "docs/research/mind-forge-api-matrix/glmm_fit_diagnostics.R"
+      - "docs/research/mind-forge-api-matrix/glmm_crossed_power.R"
+      - ".github/workflows/mind-forge-glmm-wald-bootstrap.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mind-forge-glmm-wald-bootstrap-\${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        scenario: [conditional, marginal, alternative]
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: "4.4"
+      - name: Install isolated research dependency
+        run: Rscript -e 'install.packages("lme4", repos = Sys.getenv("RSPM"))'
+      - name: Run Wald/bootstrap contract tests
+        if: matrix.scenario == 'conditional' && matrix.shard == 1
+        run: Rscript docs/research/mind-forge-api-matrix/test_glmm_wald_bootstrap.R
+      - name: Run 8 paired datasets with 99 bootstrap refits each
+        shell: bash
+        run: |
+          case "\${{ matrix.scenario }}" in
+            conditional) scenario_offset=1 ;;
+            marginal) scenario_offset=2 ;;
+            alternative) scenario_offset=3 ;;
+          esac
+          if [ "\${{ matrix.scenario }}" = "alternative" ]; then delta=0.07; else delta=0; fi
+          seed=$((830000 + scenario_offset * 100000 + \${{ matrix.shard }} * 10000))
+          Rscript docs/research/mind-forge-api-matrix/glmm_wald_bootstrap.R \
+            --n 60 \
+            --scenario "\${{ matrix.scenario }}" \
+            --delta "$delta" \
+            --reps 8 \
+            --bootstrap-reps 99 \
+            --seed "$seed" \
+            > glmm-wald-bootstrap-\${{ matrix.scenario }}-\${{ matrix.shard }}.txt
+          cat glmm-wald-bootstrap-\${{ matrix.scenario }}-\${{ matrix.shard }}.txt
+      - name: Upload paired comparison shard
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: mind-forge-glmm-wald-bootstrap-\${{ matrix.scenario }}-\${{ matrix.shard }}
+          path: glmm-wald-bootstrap-\${{ matrix.scenario }}-\${{ matrix.shard }}.txt
+          if-no-files-found: warn
+          retention-days: 30
+
+  aggregate:
+    needs: compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: mind-forge-glmm-wald-bootstrap-*
+          path: comparison
+          merge-multiple: true
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: "4.4"
+      - name: Validate and aggregate all paired comparisons
+        shell: Rscript {0}
+        run: |
+          files <- list.files(
+            "comparison",
+            pattern = "^glmm-wald-bootstrap-(conditional|marginal|alternative)-[0-9]+[.]txt$",
+            full.names = TRUE
+          )
+          stopifnot(length(files) == 12L)
+          read_result <- function(path) dget(path)
+          scenarios <- c("conditional", "marginal", "alternative")
+          combined <- lapply(scenarios, function(scenario) {
+            selected <- files[grepl(
+              paste0("^glmm-wald-bootstrap-", scenario, "-"),
+              basename(files)
+            )]
+            stopifnot(length(selected) == 4L)
+            x <- lapply(selected, read_result)
+            stopifnot(all(vapply(x, function(z) z$scenario == scenario, logical(1))))
+            stopifnot(all(vapply(x, function(z) z$repetitions == 8L, logical(1))))
+            stopifnot(all(vapply(x, function(z) z$bootstrap_repetitions_per_dataset == 99L, logical(1))))
+            stopifnot(all(vapply(x, function(z)
+              z$successful_dataset_fits + z$failed_dataset_fits == 8L, logical(1))))
+            total <- sum(vapply(x, function(z) z$repetitions, numeric(1)))
+            sum_field <- function(field) sum(vapply(x, function(z) z[[field]], numeric(1)))
+            wald_h1 <- sum_field("wald_h1_rejections")
+            wald_h2 <- sum_field("wald_h2_rejections")
+            wald_any <- sum_field("wald_any_rejections")
+            boot_h1 <- sum_field("bootstrap_h1_rejections")
+            boot_h2 <- sum_field("bootstrap_h2_rejections")
+            boot_any <- sum_field("bootstrap_any_rejections")
+            boot_h1_eval <- sum_field("bootstrap_h1_evaluable")
+            boot_h2_eval <- sum_field("bootstrap_h2_evaluable")
+            boot_family_eval <- sum_field("bootstrap_familywise_evaluable")
+            boot_family_reject_eval <- sum_field("bootstrap_familywise_rejections_evaluable")
+            list(
+              scenario = scenario,
+              datasets = total,
+              bootstrap_replicates_per_dataset = 99L,
+              bootstrap_refits_requested = total * 99L,
+              successful_dataset_fits = sum_field("successful_dataset_fits"),
+              failed_dataset_fits = sum_field("failed_dataset_fits"),
+              singular_dataset_fits = sum_field("singular_dataset_fits"),
+              wald = list(
+                h1_rejections = wald_h1,
+                h2_rejections = wald_h2,
+                familywise_rejections = wald_any,
+                h1_rate = wald_h1 / total,
+                h2_rate = wald_h2 / total,
+                familywise_rate = wald_any / total,
+                familywise_monte_carlo_se = sqrt((wald_any / total) * (1 - wald_any / total) / total)
+              ),
+              parametric_bootstrap = list(
+                h1_rejections = boot_h1,
+                h2_rejections = boot_h2,
+                familywise_rejections_all_datasets = boot_any,
+                h1_evaluable = boot_h1_eval,
+                h2_evaluable = boot_h2_eval,
+                familywise_evaluable = boot_family_eval,
+                familywise_rejections_evaluable = boot_family_reject_eval,
+                h1_rate_all_datasets = boot_h1 / total,
+                h2_rate_all_datasets = boot_h2 / total,
+                familywise_rate_all_datasets = boot_any / total,
+                familywise_rate_evaluable = if (boot_family_eval > 0)
+                  boot_family_reject_eval / boot_family_eval else NA_real_,
+                familywise_monte_carlo_se = sqrt((boot_any / total) * (1 - boot_any / total) / total),
+                failed_refits = sum_field("bootstrap_failed_refits"),
+                singular_refits = sum_field("bootstrap_singular_refits")
+              ),
+              paired_decisions = list(
+                h1_disagreements = sum_field("paired_h1_disagreement"),
+                h2_disagreements = sum_field("paired_h2_disagreement")
+              ),
+              estimand_note = x[[1]]$estimand_note
+            )
+          })
+          names(combined) <- scenarios
+          result <- list(
+            status = "GLMM_wald_vs_centered_parametric_bootstrap_sensitivity_not_confirmatory",
+            total_datasets = 96L,
+            bootstrap_replicates_per_dataset = 99L,
+            total_bootstrap_refits_requested = 9504L,
+            scenarios = combined,
+            method = paste(
+              "One-sided Wald z tests and a centered, studentized parametric-bootstrap",
+              "reference distribution, using the same fitted crossed GLMM and contrasts.",
+              "The bootstrap simulates from the fitted model, refits each simulated response,",
+              "centers estimates at the observed estimate, and applies Holm correction."
+            ),
+            limitations = paste(
+              "Exploratory Monte Carlo only: 32 outer datasets per scenario and 99",
+              "bootstrap draws per dataset. The centered bootstrap is an approximation,",
+              "not a constrained-null exact test. Marginal-null results are an estimand",
+              "mismatch diagnostic, not type-I-error estimates for conditional contrasts."
+            ),
+            note = "Synthetic data only; no empirical VERSAL AI claims or production changes."
+          )
+          writeLines(capture.output(dput(result)), "glmm-wald-bootstrap-aggregate.txt")
+          cat(readLines("glmm-wald-bootstrap-aggregate.txt"), sep = "\n")
+      - name: Upload aggregate comparison report
+        uses: actions/upload-artifact@v5
+        with:
+          name: mind-forge-glmm-wald-bootstrap-aggregate
+          path: glmm-wald-bootstrap-aggregate.txt
+          if-no-files-found: error
+          retention-days: 30
