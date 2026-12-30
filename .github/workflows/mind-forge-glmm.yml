@@ -33,7 +33,7 @@ jobs:
         with:
           r-version: "4.4"
       - name: Install isolated research dependency
-        run: Rscript -e 'install.packages("lme4", repos = "https://cloud.r-project.org")'
+        run: Rscript -e 'install.packages("lme4", repos = Sys.getenv("RSPM"))'
       - name: Run GLMM allocation and model smoke tests
         run: Rscript docs/research/mind-forge-api-matrix/test_glmm_crossed_power.R
       - name: Run deterministic null and alternative diagnostics
