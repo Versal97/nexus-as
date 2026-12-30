@@ -34,5 +34,16 @@ jobs:
         run: Rscript docs/research/mind-forge-api-matrix/test_glmm_crossed_power.R
       - name: Run deterministic null and alternative diagnostics
         run: |
-          Rscript docs/research/mind-forge-api-matrix/glmm_crossed_power.R --n 20 --delta 0 --reps 30 --seed 92001
-          Rscript docs/research/mind-forge-api-matrix/glmm_crossed_power.R --n 20 --delta 0.07 --reps 30 --seed 92002
+          Rscript docs/research/mind-forge-api-matrix/glmm_crossed_power.R --n 60 --delta 0 --reps 100 --seed 92001 > glmm-null-diagnostic.txt
+          Rscript docs/research/mind-forge-api-matrix/glmm_crossed_power.R --n 60 --delta 0.07 --reps 100 --seed 92002 > glmm-alternative-diagnostic.txt
+          cat glmm-null-diagnostic.txt
+          cat glmm-alternative-diagnostic.txt
+      - name: Upload reproducible GLMM diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mind-forge-glmm-diagnostics
+          path: |
+            glmm-null-diagnostic.txt
+            glmm-alternative-diagnostic.txt
+          if-no-files-found: warn
