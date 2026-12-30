@@ -29,10 +29,16 @@ fit_restricted_null <- function(d, contrast = c("H1_C_minus_A", "H2_C_minus_B"))
   }
   # Verify the requested fixed-effect equality directly from the restricted
   # model matrix rather than relying only on the contrast-column label.
-  nd <- data.frame(group = factor(c("A", "B", "C"), levels = c("A", "B", "C")))
-  mm <- model.matrix(~ group, data = nd, contrasts.arg = list(group = cm))
-  eta <- drop(mm %*% fixef(fit))
-  constrained_difference <- if (contrast == "H1_C_minus_A") eta[3L] - eta[1L] else eta[3L] - eta[2L]
+  beta <- lme4::fixef(fit)
+  if (length(beta) != 2L || ncol(cm) != 1L) {
+    return(list(ok = FALSE, error = "Unexpected restricted fixed-effect design"))
+  }
+  # The single group contrast is zero for the two groups under test.
+  # Multiplying the contrast-row difference by its fitted coefficient
+  # verifies the actual fixed-effect difference without rebuilding a
+  # potentially differently coded model matrix.
+  target_rows <- if (contrast == "H1_C_minus_A") c("C", "A") else c("C", "B")
+  constrained_difference <- (cm[target_rows[1L], 1L] - cm[target_rows[2L], 1L]) * beta[2L]
   list(ok = TRUE, fit = fit, singular = isSingular(fit),
        constrained_difference = unname(constrained_difference))
 }
