@@ -122,8 +122,15 @@ fit_one <- function(d) {
                 estimate_h1 = NA_real_, estimate_h2 = NA_real_))
   }
   convergence_messages <- fit@optinfo$conv$lme4$messages
+  # lme4 reports a boundary/singular fit in the same message collection as
+  # optimizer convergence warnings. Singularity is a model diagnostic, not by
+  # itself optimizer failure; retain such fits in the all-replicate analysis
+  # and report them separately below.
+  nonboundary_messages <- if (is.null(convergence_messages)) character(0) else
+    convergence_messages[!grepl("boundary \\(singular\\) fit",
+                                convergence_messages, ignore.case = TRUE)]
   optimizer_code <- fit@optinfo$conv$opt
-  if (!is.null(convergence_messages) ||
+  if (length(nonboundary_messages) > 0L ||
       (!is.null(optimizer_code) && any(optimizer_code != 0))) {
     return(list(ok = FALSE, singular = isSingular(fit),
                 h1 = FALSE, h2 = FALSE,
