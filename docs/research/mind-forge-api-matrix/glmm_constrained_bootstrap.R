@@ -85,7 +85,7 @@ restricted_bootstrap_p <- function(full_fit, observed, d, contrast,
   null <- fit_restricted_null(d, contrast)
   if (!isTRUE(null$ok)) {
     return(list(p = NA_real_, null_fit_failed = TRUE, null_singular = NA,
-                successful = 0L, failed = B, singular = 0L,
+                successful = 0L, failed = B, singular = 0L, bootstrap_t_max = NA_real_,
                 component_records = list(), optimizer_audit = list()))
   }
   set.seed(seed)
@@ -94,7 +94,7 @@ restricted_bootstrap_p <- function(full_fit, observed, d, contrast,
   if (inherits(sims, "error")) {
     return(list(p = NA_real_, null_fit_failed = FALSE,
                 null_singular = null$singular, successful = 0L, failed = B,
-                singular = 0L, component_records = list(),
+                singular = 0L, bootstrap_t_max = NA_real_, component_records = list(),
                 optimizer_audit = list(), error = conditionMessage(sims)))
   }
   tvals <- numeric()
@@ -131,6 +131,7 @@ restricted_bootstrap_p <- function(full_fit, observed, d, contrast,
     (1 + sum(tvals >= observed$t[[contrast]])) / (length(tvals) + 1) else NA_real_
   list(p = p, null_fit_failed = FALSE, null_singular = null$singular,
        successful = length(tvals), failed = failed, singular = singular,
+       bootstrap_t_max = if (length(tvals)) max(tvals) else NA_real_,
        component_records = component_records, optimizer_audit = optimizer_audit)
 }
 
