@@ -8,6 +8,14 @@ for (n in c(20L, 60L, 90L, 120L, 160L, 200L)) {
   stopifnot(all(table(d$participant) == 20L))
 }
 
+# Singular-boundary diagnostics are not optimizer failures; genuine
+# convergence warnings remain failures.
+stopifnot(length(nonboundary_convergence_messages(
+  "boundary (singular) fit: see help('isSingular')")) == 0L)
+stopifnot(identical(nonboundary_convergence_messages(
+  c("boundary (singular) fit", "Model failed to converge")),
+  "Model failed to converge"))
+
 # Holm decisions are directional and familywise-controlled.
 stopifnot(identical(holm_two(0.001, 0.02), c(TRUE, TRUE)))
 stopifnot(identical(holm_two(0.001, 0.20), c(TRUE, FALSE)))
