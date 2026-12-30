@@ -669,6 +669,21 @@ function stopVoiceMonitor(){
  try{voiceAnalyser?.disconnect();}catch{}
  voiceAnalyserSource=null;voiceAnalyser=null;voiceAnalyserData=null;
 }
+
+let voiceBargeInSince=0,voiceBargeInTriggered=false;
+function stopVoiceBargeInMonitor(){voiceBargeInSince=0;voiceBargeInTriggered=false;}
+function isVoicePlaybackActive(){
+ return Boolean(voiceAudioSource||voiceAudio||voiceBrowserUtterance||(window.speechSynthesis?.speaking));
+}
+function stopVoicePlayback(){
+ stopVoiceBargeInMonitor();
+ window.__versalSpeechSequence=(Number(window.__versalSpeechSequence)||0)+1;
+ if(window.speechSynthesis?.speaking||window.speechSynthesis?.pending)window.speechSynthesis.cancel();
+ voiceBrowserUtterance=null;
+ if(voiceAudioSource){const source=voiceAudioSource;voiceAudioSource=null;try{source.stop()}catch{}}
+ if(voiceAudio){const audio=voiceAudio;voiceAudio=null;audio.pause();}
+}
+
 function startVoiceMonitor(stream,recorder){
  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
  if(!AudioContextClass)return;
@@ -688,6 +703,14 @@ function startVoiceMonitor(stream,recorder){
    for(let i=0;i<voiceAnalyserData.length;i++){const sample=(voiceAnalyserData[i]-128)/128;energy+=sample*sample;}
    const level=Math.sqrt(energy/voiceAnalyserData.length);
    const now=Date.now();
+   if(isVoicePlaybackActive()){
+    if(level>0.055){if(!voiceBargeInSince)voiceBargeInSince=now;}
+    else voiceBargeInSince=0;
+    if(voiceBargeInSince&&!voiceBargeInTriggered&&now-voiceBargeInSince>=240){
+     voiceBargeInTriggered=true;stopVoicePlayback();setVoiceStatus('Слышу тебя…');
+     voiceSpeechDetectedAt=now;voiceLastSoundAt=now;
+    }
+   }else{voiceBargeInSince=0;voiceBargeInTriggered=false;}
    if(level>0.022){if(!voiceSpeechDetectedAt)voiceSpeechDetectedAt=now;voiceLastSoundAt=now;}
    const silenceAfterSpeech=voiceSpeechDetectedAt&&now-voiceLastSoundAt>1250;
    const noSpeechTimeout=!voiceSpeechDetectedAt&&now-startedAt>8500;
@@ -877,8 +900,9 @@ async function speakWithDeviceSynthAsync(plan){
   utterance.volume=Math.max(0,Math.min(1,plannedVolume));
   if(selected)utterance.voice=selected;
   voiceBrowserUtterance=utterance;
-  utterance.onstart=()=>{if(sequence===window.__versalSpeechSequence)setVoiceStatus('VERSAL говорит · '+(selected?.name||utterance.lang));};
+  utterance.onstart=()=>{if(sequence===window.__versalSpeechSequence){setVoiceStatus('VERSAL говорит · '+(selected?.name||utterance.lang));}};
   utterance.onend=()=>{
+   stopVoiceBargeInMonitor();
    if(sequence!==window.__versalSpeechSequence)return;
    const previous=chunks[index];
    index++;
@@ -886,6 +910,7 @@ async function speakWithDeviceSynthAsync(plan){
    window.setTimeout(()=>{if(sequence===window.__versalSpeechSequence)speakNext();},getVersalSpeechPauseMs(previous));
   };
   utterance.onerror=(event)=>{
+   stopVoiceBargeInMonitor();
    if(sequence!==window.__versalSpeechSequence)return;
    voiceBrowserUtterance=null;
    if(event.error!=='canceled'&&event.error!=='interrupted')setVoiceStatus('Системный синтезатор iPhone не смог произнести фрагмент речи.');
@@ -947,7 +972,7 @@ async function speakAnswer(text,force=false){
    voiceDynamics.connect(voiceOutputGain);
    voiceOutputGain.connect(voiceAudioContext.destination);
    voiceAudioSource.onended=()=>{
-    voiceAudioSource=null;
+    stopVoiceBargeInMonitor();voiceAudioSource=null;
     try{voiceToneFilter.disconnect();voiceDynamics.disconnect();voiceOutputGain.disconnect()}catch{}
     setVoiceStatus('Готов к разговору');resumeVoiceCapture()
    };
@@ -956,8 +981,8 @@ async function speakAnswer(text,force=false){
   }else{
    const audioUrl=URL.createObjectURL(new Blob([audioData],{type:'audio/mpeg'}));
    voiceAudio=new Audio(audioUrl);
-   voiceAudio.onended=()=>{URL.revokeObjectURL(audioUrl);voiceAudio=null;setVoiceStatus('Готов к разговору');resumeVoiceCapture()};
-   voiceAudio.onerror=()=>{URL.revokeObjectURL(audioUrl);voiceAudio=null;setVoiceStatus('Safari не смог воспроизвести аудио')};
+   voiceAudio.onended=()=>{stopVoiceBargeInMonitor();URL.revokeObjectURL(audioUrl);voiceAudio=null;setVoiceStatus('Готов к разговору');resumeVoiceCapture()};
+   voiceAudio.onerror=()=>{stopVoiceBargeInMonitor();URL.revokeObjectURL(audioUrl);voiceAudio=null;setVoiceStatus('Safari не смог воспроизвести аудио')};
    await voiceAudio.play();
    setVoiceStatus('VERSAL отвечает голосом…');
   }
