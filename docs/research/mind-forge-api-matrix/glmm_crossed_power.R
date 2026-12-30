@@ -160,6 +160,7 @@ run_glmm_power <- function(n = 60L, p0 = 0.70, delta = 0.07,
   h1 <- vapply(outcomes, function(x) isTRUE(x$h1), logical(1))
   h2 <- vapply(outcomes, function(x) isTRUE(x$h2), logical(1))
   rate <- function(x) mean(x)
+  nonsingular <- ok & !singular
   list(
     status = "GLMM_simulation_sensitivity_not_confirmatory",
     n_per_group = n, repetitions = reps, seed = seed,
@@ -175,8 +176,16 @@ run_glmm_power <- function(n = 60L, p0 = 0.70, delta = 0.07,
     ),
     successful_fits = sum(ok), failed_fits = sum(!ok),
     singular_fits = sum(singular, na.rm = TRUE),
-    h1_rejection_rate = rate(h1), h2_rejection_rate = rate(h2),
-    both_rejection_rate = rate(h1 & h2),
+    nonsingular_successful_fits = sum(nonsingular),
+    h1_rejection_rate_all_replicates = rate(h1),
+    h2_rejection_rate_all_replicates = rate(h2),
+    both_rejection_rate_all_replicates = rate(h1 & h2),
+    h1_rejection_rate_nonsingular_only =
+      if (any(nonsingular)) rate(h1[nonsingular]) else NA_real_,
+    h2_rejection_rate_nonsingular_only =
+      if (any(nonsingular)) rate(h2[nonsingular]) else NA_real_,
+    both_rejection_rate_nonsingular_only =
+      if (any(nonsingular)) rate(h1[nonsingular] & h2[nonsingular]) else NA_real_,
     monte_carlo_se_h1 = sqrt(rate(h1) * (1 - rate(h1)) / reps),
     monte_carlo_se_h2 = sqrt(rate(h2) * (1 - rate(h2)) / reps),
     monte_carlo_se_both = sqrt(rate(h1 & h2) * (1 - rate(h1 & h2)) / reps)
