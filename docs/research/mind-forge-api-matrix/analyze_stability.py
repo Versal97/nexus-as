@@ -119,10 +119,13 @@ def main():
     parser.add_argument("--submissions", required=True)
     parser.add_argument("--key", required=True, help="Private adjudicated CSV; never commit it")
     parser.add_argument("--out", default="stability-sensitivity-results.json")
+    parser.add_argument("--scenarios", default="docs/research/mind-forge-api-matrix/scenarios_blinded.json")
     args = parser.parse_args()
     validate_file(args.submissions)
     ground_truth_rows = read_ground_truth(args.key)
-    validate_ground_truth(ground_truth_rows, list(load_key(args.key)))
+    with open(args.scenarios, encoding="utf-8") as handle:
+        scenario_ids = [item["scenario_id"] for item in json.load(handle)]
+    validate_ground_truth(ground_truth_rows, scenario_ids)
     result = analyze_stability(read_rows(args.submissions), load_key(args.key))
     with open(args.out, "w", encoding="utf-8") as handle:
         json.dump(result, handle, ensure_ascii=False, indent=2)
