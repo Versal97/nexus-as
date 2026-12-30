@@ -82,6 +82,7 @@ jobs:
               "README.md",
               "README_RU.md",
               "docs/OMNIVERSAL_ARCHITECTURE_AUDIT_RU.md",
+              "docs/research/mind-forge-api-matrix/README.md",
               ".gitignore",
           }
           # One exact, reviewed security.py blob is allowed for PR #541 only.
