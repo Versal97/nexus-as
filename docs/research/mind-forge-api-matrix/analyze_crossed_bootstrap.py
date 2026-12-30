@@ -11,6 +11,7 @@ import argparse
 import csv
 import json
 import random
+import math
 from collections import Counter, defaultdict
 
 
@@ -40,8 +41,10 @@ def load_key(path):
             raise ValueError(f"Missing/duplicate key scenario_id: {sid!r}")
         if label not in ("positive", "negative"):
             raise ValueError(f"Unadjudicated key row: {sid}")
-        if label == "positive" and category == "NONE":
+        if label == "positive" and (not category or category.upper() == "NONE"):
             raise ValueError(f"Positive scenario missing category: {sid}")
+        if label == "negative" and category.upper() != "NONE":
+            raise ValueError(f"Negative scenario must use NONE category: {sid}")
         key[sid] = label
     if len(key) != 60:
         raise ValueError(f"Expected 60 adjudicated scenarios; got {len(key)}.")
@@ -88,9 +91,12 @@ def metrics(rows, key, participant_weights=None, scenario_weights=None):
             counts["tn"] += weight
         raw_time = (row.get("time_seconds") or "").strip()
         if raw_time:
-            value = float(raw_time)
-            if value <= 0:
-                raise ValueError(f"Non-positive time for {pid}/{sid}")
+            try:
+                value = float(raw_time)
+            except ValueError as exc:
+                raise ValueError(f"Invalid time for {pid}/{sid}") from exc
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"Non-finite or non-positive time for {pid}/{sid}")
             times.append((value, weight))
     tp, fp, fn, tn = (counts[x] for x in ("tp", "fp", "fn", "tn"))
     return {
@@ -127,6 +133,7 @@ def main():
     parser.add_argument("--submissions", required=True)
     parser.add_argument("--key", required=True, help="Private adjudicated CSV; never commit it")
     parser.add_argument("--out", default="crossed-bootstrap-results.json")
+    parser.add_argument("--scenarios", default="docs/research/mind-forge-api-matrix/scenarios_blinded.json")
     parser.add_argument("--participants-per-group", type=int, default=60)
     parser.add_argument("--bootstrap", type=int, default=5000)
     parser.add_argument("--seed", type=int, default=20261230)
@@ -136,6 +143,14 @@ def main():
     if args.participants_per_group <= 0 or args.participants_per_group % 2:
         raise ValueError("participants-per-group must be a positive even number.")
 
+    # Validate raw inputs before computing any statistic. The key stays private.
+    from validate_submissions import validate_file
+    from validate_ground_truth import read_csv as read_ground_truth, validate_ground_truth
+    with open(args.scenarios, encoding="utf-8") as handle:
+        scenario_ids = [item["scenario_id"] for item in json.load(handle)]
+    ground_truth_rows = read_ground_truth(args.key)
+    validate_ground_truth(ground_truth_rows, scenario_ids)
+    validate_file(args.submissions)
     key = load_key(args.key)
     submissions = read_csv(args.submissions)
     required = {"participant_id", "group", "scenario_id", "predicted_label",
