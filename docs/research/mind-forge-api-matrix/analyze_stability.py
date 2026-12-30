@@ -11,6 +11,7 @@ from collections import defaultdict
 
 from analyze_crossed_bootstrap import load_key, metrics
 from validate_submissions import validate_file
+from validate_ground_truth import read_csv as read_ground_truth, validate_ground_truth
 
 
 def read_rows(path):
@@ -120,6 +121,8 @@ def main():
     parser.add_argument("--out", default="stability-sensitivity-results.json")
     args = parser.parse_args()
     validate_file(args.submissions)
+    ground_truth_rows = read_ground_truth(args.key)
+    validate_ground_truth(ground_truth_rows, list(load_key(args.key)))
     result = analyze_stability(read_rows(args.submissions), load_key(args.key))
     with open(args.out, "w", encoding="utf-8") as handle:
         json.dump(result, handle, ensure_ascii=False, indent=2)
