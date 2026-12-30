@@ -66,6 +66,18 @@ def student_t_critical(z, df):
     return z + (z*z2 + z)/(4*v) + (5*z*z2*z2 + 16*z*z2 + 3*z)/(96*v*v)
 
 
+def holm_directional_pass(est_a, se_a, est_b, se_b, critical_first, critical_second):
+    """Return directional Holm decisions; negative contrasts cannot pass."""
+    za = est_a / se_a if se_a > 0 else 0.0
+    zb = est_b / se_b if se_b > 0 else 0.0
+    ordered = sorted((za, zb), reverse=True)
+    first = ordered[0] > critical_first
+    second = first and ordered[1] > critical_second
+    if za >= zb:
+        return za > critical_first, second and zb > critical_second
+    return second and za > critical_second, zb > critical_first
+
+
 def simulate_once(n, intercept, shift, participant_sd, scenario_sd, rng):
     scenario_effects = [rng.gauss(0, scenario_sd) for _ in range(40)]
     groups = {}
