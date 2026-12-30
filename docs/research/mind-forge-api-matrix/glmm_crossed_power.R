@@ -79,6 +79,9 @@ simulate_dataset <- function(n, p0, delta, participant_sd, scenario_sd,
   bA <- unname(intercepts["A"])
   bB <- unname(intercepts["B"])
   bC <- unname(intercepts["C"])
+  # Calibration must not advance the data-generation RNG stream. Reset it
+  # after either cached or inline calibration so both paths are identical.
+  set.seed(seed)
   scenario_intercept <- rnorm(40L, 0, scenario_sd)
   scenario_a <- rnorm(40L, 0, slope_sd)
   scenario_b <- rnorm(40L, 0, slope_sd)
