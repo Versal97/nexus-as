@@ -72,13 +72,23 @@ simulate_dataset <- function(n, p0, delta, participant_sd, scenario_sd,
   # Calibration is deterministic for fixed assumptions and can be reused
   # across replicates; this avoids repeating 200k-draw integrations per fit.
   if (is.null(intercepts)) {
-    bA <- calibrate_intercept(p0, participant_sd, scenario_sd, 0,
-                              seed = seed + 100000L)
-    bB <- calibrate_intercept(p0, participant_sd, scenario_sd, slope_sd,
-                              seed = seed + 100000L)
-    bC <- calibrate_intercept(p0 + delta, participant_sd, scenario_sd, slope_sd,
-                              seed = seed + 100000L)
-    intercepts <- c(A = bA, B = bB, C = bC)
+    calibration_seed <- seed + 100000L
+    if (delta == 0) {
+      # The null being tested by this GLMM is equality of conditional fixed
+      # group coefficients. Use one common intercept; calibrate it for group A.
+      # Random-slope heterogeneity can still make marginal group risks differ.
+      b0 <- calibrate_intercept(p0, participant_sd, scenario_sd, 0,
+                                seed = calibration_seed)
+      intercepts <- c(A = b0, B = b0, C = b0)
+    } else {
+      bA <- calibrate_intercept(p0, participant_sd, scenario_sd, 0,
+                                seed = calibration_seed)
+      bB <- calibrate_intercept(p0, participant_sd, scenario_sd, slope_sd,
+                                seed = calibration_seed)
+      bC <- calibrate_intercept(p0 + delta, participant_sd, scenario_sd, slope_sd,
+                                seed = calibration_seed)
+      intercepts <- c(A = bA, B = bB, C = bC)
+    }
   }
   stopifnot(all(c("A", "B", "C") %in% names(intercepts)),
             all(is.finite(intercepts)))
@@ -172,13 +182,21 @@ run_glmm_power <- function(n = 60L, p0 = 0.70, delta = 0.07,
   # Marginal intercept calibration is invariant across Monte Carlo replicates.
   # Compute it once, then reuse the exact same values for every generated data set.
   calibration_seed <- seed + 100000L
-  bA <- calibrate_intercept(p0, participant_sd, scenario_sd, 0,
-                            seed = calibration_seed)
-  bB <- calibrate_intercept(p0, participant_sd, scenario_sd, slope_sd,
-                            seed = calibration_seed)
-  bC <- calibrate_intercept(p0 + delta, participant_sd, scenario_sd, slope_sd,
-                            seed = calibration_seed)
-  intercepts <- c(A = bA, B = bB, C = bC)
+  if (delta == 0) {
+    # Calibrate group A's marginal baseline, then keep the same conditional
+    # fixed intercept in A/B/C. This is the null for the fitted group contrasts.
+    b0 <- calibrate_intercept(p0, participant_sd, scenario_sd, 0,
+                              seed = calibration_seed)
+    intercepts <- c(A = b0, B = b0, C = b0)
+  } else {
+    bA <- calibrate_intercept(p0, participant_sd, scenario_sd, 0,
+                              seed = calibration_seed)
+    bB <- calibrate_intercept(p0, participant_sd, scenario_sd, slope_sd,
+                              seed = calibration_seed)
+    bC <- calibrate_intercept(p0 + delta, participant_sd, scenario_sd, slope_sd,
+                              seed = calibration_seed)
+    intercepts <- c(A = bA, B = bB, C = bC)
+  }
   outcomes <- vector("list", reps)
   for (i in seq_len(reps)) {
     d <- simulate_dataset(n, p0, delta, participant_sd, scenario_sd,
@@ -196,7 +214,8 @@ run_glmm_power <- function(n = 60L, p0 = 0.70, delta = 0.07,
     n_per_group = n, repetitions = reps, seed = seed,
     assumptions = list(
       baseline_marginal_probability = p0,
-      target_marginal_risk_difference_C_vs_A = delta,
+      target_marginal_risk_difference_C_vs_A_in_alternative = delta,
+      null_hypothesis = "equal conditional fixed group coefficients; marginal risks may differ because scenario random-slope variances differ",
       participant_random_intercept_sd_logit = participant_sd,
       scenario_random_intercept_sd_logit = scenario_sd,
       scenario_random_slope_sd_logit_for_B_vs_A_and_C_vs_A = slope_sd,
