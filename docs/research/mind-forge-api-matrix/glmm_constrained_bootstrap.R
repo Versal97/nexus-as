@@ -151,9 +151,11 @@ run_glmm_constrained_bootstrap <- function(
       next
     }
     h1 <- restricted_bootstrap_p(base$fit, obs, d, "H1_C_minus_A",
-      B = bootstrap_reps, seed = seed + i * 100000L + 101L,\n      optimizer_audit_limit = 3L)
+      B = bootstrap_reps, seed = seed + i * 100000L + 101L,
+      optimizer_audit_limit = 3L)
     h2 <- restricted_bootstrap_p(base$fit, obs, d, "H2_C_minus_B",
-      B = bootstrap_reps, seed = seed + i * 100000L + 202L,\n      optimizer_audit_limit = 2L)
+      B = bootstrap_reps, seed = seed + i * 100000L + 202L,
+      optimizer_audit_limit = 2L)
     rows[[i]] <- list(ok = TRUE, singular = isSingular(base$fit),
       p = c(h1$p, h2$p), failed = h1$failed + h2$failed,
       singular_refits = h1$singular + h2$singular,
