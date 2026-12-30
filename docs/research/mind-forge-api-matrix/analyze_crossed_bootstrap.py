@@ -101,6 +101,19 @@ def metrics(rows, key, participant_weights=None, scenario_weights=None):
     }
 
 
+def validate_scenario_balance(rows, scenario_ids, expected_per_scenario):
+    counts = Counter(row["scenario_id"] for row in rows)
+    missing = [sid for sid in scenario_ids if counts[sid] == 0]
+    incorrect = {sid: counts[sid] for sid in scenario_ids
+                 if counts[sid] != expected_per_scenario}
+    if missing or incorrect:
+        raise ValueError(
+            "Scenario allocation is unbalanced: "
+            f"expected {expected_per_scenario} rows per scenario; "
+            f"missing={missing}; observed_counts={incorrect}"
+        )
+
+
 def safe_difference(left, right):
     return left - right if left is not None and right is not None else None
 
@@ -120,6 +133,8 @@ def main():
     args = parser.parse_args()
     if args.bootstrap < 1000:
         raise ValueError("Use at least 1,000 bootstrap replicates.")
+    if args.participants_per_group <= 0 or args.participants_per_group % 2:
+        raise ValueError("participants-per-group must be a positive even number.")
 
     key = load_key(args.key)
     submissions = read_csv(args.submissions)
@@ -154,6 +169,9 @@ def main():
                 raise ValueError(f"{pid}: expected 30 rows, got {len(rows)}")
 
     all_rows = {g: [r for rs in by_group[g].values() for r in rs] for g in "ABC"}
+    expected_per_scenario = args.participants_per_group // 2
+    for group in "ABC":
+        validate_scenario_balance(all_rows[group], key, expected_per_scenario)
     observed = {g: metrics(all_rows[g], key) for g in "ABC"}
     scenario_ids = sorted(key)
     rng = random.Random(args.seed)
