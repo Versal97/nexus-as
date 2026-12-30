@@ -60,17 +60,25 @@ make_design <- function(n, scenarios = 40L, tasks = 20L) {
 }
 
 simulate_dataset <- function(n, p0, delta, participant_sd, scenario_sd,
-                             slope_sd, seed) {
+                             slope_sd, seed, intercepts = NULL) {
   set.seed(seed)
   d <- make_design(n)
-  # All arms have the same scenario-slope distribution under the null.
-  # Only C's marginal target changes under the alternative.
-  bA <- calibrate_intercept(p0, participant_sd, scenario_sd, slope_sd,
-                            seed = seed + 100000L)
-  bB <- calibrate_intercept(p0, participant_sd, scenario_sd, slope_sd,
-                            seed = seed + 100000L)
-  bC <- calibrate_intercept(p0 + delta, participant_sd, scenario_sd, slope_sd,
-                            seed = seed + 100000L)
+  # Calibration is deterministic for fixed assumptions and can be reused
+  # across replicates; this avoids repeating 200k-draw integrations per fit.
+  if (is.null(intercepts)) {
+    bA <- calibrate_intercept(p0, participant_sd, scenario_sd, slope_sd,
+                              seed = seed + 100000L)
+    bB <- calibrate_intercept(p0, participant_sd, scenario_sd, slope_sd,
+                              seed = seed + 100000L)
+    bC <- calibrate_intercept(p0 + delta, participant_sd, scenario_sd, slope_sd,
+                              seed = seed + 100000L)
+    intercepts <- c(A = bA, B = bB, C = bC)
+  }
+  stopifnot(all(c("A", "B", "C") %in% names(intercepts)),
+            all(is.finite(intercepts)))
+  bA <- unname(intercepts["A"])
+  bB <- unname(intercepts["B"])
+  bC <- unname(intercepts["C"])
   scenario_intercept <- rnorm(40L, 0, scenario_sd)
   scenario_a <- rnorm(40L, 0, slope_sd)
   scenario_b <- rnorm(40L, 0, slope_sd)
@@ -149,10 +157,20 @@ run_glmm_power <- function(n = 60L, p0 = 0.70, delta = 0.07,
   stopifnot(n >= 20L, n %% 2L == 0L, reps >= 20L,
             p0 > 0.05, p0 + delta < 0.95, delta >= 0,
             participant_sd >= 0, scenario_sd >= 0, slope_sd >= 0)
+  # Marginal intercept calibration is invariant across Monte Carlo replicates.
+  # Compute it once, then reuse the exact same values for every generated data set.
+  calibration_seed <- seed + 100000L
+  bA <- calibrate_intercept(p0, participant_sd, scenario_sd, slope_sd,
+                            seed = calibration_seed)
+  bB <- calibrate_intercept(p0, participant_sd, scenario_sd, slope_sd,
+                            seed = calibration_seed)
+  bC <- calibrate_intercept(p0 + delta, participant_sd, scenario_sd, slope_sd,
+                            seed = calibration_seed)
+  intercepts <- c(A = bA, B = bB, C = bC)
   outcomes <- vector("list", reps)
   for (i in seq_len(reps)) {
     d <- simulate_dataset(n, p0, delta, participant_sd, scenario_sd,
-                          slope_sd, seed + 17L * i)
+                          slope_sd, seed + 17L * i, intercepts = intercepts)
     outcomes[[i]] <- fit_one(d)
   }
   ok <- vapply(outcomes, function(x) isTRUE(x$ok), logical(1))
