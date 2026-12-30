@@ -140,7 +140,7 @@ run_glmm_diagnostics <- function(n = 60L, null_type = "conditional",
       observed_fits = length(present),
       fits_with_near_zero_variance_component = sum(zeros > 0),
       total_near_zero_variance_components = sum(zeros),
-      median_min_component_sd = if (length(mins)) median(mins, na.rm = TRUE) else NA_real_,
+      median_min_component_sd = if (length(mins)) median(mins, na.rm = TRUE) else NA_real_
     )
   })
   pca_rows <- unlist(lapply(rows, function(x) x$components$pca), recursive = FALSE)
