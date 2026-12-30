@@ -456,9 +456,6 @@ console.log(JSON.stringify({
         self.assertIn('test -n "$next_json"', block)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_voice_playback_supports_sustained_speech_barge_in(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
         page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
@@ -472,3 +469,7 @@ if __name__ == "__main__":
         self.assertIn("startVoiceCapture().catch", app)
         self.assertIn("app.js?v=169", page)
         self.assertIn("./app.js?v=169", worker)
+
+if __name__ == "__main__":
+    unittest.main()
+
