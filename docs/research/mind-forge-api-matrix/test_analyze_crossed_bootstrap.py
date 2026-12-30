@@ -59,6 +59,23 @@ class CrossedBootstrapTests(unittest.TestCase):
         self.assertEqual(result["recall"], 1.0)
         self.assertEqual(result["precision"], 0.5)
 
+    def test_scenario_balance_accepts_expected_allocation(self):
+        rows = [
+            {"scenario_id": "S1"} for _ in range(3)
+        ] + [
+            {"scenario_id": "S2"} for _ in range(3)
+        ]
+        MODULE.validate_scenario_balance(rows, ["S1", "S2"], 3)
+
+    def test_scenario_balance_rejects_missing_or_overrepresented_scenario(self):
+        rows = [
+            {"scenario_id": "S1"} for _ in range(4)
+        ] + [
+            {"scenario_id": "S2"} for _ in range(2)
+        ]
+        with self.assertRaisesRegex(ValueError, "unbalanced"):
+            MODULE.validate_scenario_balance(rows, ["S1", "S2", "S3"], 3)
+
     def test_percentile_interpolates(self):
         self.assertAlmostEqual(MODULE.percentile([0, 10], 0.25), 2.5)
 
