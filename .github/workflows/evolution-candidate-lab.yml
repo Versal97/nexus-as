@@ -102,6 +102,7 @@ jobs:
               ".github/workflows/mind-forge-glmm-constrained-bootstrap.yml",
               "docs/research/mind-forge-api-matrix/glmm_constrained_bootstrap.R",
               "docs/research/mind-forge-api-matrix/test_glmm_constrained_bootstrap.R",
+              "docs/research/mind-forge-api-matrix/glmm-constrained-bootstrap-protocol.md",
               ".gitignore",
           }
           # One exact, reviewed security.py blob is allowed for PR #541 only.
