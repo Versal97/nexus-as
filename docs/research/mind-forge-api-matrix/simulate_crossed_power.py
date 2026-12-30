@@ -97,7 +97,7 @@ def power(n=60, p0=0.70, delta=0.10, participant_sd=0.50,
           scenario_sd=0.35, reps=1000, seed=20261230):
     if n < 20 or reps < 100:
         raise ValueError("Use n >= 20 per group and at least 100 simulations.")
-    if not (0.05 < p0 < 0.90 and 0.01 <= delta < 0.90-p0):
+    if not (0.05 < p0 < 0.90 and 0.0 <= delta < 0.90-p0):
         raise ValueError("Require 0.05 < baseline < 0.90 and baseline + delta < 0.90.")
     if participant_sd < 0 or scenario_sd < 0:
         raise ValueError("Random-effect standard deviations cannot be negative.")
@@ -136,6 +136,7 @@ def power(n=60, p0=0.70, delta=0.10, participant_sd=0.50,
     rates = {key: value/reps for key, value in passed.items()}
     return {
         "status": "simulation_sensitivity_not_confirmatory",
+        "mode": "null_type1_error_diagnostic" if delta == 0 else "alternative_power_sensitivity",
         "n_per_group": n,
         "positive_scenarios": 40,
         "positive_tasks_per_participant": 20,
@@ -144,6 +145,7 @@ def power(n=60, p0=0.70, delta=0.10, participant_sd=0.50,
         "assumptions": {
             "baseline_marginal_recall": p0,
             "target_marginal_risk_difference": delta,
+            "null_calibration_note": "When delta is zero, pass rates estimate directional family-wise false-positive behavior under the simulated null; they are not power.",
             "participant_random_intercept_sd_logit": participant_sd,
             "scenario_random_intercept_sd_logit": scenario_sd,
             "assignment": "20 of 40 positive scenarios sampled independently per participant; exposure balanced only in expectation",
