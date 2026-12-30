@@ -34,7 +34,7 @@ extract_random_effect_diagnostics <- function(fit, near_zero = 1e-4) {
     sds <- sqrt(variances)
     out[[i]] <- list(
       term = paste0("term_", i),
-      grouping_factor = names(vc)[i],
+      grouping_factor = if (!is.null(names(vc)) && nzchar(names(vc)[i])) names(vc)[i] else paste0("group_", i),
       component_sds = unname(sds),
       min_component_sd = if (length(sds)) min(sds) else NA_real_,
       near_zero_components = sum(sds <= near_zero)
@@ -43,7 +43,7 @@ extract_random_effect_diagnostics <- function(fit, near_zero = 1e-4) {
   pca_out <- if (is.null(pca)) list() else lapply(seq_along(pca), function(i) {
     sds <- unname(pca[[i]]$sdev)
     list(
-      grouping_factor = names(pca)[i],
+      grouping_factor = if (!is.null(names(pca)) && nzchar(names(pca)[i])) names(pca)[i] else paste0("group_", i),
       pca_sds = sds,
       min_pca_sd = if (length(sds)) min(sds) else NA_real_,
       near_zero_pca_components = sum(sds <= near_zero)
