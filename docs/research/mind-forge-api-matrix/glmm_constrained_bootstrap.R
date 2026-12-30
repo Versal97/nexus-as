@@ -30,7 +30,7 @@ fit_restricted_null <- function(d, contrast = c("H1_C_minus_A", "H2_C_minus_B"))
   # Verify the requested fixed-effect equality directly from the restricted
   # model matrix rather than relying only on the contrast-column label.
   nd <- data.frame(group = factor(c("A", "B", "C"), levels = c("A", "B", "C")))
-  mm <- model.matrix(delete.response(terms(fit)), data = nd)
+  mm <- model.matrix(~ group, data = nd, contrasts.arg = list(group = cm))
   eta <- drop(mm %*% fixef(fit))
   constrained_difference <- if (contrast == "H1_C_minus_A") eta[3L] - eta[1L] else eta[3L] - eta[2L]
   list(ok = TRUE, fit = fit, singular = isSingular(fit),
