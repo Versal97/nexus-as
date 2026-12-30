@@ -670,43 +670,8 @@ function stopVoiceMonitor(){
  voiceAnalyserSource=null;voiceAnalyser=null;voiceAnalyserData=null;
 }
 
-let voiceBargeInStream=null,voiceBargeInContext=null,voiceBargeInTimer=null,voiceBargeInSource=null;
 let voiceBargeInSince=0,voiceBargeInTriggered=false;
-function stopVoiceBargeInMonitor(){
- if(voiceBargeInTimer){clearInterval(voiceBargeInTimer);voiceBargeInTimer=null;}
- try{voiceBargeInSource?.disconnect()}catch{}
- voiceBargeInSource=null;
- if(voiceBargeInStream){voiceBargeInStream.getTracks().forEach(track=>track.stop());voiceBargeInStream=null;}
- if(voiceBargeInContext){voiceBargeInContext.close().catch(()=>{});voiceBargeInContext=null;}
- voiceBargeInSince=0;voiceBargeInTriggered=false;
-}
-async function startVoiceBargeInMonitor(){
- if(!voiceSessionActive||voiceBargeInStream||voiceBargeInTriggered)return;
- const AudioContextClass=window.AudioContext||window.webkitAudioContext;
- if(!AudioContextClass||!navigator.mediaDevices?.getUserMedia)return;
- try{
-  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-  if(!voiceSessionActive||!isVoicePlaybackActive()){stream.getTracks().forEach(track=>track.stop());return;}
-  voiceBargeInStream=stream;voiceBargeInContext=new AudioContextClass();
-  if(voiceBargeInContext.state==='suspended')await voiceBargeInContext.resume();
-  const analyser=voiceBargeInContext.createAnalyser();analyser.fftSize=512;
-  voiceBargeInSource=voiceBargeInContext.createMediaStreamSource(stream);voiceBargeInSource.connect(analyser);
-  const samples=new Uint8Array(analyser.fftSize);
-  voiceBargeInTimer=setInterval(()=>{
-   if(!voiceSessionActive||!isVoicePlaybackActive()){stopVoiceBargeInMonitor();return;}
-   analyser.getByteTimeDomainData(samples);
-   let energy=0;for(let i=0;i<samples.length;i++){const value=(samples[i]-128)/128;energy+=value*value;}
-   const level=Math.sqrt(energy/samples.length),now=Date.now();
-   // Require sustained foreground speech to reduce false triggers from speaker leakage.
-   if(level>0.055){if(!voiceBargeInSince)voiceBargeInSince=now;}
-   else voiceBargeInSince=0;
-   if(voiceBargeInSince&&now-voiceBargeInSince>=240){
-    voiceBargeInTriggered=true;stopVoiceBargeInMonitor();stopVoicePlayback();
-    setVoiceStatus('Слышу тебя…');startVoiceCapture().catch(error=>{voiceSessionActive=false;setVoiceStatus(error.message||'Не удалось продолжить прослушивание');});
-   }
-  },60);
- }catch(error){stopVoiceBargeInMonitor();console.info('VERSAL: контроль перебивания микрофоном недоступен:',error.message||error);}
-}
+function stopVoiceBargeInMonitor(){voiceBargeInSince=0;voiceBargeInTriggered=false;}
 function isVoicePlaybackActive(){
  return Boolean(voiceAudioSource||voiceAudio||voiceBrowserUtterance||(window.speechSynthesis?.speaking));
 }
@@ -738,6 +703,14 @@ function startVoiceMonitor(stream,recorder){
    for(let i=0;i<voiceAnalyserData.length;i++){const sample=(voiceAnalyserData[i]-128)/128;energy+=sample*sample;}
    const level=Math.sqrt(energy/voiceAnalyserData.length);
    const now=Date.now();
+   if(isVoicePlaybackActive()){
+    if(level>0.055){if(!voiceBargeInSince)voiceBargeInSince=now;}
+    else voiceBargeInSince=0;
+    if(voiceBargeInSince&&!voiceBargeInTriggered&&now-voiceBargeInSince>=240){
+     voiceBargeInTriggered=true;stopVoicePlayback();setVoiceStatus('Слышу тебя…');
+     voiceSpeechDetectedAt=now;voiceLastSoundAt=now;
+    }
+   }else{voiceBargeInSince=0;voiceBargeInTriggered=false;}
    if(level>0.022){if(!voiceSpeechDetectedAt)voiceSpeechDetectedAt=now;voiceLastSoundAt=now;}
    const silenceAfterSpeech=voiceSpeechDetectedAt&&now-voiceLastSoundAt>1250;
    const noSpeechTimeout=!voiceSpeechDetectedAt&&now-startedAt>8500;
@@ -927,7 +900,7 @@ async function speakWithDeviceSynthAsync(plan){
   utterance.volume=Math.max(0,Math.min(1,plannedVolume));
   if(selected)utterance.voice=selected;
   voiceBrowserUtterance=utterance;
-  utterance.onstart=()=>{if(sequence===window.__versalSpeechSequence){setVoiceStatus('VERSAL говорит · '+(selected?.name||utterance.lang));startVoiceBargeInMonitor();}};
+  utterance.onstart=()=>{if(sequence===window.__versalSpeechSequence){setVoiceStatus('VERSAL говорит · '+(selected?.name||utterance.lang));}};
   utterance.onend=()=>{
    stopVoiceBargeInMonitor();
    if(sequence!==window.__versalSpeechSequence)return;
