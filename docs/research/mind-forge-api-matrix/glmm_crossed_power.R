@@ -134,11 +134,12 @@ run_glmm_power <- function(n = 60L, p0 = 0.70, delta = 0.07,
   stopifnot(n >= 20L, n %% 2L == 0L, reps >= 20L,
             p0 > 0.05, p0 + delta < 0.95, delta >= 0,
             participant_sd >= 0, scenario_sd >= 0, slope_sd >= 0)
-  outcomes <- replicate(reps, {
+  outcomes <- vector("list", reps)
+  for (i in seq_len(reps)) {
     d <- simulate_dataset(n, p0, delta, participant_sd, scenario_sd,
-                          slope_sd, seed + 17L * _rep_index_placeholder)
-    fit_one(d)
-  }, simplify = FALSE)
+                          slope_sd, seed + 17L * i)
+    outcomes[[i]] <- fit_one(d)
+  }
   ok <- vapply(outcomes, function(x) isTRUE(x$ok), logical(1))
   singular <- vapply(outcomes, function(x) isTRUE(x$singular), logical(1))
   h1 <- vapply(outcomes, function(x) isTRUE(x$h1), logical(1))
