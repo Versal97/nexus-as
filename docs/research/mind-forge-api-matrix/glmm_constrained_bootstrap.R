@@ -52,7 +52,7 @@ singularity_components <- function(fit, threshold = 1e-4) {
 }
 
 refit_with_optimizer <- function(fit, y, optimizer = "nloptwrap") {
-  d <- getME(fit, "frame")
+  d <- model.frame(fit)
   d$y <- as.numeric(y)
   alt <- tryCatch(suppressWarnings(glmer(
     formula(fit), data = d, family = binomial(link = "logit"),
