@@ -49,7 +49,12 @@ jobs:
         shell: bash
         run: |
           if [ "${{ matrix.scenario }}" = "alternative" ]; then delta=0.07; else delta=0; fi
-          seed=$((730000 + ${{ matrix.shard }} * 10000 + $(case "${{ matrix.scenario }}" in conditional) echo 1;; marginal) echo 2;; alternative) echo 3;; esac)))
+          case "${{ matrix.scenario }}" in
+            conditional) scenario_offset=1 ;;
+            marginal) scenario_offset=2 ;;
+            alternative) scenario_offset=3 ;;
+          esac
+          seed=$((730000 + scenario_offset * 100000 + ${{ matrix.shard }} * 10000))
           Rscript docs/research/mind-forge-api-matrix/glmm_fit_diagnostics.R --n 60 --scenario "${{ matrix.scenario }}" --delta "$delta" --reps 250 --seed "$seed" > glmm-diagnostic-${{ matrix.scenario }}-${{ matrix.shard }}.txt
           cat glmm-diagnostic-${{ matrix.scenario }}-${{ matrix.shard }}.txt
       - name: Upload diagnostic shard
@@ -96,6 +101,15 @@ jobs:
                 fits_with_near_zero_variance_component = sum(vapply(parts, function(z) z$fits_with_near_zero_variance_component, numeric(1))),
                 total_near_zero_variance_components = sum(vapply(parts, function(z) z$total_near_zero_variance_components, numeric(1))),
                 fits_with_near_zero_pca_component = sum(vapply(parts, function(z) z$fits_with_near_zero_pca_component, numeric(1))),
+              )
+            })
+            pca_groups <- unique(unlist(lapply(x, function(z) vapply(z$random_effect_pca, function(p) p$grouping_factor, character(1)))))
+            pca_summary <- lapply(pca_groups, function(group) {
+              parts <- unlist(lapply(x, function(z) Filter(function(p) identical(p$grouping_factor, group), z$random_effect_pca)), recursive = FALSE)
+              list(
+                grouping_factor = group,
+                observed_fits = length(parts),
+                fits_with_near_zero_pca_component = sum(vapply(parts, function(z) z$fits_with_near_zero_pca_component, numeric(1))),
                 total_near_zero_pca_components = sum(vapply(parts, function(z) z$total_near_zero_pca_components, numeric(1)))
               )
             })
@@ -109,7 +123,8 @@ jobs:
               h1_rate = sum_field("h1_rejections") / total,
               h2_rate = sum_field("h2_rejections") / total,
               both_rate = sum(vapply(x, function(z) z$both_rate_all_replicates * z$repetitions, numeric(1))) / total,
-              random_effect_components = term_summary
+              random_effect_components = term_summary,
+              random_effect_pca = pca_summary
             )
           })
           names(combined) <- scenarios
