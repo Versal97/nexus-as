@@ -219,6 +219,10 @@ run_glmm_wald_bootstrap <- function(
     bootstrap_h1_evaluable = sum(boot_h1_eval),
     bootstrap_h2_evaluable = sum(boot_h2_eval),
     bootstrap_both_evaluable = sum(boot_both_eval),
+    bootstrap_familywise_evaluable = sum(boot_both_eval),
+    bootstrap_familywise_rejections_evaluable = sum((boot_h1 | boot_h2) & boot_both_eval),
+    bootstrap_familywise_rate_evaluable = if (any(boot_both_eval))
+      mean((boot_h1 | boot_h2)[boot_both_eval]) else NA_real_,
     bootstrap_h1_rate_all_datasets = rate(boot_h1),
     bootstrap_h2_rate_all_datasets = rate(boot_h2),
     bootstrap_both_rate_all_datasets = rate(boot_h1 & boot_h2),
