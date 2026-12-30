@@ -110,7 +110,7 @@ jobs:
               parts <- unlist(lapply(x, function(z) Filter(function(p) identical(p$grouping_factor, group), z$random_effect_pca)), recursive = FALSE)
               list(
                 grouping_factor = group,
-                observed_fits = length(parts),
+                observed_fits = sum(vapply(parts, function(z) z$observed_fits, numeric(1))),
                 fits_with_near_zero_pca_component = sum(vapply(parts, function(z) z$fits_with_near_zero_pca_component, numeric(1))),
                 total_near_zero_pca_components = sum(vapply(parts, function(z) z$total_near_zero_pca_components, numeric(1)))
               )
