@@ -13,6 +13,10 @@ class AnalysisPlanTests(unittest.TestCase):
     def test_committed_plan_is_consistent(self):
         self.assertEqual(validate(self.config, PLAN), [])
 
+    def test_rejects_primary_outcome_schema_drift(self):
+        self.config["primary_outcome"] = "positive_scenario_correct_detection"
+        self.assertTrue(any("primary outcome" in e for e in validate(self.config, PLAN)))
+
     def test_rejects_missing_scenario_random_effect(self):
         self.config["scenario_random_intercept"] = False
         self.assertTrue(any("crossed participant" in e for e in validate(self.config, PLAN)))

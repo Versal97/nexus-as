@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Simulation-based screening power for a crossed participant × scenario design.
+"""Screening power sensitivity for a crossed participant × scenario design.
 
-Pure-Python Monte Carlo. This is a planning sensitivity analysis, not a fitted
-GLMM, not a final sample-size justification, and not empirical evidence.
-The test uses a two-way cluster-robust variance for marginal risk differences.
+This is a planning simulation, not a fitted GLMM, final sample-size justification,
+or empirical evidence. It uses a two-way CR0 cluster-robust variance estimate.
 """
 import argparse
 import json
@@ -15,23 +14,20 @@ from collections import defaultdict
 def logistic(x):
     if x >= 0:
         z = math.exp(-x)
-        return 1.0 / (1.0 + z)
+        return 1.0 / (1.0 + math.exp(-x))
     z = math.exp(x)
     return z / (1.0 + z)
 
 
-def calibrate_intercept(target, participant_sd, scenario_sd, draws, seed):
+def calibrate_intercept(target, participant_sd, scenario_sd, draws=12000, seed=1):
     rng = random.Random(seed)
     effects = [(rng.gauss(0, participant_sd), rng.gauss(0, scenario_sd))
                for _ in range(draws)]
-
-    def marginal(intercept):
-        return sum(logistic(intercept + u + v) for u, v in effects) / len(effects)
-
     low, high = -12.0, 12.0
     for _ in range(80):
         mid = (low + high) / 2
-        if marginal(mid) < target:
+        value = sum(logistic(mid + u + v) for u, v in effects) / draws
+        if value < target:
             low = mid
         else:
             high = mid
@@ -39,65 +35,62 @@ def calibrate_intercept(target, participant_sd, scenario_sd, draws, seed):
 
 
 def two_way_contrast(group_left, group_right):
-    """Risk difference right-left and participant × scenario CR0 SE."""
-    n_left, n_right = len(group_left), len(group_right)
-    if not n_left or n_left != n_right:
+    """Marginal risk difference right-left and participant × scenario CR0 SE."""
+    nl, nr = len(group_left), len(group_right)
+    if not nl or nl != nr:
         raise ValueError("Groups must have equal non-zero observation counts.")
-    mean_left = sum(row[2] for row in group_left) / n_left
-    mean_right = sum(row[2] for row in group_right) / n_right
-    p_left = defaultdict(float)
-    p_right = defaultdict(float)
-    s_left = defaultdict(float)
-    s_right = defaultdict(float)
-    cell_left = 0.0
-    cell_right = 0.0
-
-    for pid, sid, outcome in group_left:
-        residual = outcome - mean_left
-        p_left[pid] += residual
-        s_left[sid] += residual
-        cell_left += residual * residual
-    for pid, sid, outcome in group_right:
-        residual = outcome - mean_right
-        p_right[pid] += residual
-        s_right[sid] += residual
-        cell_right += residual * residual
-
-    participant_component = sum(x*x for x in p_left.values()) + sum(x*x for x in p_right.values())
-    scenario_component = sum((s_right[sid] - s_left[sid])**2
-                             for sid in set(s_left) | set(s_right))
-    variance = (participant_component + scenario_component - cell_left - cell_right) / (n_left*n_left)
-    variance = max(0.0, variance)
-    estimate = mean_right - mean_left
-    return estimate, math.sqrt(variance)
+    ml = sum(row[2] for row in group_left) / nl
+    mr = sum(row[2] for row in group_right) / nr
+    pl, pr, sl, sr = defaultdict(float), defaultdict(float), defaultdict(float), defaultdict(float)
+    ql = qr = 0.0
+    for pid, sid, y in group_left:
+        e = y - ml
+        pl[pid] += e
+        sl[sid] += e
+        ql += e * e
+    for pid, sid, y in group_right:
+        e = y - mr
+        pr[pid] += e
+        sr[sid] += e
+        qr += e * e
+    participant = sum(x*x for x in pl.values()) + sum(x*x for x in pr.values())
+    scenario = sum((sr[sid] - sl[sid])**2 for sid in set(sl) | set(sr))
+    variance = max(0.0, (participant + scenario - ql - qr) / (nl * nl))
+    return mr - ml, math.sqrt(variance)
 
 
-def schedule_positive_scenarios(n, rng):
-    """Each participant sees 20 of 40 positive scenarios; randomized balanced-in-expectation."""
-    return [rng.sample(range(40), 20) for _ in range(n)]
+def student_t_critical(z, df):
+    """Cornish-Fisher approximation to a two-sided Student-t quantile."""
+    v = max(1, df)
+    z2 = z*z
+    return z + (z*z2 + z)/(4*v) + (5*z*z2*z2 + 16*z*z2 + 3*z)/(96*v*v)
 
 
-def simulate_once(n, p0, delta, participant_sd, scenario_sd, intercept, shift, rng):
+def holm_directional_pass(est_a, se_a, est_b, se_b, critical_first, critical_second):
+    """Return directional Holm decisions; negative contrasts cannot pass."""
+    za = est_a / se_a if se_a > 0 else 0.0
+    zb = est_b / se_b if se_b > 0 else 0.0
+    ordered = sorted((za, zb), reverse=True)
+    first = ordered[0] > critical_first
+    second = first and ordered[1] > critical_second
+    if za >= zb:
+        return za > critical_first, second and zb > critical_second
+    return second and za > critical_second, zb > critical_first
+
+
+def simulate_once(n, intercept, shift, participant_sd, scenario_sd, rng):
     scenario_effects = [rng.gauss(0, scenario_sd) for _ in range(40)]
     groups = {}
     for group in "ABC":
         rows = []
-        schedule = schedule_positive_scenarios(n, rng)
-        group_shift = shift if group == "C" else 0.0
-        for participant, scenario_ids in enumerate(schedule):
+        for participant in range(n):
             u = rng.gauss(0, participant_sd)
-            for sid in scenario_ids:
-                probability = logistic(intercept + group_shift + u + scenario_effects[sid])
+            for sid in rng.sample(range(40), 20):
+                treatment = shift if group == "C" else 0.0
+                probability = logistic(intercept + treatment + u + scenario_effects[sid])
                 rows.append((f"{group}-{participant}", sid, int(rng.random() < probability)))
         groups[group] = rows
     return groups
-
-
-def student_t_critical(z, degrees_freedom):
-    """Cornish-Fisher approximation to a two-sided Student-t critical value."""
-    v = max(1, degrees_freedom)
-    z2 = z * z
-    return z + (z*z2 + z) / (4*v) + (5*z*z2*z2 + 16*z*z2 + 3*z) / (96*v*v)
 
 
 def power(n=60, p0=0.70, delta=0.10, participant_sd=0.50,
@@ -109,27 +102,38 @@ def power(n=60, p0=0.70, delta=0.10, participant_sd=0.50,
     if participant_sd < 0 or scenario_sd < 0:
         raise ValueError("Random-effect standard deviations cannot be negative.")
 
-    intercept = calibrate_intercept(p0, participant_sd, scenario_sd, 12000, seed)
-    target_shift = calibrate_intercept(p0 + delta, participant_sd, scenario_sd, 12000, seed) - intercept
+    # Use common random numbers when calibrating the null and target marginal rates.
+    intercept = calibrate_intercept(p0, participant_sd, scenario_sd, seed=seed)
+    target_intercept = calibrate_intercept(p0 + delta, participant_sd, scenario_sd, seed=seed)
+    shift = target_intercept - intercept
     rng = random.Random(seed + 2)
-    h1 = h2 = both_holm = 0
+    df = min(n - 1, 39)
+    critical_first = student_t_critical(2.2414027276, df)  # two-sided alpha=.025
+    critical_second = student_t_critical(1.9599639845, df) # two-sided alpha=.05
+    passed = {"A": 0, "B": 0, "both": 0}
     estimates = []
     for _ in range(reps):
-        groups = simulate_once(n, p0, delta, participant_sd, scenario_sd,
-                               intercept, target_shift, rng)
-        est1, se1 = two_way_contrast(groups["A"], groups["C"])
-        est2, se2 = two_way_contrast(groups["B"], groups["C"])
-        z1 = abs(est1 / se1) if se1 > 0 else 0.0
-        z2 = abs(est2 / se2) if se2 > 0 else 0.0
-        # Conservative small-cluster t critical values, df≈39 (40 positive scenarios).
-        ordered = sorted((z1, z2), reverse=True)
-        first = ordered[0] > 2.335  # two-sided alpha=.025
-        second = first and ordered[1] > 2.023  # two-sided alpha=.05
-        h1 += int(z1 > 2.335 if z1 >= z2 else z1 > 2.023 and first)
-        h2 += int(z2 > 2.335 if z2 >= z1 else z2 > 2.023 and first)
-        both_holm += int(first and second)
-        estimates.append((est1, est2))
+        groups = simulate_once(n, intercept, shift, participant_sd, scenario_sd, rng)
+        a, sea = two_way_contrast(groups["A"], groups["C"])
+        b, seb = two_way_contrast(groups["B"], groups["C"])
+        # Directional superiority only: negative estimates can never count as power.
+        za = a / sea if sea > 0 else 0.0
+        zb = b / seb if seb > 0 else 0.0
+        ordered = sorted((za, zb), reverse=True)
+        first = ordered[0] > critical_first
+        second = first and ordered[1] > critical_second
+        if za >= zb:
+            pass_a = za > critical_first
+            pass_b = second and zb > critical_second
+        else:
+            pass_b = zb > critical_first
+            pass_a = second and za > critical_second
+        passed["A"] += int(pass_a)
+        passed["B"] += int(pass_b)
+        passed["both"] += int(pass_a and pass_b)
+        estimates.append((a, b))
 
+    rates = {key: value/reps for key, value in passed.items()}
     return {
         "status": "simulation_sensitivity_not_confirmatory",
         "n_per_group": n,
@@ -142,26 +146,29 @@ def power(n=60, p0=0.70, delta=0.10, participant_sd=0.50,
             "target_marginal_risk_difference": delta,
             "participant_random_intercept_sd_logit": participant_sd,
             "scenario_random_intercept_sd_logit": scenario_sd,
-            "random_effects": "independent Gaussian participant and scenario intercepts; scenario effects shared across groups",
-            "assignment": "20 of 40 positive scenarios sampled per participant; exposure counts balanced in expectation, not forced exactly",
-            "test": "marginal risk difference with two-way participant × scenario cluster-robust CR0 variance",
-            "multiplicity": "Holm two-sided; Cornish-Fisher t critical values with df=min(n-1,39)",
+            "assignment": "20 of 40 positive scenarios sampled independently per participant; exposure balanced only in expectation",
+            "test": "directional marginal risk difference with two-way participant × scenario CR0 variance",
+            "multiplicity": "Holm two-sided family-wise alpha=.05 using Cornish-Fisher t critical values, df=min(n-1,39)",
         },
+        "degrees_freedom_for_critical_values": df,
         "estimated_power": {
-            "H1_C_vs_A_after_Holm": h1 / reps,
-            "H2_C_vs_B_after_Holm": h2 / reps,
-            "both_contrasts_pass_Holm": both_holm / reps,
+            "H1_C_vs_A_after_Holm": rates["A"],
+            "H2_C_vs_B_after_Holm": rates["B"],
+            "both_contrasts_pass_Holm": rates["both"],
+        },
+        "monte_carlo_standard_error": {
+            key: math.sqrt(rate*(1-rate)/reps) for key, rate in rates.items()
         },
         "mean_estimated_risk_difference": {
-            "C_minus_A": sum(x for x, _ in estimates) / reps,
-            "C_minus_B": sum(y for _, y in estimates) / reps,
+            "C_minus_A": sum(a for a, _ in estimates)/reps,
+            "C_minus_B": sum(b for _, b in estimates)/reps,
         },
         "limitations": [
-            "This is a screening simulation, not a fitted crossed-effects logistic mixed model.",
-            "CR0 variance can be downward biased with few clusters; the chosen t critical values are conservative but do not replace validated small-sample corrections.",
-            "The simulated schedule is balanced in expectation, not an exact reproduction of the private allocation file.",
-            "Only recall among positive scenarios is simulated; false-positive rate, precision, time and H4 reliability are not powered here.",
-            "Power depends on assumed random-effect standard deviations and effect size; report a grid, not a single headline number.",
+            "Screening approximation, not a fitted crossed-effects logistic mixed model.",
+            "CR0 can be biased with few clusters; critical-value approximation is not a validated small-sample correction.",
+            "Scenario allocation is balanced only in expectation, not the exact private allocation schedule.",
+            "Only recall among positive scenarios is simulated; false-positive rate, precision, time and H4 reliability are not powered.",
+            "Power is conditional on assumed effect and random-effect variances; report a sensitivity grid.",
             "No participant data are used or generated as study evidence.",
         ],
     }
@@ -169,14 +176,14 @@ def power(n=60, p0=0.70, delta=0.10, participant_sd=0.50,
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--n", type=int, default=60, help="participants per group")
+    parser.add_argument("--n", type=int, default=60)
     parser.add_argument("--p0", type=float, default=0.70)
     parser.add_argument("--delta", type=float, default=0.10)
     parser.add_argument("--participant-sd", type=float, default=0.50)
     parser.add_argument("--scenario-sd", type=float, default=0.35)
     parser.add_argument("--reps", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=20261230)
-    parser.add_argument("--out", help="optional JSON output path")
+    parser.add_argument("--out")
     args = parser.parse_args()
     result = power(args.n, args.p0, args.delta, args.participant_sd,
                    args.scenario_sd, args.reps, args.seed)

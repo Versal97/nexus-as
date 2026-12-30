@@ -8,7 +8,7 @@
     "C"
   ],
   "reference_group": "A",
-  "primary_outcome": "positive_scenario_correct_detection",
+  "primary_outcome": "positive_scenario_risk_detection",
   "primary_contrasts": [
     "C-A",
     "C-B"

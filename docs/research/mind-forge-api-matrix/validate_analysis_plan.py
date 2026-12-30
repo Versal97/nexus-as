@@ -24,6 +24,8 @@ def validate(config, plan_text):
         errors.append("status must not imply preregistration or completed study")
     if config.get("groups") != ["A", "B", "C"] or config.get("reference_group") != "A":
         errors.append("group design/reference is inconsistent")
+    if config.get("primary_outcome") != "positive_scenario_risk_detection":
+        errors.append("primary outcome must match predicted_label positive/negative risk detection")
     if config.get("primary_contrasts") != ["C-A", "C-B"]:
         errors.append("both confirmatory contrasts must be declared")
     if config.get("minimum_effect_risk_difference") != 0.10:
