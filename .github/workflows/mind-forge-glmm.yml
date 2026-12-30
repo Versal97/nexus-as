@@ -24,7 +24,7 @@ concurrency:
 jobs:
   research-glmm:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
         with:
@@ -36,10 +36,10 @@ jobs:
         run: Rscript -e 'install.packages("lme4", repos = Sys.getenv("RSPM"))'
       - name: Run GLMM allocation and model smoke tests
         run: Rscript docs/research/mind-forge-api-matrix/test_glmm_crossed_power.R
-      - name: Run deterministic null and alternative diagnostics
+      - name: Run 1,000-replicate null and alternative diagnostics
         run: |
-          Rscript docs/research/mind-forge-api-matrix/glmm_crossed_power.R --n 60 --delta 0 --reps 100 --seed 92001 > glmm-null-diagnostic.txt
-          Rscript docs/research/mind-forge-api-matrix/glmm_crossed_power.R --n 60 --delta 0.07 --reps 100 --seed 92002 > glmm-alternative-diagnostic.txt
+          Rscript docs/research/mind-forge-api-matrix/glmm_crossed_power.R --n 60 --delta 0 --reps 1000 --seed 93001 > glmm-null-diagnostic.txt
+          Rscript docs/research/mind-forge-api-matrix/glmm_crossed_power.R --n 60 --delta 0.07 --reps 1000 --seed 93002 > glmm-alternative-diagnostic.txt
           cat glmm-null-diagnostic.txt
           cat glmm-alternative-diagnostic.txt
       - name: Upload reproducible GLMM diagnostics
