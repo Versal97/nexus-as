@@ -93,7 +93,9 @@ jobs:
             stopifnot(all(vapply(x, function(z) z$scenario == scenario, logical(1))))
             sum_field <- function(field) sum(vapply(x, function(z) z[[field]], numeric(1)))
             total <- 1000L
-            term_summary <- lapply(seq_len(4L), function(i) {
+            term_count <- length(x[[1]]$random_effect_components)
+            stopifnot(all(vapply(x, function(z) length(z$random_effect_components) == term_count, logical(1))))
+            term_summary <- lapply(seq_len(term_count), function(i) {
               parts <- lapply(x, function(z) z$random_effect_components[[i]])
               list(
                 term = parts[[1]]$term,
