@@ -28,11 +28,9 @@ d_repeat_1 <- simulate_dataset(n = 20L, p0 = 0.65, delta = 0,
 d_repeat_2 <- simulate_dataset(n = 20L, p0 = 0.65, delta = 0,
                                participant_sd = 0.30, scenario_sd = 0.20,
                                slope_sd = 0.15, seed = 8127L)
-cached_intercepts <- c(
-  A = calibrate_intercept(0.65, 0.30, 0.20, 0, seed = 108127L),
-  B = calibrate_intercept(0.65, 0.30, 0.20, 0.15, seed = 108127L),
-  C = calibrate_intercept(0.65, 0.30, 0.20, 0.15, seed = 108127L)
-)
+null_b0 <- calibrate_intercept(0.65, 0.30, 0.20, 0, seed = 108127L)
+cached_intercepts <- c(A = null_b0, B = null_b0, C = null_b0)
+stopifnot(length(unique(unname(cached_intercepts))) == 1L)
 d_cached <- simulate_dataset(n = 20L, p0 = 0.65, delta = 0,
                              participant_sd = 0.30, scenario_sd = 0.20,
                              slope_sd = 0.15, seed = 8127L,
