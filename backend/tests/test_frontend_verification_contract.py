@@ -458,17 +458,16 @@ console.log(JSON.stringify({
 
     def test_voice_playback_supports_sustained_speech_barge_in(self):
         app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
-        self.assertIn("startVoiceBargeInMonitor", app)
-        self.assertIn("stopVoiceBargeInMonitor", app)
         self.assertIn("isVoicePlaybackActive", app)
         self.assertIn("stopVoicePlayback()", app)
-        self.assertIn("echoCancellation:true", app)
+        self.assertIn("voiceBargeInSince", app)
         self.assertIn("now-voiceBargeInSince>=240", app)
-        self.assertIn("startVoiceCapture().catch", app)
-        self.assertIn("app.js?v=169", page)
-        self.assertIn("./app.js?v=169", worker)
+        self.assertIn("voiceSpeechDetectedAt=now", app)
+        self.assertIn("startVoiceMonitor(voiceStream,recorder)", app)
+        self.assertIn("./app.js?v=168", worker)
+        self.assertIn("nexus-pwa-v245", worker)
+        self.assertNotIn("voiceBargeInStream", app)
 
 if __name__ == "__main__":
     unittest.main()
