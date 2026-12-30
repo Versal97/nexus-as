@@ -32,19 +32,24 @@ extract_random_effect_diagnostics <- function(fit, near_zero = 1e-4) {
     m <- as.matrix(vc[[i]])
     variances <- pmax(diag(m), 0)
     sds <- sqrt(variances)
-    pca_sds <- if (!is.null(pca) && length(pca) >= i) pca[[i]]$sdev else numeric(0)
     out[[i]] <- list(
       term = paste0("term_", i),
       grouping_factor = names(vc)[i],
       component_sds = unname(sds),
       min_component_sd = if (length(sds)) min(sds) else NA_real_,
-      near_zero_components = sum(sds <= near_zero),
-      pca_sds = unname(pca_sds),
-      min_pca_sd = if (length(pca_sds)) min(pca_sds) else NA_real_,
-      near_zero_pca_components = sum(pca_sds <= near_zero)
+      near_zero_components = sum(sds <= near_zero)
     )
   }
-  out
+  pca_out <- if (is.null(pca)) list() else lapply(seq_along(pca), function(i) {
+    sds <- unname(pca[[i]]$sdev)
+    list(
+      grouping_factor = names(pca)[i],
+      pca_sds = sds,
+      min_pca_sd = if (length(sds)) min(sds) else NA_real_,
+      near_zero_pca_components = sum(sds <= near_zero)
+    )
+  })
+  list(terms = out, pca = pca_out)
 }
 
 fit_glmm_diagnostic <- function(d, near_zero = 1e-4) {
@@ -124,13 +129,11 @@ run_glmm_diagnostics <- function(n = 60L, null_type = "conditional",
   term_names <- paste0("term_", seq_len(4L))
   term_summary <- lapply(seq_along(term_names), function(j) {
     present <- lapply(rows, function(x) {
-      if (length(x$components) >= j) x$components[[j]] else NULL
+      if (length(x$components$terms) >= j) x$components$terms[[j]] else NULL
     })
     present <- Filter(Negate(is.null), present)
     mins <- vapply(present, function(x) x$min_component_sd, numeric(1))
-    pca_mins <- vapply(present, function(x) x$min_pca_sd, numeric(1))
     zeros <- vapply(present, function(x) x$near_zero_components, numeric(1))
-    pca_zeros <- vapply(present, function(x) x$near_zero_pca_components, numeric(1))
     list(
       term = term_names[j],
       grouping_factor = if (length(present)) present[[1]]$grouping_factor else NA_character_,
@@ -138,9 +141,20 @@ run_glmm_diagnostics <- function(n = 60L, null_type = "conditional",
       fits_with_near_zero_variance_component = sum(zeros > 0),
       total_near_zero_variance_components = sum(zeros),
       median_min_component_sd = if (length(mins)) median(mins, na.rm = TRUE) else NA_real_,
-      fits_with_near_zero_pca_component = sum(pca_zeros > 0),
-      total_near_zero_pca_components = sum(pca_zeros),
-      median_min_pca_sd = if (any(is.finite(pca_mins))) median(pca_mins, na.rm = TRUE) else NA_real_
+    )
+  })
+  pca_rows <- unlist(lapply(rows, function(x) x$components$pca), recursive = FALSE)
+  pca_groups <- unique(vapply(pca_rows, function(x) x$grouping_factor, character(1)))
+  pca_summary <- lapply(pca_groups, function(group) {
+    z <- Filter(function(x) identical(x$grouping_factor, group), pca_rows)
+    mins <- vapply(z, function(x) x$min_pca_sd, numeric(1))
+    zeros <- vapply(z, function(x) x$near_zero_pca_components, numeric(1))
+    list(
+      grouping_factor = group,
+      observed_fits = length(z),
+      fits_with_near_zero_pca_component = sum(zeros > 0),
+      total_near_zero_pca_components = sum(zeros),
+      median_min_pca_sd = if (any(is.finite(mins))) median(mins, na.rm = TRUE) else NA_real_
     )
   })
   list(
@@ -152,6 +166,7 @@ run_glmm_diagnostics <- function(n = 60L, null_type = "conditional",
     h1_rate_all_replicates = mean(h1), h2_rate_all_replicates = mean(h2),
     both_rate_all_replicates = mean(h1 & h2),
     random_effect_components = term_summary,
+    random_effect_pca = pca_summary,
     convergence_message_counts = sort(table(unlist(lapply(rows, function(x)
       x$convergence_messages))), decreasing = TRUE),
     interpretation = if (null_type == "conditional")
