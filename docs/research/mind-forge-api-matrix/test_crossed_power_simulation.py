@@ -1,5 +1,11 @@
 import unittest
-from simulate_crossed_power import (calibrate_intercept, holm_directional_pass,\n                                    power, two_way_contrast)
+from simulate_crossed_power import (
+    calibrate_intercept,
+    holm_directional_pass,
+    power,
+    two_way_contrast,
+)
+
 
 class CrossedPowerSimulationTests(unittest.TestCase):
     def test_intercept_calibration_is_finite(self):
@@ -13,7 +19,17 @@ class CrossedPowerSimulationTests(unittest.TestCase):
         self.assertAlmostEqual(estimate, 0.0)
         self.assertGreaterEqual(se, 0.0)
 
-    def test_holm_power_requires_positive_direction(self):\n        # A large negative contrast is not a successful superiority result.\n        self.assertEqual(holm_directional_pass(-0.40, 0.05, 0.30, 0.05, 2.4, 2.0), (False, True))\n        self.assertEqual(holm_directional_pass(-0.40, 0.05, -0.30, 0.05, 2.4, 2.0), (False, False))\n\n    def test_simulation_is_reproducible_and_labeled(self):
+    def test_holm_power_requires_positive_direction(self):
+        self.assertEqual(
+            holm_directional_pass(-0.40, 0.05, 0.30, 0.05, 2.4, 2.0),
+            (False, True),
+        )
+        self.assertEqual(
+            holm_directional_pass(-0.40, 0.05, -0.30, 0.05, 2.4, 2.0),
+            (False, False),
+        )
+
+    def test_simulation_is_reproducible_and_labeled(self):
         first = power(n=20, p0=0.65, delta=0.10, participant_sd=0.3,
                       scenario_sd=0.2, reps=100, seed=91)
         second = power(n=20, p0=0.65, delta=0.10, participant_sd=0.3,
@@ -27,6 +43,7 @@ class CrossedPowerSimulationTests(unittest.TestCase):
             power(n=10, reps=100)
         with self.assertRaises(ValueError):
             power(n=20, reps=50)
+
 
 if __name__ == "__main__":
     unittest.main()
