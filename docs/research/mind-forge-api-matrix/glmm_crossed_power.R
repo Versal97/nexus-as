@@ -83,7 +83,6 @@ simulate_dataset <- function(n, p0, delta, participant_sd, scenario_sd,
   # after either cached or inline calibration so both paths are identical.
   set.seed(seed)
   scenario_intercept <- rnorm(40L, 0, scenario_sd)
-  scenario_a <- rnorm(40L, 0, slope_sd)
   scenario_b <- rnorm(40L, 0, slope_sd)
   scenario_c <- rnorm(40L, 0, slope_sd)
   participant_effect <- rnorm(3L * n, 0, participant_sd)
@@ -91,8 +90,7 @@ simulate_dataset <- function(n, p0, delta, participant_sd, scenario_sd,
   sid_index <- as.integer(d$scenario)
   eta <- bA + (bB - bA) * d$isB + (bC - bA) * d$isC +
     participant_effect[pid_index] + scenario_intercept[sid_index] +
-    scenario_a[sid_index] * d$isA + scenario_b[sid_index] * d$isB +
-    scenario_c[sid_index] * d$isC
+    scenario_b[sid_index] * d$isB + scenario_c[sid_index] * d$isC
   d$y <- rbinom(nrow(d), 1L, inv_logit(eta))
   d
 }
@@ -112,7 +110,7 @@ fit_one <- function(d) {
   fit <- tryCatch(
     suppressWarnings(glmer(
       y ~ group + (1 | participant) + (1 | scenario) +
-        (0 + isA | scenario) + (0 + isB | scenario) + (0 + isC | scenario),
+        (0 + isB | scenario) + (0 + isC | scenario),
       data = d, family = binomial(link = "logit"),
       control = glmerControl(optimizer = "bobyqa",
                              optCtrl = list(maxfun = 100000))
@@ -190,9 +188,9 @@ run_glmm_power <- function(n = 60L, p0 = 0.70, delta = 0.07,
       target_marginal_risk_difference_C_vs_A = delta,
       participant_random_intercept_sd_logit = participant_sd,
       scenario_random_intercept_sd_logit = scenario_sd,
-      scenario_random_slope_sd_logit_for_each_group = slope_sd,
+      scenario_random_slope_sd_logit_for_B_vs_A_and_C_vs_A = slope_sd,
       design = "exact cyclic balance: 20 of 40 positive scenarios per participant; each scenario exposed n/2 times per group",
-      fitted_model = "binomial-logit GLMM: group fixed effect; participant random intercept; scenario random intercept and independent A/B/C random slopes",
+      fitted_model = "binomial-logit GLMM: group fixed effect; participant random intercept; scenario random intercept and independent B-vs-A/C-vs-A random slopes",
       inference = "one-sided Wald z contrasts C-A and C-B, Holm familywise alpha 0.05"
     ),
     successful_fits = sum(ok), failed_fits = sum(!ok),
