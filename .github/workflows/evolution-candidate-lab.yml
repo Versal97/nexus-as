@@ -91,6 +91,10 @@ jobs:
               "docs/research/mind-forge-api-matrix/test_glmm_crossed_power.R",
               "docs/research/mind-forge-api-matrix/glmm-protocol.md",
               ".github/workflows/mind-forge-glmm.yml",
+              ".github/workflows/mind-forge-glmm-diagnostics.yml",
+              "docs/research/mind-forge-api-matrix/glmm_fit_diagnostics.R",
+              "docs/research/mind-forge-api-matrix/test_glmm_fit_diagnostics.R",
+              "docs/research/mind-forge-api-matrix/glmm-diagnostics-protocol.md",
               ".gitignore",
           }
           # One exact, reviewed security.py blob is allowed for PR #541 only.
