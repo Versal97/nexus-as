@@ -1,0 +1,130 @@
+name: Mind Forge GLMM component diagnostics
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "docs/research/mind-forge-api-matrix/glmm_fit_diagnostics.R"
+      - "docs/research/mind-forge-api-matrix/test_glmm_fit_diagnostics.R"
+      - "docs/research/mind-forge-api-matrix/glmm_crossed_power.R"
+      - ".github/workflows/mind-forge-glmm-diagnostics.yml"
+  push:
+    branches: [main]
+    paths:
+      - "docs/research/mind-forge-api-matrix/glmm_fit_diagnostics.R"
+      - "docs/research/mind-forge-api-matrix/test_glmm_fit_diagnostics.R"
+      - "docs/research/mind-forge-api-matrix/glmm_crossed_power.R"
+      - ".github/workflows/mind-forge-glmm-diagnostics.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mind-forge-glmm-diagnostics-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  diagnostics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        scenario: [conditional, marginal, alternative]
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: "4.4"
+      - name: Install isolated research dependency
+        run: Rscript -e 'install.packages("lme4", repos = Sys.getenv("RSPM"))'
+      - name: Run diagnostic contract tests
+        if: matrix.scenario == 'conditional' && matrix.shard == 1
+        run: Rscript docs/research/mind-forge-api-matrix/test_glmm_fit_diagnostics.R
+      - name: Run 250 diagnostic replicates
+        shell: bash
+        run: |
+          if [ "${{ matrix.scenario }}" = "alternative" ]; then delta=0.07; else delta=0; fi
+          seed=$((730000 + ${{ matrix.shard }} * 10000 + $(case "${{ matrix.scenario }}" in conditional) echo 1;; marginal) echo 2;; alternative) echo 3;; esac)))
+          Rscript docs/research/mind-forge-api-matrix/glmm_fit_diagnostics.R --n 60 --scenario "${{ matrix.scenario }}" --delta "$delta" --reps 250 --seed "$seed" > glmm-diagnostic-${{ matrix.scenario }}-${{ matrix.shard }}.txt
+          cat glmm-diagnostic-${{ matrix.scenario }}-${{ matrix.shard }}.txt
+      - name: Upload diagnostic shard
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mind-forge-glmm-diagnostic-${{ matrix.scenario }}-${{ matrix.shard }}
+          path: glmm-diagnostic-${{ matrix.scenario }}-${{ matrix.shard }}.txt
+          if-no-files-found: warn
+
+  aggregate:
+    needs: diagnostics
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mind-forge-glmm-diagnostic-*
+          path: diagnostics
+          merge-multiple: true
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: "4.4"
+      - name: Validate and aggregate all 3,000 diagnostic fits
+        shell: Rscript {0}
+        run: |
+          files <- list.files("diagnostics", pattern = "^glmm-diagnostic-(conditional|marginal|alternative)-[0-9]+[.]txt$", full.names = TRUE)
+          stopifnot(length(files) == 12L)
+          read_result <- function(path) dget(path)
+          scenarios <- c("conditional", "marginal", "alternative")
+          combined <- lapply(scenarios, function(scenario) {
+            selected <- files[grepl(paste0("^glmm-diagnostic-", scenario, "-"), basename(files))]
+            stopifnot(length(selected) == 4L)
+            x <- lapply(selected, read_result)
+            stopifnot(all(vapply(x, function(z) z$repetitions == 250L, logical(1))))
+            stopifnot(all(vapply(x, function(z) z$scenario == scenario, logical(1))))
+            sum_field <- function(field) sum(vapply(x, function(z) z[[field]], numeric(1)))
+            total <- 1000L
+            term_summary <- lapply(seq_len(4L), function(i) {
+              parts <- lapply(x, function(z) z$random_effect_components[[i]])
+              list(
+                term = parts[[1]]$term,
+                grouping_factor = parts[[1]]$grouping_factor,
+                fits_with_near_zero_variance_component = sum(vapply(parts, function(z) z$fits_with_near_zero_variance_component, numeric(1))),
+                total_near_zero_variance_components = sum(vapply(parts, function(z) z$total_near_zero_variance_components, numeric(1))),
+                fits_with_near_zero_pca_component = sum(vapply(parts, function(z) z$fits_with_near_zero_pca_component, numeric(1))),
+                total_near_zero_pca_components = sum(vapply(parts, function(z) z$total_near_zero_pca_components, numeric(1)))
+              )
+            })
+            list(
+              scenario = scenario, repetitions = total,
+              successful_fits = sum_field("successful_fits"),
+              failed_fits = sum_field("failed_fits"),
+              singular_fits = sum_field("singular_fits"),
+              h1_rejections = sum_field("h1_rejections"),
+              h2_rejections = sum_field("h2_rejections"),
+              h1_rate = sum_field("h1_rejections") / total,
+              h2_rate = sum_field("h2_rejections") / total,
+              both_rate = sum(vapply(x, function(z) z$both_rate_all_replicates * z$repetitions, numeric(1))) / total,
+              random_effect_components = term_summary
+            )
+          })
+          names(combined) <- scenarios
+          result <- list(
+            status = "GLMM_component_diagnostics_sensitivity_not_confirmatory",
+            fits_per_scenario = 1000L,
+            total_fits = 3000L,
+            scenarios = combined,
+            note = "Synthetic diagnostics only. Component labels are model terms, not causal explanations."
+          )
+          writeLines(capture.output(dput(result)), "glmm-component-diagnostics-aggregate.txt")
+          cat(readLines("glmm-component-diagnostics-aggregate.txt"), sep = "\n")
+      - name: Upload aggregate report
+        uses: actions/upload-artifact@v4
+        with:
+          name: mind-forge-glmm-component-diagnostics
+          path: glmm-component-diagnostics-aggregate.txt
+          if-no-files-found: error
