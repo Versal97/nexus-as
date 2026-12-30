@@ -24,6 +24,7 @@ for (scenario in c("conditional", "marginal")) {
   stopifnot(x$status == "GLMM_component_diagnostics_sensitivity_not_confirmatory")
   stopifnot(x$successful_fits + x$failed_fits == 20L)
   stopifnot(length(x$random_effect_components) == 4L)
+  stopifnot(is.list(x$random_effect_pca))
   stopifnot(all(vapply(x$random_effect_components,
                        function(z) z$observed_fits <= 20L, logical(1))))
 }
