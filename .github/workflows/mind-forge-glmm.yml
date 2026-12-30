@@ -1,0 +1,38 @@
+name: Mind Forge crossed GLMM research checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "docs/research/mind-forge-api-matrix/glmm_crossed_power.R"
+      - "docs/research/mind-forge-api-matrix/test_glmm_crossed_power.R"
+      - ".github/workflows/mind-forge-glmm.yml"
+  push:
+    branches: [main]
+    paths:
+      - "docs/research/mind-forge-api-matrix/glmm_crossed_power.R"
+      - "docs/research/mind-forge-api-matrix/test_glmm_crossed_power.R"
+      - ".github/workflows/mind-forge-glmm.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  research-glmm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: "4.4"
+      - name: Install isolated research dependency
+        run: Rscript -e 'install.packages("lme4", repos = "https://cloud.r-project.org")'
+      - name: Run GLMM allocation and model smoke tests
+        run: Rscript docs/research/mind-forge-api-matrix/test_glmm_crossed_power.R
+      - name: Run deterministic null and alternative diagnostics
+        run: |
+          Rscript docs/research/mind-forge-api-matrix/glmm_crossed_power.R --n 20 --delta 0 --reps 30 --seed 92001
+          Rscript docs/research/mind-forge-api-matrix/glmm_crossed_power.R --n 20 --delta 0.07 --reps 30 --seed 92002
