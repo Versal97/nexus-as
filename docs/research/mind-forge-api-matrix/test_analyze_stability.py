@@ -41,7 +41,8 @@ class StabilitySensitivityTests(unittest.TestCase):
         rows, key = self.make_data()
         extra = dict(rows[0])
         extra["group"] = "B"
-        extra["scenario_id"] = "S04"
+        extra["scenario_id"] = "S05"
+        key["S05"] = "positive"
         rows.append(extra)
         with self.assertRaisesRegex(ValueError, "multiple groups"):
             analyze_stability(rows, key)
