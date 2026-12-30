@@ -190,7 +190,7 @@ def main():
     rendered = json.dumps(result, ensure_ascii=False, indent=2)
     if args.out:
         with open(args.out, "w", encoding="utf-8") as handle:
-            handle.write(rendered + "\\n")
+            handle.write(rendered + "\n")
     print(rendered)
 
 
