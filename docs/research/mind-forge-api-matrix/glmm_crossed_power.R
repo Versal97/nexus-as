@@ -62,17 +62,21 @@ simulate_dataset <- function(n, p0, delta, participant_sd, scenario_sd,
                              slope_sd, seed) {
   set.seed(seed)
   d <- make_design(n)
-  b0 <- calibrate_intercept(p0, participant_sd, scenario_sd, slope_sd,
+  # Calibrate each group separately because B/C have scenario-level slopes
+  # while A does not. This keeps A and B at p0 and C at p0 + delta marginally.
+  bA <- calibrate_intercept(p0, participant_sd, scenario_sd, 0,
                             seed = seed + 100000L)
-  b1 <- calibrate_intercept(p0 + delta, participant_sd, scenario_sd, slope_sd,
+  bB <- calibrate_intercept(p0, participant_sd, scenario_sd, slope_sd,
                             seed = seed + 100001L)
+  bC <- calibrate_intercept(p0 + delta, participant_sd, scenario_sd, slope_sd,
+                            seed = seed + 100002L)
   scenario_intercept <- rnorm(40L, 0, scenario_sd)
   scenario_b <- rnorm(40L, 0, slope_sd)
   scenario_c <- rnorm(40L, 0, slope_sd)
   participant_effect <- rnorm(3L * n, 0, participant_sd)
   pid_index <- match(d$participant, unique(d$participant))
   sid_index <- as.integer(d$scenario)
-  eta <- b0 + (b1 - b0) * d$isC +
+  eta <- bA + (bB - bA) * d$isB + (bC - bA) * d$isC +
     participant_effect[pid_index] + scenario_intercept[sid_index] +
     scenario_b[sid_index] * d$isB + scenario_c[sid_index] * d$isC
   d$y <- rbinom(nrow(d), 1L, inv_logit(eta))
@@ -103,6 +107,14 @@ fit_one <- function(d) {
   )
   if (is.null(fit)) {
     return(list(ok = FALSE, singular = NA, h1 = FALSE, h2 = FALSE,
+                estimate_h1 = NA_real_, estimate_h2 = NA_real_))
+  }
+  convergence_messages <- fit@optinfo$conv$lme4$messages
+  optimizer_code <- fit@optinfo$conv$opt
+  if (!is.null(convergence_messages) ||
+      (!is.null(optimizer_code) && any(optimizer_code != 0))) {
+    return(list(ok = FALSE, singular = isSingular(fit),
+                h1 = FALSE, h2 = FALSE,
                 estimate_h1 = NA_real_, estimate_h2 = NA_real_))
   }
   cf <- fixef(fit)
