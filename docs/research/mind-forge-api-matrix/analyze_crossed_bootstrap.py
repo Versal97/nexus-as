@@ -11,7 +11,6 @@ import argparse
 import csv
 import json
 import random
-import statistics
 from collections import Counter, defaultdict
 
 
@@ -102,9 +101,12 @@ def metrics(rows, key, participant_weights=None, scenario_weights=None):
     }
 
 
-def diff(left, right, field):
-    a, b = left[field], right[field]
-    return a - b if a is not None and b is not None else None
+def safe_difference(left, right):
+    return left - right if left is not None and right is not None else None
+
+
+def safe_ratio(numerator, denominator):
+    return numerator / denominator if numerator is not None and denominator not in (None, 0) else None
 
 
 def main():
@@ -194,17 +196,22 @@ def main():
         "row_counts": {g: len(all_rows[g]) for g in "ABC"},
         "metrics": observed,
         "contrasts": {
-            name: {"estimate": (
-                observed["C"]["recall"] - observed["A"]["recall"]
-                if name == "recall_C_minus_A" else
-                observed["C"]["recall"] - observed["B"]["recall"]
-                if name == "recall_C_minus_B" else
-                observed["C"]["precision"] - observed["A"]["precision"]
-                if name == "precision_C_minus_A" else
-                observed["C"]["median_time_seconds"] / observed["A"]["median_time_seconds"]
-                if observed["A"]["median_time_seconds"] else None
-            ), "pigeonhole_bootstrap_ci": interval(values)}
-            for name, values in samples.items()
+            "recall_C_minus_A": {
+                "estimate": safe_difference(observed["C"]["recall"], observed["A"]["recall"]),
+                "pigeonhole_bootstrap_ci": interval(samples["recall_C_minus_A"]),
+            },
+            "recall_C_minus_B": {
+                "estimate": safe_difference(observed["C"]["recall"], observed["B"]["recall"]),
+                "pigeonhole_bootstrap_ci": interval(samples["recall_C_minus_B"]),
+            },
+            "precision_C_minus_A": {
+                "estimate": safe_difference(observed["C"]["precision"], observed["A"]["precision"]),
+                "pigeonhole_bootstrap_ci": interval(samples["precision_C_minus_A"]),
+            },
+            "median_time_ratio_C_over_A": {
+                "estimate": safe_ratio(observed["C"]["median_time_seconds"], observed["A"]["median_time_seconds"]),
+                "pigeonhole_bootstrap_ci": interval(samples["median_time_ratio_C_over_A"]),
+            },
         },
         "method": {
             "participant_resampling": "within each randomized group",
