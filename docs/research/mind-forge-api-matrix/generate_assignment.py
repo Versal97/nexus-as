@@ -6,6 +6,7 @@ The completed key and generated assignment must remain outside the public repo.
 import argparse
 import csv
 import json
+import os
 import random
 from pathlib import Path
 
@@ -83,8 +84,9 @@ def main():
     validate_ground_truth(key_rows, scenario_ids)
     plan = build_assignment(key_rows, random.SystemRandom())
 
-    # Exclusive creation prevents silently overwriting an existing private plan.
-    with Path(args.out).open("x", newline="", encoding="utf-8") as handle:
+    # Exclusive creation prevents overwrites; mode 0600 restricts access on POSIX systems.
+    descriptor = os.open(args.out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=["participant_id", "group", "scenario_ids"])
         writer.writeheader()
         writer.writerows(plan)
