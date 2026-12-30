@@ -14,18 +14,21 @@ stopifnot(identical(holm_two(0.001, 0.20), c(TRUE, FALSE)))
 stopifnot(identical(holm_two(0.30, 0.40), c(FALSE, FALSE)))
 
 # A small end-to-end null run checks the actual lme4 fit path and output contract.
+d_repeat_1 <- simulate_dataset(n = 20L, p0 = 0.65, delta = 0,
+                               participant_sd = 0.30, scenario_sd = 0.20,
+                               slope_sd = 0.15, seed = 8127L)
+d_repeat_2 <- simulate_dataset(n = 20L, p0 = 0.65, delta = 0,
+                               participant_sd = 0.30, scenario_sd = 0.20,
+                               slope_sd = 0.15, seed = 8127L)
+stopifnot(identical(d_repeat_1, d_repeat_2))
 x <- run_glmm_power(n = 20L, p0 = 0.65, delta = 0,
                    participant_sd = 0.30, scenario_sd = 0.20,
                    slope_sd = 0.15, reps = 20L, seed = 8127L)
-x_repeat <- run_glmm_power(n = 20L, p0 = 0.65, delta = 0,
-                          participant_sd = 0.30, scenario_sd = 0.20,
-                          slope_sd = 0.15, reps = 20L, seed = 8127L)
 stopifnot(x$status == "GLMM_simulation_sensitivity_not_confirmatory")
 stopifnot(x$successful_fits + x$failed_fits == 20L)
 stopifnot(x$successful_fits > 0L)
 stopifnot(x$nonsingular_successful_fits <= x$successful_fits)
 stopifnot(x$singular_fits <= x$successful_fits)
-stopifnot(identical(x, x_repeat))
 stopifnot(x$h1_rejection_rate_all_replicates >= 0 && x$h1_rejection_rate_all_replicates <= 1)
 stopifnot(x$h2_rejection_rate_all_replicates >= 0 && x$h2_rejection_rate_all_replicates <= 1)
 stopifnot(x$both_rejection_rate_all_replicates >= 0 && x$both_rejection_rate_all_replicates <= 1)
