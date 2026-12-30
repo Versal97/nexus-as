@@ -86,6 +86,7 @@ jobs:
               "docs/research/mind-forge-api-matrix/simulate_crossed_power.py",
               "docs/research/mind-forge-api-matrix/test_crossed_power_simulation.py",
               "docs/research/mind-forge-api-matrix/validation-report.md",
+              "docs/research/mind-forge-api-matrix/simulation-rerun-2026-12-30.md",
               ".gitignore",
           }
           # One exact, reviewed security.py blob is allowed for PR #541 only.
