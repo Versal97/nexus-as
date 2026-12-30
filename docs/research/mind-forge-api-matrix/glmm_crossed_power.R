@@ -6,6 +6,12 @@ suppressPackageStartupMessages(library(lme4))
 logit <- function(p) log(p / (1 - p))
 inv_logit <- function(x) plogis(x)
 
+nonboundary_convergence_messages <- function(messages) {
+  if (is.null(messages)) return(character(0))
+  messages[!grepl("boundary \\(singular\\) fit", messages,
+                  ignore.case = TRUE)]
+}
+
 calibrate_intercept <- function(target, participant_sd, scenario_sd,
                                 slope_sd, draws = 200000L, seed = 77123L) {
   set.seed(seed)
@@ -126,9 +132,7 @@ fit_one <- function(d) {
   # optimizer convergence warnings. Singularity is a model diagnostic, not by
   # itself optimizer failure; retain such fits in the all-replicate analysis
   # and report them separately below.
-  nonboundary_messages <- if (is.null(convergence_messages)) character(0) else
-    convergence_messages[!grepl("boundary \\(singular\\) fit",
-                                convergence_messages, ignore.case = TRUE)]
+  nonboundary_messages <- nonboundary_convergence_messages(convergence_messages)
   optimizer_code <- fit@optinfo$conv$opt
   if (length(nonboundary_messages) > 0L ||
       (!is.null(optimizer_code) && any(optimizer_code != 0))) {
