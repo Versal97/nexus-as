@@ -43,6 +43,25 @@ class CrossedBootstrapTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unadjudicated"):
             MODULE.load_key(path)
 
+    def test_load_key_rejects_label_category_mismatch(self):
+        rows = [
+            {"scenario_id": f"S{i:02}", "adjudicated_label": "negative",
+             "adjudicated_category": "API1" if i == 0 else "NONE"}
+            for i in range(60)
+        ]
+        path = self.write_csv(rows, ["scenario_id", "adjudicated_label", "adjudicated_category"])
+        with self.assertRaisesRegex(ValueError, "must use NONE"):
+            MODULE.load_key(path)
+
+    def test_metrics_rejects_nonfinite_or_invalid_time(self):
+        key = {"S1": "positive"}
+        for raw in ("nan", "inf", "-inf", "0", "not-a-number"):
+            row = {"participant_id": "P1", "scenario_id": "S1",
+                   "predicted_label": "positive", "time_seconds": raw}
+            with self.subTest(time_seconds=raw):
+                with self.assertRaises(ValueError):
+                    MODULE.metrics([row], key)
+
     def test_metrics_and_two_way_weights(self):
         key = {"S1": "positive", "S2": "negative"}
         rows = [
