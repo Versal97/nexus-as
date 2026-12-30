@@ -68,9 +68,9 @@ simulate_dataset <- function(n, p0, delta, participant_sd, scenario_sd,
   bA <- calibrate_intercept(p0, participant_sd, scenario_sd, slope_sd,
                             seed = seed + 100000L)
   bB <- calibrate_intercept(p0, participant_sd, scenario_sd, slope_sd,
-                            seed = seed + 100001L)
+                            seed = seed + 100000L)
   bC <- calibrate_intercept(p0 + delta, participant_sd, scenario_sd, slope_sd,
-                            seed = seed + 100002L)
+                            seed = seed + 100000L)
   scenario_intercept <- rnorm(40L, 0, scenario_sd)
   scenario_a <- rnorm(40L, 0, slope_sd)
   scenario_b <- rnorm(40L, 0, slope_sd)
