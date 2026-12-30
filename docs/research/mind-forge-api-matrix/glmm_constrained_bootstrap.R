@@ -144,6 +144,8 @@ run_glmm_constrained_bootstrap <- function(
     base <- wald_bootstrap_fit(d)
     if (!isTRUE(base$ok)) {
       rows[[i]] <- list(ok = FALSE, singular = NA, p = c(NA_real_, NA_real_),
+        observed_t = c(NA_real_, NA_real_), observed_estimate = c(NA_real_, NA_real_),
+        bootstrap_t_max = c(NA_real_, NA_real_),
         failed = 2L * bootstrap_reps, singular_refits = 0L,
         null_failed = 2L, null_singular = c(NA, NA), components = list(),
         optimizer_audit = list())
@@ -152,8 +154,10 @@ run_glmm_constrained_bootstrap <- function(
     obs <- glmm_contrast_statistics(base$fit)
     if (is.null(obs)) {
       rows[[i]] <- list(ok = FALSE, singular = isSingular(base$fit),
-        p = c(NA_real_, NA_real_), failed = 2L * bootstrap_reps,
-        singular_refits = 0L, null_failed = 2L, null_singular = c(NA, NA),
+        p = c(NA_real_, NA_real_), observed_t = c(NA_real_, NA_real_),
+        observed_estimate = c(NA_real_, NA_real_), bootstrap_t_max = c(NA_real_, NA_real_),
+        failed = 2L * bootstrap_reps, singular_refits = 0L,
+        null_failed = 2L, null_singular = c(NA, NA),
         components = list(), optimizer_audit = list())
       next
     }
@@ -164,7 +168,9 @@ run_glmm_constrained_bootstrap <- function(
       B = bootstrap_reps, seed = seed + i * 100000L + 202L,
       optimizer_audit_limit = 2L)
     rows[[i]] <- list(ok = TRUE, singular = isSingular(base$fit),
-      p = c(h1$p, h2$p), failed = h1$failed + h2$failed,
+      p = c(h1$p, h2$p), observed_t = obs$t, observed_estimate = obs$estimate,
+      bootstrap_t_max = c(h1$bootstrap_t_max, h2$bootstrap_t_max),
+      failed = h1$failed + h2$failed,
       singular_refits = h1$singular + h2$singular,
       null_failed = as.integer(h1$null_fit_failed) + as.integer(h2$null_fit_failed),
       null_singular = c(h1$null_singular, h2$null_singular),
