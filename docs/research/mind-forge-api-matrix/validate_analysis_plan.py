@@ -55,7 +55,7 @@ def validate(config, plan_text):
     for section in REQUIRED_SECTIONS:
         if section not in plan_text:
             errors.append("missing plan section: " + section)
-    if "synthetic" not in plan_text.lower() or "не являются" not in plan_text.lower():
+    if "синтетических симуляций мощности" not in plan_text.lower() or "не может быть сделан" not in plan_text.lower():
         errors.append("must explicitly distinguish simulation/code tests from evidence")
     return errors
 
