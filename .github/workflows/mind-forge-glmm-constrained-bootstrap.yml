@@ -113,7 +113,7 @@ jobs:
             stopifnot(all(vapply(x, function(z)
               z$successful_dataset_fits + z$failed_dataset_fits == 12L, logical(1))))
             sum_field <- function(field) sum(vapply(x, function(z) z[[field]], numeric(1)))
-            group_summary <- function(field, count_field) {
+            group_summary <- function(field) {
               all_rows <- unlist(lapply(x, function(z) z[[field]]), recursive = FALSE)
               if (!length(all_rows)) return(list())
               groups <- unique(vapply(all_rows, function(z) z$grouping_factor, character(1)))
