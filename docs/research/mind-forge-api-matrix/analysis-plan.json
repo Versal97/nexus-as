@@ -1,0 +1,40 @@
+{
+  "study_id": "MF-API-MATRIX-EXP-001",
+  "plan_version": "1.0",
+  "status": "pre_data_specification_not_preregistered",
+  "groups": [
+    "A",
+    "B",
+    "C"
+  ],
+  "reference_group": "A",
+  "primary_outcome": "positive_scenario_correct_detection",
+  "primary_contrasts": [
+    "C-A",
+    "C-B"
+  ],
+  "minimum_effect_risk_difference": 0.1,
+  "confidence_level": 0.95,
+  "familywise_alpha": 0.05,
+  "multiplicity": "Holm",
+  "participant_random_intercept": true,
+  "scenario_random_intercept": true,
+  "crossed_random_effects": true,
+  "scenario_random_slope_sensitivity": true,
+  "minimum_power": 0.8,
+  "planned_participants_per_group": 60,
+  "planned_total_participants": 180,
+  "minimum_completion_fraction": 0.8,
+  "guardrails": {
+    "fpr_difference_upper_bound": 0.05,
+    "precision_difference_lower_bound": -0.05,
+    "time_ratio_upper_bound": 1.15
+  },
+  "h4": {
+    "statistic": "Krippendorff_alpha_nominal",
+    "target": 0.8,
+    "insufficient_below": 0.67,
+    "independent_ratings_required": true
+  },
+  "confirmatory_data_available": false
+}
