@@ -14,7 +14,9 @@ for (contrast_name in c("H1_C_minus_A", "H2_C_minus_B")) {
   stopifnot(is.list(restricted), !is.null(restricted$ok))
   if (isTRUE(restricted$ok)) {
     stopifnot(inherits(restricted$fit, "glmerMod"))
-    stopifnot(is.logical(restricted$singular))\n    stopifnot(is.finite(restricted$constrained_difference),\n              abs(restricted$constrained_difference) < 1e-7)
+    stopifnot(is.logical(restricted$singular))
+    stopifnot(is.finite(restricted$constrained_difference),
+              abs(restricted$constrained_difference) < 1e-7)
   }
 }
 
@@ -41,5 +43,10 @@ stopifnot(result$repetitions == 1L)
 stopifnot(result$bootstrap_refits_requested == 38L)
 stopifnot(result$bootstrap_refits_failed >= 0L)
 stopifnot(result$bootstrap_refits_singular >= 0L)
-stopifnot(result$alternate_optimizer_audits >= 0L)\nstopifnot(length(result$bootstrap_p_h1) == 1L,\n          length(result$bootstrap_p_h2) == 1L)\nstopifnot(length(result$observed_t_h1) == 1L,\n          length(result$bootstrap_t_max_h1) == 1L)
-cat("PASS: constrained-null bootstrap and singularity diagnostics contract.\n")
+stopifnot(result$alternate_optimizer_audits >= 0L)
+stopifnot(length(result$bootstrap_p_h1) == 1L,
+          length(result$bootstrap_p_h2) == 1L)
+stopifnot(length(result$observed_t_h1) == 1L,
+          length(result$bootstrap_t_max_h1) == 1L)
+cat("PASS: constrained-null bootstrap and singularity diagnostics contract.
+")
