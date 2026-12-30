@@ -98,9 +98,9 @@ jobs:
               list(
                 term = parts[[1]]$term,
                 grouping_factor = parts[[1]]$grouping_factor,
+                observed_fits = sum(vapply(parts, function(z) z$observed_fits, numeric(1))),
                 fits_with_near_zero_variance_component = sum(vapply(parts, function(z) z$fits_with_near_zero_variance_component, numeric(1))),
-                total_near_zero_variance_components = sum(vapply(parts, function(z) z$total_near_zero_variance_components, numeric(1))),
-                fits_with_near_zero_pca_component = sum(vapply(parts, function(z) z$fits_with_near_zero_pca_component, numeric(1))),
+                total_near_zero_variance_components = sum(vapply(parts, function(z) z$total_near_zero_variance_components, numeric(1)))
               )
             })
             pca_groups <- unique(unlist(lapply(x, function(z) vapply(z$random_effect_pca, function(p) p$grouping_factor, character(1)))))
