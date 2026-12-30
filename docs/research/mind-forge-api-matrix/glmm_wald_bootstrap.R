@@ -120,8 +120,11 @@ run_one_wald_bootstrap <- function(d, bootstrap_reps = 99L, seed = 20261230L) {
   if (!isTRUE(base$ok)) {
     return(list(ok = FALSE, wald_p = c(NA_real_, NA_real_),
                 bootstrap_p = c(NA_real_, NA_real_),
+                wald_decision = c(FALSE, FALSE),
+                bootstrap_decision = c(FALSE, FALSE),
                 bootstrap_successful = 0L,
                 bootstrap_failed = bootstrap_reps,
+                bootstrap_singular = 0L,
                 base_singular = NA))
   }
   fit <- base$fit
@@ -129,8 +132,11 @@ run_one_wald_bootstrap <- function(d, bootstrap_reps = 99L, seed = 20261230L) {
   if (is.null(observed)) {
     return(list(ok = FALSE, wald_p = c(NA_real_, NA_real_),
                 bootstrap_p = c(NA_real_, NA_real_),
+                wald_decision = c(FALSE, FALSE),
+                bootstrap_decision = c(FALSE, FALSE),
                 bootstrap_successful = 0L,
                 bootstrap_failed = bootstrap_reps,
+                bootstrap_singular = 0L,
                 base_singular = isSingular(fit)))
   }
   wald_p <- pnorm(observed$t, lower.tail = FALSE)
