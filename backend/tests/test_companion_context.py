@@ -458,11 +458,12 @@ class CompanionContextTests(unittest.TestCase):
 
     def test_context_marks_sections_trimmed_by_prompt_budget(self):
         with sqlite3.connect(self.path) as db:
-            db.execute(
-                "INSERT INTO world_observations(session_id,content,source,evidence) VALUES(?,?,?,?)",
-                ("session-a", "VERSAL memory " + ("detail " * 120), "user", "observed"),
-            )
-        result = companion_context.build_companion_context("session-a", "VERSAL memory", max_chars=1800)
+            for index in range(8):
+                db.execute(
+                    "INSERT INTO world_observations(session_id,content,source,evidence) VALUES(?,?,?,?)",
+                    ("session-a", "VERSAL memory " + (f"detail-{index} " * 45), "user", "observed"),
+                )
+        result = companion_context.build_companion_context("session-a", "VERSAL memory", max_chars=3000)
         self.assertTrue(result)
         payload = json.loads(result.rsplit("\n", 1)[-1])
         self.assertIn("world_observations", payload["retrieval_coverage"]["context_budget"]["trimmed_sections"])
