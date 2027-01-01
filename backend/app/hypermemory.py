@@ -13,6 +13,8 @@ router = APIRouter(prefix="/v1/hypermemory", tags=["hypermemory"])
 _WORDS = re.compile(r"[a-zа-яё0-9]{2,}", re.IGNORECASE)
 _STOP = {"это", "как", "что", "для", "или", "при", "над", "под", "про", "мне", "меня", "тебя", "the", "and", "for", "with", "from", "that", "this"}
 _TYPES = ("fact", "preference", "goal", "project", "decision", "experience")
+RETRIEVAL_PAGE_SIZE = 500
+RETRIEVAL_SCAN_LIMIT = 5000
 
 class HyperMemoryIn(BaseModel):
     session_id: str = Field(min_length=1, max_length=128)
@@ -86,29 +88,44 @@ def retrieve_memories(body: HyperMemorySearchIn, *, record_access: bool = True):
     query_tokens, query = _tokens(body.query), body.query.strip().casefold()
     ranked, now = [], datetime.now(timezone.utc)
     cursor = None
+    scanned = 0
+    available = 0
+    query_succeeded = True
     with connect() as db:
-        # Walk the complete session history in stable keyset pages. A fixed
-        # newest-500 window silently hid older relevant memories.
-        while True:
-            if cursor is None:
-                rows = db.execute(
-                    "SELECT id,content,memory_type,tags_json,confidence,importance,source,"
-                    "access_count,created_at,last_accessed_at FROM hypermemory_records "
-                    "WHERE session_id=? AND status='active' "
-                    "ORDER BY created_at DESC,id DESC LIMIT 500",
-                    (body.session_id,),
-                ).fetchall()
-            else:
-                rows = db.execute(
-                    "SELECT id,content,memory_type,tags_json,confidence,importance,source,"
-                    "access_count,created_at,last_accessed_at FROM hypermemory_records "
-                    "WHERE session_id=? AND status='active' "
-                    "AND (created_at < ? OR (created_at = ? AND id < ?)) "
-                    "ORDER BY created_at DESC,id DESC LIMIT 500",
-                    (body.session_id, cursor[0], cursor[0], cursor[1]),
-                ).fetchall()
+        try:
+            available = int(db.execute(
+                "SELECT COUNT(*) AS n FROM hypermemory_records "
+                "WHERE session_id=? AND status='active'",
+                (body.session_id,),
+            ).fetchone()["n"])
+        except Exception:
+            query_succeeded = False
+        while query_succeeded and scanned < RETRIEVAL_SCAN_LIMIT:
+            page_size = min(RETRIEVAL_PAGE_SIZE, RETRIEVAL_SCAN_LIMIT - scanned)
+            try:
+                if cursor is None:
+                    rows = db.execute(
+                        "SELECT id,content,memory_type,tags_json,confidence,importance,source,"
+                        "access_count,created_at,last_accessed_at FROM hypermemory_records "
+                        "WHERE session_id=? AND status='active' "
+                        "ORDER BY created_at DESC,id DESC LIMIT ?",
+                        (body.session_id, page_size),
+                    ).fetchall()
+                else:
+                    rows = db.execute(
+                        "SELECT id,content,memory_type,tags_json,confidence,importance,source,"
+                        "access_count,created_at,last_accessed_at FROM hypermemory_records "
+                        "WHERE session_id=? AND status='active' "
+                        "AND (created_at < ? OR (created_at = ? AND id < ?)) "
+                        "ORDER BY created_at DESC,id DESC LIMIT ?",
+                        (body.session_id, cursor[0], cursor[0], cursor[1], page_size),
+                    ).fetchall()
+            except Exception:
+                query_succeeded = False
+                break
             if not rows:
                 break
+            scanned += len(rows)
             for row in rows:
                 item = _decode(row)
                 overlap = len(query_tokens & _tokens(item["content"]))
@@ -125,7 +142,7 @@ def retrieve_memories(body: HyperMemorySearchIn, *, record_access: bool = True):
                     ranked.append((score, item))
             last = rows[-1]
             cursor = (last["created_at"], last["id"])
-            if len(rows) < 500:
+            if len(rows) < page_size:
                 break
 
         ranked.sort(key=lambda pair: (-pair[0], pair[1]["created_at"], pair[1]["id"]))
@@ -150,21 +167,28 @@ def retrieve_memories(body: HyperMemorySearchIn, *, record_access: bool = True):
             except Exception:
                 # Access analytics are best-effort; do not discard valid retrieved memories.
                 pass
+    complete = query_succeeded and scanned >= available
     return {"items":selected,"count":len(selected),"query":body.query,
             "method":"lexical_tags_importance_confidence_recency",
             "scope":"single_session","model_trained":False,
+            "retrieval_coverage":{"available_records":available,"scanned_records":scanned,
+                                  "scan_limit":RETRIEVAL_SCAN_LIMIT,"complete":complete,
+                                  "query_succeeded":query_succeeded},
             "limitations":["Keyword/tag retrieval is not embedding-based semantic search.",
-                           "Stored records are not automatically fact-checked."]}
+                           "Stored records are not automatically fact-checked.",
+                           *([] if complete else ["Memory search was capped or incomplete; older records may not have been examined."])]}
+
 
 def retrieve_memories_across_sessions(session_ids: list[str], query: str, limit: int = 12, max_chars: int = 7000):
     """Retrieve only from explicitly supplied, already-authorized session scopes."""
     selected_sessions = list(dict.fromkeys(value for value in session_ids if isinstance(value, str) and value.strip()))
-    combined, seen = [], set()
+    combined, seen, session_coverage = [], set(), []
     for session_id in selected_sessions:
         result = retrieve_memories(
             HyperMemorySearchIn(session_id=session_id, query=query, limit=limit, max_chars=max_chars),
             record_access=False,
         )
+        session_coverage.append({"session_id": session_id, **result["retrieval_coverage"]})
         for item in result["items"]:
             if item["id"] not in seen:
                 seen.add(item["id"])
@@ -191,12 +215,17 @@ def retrieve_memories_across_sessions(session_ids: list[str], query: str, limit:
         except Exception:
             # Search results remain useful even if analytics cannot be persisted.
             pass
+    coverage_complete = all(item["complete"] for item in session_coverage)
     return {"items": output, "count": len(output), "query": query,
             "method": "merged_lexical_tags_importance_confidence_recency",
             "scope": "explicit_authorized_sessions", "model_trained": False,
+            "retrieval_coverage": {"sessions": session_coverage,
+                                  "complete": coverage_complete,
+                                  "scan_limit_per_session": RETRIEVAL_SCAN_LIMIT},
             "limitations": ["Retrieval is lexical and tag-based, not embedding-based semantic search.",
                             "Only explicitly supplied session scopes are searched.",
-                            "Stored facts are not automatically verified."]}
+                            "Stored facts are not automatically verified.",
+                            *([] if coverage_complete else ["One or more session memory scans were capped or incomplete."])]}
 
 
 @router.post("/records", dependencies=[Depends(account_session_auth)])
