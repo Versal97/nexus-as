@@ -1,5 +1,5 @@
 {
-  "id": "YOUR_KAGGLE_USERNAME/versal-private-lora-pilot",
+  "id": "ruslan97/versal-private-lora-pilot",
   "title": "VERSAL Private LoRA Training Pilot",
   "code_file": "train_lora.py",
   "language": "python",
@@ -8,7 +8,9 @@
   "enable_gpu": "true",
   "enable_internet": "true",
   "machine_shape": "NvidiaTeslaT4",
-  "dataset_sources": [],
+  "dataset_sources": [
+    "ruslan97/versal-training-data"
+  ],
   "competition_sources": [],
   "kernel_sources": [],
   "model_sources": []
