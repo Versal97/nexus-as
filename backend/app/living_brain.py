@@ -154,12 +154,41 @@ def save_step_run(task_id: str, session_id: str, step_number: int, capability: s
     return run_id
 
 
-def update_step_run(run_id: str, status: str, result: str = ""):
+def update_step_run(
+    run_id: str,
+    status: str,
+    result: str = "",
+    *,
+    task_id: str | None = None,
+    session_id: str | None = None,
+    step_number: int | None = None,
+    claim_token: str | None = None,
+):
+    """Update a step run; when supplied, require the current claim generation."""
     with connect() as db:
-        db.execute(
-            "UPDATE agent_step_runs SET status = ?, result = ? WHERE id = ?",
-            (status, result[:20000], run_id),
+        if claim_token is None:
+            db.execute(
+                "UPDATE agent_step_runs SET status = ?, result = ? WHERE id = ?",
+                (status, result[:20000], run_id),
+            )
+            return
+        if (
+            not task_id or not session_id or not isinstance(step_number, int)
+            or isinstance(step_number, bool) or not claim_token
+        ):
+            raise ValueError("complete_step_claim_identity_required")
+        cursor = db.execute(
+            "UPDATE agent_step_runs SET status = ?, result = ? "
+            "WHERE id = ? AND task_id = ? AND session_id = ? AND step_number = ? "
+            "AND EXISTS (SELECT 1 FROM agent_step_execution_claims "
+            "WHERE task_id = ? AND session_id = ? AND step_number = ? AND claim_token = ?)",
+            (
+                status, result[:20000], run_id, task_id, session_id, step_number,
+                task_id, session_id, step_number, claim_token,
+            ),
         )
+        if getattr(cursor, "rowcount", 1) != 1:
+            raise HTTPException(409, "Срок блокировки шага истёк; устаревший исполнитель не может записать результат.")
 
 
 @router.get("/status", dependencies=[Depends(account_session_auth)])
