@@ -1358,10 +1358,14 @@ const memorySync = (() => {
     }
     return pending;
   }
+  function removeLocalContent(items, content) {
+    const key = String(content || '').trim().toLocaleLowerCase('ru-RU');
+    return (items || []).filter(item => !isLocal(item) || normalizedContent(item) !== key);
+  }
   function remoteItems(items) {
     return (items || []).filter(item => !isLocal(item));
   }
-  return Object.freeze({ mergeById, removeById, pendingLocalItems, remoteItems });
+  return Object.freeze({ mergeById, removeById, pendingLocalItems, removeLocalContent, remoteItems });
 })();
 
 const memoryStorageKey=()=>storageGet('nexus_account_email')
@@ -1426,6 +1430,9 @@ function renderMemoryItems(items,page=null){
               headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
               body:JSON.stringify({session_id:memorySessionId(),content:localItem.content})
             }));
+            items=memorySync.removeLocalContent(items,localItem.content);
+            const cached=memorySync.removeLocalContent(readMemoryItems(),localItem.content);
+            storageSet(memoryStorageKey(),JSON.stringify(cached.slice(0,100)));
           }
           if(pending.length){
             const firstQuery=new URLSearchParams({session_id:memorySessionId(),limit:'100'});
