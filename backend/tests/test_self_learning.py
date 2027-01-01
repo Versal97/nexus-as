@@ -324,6 +324,10 @@ class SelfLearningTests(unittest.TestCase):
                 ("session-a", "user", "Мне нужны подробные пошаговые объяснения."),
             )
             db.execute(
+                "CREATE TABLE feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "session_id TEXT NOT NULL, rating INTEGER, preference TEXT)"
+            )
+            db.execute(
                 "UPDATE learning_schedules SET last_status = 'running', "
                 "run_token = 'current-token', lease_expires_at = datetime('now', '+1 hour') "
                 "WHERE session_id = ?", ("session-a",)
