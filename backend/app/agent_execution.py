@@ -139,9 +139,11 @@ def coding_steps_requiring_execution(coding_steps: list[dict], completed_records
     ]
 
 
-def final_task_status(completed: int, attempted: int, blocked: int) -> str:
-    """Close the task ledger only after the execution batch has a terminal outcome."""
-    if attempted == 0:
+def final_task_status(
+    completed: int, attempted: int, blocked: int, *, retryable_blocked: bool = False,
+) -> str:
+    """Keep tasks open when a step is temporarily owned by another request."""
+    if attempted == 0 or retryable_blocked:
         return "planned"
     return "completed" if completed == attempted and blocked == 0 else "failed"
 
@@ -302,6 +304,7 @@ def execute_plan(body: ExecutePlanIn):
 
     completed = 0
     completed_step_numbers = set()
+    retryable_claim_conflict = False
     for step in ready:
         if unmet_dependencies(step, completed_step_numbers):
             results.append({
@@ -340,6 +343,7 @@ def execute_plan(body: ExecutePlanIn):
             body.task_id, body.session_id, int(step["number"])
         )
         if claim_token is None:
+            retryable_claim_conflict = True
             results.append({
                 "step_number": step.get("number"),
                 "status": "blocked",
@@ -394,7 +398,10 @@ def execute_plan(body: ExecutePlanIn):
 
     blocked_count = sum(item.get("status") == "blocked" for item in results)
     failed_count = sum(item.get("status") == "failed" for item in results)
-    task_status = final_task_status(completed, len(ready), blocked_count)
+    task_status = final_task_status(
+        completed, len(ready), blocked_count,
+        retryable_blocked=retryable_claim_conflict,
+    )
     if task_status != "planned":
         with connect() as db:
             db.execute(
