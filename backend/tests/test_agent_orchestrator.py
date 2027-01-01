@@ -5,8 +5,9 @@ from unittest.mock import patch
 from backend.app.agent_orchestrator import (
     validate_plan, execution_block_reason, runtime_snapshot, EXECUTABLE_CAPABILITIES,
     ExecuteStepIn, execute_step, DETERMINISTIC_EXECUTABLE_CAPABILITIES,
-    build_recovery_context, resolve_task_status_from_ledger,
+    build_recovery_context,
 )
+from backend.app.agent_execution import resolve_task_status_from_ledger
 
 
 class IntelligencePlanTests(unittest.TestCase):
