@@ -15,7 +15,7 @@ class IntelligencePlanTests(unittest.TestCase):
             "summary": "План",
             "steps": [
                 {"description": "Изучить задачу", "deliverable": "Требования", "capability": "research"},
-                {"description": "Проверить результат", "deliverable": "Отчёт", "capability": "unknown"},
+                {"description": "Проверить результат", "deliverable": "Отчёт", "capability": "conversation"},
             ],
             "risks": ["Нет доступа к внешнему сервису"],
             "completion_criteria": ["Тесты проходят"],
@@ -82,10 +82,9 @@ class IntelligencePlanTests(unittest.TestCase):
         })
         self.assertIn("подтверждение", reason)
 
-    def test_untrusted_capability_is_not_accepted(self):
-        plan = validate_plan({"steps": [{"description": "Run command", "capability": "admin_shell"}]})
-        self.assertEqual(plan["steps"][0]["capability"], "conversation")
-        self.assertFalse(plan["steps"][0]["requires_confirmation"])
+    def test_untrusted_capability_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "отсутствует в реестре"):
+            validate_plan({"steps": [{"description": "Run command", "capability": "admin_shell"}]})
 
 
 class DeterministicMathExecutionTests(unittest.TestCase):

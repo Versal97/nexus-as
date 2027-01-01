@@ -92,9 +92,17 @@ class PlanDependencyTests(unittest.TestCase):
                         CAPABILITIES,
                     )
 
-    def test_untrusted_non_string_capability_falls_back_safely(self):
+    def test_unknown_or_malformed_capabilities_are_rejected(self):
+        for capability in ("browser_automation", ["admin"], None, 17):
+            with self.subTest(capability=capability):
+                with self.assertRaisesRegex(ValueError, "отсутствует в реестре"):
+                    normalize_plan_steps([
+                        {"description": "Untrusted capability", "capability": capability},
+                    ], CAPABILITIES)
+
+    def test_omitted_capability_uses_explicit_safe_conversation_default(self):
         steps = normalize_plan_steps([
-            {"description": "Safe fallback", "capability": ["admin"]},
+            {"description": "Explain the result"},
         ], CAPABILITIES)
         self.assertEqual(steps[0]["capability"], "conversation")
 
