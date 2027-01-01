@@ -577,6 +577,9 @@ def _execute_step_claimed(body: ExecuteStepIn, claim_token: str):
             saved = write_project_file(
                 body.project_id,
                 ProjectFileCreate(session_id=body.session_id, path=body.file_path, content=file_content),
+                claim_task_id=body.task_id,
+                claim_step_number=body.step_number,
+                claim_token=claim_token,
             )
             validation = None
             if body.file_path.endswith(".py"):
