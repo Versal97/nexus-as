@@ -16,7 +16,7 @@ class HistoryPaginationTests(unittest.TestCase):
                 session_id TEXT NOT NULL,
                 role TEXT NOT NULL,
                 content TEXT NOT NULL,
-                message_id TEXT NOT NULL,
+                message_id TEXT,
                 created_at TEXT
             );
             CREATE TABLE feedback (
@@ -75,6 +75,24 @@ class HistoryPaginationTests(unittest.TestCase):
         self.assertEqual(combined, [f"message-{index}" for index in range(1, 8)])
         self.assertTrue(first["items"][1]["feedback_submitted"])
         self.assertNotIn("_cursor_id", first["items"][0])
+
+    def test_chat_persistence_keeps_history_beyond_previous_40_message_cap(self):
+        with patch("backend.app.main.connect", return_value=self.db):
+            for index in range(25):
+                persist_chat_exchange(
+                    "session-a",
+                    f"new user message {index}",
+                    f"new assistant answer {index}",
+                    f"new-message-{index}",
+                )
+
+        rows = self.db.execute(
+            "SELECT role, content FROM chat_messages WHERE session_id = ? ORDER BY id",
+            ("session-a",),
+        ).fetchall()
+        self.assertEqual(len(rows), 57)
+        self.assertEqual(rows[0]["content"], "message 1")
+        self.assertEqual(rows[-1]["content"], "new assistant answer 24")
 
     def test_history_pagination_is_scoped_to_requested_session(self):
         self.db.execute(
