@@ -2,7 +2,7 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 
-from backend.app.main import list_history, persist_chat_exchange
+from backend.app.main import list_history, load_chat_context_history, persist_chat_exchange
 
 
 class HistoryPaginationTests(unittest.TestCase):
@@ -93,6 +93,25 @@ class HistoryPaginationTests(unittest.TestCase):
         self.assertEqual(len(rows), 57)
         self.assertEqual(rows[0]["content"], "message 1")
         self.assertEqual(rows[-1]["content"], "new assistant answer 24")
+
+    def test_chat_context_window_includes_older_messages_for_relevance_selection(self):
+        self.db.executemany(
+            "INSERT INTO chat_messages(session_id, role, content, message_id, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            [
+                ("session-a", "user", f"older context {index}", f"older-{index}", "2027-01-01")
+                for index in range(50)
+            ],
+        )
+        with patch("backend.app.main.connect", return_value=self.db):
+            rows = load_chat_context_history(self.db, "session-a")
+
+        self.assertEqual(len(rows), 57)
+        self.assertEqual(rows[0]["content"], "older context 49")
+        self.assertEqual(rows[-1]["content"], "message 1")
+        chronological = list(reversed(rows))
+        self.assertEqual(chronological[0]["content"], "message 1")
+        self.assertEqual(chronological[-1]["content"], "older context 49")
 
     def test_history_pagination_is_scoped_to_requested_session(self):
         self.db.execute(
