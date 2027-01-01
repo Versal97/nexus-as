@@ -137,9 +137,19 @@ def coding_steps_requiring_execution(coding_steps: list[dict], completed_records
     ]
 
 
-def final_task_status(completed: int, attempted: int, blocked: int) -> str:
-    """Close the task ledger only after the execution batch has a terminal outcome."""
-    if attempted == 0:
+def is_retryable_step_claim_conflict(exc: HTTPException) -> bool:
+    """Recognize only claim contention/completion races, not terminal task errors."""
+    return exc.status_code == 409 and exc.detail in {
+        "Этот шаг уже выполняется в другом запросе.",
+        "Этот шаг уже успешно выполнен.",
+    }
+
+
+def final_task_status(
+    completed: int, attempted: int, blocked: int, *, retryable_blocked: bool = False,
+) -> str:
+    """Keep the task open when another request owns or just completed a step."""
+    if attempted == 0 or retryable_blocked:
         return "planned"
     return "completed" if completed == attempted and blocked == 0 else "failed"
 
@@ -300,6 +310,7 @@ def execute_plan(body: ExecutePlanIn):
 
     completed = 0
     completed_step_numbers = set()
+    retryable_claim_conflict = False
     for step in ready:
         if unmet_dependencies(step, completed_step_numbers):
             results.append({
@@ -365,10 +376,17 @@ def execute_plan(body: ExecutePlanIn):
                 completed += 1
                 completed_step_numbers.add(step.get("number"))
         except HTTPException as exc:
-            results.append({
-                "step_number": step.get("number"), "status": "failed",
-                "capability": capability, "reason": exc.detail,
-            })
+            if is_retryable_step_claim_conflict(exc):
+                retryable_claim_conflict = True
+                results.append({
+                    "step_number": step.get("number"), "status": "blocked",
+                    "capability": capability, "reason": exc.detail,
+                })
+            else:
+                results.append({
+                    "step_number": step.get("number"), "status": "failed",
+                    "capability": capability, "reason": exc.detail,
+                })
         except Exception as exc:
             results.append({
                 "step_number": step.get("number"), "status": "failed",
@@ -377,7 +395,10 @@ def execute_plan(body: ExecutePlanIn):
 
     blocked_count = sum(item.get("status") == "blocked" for item in results)
     failed_count = sum(item.get("status") == "failed" for item in results)
-    task_status = final_task_status(completed, len(ready), blocked_count)
+    task_status = final_task_status(
+        completed, len(ready), blocked_count,
+        retryable_blocked=retryable_claim_conflict,
+    )
     if task_status != "planned":
         with connect() as db:
             db.execute(
