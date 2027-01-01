@@ -8,7 +8,7 @@ from backend.app import model_hub
 class ModelHubTests(unittest.TestCase):
     def test_default_model_ids_are_current_provider_defaults(self):
         self.assertEqual(model_hub.DEFAULT_MODELS["openai"], "gpt-6-luna")
-        self.assertEqual(model_hub.DEFAULT_MODELS["claude"], "claude-sonnet-5-5")
+        self.assertEqual(model_hub.DEFAULT_MODELS["claude"], "claude-sonnet-5-6")
         self.assertEqual(model_hub.DEFAULT_MODELS["gemini"], "gemini-3.8-flash")
 
     def test_provider_catalog_never_exposes_keys(self):
