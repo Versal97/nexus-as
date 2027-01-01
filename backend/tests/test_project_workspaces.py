@@ -145,6 +145,49 @@ class ProjectWorkspaceTests(unittest.TestCase):
         self.assertEqual(syntax["check"], "python_ast_parse")
         self.assertTrue(workspaces.delete_project_file(project["id"], created["id"], "session-a")["deleted"])
 
+    def test_agent_workspace_write_accepts_current_claim(self):
+        project = workspaces.create_project(workspaces.ProjectCreate(
+            session_id="session-a", title="Valid claimed write",
+        ))
+        living_brain.save_planned_task("session-a", "Generate a workspace file", {"steps": []})
+        token = living_brain.claim_step_execution(
+            "task-valid", "session-a", 3, now=100, lease_seconds=60,
+        )
+        body = workspaces.ProjectFileCreate(
+            session_id="session-a", path="src/valid.py", content="answer = 42\n",
+        )
+        with patch("backend.app.project_workspaces.time.time", return_value=120):
+            saved = workspaces.write_project_file(
+                project["id"], body,
+                claim_task_id="task-valid", claim_step_number=3, claim_token=token,
+            )
+        self.assertTrue(saved["saved"])
+        self.assertEqual(workspaces.list_project_files(project["id"], "session-a")["count"], 1)
+
+    def test_agent_workspace_write_rejects_replaced_claim_token(self):
+        project = workspaces.create_project(workspaces.ProjectCreate(
+            session_id="session-a", title="Replaced claim",
+        ))
+        living_brain.save_planned_task("session-a", "Generate a workspace file", {"steps": []})
+        stale_token = living_brain.claim_step_execution(
+            "task-replaced", "session-a", 4, now=100, lease_seconds=60,
+        )
+        current_token = living_brain.claim_step_execution(
+            "task-replaced", "session-a", 4, now=160, lease_seconds=60,
+        )
+        self.assertNotEqual(stale_token, current_token)
+        body = workspaces.ProjectFileCreate(
+            session_id="session-a", path="src/stale.py", content="answer = -1\n",
+        )
+        with patch("backend.app.project_workspaces.time.time", return_value=170):
+            with self.assertRaises(HTTPException) as raised:
+                workspaces.write_project_file(
+                    project["id"], body,
+                    claim_task_id="task-replaced", claim_step_number=4, claim_token=stale_token,
+                )
+        self.assertEqual(raised.exception.status_code, 409)
+        self.assertEqual(workspaces.list_project_files(project["id"], "session-a")["count"], 0)
+
     def test_agent_workspace_write_requires_live_claim_and_rolls_back_if_lease_expires(self):
         project = workspaces.create_project(workspaces.ProjectCreate(
             session_id="session-a", title="Fenced workspace",
