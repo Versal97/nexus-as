@@ -2,7 +2,7 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 
-from backend.app.main import list_history
+from backend.app.main import list_history, persist_chat_exchange
 
 
 class HistoryPaginationTests(unittest.TestCase):
