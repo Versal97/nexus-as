@@ -2038,13 +2038,32 @@ def add_memory(body: MemoryIn):
     return {"saved": True}
 
 @app.get("/v1/memory", dependencies=[Depends(auth)])
-def list_memory(session_id: str = "default"):
+def list_memory(
+    session_id: str = Query(default="default", min_length=1, max_length=128),
+    limit: int = Query(default=100, ge=1, le=200),
+    before_id: int | None = Query(default=None, ge=1),
+):
+    """Return one stable page of legacy memory without hiding older records."""
     with connect() as db:
-        rows = db.execute(
-            "SELECT id, content, created_at FROM memories WHERE session_id = ? ORDER BY id DESC LIMIT 100",
-            (session_id,),
-        ).fetchall()
-    return {"items": [dict(row) for row in rows]}
+        if before_id is None:
+            rows = db.execute(
+                "SELECT id, content, created_at FROM memories "
+                "WHERE session_id = ? ORDER BY id DESC LIMIT ?",
+                (session_id, limit + 1),
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT id, content, created_at FROM memories "
+                "WHERE session_id = ? AND id < ? ORDER BY id DESC LIMIT ?",
+                (session_id, before_id, limit + 1),
+            ).fetchall()
+    has_more = len(rows) > limit
+    page = rows[:limit]
+    return {
+        "items": [dict(row) for row in page],
+        "has_more": has_more,
+        "next_before_id": page[-1]["id"] if has_more and page else None,
+    }
 
 @app.delete("/v1/memory/{memory_id}", dependencies=[Depends(auth)])
 def delete_memory(
