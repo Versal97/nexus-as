@@ -299,7 +299,7 @@ class KnowledgeResearchTests(unittest.TestCase):
                 ("session-a", "Повреждённая запись", "Сводка", '{"unexpected":"object"}'),
             ).lastrowid
 
-        listed = knowledge.list_knowledge_items(session_id="session-a", status="all", limit=30)
+        listed = knowledge.list_knowledge_items(session_id="session-a", status="all", limit=30, domain_id=None)
         self.assertEqual(listed["count"], 1)
         self.assertEqual(listed["items"][0]["sources"], [])
         self.assertTrue(listed["items"][0]["data_integrity_warning"])
