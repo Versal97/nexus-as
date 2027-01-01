@@ -31,6 +31,22 @@ class FailureRecoveryContextTests(unittest.TestCase):
             resolve_task_status_from_ledger(
                 {1}, [
                     {"step_number": 1, "status": "running"},
+                    {"step_number": 1, "status": "failed"},
+                ], 0
+            ), "failed",
+        )
+        self.assertEqual(
+            resolve_task_status_from_ledger(
+                {1}, [
+                    {"step_number": 1, "status": "failed"},
+                    {"step_number": 1, "status": "running"},
+                ], 0
+            ), "planned",
+        )
+        self.assertEqual(
+            resolve_task_status_from_ledger(
+                {1}, [
+                    {"step_number": 1, "status": "running"},
                     {"step_number": 1, "status": "completed"},
                 ], 0
             ), "completed",
