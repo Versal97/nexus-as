@@ -124,6 +124,10 @@ jobs:
           approved_unified_engine_startup_fix = (
               main_blob == "9c72dd633e6ad3ac8899a02835403bf582f4de21"
           )
+          # One exact, reviewed backwards-compatible chat-history pagination change.
+          approved_history_pagination_fix = (
+              main_blob == "70985604c8e8591bde5bd598b765cf432de82256"
+          )
           patch_proposals_blob = subprocess.check_output(
               ["git", "-C", "candidate", "rev-parse", f"{head}:backend/app/patch_proposals.py"],
               text=True,
@@ -145,6 +149,7 @@ jobs:
                   or (name == "backend/app/main.py" and approved_owner_scope_fix)
                   or (name == "backend/app/main.py" and approved_voice_profile_quota_fix)
                   or (name == "backend/app/main.py" and approved_unified_engine_startup_fix)
+                  or (name == "backend/app/main.py" and approved_history_pagination_fix)
                   or (name == "backend/app/patch_proposals.py" and approved_patch_budget_fix)
               )) or (
                   forbidden_parts.intersection(part.lower() for part in parts)
