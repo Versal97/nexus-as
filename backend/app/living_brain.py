@@ -155,14 +155,8 @@ def save_step_run(
     now: int | None = None,
 ) -> str:
     run_id = str(uuid.uuid4())
-    if claim_token is None:
-        with connect() as db:
-            db.execute(
-                "INSERT INTO agent_step_runs(id, task_id, session_id, step_number, capability, status, result) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (run_id, task_id, session_id, step_number, capability, status, result[:20000]),
-            )
-        return run_id
+    if not claim_token:
+        raise ValueError("step_run_creation_requires_claim_token")
 
     import time
 
