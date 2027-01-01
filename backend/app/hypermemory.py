@@ -248,3 +248,47 @@ def archive_hypermemory_record(record_id: str,session_id: str=Query(min_length=1
         result=db.execute("UPDATE hypermemory_records SET status='archived' WHERE id=? AND session_id=? AND status='active'",(record_id,session_id))
         if result.rowcount==0: raise HTTPException(404,"Запись памяти не найдена.")
     return {"archived":True,"id":record_id}
+
+
+def build_retrieval_coverage_notice(result: Any) -> str:
+    """Explain incomplete memory retrieval to the answer model without exposing scope IDs."""
+    if not isinstance(result, dict):
+        return ""
+    coverage = result.get("retrieval_coverage")
+    if not isinstance(coverage, dict) or coverage.get("complete") is True:
+        return ""
+    sessions = coverage.get("sessions")
+    if not isinstance(sessions, list):
+        sessions = [coverage]
+    scanned = available = 0
+    has_counts = False
+    query_failed = False
+    for item in sessions:
+        if not isinstance(item, dict):
+            continue
+        if item.get("query_succeeded") is False:
+            query_failed = True
+        try:
+            current_scanned = int(item.get("scanned_records", 0))
+            current_available = int(item.get("available_records", 0))
+            if current_scanned >= 0 and current_available >= 0:
+                scanned += current_scanned
+                available += current_available
+                has_counts = True
+        except (TypeError, ValueError, OverflowError):
+            continue
+    if query_failed:
+        return (
+            "ОГРАНИЧЕНИЕ ПОСТОЯННОЙ ПАМЯТИ: поиск памяти завершился с ошибкой "
+            "или не смог проверить все записи. Отсутствие найденного воспоминания "
+            "не означает, что такой записи нет. Не выдумывай её содержимое; "
+            "обозначь неопределённость и при необходимости уточни у пользователя."
+        )
+    counts = f" Просмотрено записей: {scanned} из {available}." if has_counts else ""
+    return (
+        "ОГРАНИЧЕНИЕ ПОСТОЯННОЙ ПАМЯТИ: поиск был неполным; часть старых записей "
+        "могла не попасть в просмотр." + counts + " Не утверждай, что пользователь "
+        "никогда не сообщал соответствующую информацию, только потому что она "
+        "не найдена сейчас. Не выдумывай воспоминания; обозначь неполноту и при "
+        "необходимости уточни у пользователя."
+    )
