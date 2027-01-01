@@ -138,6 +138,8 @@ class AgentExecutionLoopTests(unittest.TestCase):
         self.assertEqual(final_task_status(1, 2, 0), "failed")
         self.assertEqual(final_task_status(0, 0, 2), "planned")
         self.assertEqual(final_task_status(1, 1, 1), "failed")
+        self.assertEqual(final_task_status(0, 1, 1, retryable_blocked=True), "planned")
+        self.assertEqual(final_task_status(1, 2, 1, retryable_blocked=True), "planned")
 
 
     def test_deterministic_math_expected_value_is_verified(self):
