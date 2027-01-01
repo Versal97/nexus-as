@@ -310,11 +310,16 @@ def build_companion_context(
             observations.sort(key=lambda item: (item["relevance"], item["created_at"]), reverse=True)
             payload["world_observations"] = observations[:8]
 
+            relation_total = int(db.execute(
+                "SELECT COUNT(*) AS n FROM world_relations WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()["n"])
             relation_rows = db.execute(
                 "SELECT id, source_id, target_id, relation_type, evidence, confidence "
                 "FROM world_relations WHERE session_id = ? ORDER BY id DESC LIMIT 80",
                 (session_id,),
             ).fetchall()
+            relation_scanned = len(relation_rows)
             relevant_ids = {item["id"] for item in payload["world_entities"]}
             relations = []
             for row in relation_rows:
@@ -336,9 +341,17 @@ def build_companion_context(
                 item["relation_id"] for item in payload["world_relations"]
                 if item["relation"].casefold() in {"causes", "caused_by", "leads_to", "results_in"}
             ][:12]
+            causal_total = 0
+            causal_scanned = 0
+            causal_query_ok = True
             if causal_ids:
                 placeholders = ",".join("?" for _ in causal_ids)
                 try:
+                    causal_total = int(db.execute(
+                        "SELECT COUNT(*) AS n FROM world_causal_evaluations "
+                        "WHERE session_id = ? AND relation_id IN (" + placeholders + ")",
+                        (session_id, *causal_ids),
+                    ).fetchone()["n"])
                     causal_rows = db.execute(
                         "SELECT id, relation_id, outcome, study_design, evidence_summary, "
                         "confounders_json, created_at FROM world_causal_evaluations "
@@ -346,8 +359,10 @@ def build_companion_context(
                         "ORDER BY id DESC LIMIT 12",
                         (session_id, *causal_ids),
                     ).fetchall()
+                    causal_scanned = len(causal_rows)
                 except Exception:
                     causal_rows = []
+                    causal_query_ok = False
                 for row in causal_rows:
                     try:
                         confounders = json.loads(row["confounders_json"] or "[]")
@@ -370,7 +385,13 @@ def build_companion_context(
 
             # Dialogue-quality reports are model assessments, not ground truth.
             # Retrieve only a few recent records from this exact session.
+            evaluation_total = 0
+            evaluation_query_ok = True
             try:
+                evaluation_total = int(db.execute(
+                    "SELECT COUNT(*) AS n FROM learning_evaluations WHERE session_id = ?",
+                    (session_id,),
+                ).fetchone()["n"])
                 evaluation_rows = db.execute(
                     "SELECT id, overall_score, scores_json, improvements_json, created_at "
                     "FROM learning_evaluations WHERE session_id = ? ORDER BY id DESC LIMIT 3",
@@ -378,6 +399,7 @@ def build_companion_context(
                 ).fetchall()
             except Exception:
                 evaluation_rows = []
+                evaluation_query_ok = False
             for row in evaluation_rows:
                 try:
                     scores = json.loads(row["scores_json"] or "{}")
@@ -487,6 +509,10 @@ def build_companion_context(
                 "scan_cap_per_table": _WORLD_CONTEXT_MAX_SCAN,
             }
 
+            audit_observation_total = int(db.execute("SELECT COUNT(*) AS n FROM world_observations WHERE session_id = ?", (session_id,)).fetchone()["n"])
+            audit_relation_total = int(db.execute("SELECT COUNT(*) AS n FROM world_relations WHERE session_id = ?", (session_id,)).fetchone()["n"])
+            audit_fact_total = int(db.execute("SELECT COUNT(*) AS n FROM world_facts WHERE session_id = ?", (session_id,)).fetchone()["n"])
+            audit_entity_total = int(db.execute("SELECT COUNT(*) AS n FROM world_entities WHERE session_id = ?", (session_id,)).fetchone()["n"])
             audit_observations = db.execute(
                 "SELECT evidence FROM world_observations WHERE session_id = ? ORDER BY id DESC LIMIT 500",
                 (session_id,),
@@ -513,6 +539,17 @@ def build_companion_context(
                 facts=[dict(row) for row in audit_facts],
                 entity_ids=audit_entity_ids,
             )
+            payload["retrieval_coverage"]["bounded_sections"] = {
+                "world_relations": {"scanned": relation_scanned, "available": relation_total, "complete": relation_scanned >= relation_total, "returned": len(payload["world_relations"]), "return_limit": 12},
+                "causal_evaluations_for_selected_relations": {"scanned": causal_scanned, "available": causal_total, "complete": causal_query_ok and causal_scanned >= causal_total, "query_succeeded": causal_query_ok, "return_limit": 12},
+                "learning_evaluations": {"scanned": len(evaluation_rows), "available": evaluation_total, "complete": evaluation_query_ok and len(evaluation_rows) >= evaluation_total, "query_succeeded": evaluation_query_ok, "return_limit": 3},
+                "world_model_audit": {
+                    "observations": {"scanned": len(audit_observations), "available": audit_observation_total, "complete": len(audit_observations) >= audit_observation_total, "limit": 500},
+                    "relations": {"scanned": len(audit_relations), "available": audit_relation_total, "complete": len(audit_relations) >= audit_relation_total, "limit": 1000},
+                    "facts": {"scanned": len(audit_facts), "available": audit_fact_total, "complete": len(audit_facts) >= audit_fact_total, "limit": 500},
+                    "entities": {"scanned": len(audit_entity_ids), "available": audit_entity_total, "complete": len(audit_entity_ids) >= audit_entity_total, "limit": 1000},
+                },
+            }
             payload["long_term_memories"] = retrieve_session_memories(
                 db, session_id, message, limit=6, max_chars=2400,
                 record_access=record_memory_access,
@@ -542,19 +579,20 @@ def build_companion_context(
         "are graph warnings only; do not infer causation or treat model confidence as calibrated probability.\n"
     )
     payload_budget = max(256, max_chars - len(header))
+    payload["retrieval_coverage"]["context_budget"] = {"payload_budget_chars": payload_budget, "trimmed_sections": [], "world_model_audit_omitted": False}
     encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     if len(encoded) > payload_budget:
         # Keep a valid JSON document while progressively trimming the least useful data.
         for key in ("world_relations", "causal_evaluations", "learning_evaluations", "long_term_memories", "world_observations", "world_entities", "recent_step_results", "tasks", "fact_conflicts", "temporal_facts"):
             while payload[key] and len(json.dumps(payload, ensure_ascii=False, separators=(",", ":"))) > payload_budget:
                 payload[key].pop()
+                if key not in payload["retrieval_coverage"]["context_budget"]["trimmed_sections"]:
+                    payload["retrieval_coverage"]["context_budget"]["trimmed_sections"].append(key)
     encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     if len(encoded) > payload_budget:
         # Preserve the audit's top-level warning but omit detailed diagnostics when the budget is tight.
-        payload["world_model_audit"] = {
-            "scope": "current_session_only",
-            "omitted_due_to_context_budget": True,
-        }
+        payload["world_model_audit"] = {"scope": "current_session_only", "omitted_due_to_context_budget": True}
+        payload["retrieval_coverage"]["context_budget"]["world_model_audit_omitted"] = True
         encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     if len(encoded) > payload_budget:
         return ""
