@@ -60,7 +60,11 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
 
     def test_claim_retries_transient_database_writer_contention(self):
         calls = {"count": 0}
-        original_connect = self.connect
+        def original_connect():
+            connection = sqlite3.connect(self.path, timeout=10)
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA busy_timeout = 10000")
+            return connection
 
         class BusyOnceConnection:
             def __init__(self, connection, fail_first):
