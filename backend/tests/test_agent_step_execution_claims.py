@@ -1,6 +1,7 @@
 import os
 import sqlite3
 import tempfile
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
@@ -78,6 +79,52 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
             count = db.execute(
                 "SELECT COUNT(*) FROM agent_step_execution_claims WHERE task_id = ?",
                 ("task-1",),
+            ).fetchone()[0]
+        self.assertEqual(count, 0)
+
+    def test_expired_executor_cannot_overwrite_result_after_claim_is_replaced(self):
+        now = int(time.time())
+        old_token = living_brain.claim_step_execution(
+            "task-1", "session-1", 4, now=now, lease_seconds=60
+        )
+        run_id = living_brain.save_step_run(
+            "task-1", "session-1", 4, "research", "running",
+            claim=("task-1", "session-1", 4, old_token),
+        )
+        new_token = living_brain.claim_step_execution(
+            "task-1", "session-1", 4, now=now + 61, lease_seconds=60
+        )
+        self.assertNotEqual(old_token, new_token)
+        with self.assertRaises(HTTPException) as raised:
+            living_brain.update_step_run(
+                run_id, "completed", "stale result",
+                claim=("task-1", "session-1", 4, old_token),
+            )
+        self.assertEqual(raised.exception.status_code, 409)
+        with sqlite3.connect(self.path) as db:
+            row = db.execute(
+                "SELECT status, result FROM agent_step_runs WHERE id = ?", (run_id,)
+            ).fetchone()
+        self.assertEqual(row, ("running", ""))
+
+    def test_expired_executor_cannot_create_a_new_run_after_lease_loss(self):
+        now = int(time.time())
+        old_token = living_brain.claim_step_execution(
+            "task-1", "session-1", 5, now=now, lease_seconds=60
+        )
+        living_brain.claim_step_execution(
+            "task-1", "session-1", 5, now=now + 61, lease_seconds=60
+        )
+        with self.assertRaises(HTTPException) as raised:
+            living_brain.save_step_run(
+                "task-1", "session-1", 5, "research", "running",
+                claim=("task-1", "session-1", 5, old_token),
+            )
+        self.assertEqual(raised.exception.status_code, 409)
+        with sqlite3.connect(self.path) as db:
+            count = db.execute(
+                "SELECT COUNT(*) FROM agent_step_runs WHERE task_id = ? AND step_number = ?",
+                ("task-1", 5),
             ).fetchone()[0]
         self.assertEqual(count, 0)
 

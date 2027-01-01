@@ -13,7 +13,6 @@ from .universal_task_executor import (
 from .project_workspaces import ProjectCreate, create_project
 from .security import auth
 from .session_authorization import account_session_auth
-from .living_brain import update_step_run
 
 router = APIRouter(prefix="/v1/agent", tags=["intelligence"])
 
@@ -344,16 +343,10 @@ def execute_plan(body: ExecutePlanIn):
                 file_path=file_path,
             )
             verification = assess_execution_evidence(capability, result)
-            run_id = result.get("run_id")
+            # The step executor persists its terminal result while its fencing
+            # claim is still valid. Never write the run again here: execute_step
+            # has already released that claim before returning to this batch.
             step_status = effective_step_status(result.get("status", "completed"), verification)
-            if isinstance(run_id, str) and result.get("status") == "completed":
-                update_step_run(
-                    run_id, step_status,
-                    json.dumps({
-                        "result": result.get("result"),
-                        "verification": verification,
-                    }, ensure_ascii=False),
-                )
             results.append({
                 "step_number": step["number"],
                 "status": step_status,
