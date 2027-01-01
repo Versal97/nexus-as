@@ -718,6 +718,18 @@ def export_database_backup():
         },
     )
 
+def persist_chat_exchange(session_id: str, user_message: str, assistant_message: str, message_id: str):
+    """Persist a complete exchange without deleting older conversation history."""
+    with connect() as db:
+        db.executemany(
+            "INSERT INTO chat_messages(session_id, role, content, message_id) VALUES (?, ?, ?, ?)",
+            [
+                (session_id, "user", user_message, None),
+                (session_id, "assistant", assistant_message, message_id),
+            ],
+        )
+
+
 @app.post("/v1/chat")
 async def chat(request: Request, principal: dict = Depends(auth)):
     # Accept legacy JSON requests and multipart requests carrying the actual originals.
@@ -1057,19 +1069,7 @@ async def chat(request: Request, principal: dict = Depends(auth)):
                 answer += "\n\n" + observer_note
                 yield "data: " + json.dumps({"meta_observer_note": observer_note}, ensure_ascii=False) + "\n\n"
         if answer:
-            with connect() as db:
-                db.executemany(
-                    "INSERT INTO chat_messages(session_id, role, content, message_id) VALUES (?, ?, ?, ?)",
-                    [
-                        (body.session_id, "user", body.message, None),
-                        (body.session_id, "assistant", answer, message_id),
-                    ],
-                )
-                db.execute(
-                    "DELETE FROM chat_messages WHERE session_id = ? AND id NOT IN "
-                    "(SELECT id FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 40)",
-                    (body.session_id, body.session_id),
-                )
+            persist_chat_exchange(body.session_id, body.message, answer, message_id)
         yield "data: " + json.dumps({"done": True, "message_id": message_id, "session_id": body.session_id}, ensure_ascii=False) + "\n\n"
 
     return StreamingResponse(
