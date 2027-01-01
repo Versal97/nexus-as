@@ -1,7 +1,9 @@
 import unittest
 
+from fastapi import HTTPException
+
 from backend.app.agent_execution import (
-    final_task_status, select_executable_steps, workspace_path_for_step,
+    final_task_status, is_retryable_step_claim_conflict, select_executable_steps, workspace_path_for_step,
     completed_step_records, coding_steps_requiring_execution,
     assess_execution_evidence, summarize_verification, effective_step_status,
     unmet_dependencies,
@@ -138,6 +140,25 @@ class AgentExecutionLoopTests(unittest.TestCase):
         self.assertEqual(final_task_status(1, 2, 0), "failed")
         self.assertEqual(final_task_status(0, 0, 2), "planned")
         self.assertEqual(final_task_status(1, 1, 1), "failed")
+        self.assertEqual(final_task_status(0, 1, 1, retryable_blocked=True), "planned")
+        self.assertEqual(final_task_status(1, 2, 1, retryable_blocked=True), "planned")
+
+    def test_only_step_claim_conflicts_are_retryable(self):
+        self.assertTrue(is_retryable_step_claim_conflict(HTTPException(
+            409, "Этот шаг уже выполняется в другом запросе."
+        )))
+        self.assertTrue(is_retryable_step_claim_conflict(HTTPException(
+            409, "Этот шаг уже успешно выполнен."
+        )))
+        self.assertFalse(is_retryable_step_claim_conflict(HTTPException(
+            409, "Эта задача уже закрыта."
+        )))
+        self.assertFalse(is_retryable_step_claim_conflict(HTTPException(
+            409, "Сначала выполни необходимые шаги: 1"
+        )))
+        self.assertFalse(is_retryable_step_claim_conflict(HTTPException(
+            503, "Модель недоступна."
+        )))
 
 
     def test_deterministic_math_expected_value_is_verified(self):
