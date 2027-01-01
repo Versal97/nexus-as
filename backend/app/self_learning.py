@@ -453,7 +453,8 @@ def run_due_scheduled_reflections():
                     "UPDATE learning_schedules SET last_error = ?, last_status = 'error', "
                     "last_created_count = 0, last_duration_ms = ?, "
                     "run_token = NULL, lease_expires_at = NULL "
-                    "WHERE session_id = ? AND run_token = ? AND last_status = 'running'",
+                    "WHERE session_id = ? AND run_token = ? AND last_status = 'running' "
+                    "AND enabled = 1 AND lease_expires_at > CURRENT_TIMESTAMP",
                     (error_label, duration_ms, session_id, run_token),
                 )
             if updated.rowcount == 1:
@@ -470,7 +471,8 @@ def run_due_scheduled_reflections():
                     "UPDATE learning_schedules SET last_error = ?, last_status = 'error', "
                     "last_created_count = 0, last_duration_ms = ?, "
                     "run_token = NULL, lease_expires_at = NULL "
-                    "WHERE session_id = ? AND run_token = ? AND last_status = 'running'",
+                    "WHERE session_id = ? AND run_token = ? AND last_status = 'running' "
+                    "AND enabled = 1 AND lease_expires_at > CURRENT_TIMESTAMP",
                     (error_label, duration_ms, session_id, run_token),
                 )
             if updated.rowcount == 1:
