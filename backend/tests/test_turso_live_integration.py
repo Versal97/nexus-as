@@ -31,6 +31,11 @@ class TursoLiveDriverIntegrationTests(unittest.TestCase):
         )
         cls.connection.row_factory = turso_serverless.Row
         cls.table = "versal_turso_it_" + uuid.uuid4().hex
+        cls.connection.execute(
+            f"CREATE TABLE {cls.table} ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "created_at TEXT NOT NULL, payload TEXT NOT NULL)"
+        )
 
     @classmethod
     def tearDownClass(cls):
@@ -43,11 +48,6 @@ class TursoLiveDriverIntegrationTests(unittest.TestCase):
 
     def test_driver_supports_basic_sql_and_rowid_ordering(self):
         db = self.connection
-        db.execute(
-            f"CREATE TABLE {self.table} ("
-            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "created_at TEXT NOT NULL, payload TEXT NOT NULL)"
-        )
         db.execute(
             f"INSERT INTO {self.table}(created_at, payload) VALUES (?, ?)",
             ("2027-01-02T00:00:00Z", "first"),
