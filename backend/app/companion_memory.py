@@ -8,11 +8,13 @@ from datetime import datetime, timezone
 from typing import Any
 
 _WORDS = re.compile(r"[a-zа-яё0-9]{2,}", re.IGNORECASE)
+RETRIEVAL_PAGE_SIZE = 500
+RETRIEVAL_SCAN_LIMIT = 5000
 
 
 def retrieve_session_memories(db, session_id: str, query: str, *, limit: int = 6,
-                              max_chars: int = 2400, record_access: bool = True) -> list[dict[str, Any]]:
-    """Rank relevant active memories across the complete authorized session history."""
+                              max_chars: int = 2400, record_access: bool = True, return_metadata: bool = False):
+    """Rank relevant active memories with a bounded scan and explicit coverage."""
     if not isinstance(session_id, str) or not session_id or len(session_id) > 128:
         return []
     if not isinstance(query, str):
@@ -25,15 +27,27 @@ def retrieve_session_memories(db, session_id: str, query: str, *, limit: int = 6
     now = datetime.now(timezone.utc)
     ranked = []
     cursor = None
-    while True:
+    scanned = 0
+    available = 0
+    query_succeeded = True
+    try:
+        available = int(db.execute(
+            "SELECT COUNT(*) AS n FROM hypermemory_records "
+            "WHERE session_id = ? AND status = 'active'",
+            (session_id,),
+        ).fetchone()["n"])
+    except Exception:
+        query_succeeded = False
+    while query_succeeded and scanned < RETRIEVAL_SCAN_LIMIT:
+        page_size = min(RETRIEVAL_PAGE_SIZE, RETRIEVAL_SCAN_LIMIT - scanned)
         try:
             if cursor is None:
                 rows = db.execute(
                     "SELECT id, content, memory_type, tags_json, confidence, importance, "
                     "source, created_at FROM hypermemory_records "
                     "WHERE session_id = ? AND status = 'active' "
-                    "ORDER BY created_at DESC, id DESC LIMIT 500",
-                    (session_id,),
+                    "ORDER BY created_at DESC, id DESC LIMIT ?",
+                    (session_id, page_size),
                 ).fetchall()
             else:
                 rows = db.execute(
@@ -41,13 +55,15 @@ def retrieve_session_memories(db, session_id: str, query: str, *, limit: int = 6
                     "source, created_at FROM hypermemory_records "
                     "WHERE session_id = ? AND status = 'active' "
                     "AND (created_at < ? OR (created_at = ? AND id < ?)) "
-                    "ORDER BY created_at DESC, id DESC LIMIT 500",
-                    (session_id, cursor[0], cursor[0], cursor[1]),
+                    "ORDER BY created_at DESC, id DESC LIMIT ?",
+                    (session_id, cursor[0], cursor[0], cursor[1], page_size),
                 ).fetchall()
         except Exception:
-            return []
+            query_succeeded = False
+            break
         if not rows:
             break
+        scanned += len(rows)
 
         for row in rows:
             content = str(row["content"] or "")[:4000]
@@ -101,7 +117,7 @@ def retrieve_session_memories(db, session_id: str, query: str, *, limit: int = 6
             }))
         last = rows[-1]
         cursor = (last["created_at"], last["id"])
-        if len(rows) < 500:
+        if len(rows) < page_size:
             break
 
     # Relevance remains primary; equal scores prefer newer records deterministically.
@@ -127,4 +143,11 @@ def retrieve_session_memories(db, session_id: str, query: str, *, limit: int = 6
             # Access analytics are best-effort; a read-only or degraded store
             # must not suppress otherwise valid memory retrieval.
             pass
-    return selected
+    coverage = {
+        "available_records": available,
+        "scanned_records": scanned,
+        "scan_limit": RETRIEVAL_SCAN_LIMIT,
+        "complete": query_succeeded and scanned >= available,
+        "query_succeeded": query_succeeded,
+    }
+    return {"items": selected, "coverage": coverage} if return_metadata else selected
