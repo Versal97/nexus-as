@@ -86,29 +86,6 @@ class DialogueIntelligenceTests(unittest.TestCase):
         self.assertIn("английский", guidance)
 
 
-    def test_chat_history_from_descending_database_order_is_restored(self):
-        newest_first = [
-            {"role": "assistant", "content": "Ответ на последнюю просьбу."},
-            {"role": "user", "content": "Последняя просьба: продолжить VERSAL."},
-            {"role": "assistant", "content": "Ответ на старую просьбу."},
-            {"role": "user", "content": "Старая просьба о погоде."},
-        ]
-        chronological = chronological_chat_history_from_newest_first(newest_first)
-        self.assertEqual(
-            [item["content"] for item in chronological],
-            [
-                "Старая просьба о погоде.",
-                "Ответ на старую просьбу.",
-                "Последняя просьба: продолжить VERSAL.",
-                "Ответ на последнюю просьбу.",
-            ],
-        )
-        guidance = build_dialogue_guidance("Делай.", chronological)
-        self.assertIn("Последняя просьба: продолжить VERSAL.", guidance)
-        self.assertNotIn("Старая просьба о погоде.", guidance)
-
-
-
     def test_guidance_uses_newest_user_turn_from_descending_history(self):
         newest_first = [
             {"role": "assistant", "content": "Ответ на последнюю просьбу."},
