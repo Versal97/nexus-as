@@ -4,6 +4,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from fastapi import HTTPException
+
 from backend.app import main
 
 
@@ -14,6 +16,11 @@ class HistorySearchSessionIsolationTests(unittest.TestCase):
         self.connect_patch = patch.object(main, "connect", self.connect)
         self.connect_patch.start()
         with self.connect() as db:
+            db.execute(
+                "CREATE TABLE memories ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, "
+                "content TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP)"
+            )
             db.execute(
                 "CREATE TABLE chat_messages ("
                 "id INTEGER PRIMARY KEY AUTOINCREMENT, "
@@ -51,6 +58,22 @@ class HistorySearchSessionIsolationTests(unittest.TestCase):
     def test_search_does_not_return_other_session_when_no_local_match(self):
         result = main.search_history(q="секрет", session_id="session-c")
         self.assertEqual(result["items"], [])
+
+
+    def test_add_memory_rejects_whitespace_only_content(self):
+        with self.assertRaises(HTTPException) as raised:
+            main.add_memory(main.MemoryIn(session_id="session-a", content="   "))
+        self.assertEqual(raised.exception.status_code, 422)
+        with self.connect() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM memories").fetchone()[0], 0)
+
+    def test_add_memory_trims_valid_content_before_persisting(self):
+        result = main.add_memory(main.MemoryIn(session_id="session-a", content="  useful memory  "))
+        self.assertTrue(result["saved"])
+        with self.connect() as db:
+            row = db.execute("SELECT session_id, content FROM memories").fetchone()
+        self.assertEqual((row["session_id"], row["content"]), ("session-a", "useful memory"))
+
 
 
 if __name__ == "__main__":
