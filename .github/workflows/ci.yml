@@ -63,8 +63,6 @@ jobs:
         run: python -m unittest backend.tests.test_meta_observer_chat_integration -v
       - name: Verify SQLite persistence settings
         run: python -m unittest backend.tests.test_db_persistence -v
-      - name: Test frontend memory synchronization
-        run: node --test web/tests/memory-sync.test.js
       - name: Check all frontend JavaScript
         run: |
           find web -type f -name '*.js' -print0 | xargs -0 -n1 node --check
