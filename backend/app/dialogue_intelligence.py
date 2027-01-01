@@ -98,13 +98,18 @@ def augment_history_with_semantic_context(items, query, max_messages=6, max_char
 
 
 def latest_user_message_from_newest_first(history):
-    """Return the newest user message from chat rows queried with ORDER BY id DESC."""
-    return next(
-        (item.get("content", "") for item in (history or [])
-         if isinstance(item, dict) and item.get("role") == "user"
-         and isinstance(item.get("content"), str)),
-        "",
-    )
+    """Return the newest user message from descending dict or sqlite3.Row history."""
+    for item in history or ():
+        if isinstance(item, dict):
+            role, content = item.get("role"), item.get("content")
+        else:
+            try:
+                role, content = item["role"], item["content"]
+            except (TypeError, KeyError, IndexError):
+                continue
+        if role == "user" and isinstance(content, str):
+            return content
+    return ""
 
 
 def build_dialogue_guidance(message, history=()):
