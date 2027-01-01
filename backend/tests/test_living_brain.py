@@ -61,6 +61,7 @@ class LivingBrainTests(unittest.TestCase):
             "(task_id, session_id, step_number, lease_expires_at) VALUES (?, ?, ?, ?)",
             ("task-1", "session-1", 1, int(time.time()) + 600),
         )
+        self.db.commit()
         with self.assertRaises(HTTPException) as raised:
             self.update_status("cancelled")
         self.assertEqual(raised.exception.status_code, 409)
