@@ -317,5 +317,35 @@ class CompanionContextTests(unittest.TestCase):
         self.assertEqual(companion_context.build_companion_context("session-a", "VERSAL robotics"), "")
 
 
+    def test_corrupt_numeric_metadata_does_not_erase_other_context(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO agent_tasks(id,session_id,task,status,plan_json) VALUES(?,?,?,?,?)",
+                ("task-bad", "session-a", "VERSAL memory reliability", "planned", "{}"),
+            )
+            db.execute(
+                "INSERT INTO agent_step_runs(id,task_id,session_id,step_number,capability,status,result) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("run-bad", "task-bad", "session-a", "not-a-number", "research", "failed", "failed result"),
+            )
+            db.execute(
+                "INSERT INTO world_entities(id,session_id,name,entity_type) VALUES(?,?,?,?)",
+                ("entity-bad", "session-a", "VERSAL memory", "system"),
+            )
+            db.execute(
+                "INSERT INTO world_relations(session_id,source_id,target_id,relation_type,evidence,confidence) "
+                "VALUES(?,?,?,?,?,?)",
+                ("session-a", "entity-bad", "missing", "supports", "hypothesis", "not-a-number"),
+            )
+        result = companion_context.build_companion_context("session-a", "VERSAL memory reliability")
+        self.assertTrue(result)
+        payload = json.loads(result.rsplit("\\n", 1)[-1])
+        self.assertEqual(payload["recent_step_results"][0]["step"], None)
+        self.assertTrue(payload["recent_step_results"][0]["step_number_data_warning"])
+        self.assertTrue(payload["world_relations"][0]["confidence_data_warning"])
+        self.assertIn("VERSAL memory reliability", result)
+
+
+
 if __name__ == "__main__":
     unittest.main()
