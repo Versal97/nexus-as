@@ -92,11 +92,13 @@ class PlanDependencyTests(unittest.TestCase):
                         CAPABILITIES,
                     )
 
-    def test_untrusted_non_string_capability_falls_back_safely(self):
-        steps = normalize_plan_steps([
-            {"description": "Safe fallback", "capability": ["admin"]},
-        ], CAPABILITIES)
-        self.assertEqual(steps[0]["capability"], "conversation")
+    def test_unknown_or_malformed_capabilities_are_rejected(self):
+        for capability in ("browser_automation", ["admin"], None, 17):
+            with self.subTest(capability=capability):
+                with self.assertRaisesRegex(ValueError, "отсутствует в реестре"):
+                    normalize_plan_steps([
+                        {"description": "Untrusted capability", "capability": capability},
+                    ], CAPABILITIES)
 
     def test_confirmation_gate_rejects_truthy_string(self):
         with self.assertRaisesRegex(ValueError, "логическим значением"):
