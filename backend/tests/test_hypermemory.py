@@ -284,5 +284,35 @@ class HyperMemoryTests(unittest.TestCase):
         self.assertEqual(result["retrieval_coverage"]["scanned_records"], 1)
 
 
+    def test_incomplete_coverage_notice_warns_model_not_to_assume_memory_absent(self):
+        notice = hypermemory.build_retrieval_coverage_notice({
+            "retrieval_coverage": {
+                "complete": False,
+                "sessions": [
+                    {"available_records": 5020, "scanned_records": 5000, "complete": False, "query_succeeded": True},
+                    {"available_records": 4, "scanned_records": 4, "complete": True, "query_succeeded": True},
+                ],
+            },
+        })
+        self.assertIn("Просмотрено записей: 5004 из 5024.", notice)
+        self.assertIn("Не утверждай, что пользователь никогда не сообщал", notice)
+        self.assertIn("Не выдумывай воспоминания", notice)
+
+    def test_complete_coverage_does_not_add_warning(self):
+        self.assertEqual(hypermemory.build_retrieval_coverage_notice({
+            "retrieval_coverage": {"complete": True, "sessions": []},
+        }), "")
+
+    def test_failed_memory_search_notice_does_not_claim_no_records_exist(self):
+        notice = hypermemory.build_retrieval_coverage_notice({
+            "retrieval_coverage": {
+                "complete": False,
+                "sessions": [{"query_succeeded": False, "available_records": 0, "scanned_records": 0}],
+            },
+        })
+        self.assertIn("завершился с ошибкой", notice)
+        self.assertIn("не означает, что такой записи нет", notice)
+
+
 
 if __name__=="__main__": unittest.main()
