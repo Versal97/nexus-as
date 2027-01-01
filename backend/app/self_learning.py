@@ -180,6 +180,40 @@ def init_learning_db():
                 db.execute(
                     f"ALTER TABLE learning_schedules ADD COLUMN {column} {definition}"
                 )
+        schedule_sql_row = db.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'learning_schedules'"
+        ).fetchone()
+        schedule_sql = str(schedule_sql_row["sql"] or "") if schedule_sql_row else ""
+        if "'disabled'" not in schedule_sql:
+            # SQLite cannot alter a CHECK constraint in place. Rebuild this small
+            # per-session control table while preserving every existing value.
+            db.execute("ALTER TABLE learning_schedules RENAME TO learning_schedules_legacy")
+            db.execute("""
+                CREATE TABLE learning_schedules (
+                    session_id TEXT PRIMARY KEY,
+                    enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0, 1)),
+                    interval_hours INTEGER NOT NULL DEFAULT 24 CHECK(interval_hours IN (24, 72, 168)),
+                    last_attempt_at DATETIME,
+                    last_success_at DATETIME,
+                    last_error TEXT NOT NULL DEFAULT '',
+                    last_created_count INTEGER NOT NULL DEFAULT 0,
+                    last_status TEXT NOT NULL DEFAULT 'never'
+                        CHECK(last_status IN ('never', 'running', 'ok', 'error', 'disabled')),
+                    last_duration_ms INTEGER,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    run_token TEXT,
+                    lease_expires_at DATETIME
+                )
+            """)
+            db.execute(
+                "INSERT INTO learning_schedules(session_id, enabled, interval_hours, "
+                "last_attempt_at, last_success_at, last_error, last_created_count, "
+                "last_status, last_duration_ms, updated_at, run_token, lease_expires_at) "
+                "SELECT session_id, enabled, interval_hours, last_attempt_at, last_success_at, "
+                "last_error, last_created_count, last_status, last_duration_ms, updated_at, "
+                "run_token, lease_expires_at FROM learning_schedules_legacy"
+            )
+            db.execute("DROP TABLE learning_schedules_legacy")
         db.execute(
             "CREATE INDEX IF NOT EXISTS learning_schedules_lease "
             "ON learning_schedules(last_status, lease_expires_at)"
@@ -382,7 +416,9 @@ def update_schedule(body: ScheduleIn):
             "run_token = CASE WHEN excluded.enabled = 0 THEN NULL ELSE learning_schedules.run_token END, "
             "lease_expires_at = CASE WHEN excluded.enabled = 0 THEN NULL ELSE learning_schedules.lease_expires_at END, "
             "last_status = CASE WHEN excluded.enabled = 0 AND learning_schedules.last_status = 'running' "
-            "THEN 'disabled' ELSE learning_schedules.last_status END",
+            "THEN 'disabled' ELSE learning_schedules.last_status END, "
+            "last_error = CASE WHEN excluded.enabled = 0 AND learning_schedules.last_status = 'running' "
+            "THEN '' ELSE learning_schedules.last_error END",
             (body.session_id, int(body.enabled), body.interval_hours),
         )
         row = db.execute(
