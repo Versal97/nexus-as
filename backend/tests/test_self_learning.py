@@ -313,6 +313,45 @@ class SelfLearningTests(unittest.TestCase):
         self.assertEqual(row["last_created_count"], 0)
 
 
+
+    def test_stale_scheduled_reflection_cannot_insert_proposals(self):
+        learning.update_schedule(
+            learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=24)
+        )
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
+                ("session-a", "user", "Мне нужны подробные пошаговые объяснения."),
+            )
+            db.execute(
+                "UPDATE learning_schedules SET last_status = 'running', "
+                "run_token = 'current-token', lease_expires_at = datetime('now', '+1 hour') "
+                "WHERE session_id = ?", ("session-a",)
+            )
+
+        response = type("Response", (), {
+            "output_text": '[{"content":"Пользователь предпочитает подробные пошаговые объяснения.","rationale":"Это повторяющееся пожелание."}]'
+        })()
+        fake_client = type("Client", (), {
+            "responses": type("Responses", (), {
+                "create": staticmethod(lambda **_kwargs: response)
+            })()
+        })()
+        with patch.object(learning, "client", fake_client):
+            with self.assertRaises(HTTPException) as raised:
+                learning._reflect(
+                    learning.ReflectIn(session_id="session-a"),
+                    run_token="stale-token",
+                )
+        self.assertEqual(raised.exception.status_code, 409)
+        with self.connect() as db:
+            count = db.execute(
+                "SELECT COUNT(*) FROM learning_proposals WHERE session_id = ?",
+                ("session-a",),
+            ).fetchone()[0]
+        self.assertEqual(count, 0)
+
+
     def test_learning_schedule_migrates_existing_database_without_data_loss(self):
         with self.connect() as db:
             db.execute("DROP TABLE learning_schedules")
