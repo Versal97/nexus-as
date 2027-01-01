@@ -1035,7 +1035,7 @@ async function createVoiceFromChat(command){
 const modelKey='nexus_model', reasoningKey='nexus_reasoning';
 modelSelect.value=storageGet(modelKey)||'gpt-6.3-astra';
 if(!modelSelect.value)modelSelect.value='gpt-6-luna';
-reasoningSelect.value=storageGet(reasoningKey)||'xhigh';
+reasoningSelect.value=storageGet(reasoningKey)||'medium';
 if(!reasoningSelect.value)reasoningSelect.value='xhigh';
 function syncReasoningOptions(){
  const maxOption=[...reasoningSelect.options].find(option=>option.value==='max');
