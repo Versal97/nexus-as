@@ -119,6 +119,12 @@ class BrainContextTests(unittest.TestCase):
         self.assertIn("не раскрывай скрытые рассуждения", prompt)
         self.assertIn("текущий запрос", prompt)
 
+    def test_prompt_discloses_memory_selection_is_not_exhaustive(self):
+        prompt = build_instructions(["Проект VERSAL AI"])
+        self.assertIn("ограниченная выборка, а не вся история пользователя", prompt)
+        self.assertIn("это не доказывает, что пользователь", prompt)
+        self.assertIn("не придумывай его содержание", prompt)
+
     def test_feedback_styles_are_deduplicated(self):
         prompt = build_instructions([], ["verify", "verify", "steps"])
         self.assertEqual(prompt.count("особенно тщательная проверка фактов"), 1)
