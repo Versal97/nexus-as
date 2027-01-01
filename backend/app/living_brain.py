@@ -122,9 +122,9 @@ def claim_step_execution(
         with connector() as db:
             begin_immediate_with_retry(db)
             task = db.execute(
-                "SELECT status, EXISTS(SELECT 1 FROM agent_step_runs "
+                "SELECT status, (SELECT status FROM agent_step_runs "
                 "WHERE task_id = ? AND session_id = ? AND step_number = ? "
-                "AND status = 'completed') AS has_completed "
+                "ORDER BY created_at DESC, rowid DESC LIMIT 1) AS latest_step_status "
                 "FROM agent_tasks WHERE id = ? AND session_id = ?",
                 (task_id, session_id, step_number, task_id, session_id),
             ).fetchone()
@@ -132,7 +132,7 @@ def claim_step_execution(
                 raise HTTPException(404, "Задача не найдена в этой сессии.")
             if task["status"] != "planned":
                 raise HTTPException(409, "Эта задача уже закрыта.")
-            if "has_completed" in task.keys() and task["has_completed"]:
+            if task["latest_step_status"] == "completed":
                 raise HTTPException(409, "Этот шаг уже успешно выполнен.")
             existing = db.execute(
                 "SELECT claim_token, lease_expires_at FROM agent_step_execution_claims "
