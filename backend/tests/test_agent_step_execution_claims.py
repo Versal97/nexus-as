@@ -1,6 +1,7 @@
 import os
 import sqlite3
 import tempfile
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
@@ -82,15 +83,16 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
         self.assertEqual(count, 0)
 
     def test_expired_executor_cannot_overwrite_result_after_claim_is_replaced(self):
+        now = int(time.time())
         old_token = living_brain.claim_step_execution(
-            "task-1", "session-1", 4, now=100, lease_seconds=60
+            "task-1", "session-1", 4, now=now, lease_seconds=60
         )
         run_id = living_brain.save_step_run(
             "task-1", "session-1", 4, "research", "running",
             claim=("task-1", "session-1", 4, old_token),
         )
         new_token = living_brain.claim_step_execution(
-            "task-1", "session-1", 4, now=200, lease_seconds=60
+            "task-1", "session-1", 4, now=now + 61, lease_seconds=60
         )
         self.assertNotEqual(old_token, new_token)
         with self.assertRaises(HTTPException) as raised:
@@ -106,11 +108,12 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
         self.assertEqual(row, ("running", ""))
 
     def test_expired_executor_cannot_create_a_new_run_after_lease_loss(self):
+        now = int(time.time())
         old_token = living_brain.claim_step_execution(
-            "task-1", "session-1", 5, now=100, lease_seconds=60
+            "task-1", "session-1", 5, now=now, lease_seconds=60
         )
         living_brain.claim_step_execution(
-            "task-1", "session-1", 5, now=200, lease_seconds=60
+            "task-1", "session-1", 5, now=now + 61, lease_seconds=60
         )
         with self.assertRaises(HTTPException) as raised:
             living_brain.save_step_run(
