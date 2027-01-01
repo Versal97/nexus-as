@@ -2030,10 +2030,13 @@ def list_history(session_id: str = Query(min_length=1, max_length=128)):
 
 @app.post("/v1/memory", dependencies=[Depends(auth)])
 def add_memory(body: MemoryIn):
+    content = body.content.strip()
+    if not content:
+        raise HTTPException(422, "Содержимое памяти не должно быть пустым.")
     with connect() as db:
         db.execute(
             "INSERT INTO memories(session_id, content) VALUES (?, ?)",
-            (body.session_id, body.content.strip()),
+            (body.session_id, content),
         )
     return {"saved": True}
 
