@@ -4,7 +4,7 @@ import re
 import unicodedata
 import uuid
 from difflib import SequenceMatcher
-from time import monotonic
+from time import monotonic, sleep
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -18,6 +18,34 @@ from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/learning", tags=["self-learning"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
+
+
+def _is_transient_write_conflict(exc: Exception) -> bool:
+    """Recognize transient SQLite/Turso writer contention."""
+    code = getattr(exc, "sqlite_errorcode", None)
+    if isinstance(code, int) and (code & 0xFF) in {5, 6}:  # SQLITE_BUSY / SQLITE_LOCKED
+        return True
+    driver_code = str(getattr(exc, "code", "") or "").upper()
+    if "SQLITE_BUSY" in driver_code or "SQLITE_LOCKED" in driver_code:
+        return True
+    message = str(exc).casefold()
+    return any(marker in message for marker in (
+        "sqlite_busy", "sqlite_locked", "database is locked",
+        "database is busy", "transaction is busy", "write conflict",
+    ))
+
+
+def _begin_immediate_with_retry(db, *, attempts: int = 3) -> None:
+    """Acquire the scheduler/proposal write lock with a short bounded retry."""
+    attempts = max(1, min(int(attempts), 5))
+    for attempt in range(attempts):
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            return
+        except Exception as exc:
+            if not _is_transient_write_conflict(exc) or attempt + 1 >= attempts:
+                raise
+            sleep(0.05 * (attempt + 1))
 
 # Redact secrets and direct contact details before any reflection request leaves the DB.
 REDACTION_PATTERNS = (
@@ -313,7 +341,7 @@ def _reflect(body: ReflectIn, run_token: str | None = None):
     with connect() as db:
         # Serialize proposal creation and reject workers whose schedule lease
         # was replaced while the model request was in flight.
-        db.execute("BEGIN IMMEDIATE")
+        _begin_immediate_with_retry(db)
         if run_token is not None:
             current_run = db.execute(
                 "SELECT 1 FROM learning_schedules WHERE session_id = ? "
@@ -435,7 +463,7 @@ def update_schedule(body: ScheduleIn):
 def run_due_scheduled_reflections():
     """Run opted-in sessions and reclaim only expired reflection leases."""
     with connect() as db:
-        db.execute("BEGIN IMMEDIATE")
+        _begin_immediate_with_retry(db)
         due = db.execute(
             "SELECT s.session_id FROM learning_schedules s "
             "WHERE s.enabled = 1 AND ("
@@ -646,7 +674,7 @@ def create_learning_version_candidate(proposal_id: int, body: ProposalActionIn):
     with connect() as db:
         # Candidate creation is idempotent per approved proposal while a
         # candidate exists. Serialize the check and insert to prevent duplicates.
-        db.execute("BEGIN IMMEDIATE")
+        _begin_immediate_with_retry(db)
         proposal = db.execute(
             "SELECT content, status FROM learning_proposals "
             "WHERE id = ? AND session_id = ?", (proposal_id, body.session_id)
@@ -723,7 +751,7 @@ def promote_learning_version(version_id: int, body: ProposalActionIn):
     """Manually promote a fully evaluated candidate; retain the previous version for rollback."""
     with connect() as db:
         # Serialize the candidate check and active-version swap as one transition.
-        db.execute("BEGIN IMMEDIATE")
+        _begin_immediate_with_retry(db)
         row = db.execute(
             "SELECT v.*, p.status AS proposal_status FROM learning_versions v "
             "JOIN learning_proposals p ON p.id = v.proposal_id "
@@ -758,7 +786,7 @@ def rollback_learning_version(body: ProposalActionIn):
     with connect() as db:
         # Serialize selection and restoration so concurrent rollbacks cannot
         # act on the same stale archived-version snapshot.
-        db.execute("BEGIN IMMEDIATE")
+        _begin_immediate_with_retry(db)
         previous = db.execute(
             "SELECT id FROM learning_versions WHERE session_id = ? AND status = 'archived' "
             "ORDER BY id DESC LIMIT 1", (body.session_id,)
@@ -819,7 +847,7 @@ def approve_proposal(proposal_id: int, body: ProposalActionIn):
     with connect() as db:
         # Acquire the SQLite write lock before reading status. This makes the
         # status transition and memory insert one serialized review operation.
-        db.execute("BEGIN IMMEDIATE")
+        _begin_immediate_with_retry(db)
         row = db.execute(
             "SELECT content FROM learning_proposals "
             "WHERE id = ? AND session_id = ? AND status = 'pending'",
@@ -850,7 +878,7 @@ def reject_proposal(proposal_id: int, body: ProposalActionIn):
     with connect() as db:
         # Serialize review decisions so concurrent requests return a stable
         # already-reviewed response instead of a deferred-lock upgrade error.
-        db.execute("BEGIN IMMEDIATE")
+        _begin_immediate_with_retry(db)
         updated = db.execute(
             "UPDATE learning_proposals SET status = 'rejected', review_note = ?, "
             "reviewed_at = CURRENT_TIMESTAMP "
