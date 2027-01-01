@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import importlib.util
 import os
 from pathlib import Path
 import shutil
@@ -8,10 +9,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "restore_encrypted_backup.py"
+SPEC = importlib.util.spec_from_file_location("versal_restore_tool", SCRIPT)
+RESTORE_TOOL = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(RESTORE_TOOL)
 KEY = "test-only-backup-passphrase"
 ITERATIONS = 200_000
 CONTEXT = b"VERSAL-BACKUP-HMAC-v1"
@@ -108,6 +113,28 @@ class EncryptedBackupRestoreTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("SQLite", result.stderr)
         self.assertFalse(self.output.exists())
+
+    def test_decryption_uses_exact_bytes_authenticated_before_source_replacement(self):
+        authenticated_bytes = self.encrypted.read_bytes()
+
+        def replace_source_after_authentication(_path, _tag_path, _passphrase):
+            self.encrypted.write_bytes(b"replaced after authentication")
+            return authenticated_bytes
+
+        with patch.dict(os.environ, {"VERSAL_BACKUP_ENCRYPTION_KEY": KEY}):
+            with patch.object(
+                RESTORE_TOOL,
+                "_read_and_verify",
+                side_effect=replace_source_after_authentication,
+            ):
+                RESTORE_TOOL.restore_backup(self.encrypted, self.tag, self.output)
+
+        with sqlite3.connect(self.output) as db:
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertEqual(
+                db.execute("SELECT content FROM memories").fetchone()[0],
+                "restore-test-record",
+            )
 
     def test_existing_output_is_never_overwritten(self):
         self.output.write_text("keep-existing-file", encoding="utf-8")
