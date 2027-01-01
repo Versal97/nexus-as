@@ -1318,13 +1318,27 @@ def build_ai6_assessment(body: AI6AssessmentIn) -> dict:
         field_name: _AI6_ADAPTER_EXECUTOR.submit(run_adapter, field_name)
         for field_name in requested
     }
-    # Drain every task before surfacing a failure; the shared pool caps total
+    # Drain every task before collecting results; the shared pool caps total
     # adapter threads across concurrent API requests, not just per request.
+    # A single adapter failure must not discard successful independent checks.
     wait(futures.values())
     checks = []
     # Preserve the exact historical adapter ordering in the API response.
     for field_name in requested:
-        checks.extend(futures[field_name].result())
+        try:
+            adapter_checks = futures[field_name].result()
+            if not isinstance(adapter_checks, list):
+                raise TypeError("adapter_result_not_a_list")
+            checks.extend(adapter_checks)
+        except Exception as exc:
+            checks.append({
+                "adapter_id": "adapter_execution_failure",
+                "adapter_field": field_name,
+                "module": "versal_ai6.run_adapter",
+                "status": "failed",
+                "error": type(exc).__name__,
+                "result": None,
+            })
 
     return {
         "engine": "VERSAL AI 6 REASONING ASSESSMENT",
