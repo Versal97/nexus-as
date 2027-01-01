@@ -1,9 +1,41 @@
 import unittest
 
-from backend.app.agent_orchestrator import build_recovery_context
+from backend.app.agent_orchestrator import build_recovery_context, coding_execution_status
+from backend.app.agent_execution import resolve_task_status_from_ledger
 
 
 class FailureRecoveryContextTests(unittest.TestCase):
+    def test_coding_step_is_failed_when_python_ast_validation_fails(self):
+        self.assertEqual(
+            coding_execution_status({"check": "python_ast_parse", "valid": False}),
+            "failed",
+        )
+        self.assertEqual(
+            coding_execution_status({"check": "python_ast_parse", "valid": True}),
+            "completed",
+        )
+        self.assertEqual(coding_execution_status(None), "completed")
+
+    def test_task_finalization_waits_for_active_and_missing_steps(self):
+        self.assertEqual(
+            resolve_task_status_from_ledger(
+                {1, 2}, [{"step_number": 1, "status": "completed"}], 1
+            ), "planned",
+        )
+        self.assertEqual(
+            resolve_task_status_from_ledger(
+                {1, 2}, [{"step_number": 1, "status": "failed"}], 0
+            ), "planned",
+        )
+        self.assertEqual(
+            resolve_task_status_from_ledger(
+                {1}, [
+                    {"step_number": 1, "status": "running"},
+                    {"step_number": 1, "status": "completed"},
+                ], 0
+            ), "completed",
+        )
+
     def test_completed_steps_are_preserved_and_never_replanned(self):
         context = build_recovery_context(
             "Сделать проект",
