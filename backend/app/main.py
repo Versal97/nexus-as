@@ -2017,16 +2017,44 @@ def search_history(
 
 
 @app.get("/v1/history", dependencies=[Depends(auth)])
-def list_history(session_id: str = Query(min_length=1, max_length=128)):
+def list_history(
+    session_id: str = Query(min_length=1, max_length=128),
+    limit: int = Query(default=40, ge=1, le=200),
+    before_id: Optional[int] = Query(default=None, gt=0),
+):
+    """Return one stable, backwards-compatible page of a single signed session's history."""
     with connect() as db:
-        rows = db.execute(
-            "SELECT m.role, m.content, m.message_id, m.created_at, "
-            "EXISTS(SELECT 1 FROM feedback f WHERE f.session_id = m.session_id "
-            "AND f.message_id = m.message_id) AS feedback_submitted "
-            "FROM chat_messages m WHERE m.session_id = ? ORDER BY m.id DESC LIMIT 40",
-            (session_id,),
-        ).fetchall()
-    return {"items": [dict(row) for row in reversed(rows)]}
+        if before_id is None:
+            rows = db.execute(
+                "SELECT m.id AS _cursor_id, m.role, m.content, m.message_id, m.created_at, "
+                "EXISTS(SELECT 1 FROM feedback f WHERE f.session_id = m.session_id "
+                "AND f.message_id = m.message_id) AS feedback_submitted "
+                "FROM chat_messages m WHERE m.session_id = ? "
+                "ORDER BY m.id DESC LIMIT ?",
+                (session_id, limit + 1),
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT m.id AS _cursor_id, m.role, m.content, m.message_id, m.created_at, "
+                "EXISTS(SELECT 1 FROM feedback f WHERE f.session_id = m.session_id "
+                "AND f.message_id = m.message_id) AS feedback_submitted "
+                "FROM chat_messages m WHERE m.session_id = ? AND m.id < ? "
+                "ORDER BY m.id DESC LIMIT ?",
+                (session_id, before_id, limit + 1),
+            ).fetchall()
+    has_more = len(rows) > limit
+    page_rows = rows[:limit]
+    next_before_id = int(page_rows[-1]["_cursor_id"]) if has_more and page_rows else None
+    items = []
+    for row in reversed(page_rows):
+        item = dict(row)
+        item.pop("_cursor_id", None)
+        items.append(item)
+    return {
+        "items": items,
+        "has_more": has_more,
+        "next_before_id": next_before_id,
+    }
 
 @app.post("/v1/memory", dependencies=[Depends(auth)])
 def add_memory(body: MemoryIn):
