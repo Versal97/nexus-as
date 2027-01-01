@@ -1545,12 +1545,15 @@ function renderMemoryItems(items,page=null){
     list.append(more);
   }
 }
+let memoryLoadInFlight=false;
 async function loadMemory(){
   const list=$('#memoryList');
   if(!list)return;
-  renderMemoryItems(readMemoryItems());
+  if(memoryLoadInFlight)return;
   const {server,token}=config();
-  if(!server||!token)return;
+  if(!server||!token){renderMemoryItems(readMemoryItems());return;}
+  memoryLoadInFlight=true;
+  renderMemoryItems(readMemoryItems());
   try{
     let response=await fetch(server+'/v1/memory?session_id='+encodeURIComponent(memorySessionId())+'&limit=100',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
     let data=await responseJson(response);
@@ -1588,6 +1591,8 @@ async function loadMemory(){
   }catch(error){
     $('#memoryStatus').textContent='Облако памяти временно недоступно. Показаны сохранённые на устройстве записи.';
     console.warn('Не удалось синхронизировать память VERSAL:',error);
+  }finally{
+    memoryLoadInFlight=false;
   }
 }
 function extractMemoryCandidate(message){
