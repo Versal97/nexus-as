@@ -1,7 +1,7 @@
 import unittest
 
 from backend.app.agent_orchestrator import build_recovery_context, coding_execution_status
-from backend.app.agent_execution import resolve_task_status_from_ledger
+from backend.app.agent_execution import resolve_task_status_from_ledger, completed_step_records
 
 
 class FailureRecoveryContextTests(unittest.TestCase):
@@ -87,6 +87,29 @@ class FailureRecoveryContextTests(unittest.TestCase):
         )
         self.assertEqual(context["completed_step_numbers_do_not_repeat"], [3])
         self.assertEqual(context["failed_or_blocked_steps"], [])
+
+    def test_latest_failure_supersedes_an_older_completion(self):
+        context = build_recovery_context(
+            "Задача",
+            {},
+            [
+                {"step_number": 3, "capability": "research", "status": "completed", "result": "old success"},
+                {"step_number": 3, "capability": "research", "status": "failed", "result": "new failure"},
+            ],
+        )
+        self.assertEqual(context["completed_step_numbers_do_not_repeat"], [])
+        self.assertEqual(context["failed_or_blocked_steps"][0]["result"], "new failure")
+
+    def test_completed_step_lookup_uses_latest_attempt_not_any_old_success(self):
+        rows = [
+            {"id": "run-old", "step_number": 4, "status": "completed"},
+            {"id": "run-new", "step_number": 4, "status": "failed"},
+            {"id": "run-ok", "step_number": 5, "status": "completed"},
+        ]
+        self.assertEqual(
+            completed_step_records(rows),
+            {5: {"run_id": "run-ok"}},
+        )
 
     def test_interrupted_running_step_is_recoverable_without_live_claim(self):
         context = build_recovery_context(
