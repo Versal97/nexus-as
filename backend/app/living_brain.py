@@ -143,14 +143,43 @@ def save_planned_task(session_id: str, task: str, plan: dict) -> str:
 
 
 
-def save_step_run(task_id: str, session_id: str, step_number: int, capability: str, status: str, result: str = "") -> str:
+def save_step_run(
+    task_id: str,
+    session_id: str,
+    step_number: int,
+    capability: str,
+    status: str,
+    result: str = "",
+    *,
+    claim_token: str | None = None,
+    now: int | None = None,
+) -> str:
     run_id = str(uuid.uuid4())
+    if claim_token is None:
+        with connect() as db:
+            db.execute(
+                "INSERT INTO agent_step_runs(id, task_id, session_id, step_number, capability, status, result) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (run_id, task_id, session_id, step_number, capability, status, result[:20000]),
+            )
+        return run_id
+
+    import time
+
+    current = int(time.time()) if now is None else int(now)
     with connect() as db:
-        db.execute(
+        cursor = db.execute(
             "INSERT INTO agent_step_runs(id, task_id, session_id, step_number, capability, status, result) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (run_id, task_id, session_id, step_number, capability, status, result[:20000]),
+            "SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS ("
+            "SELECT 1 FROM agent_step_execution_claims WHERE task_id = ? AND session_id = ? "
+            "AND step_number = ? AND claim_token = ? AND lease_expires_at > ?)",
+            (
+                run_id, task_id, session_id, step_number, capability, status, result[:20000],
+                task_id, session_id, step_number, claim_token, current,
+            ),
         )
+        if getattr(cursor, "rowcount", 1) != 1:
+            raise HTTPException(409, "Срок блокировки шага истёк; устаревший исполнитель не может начать запись результата.")
     return run_id
 
 
