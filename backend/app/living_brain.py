@@ -357,12 +357,37 @@ def update_task_status(
     body: TaskStatusIn,
     session_id: str = Query(default="default", min_length=1, max_length=128),
 ):
+    # A caller must not close a task around an active executor. Successful
+    # completion is reserved for the ledger finalizer, which verifies every
+    # executable step and serializes against claim acquisition.
+    if body.status == "completed":
+        raise HTTPException(
+            409,
+            "Задача может быть завершена только после проверки журнала выполнения.",
+        )
     with connect() as db:
+        begin_immediate_with_retry(db)
+        task = db.execute(
+            "SELECT id FROM agent_tasks WHERE id = ? AND session_id = ? AND status = 'planned'",
+            (task_id, session_id),
+        ).fetchone()
+        if task is None:
+            raise HTTPException(404, "Активная запланированная задача не найдена.")
+        active_claims = db.execute(
+            "SELECT COUNT(*) AS count FROM agent_step_execution_claims "
+            "WHERE task_id = ? AND session_id = ? AND lease_expires_at > ?",
+            (task_id, session_id, int(time.time())),
+        ).fetchone()["count"]
+        if int(active_claims) > 0:
+            raise HTTPException(
+                409,
+                "Нельзя закрыть задачу, пока её шаги выполняются.",
+            )
         updated = db.execute(
             "UPDATE agent_tasks SET status = ?, updated_at = CURRENT_TIMESTAMP "
             "WHERE id = ? AND session_id = ? AND status = 'planned'",
             (body.status, task_id, session_id),
         )
         if updated.rowcount != 1:
-            raise HTTPException(404, "Активная запланированная задача не найдена.")
+            raise HTTPException(409, "Состояние задачи уже изменилось.")
     return {"updated": True, "task_id": task_id, "status": body.status}
