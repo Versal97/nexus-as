@@ -357,7 +357,7 @@ class CompanionContextTests(unittest.TestCase):
         result = companion_context.build_companion_context(
             "session-a", "Ancient Nebula Chronicle", max_chars=12000,
         )
-        payload = json.loads(result.rsplit("\\n", 1)[-1])
+        payload = json.loads(result.rsplit("\n", 1)[-1])
         self.assertIn("Ancient Nebula Archive", result)
         self.assertIn("Ancient Nebula Chronicle observation", result)
         self.assertIn("ancient.nebula.chronicle", result)
@@ -382,7 +382,7 @@ class CompanionContextTests(unittest.TestCase):
             result = companion_context.build_companion_context(
                 "session-a", "Cap check observation", max_chars=12000,
             )
-        payload = json.loads(result.rsplit("\\n", 1)[-1])
+        payload = json.loads(result.rsplit("\n", 1)[-1])
         coverage = payload["retrieval_coverage"]["world_observations"]
         self.assertEqual(coverage["scanned"], 2)
         self.assertEqual(coverage["available"], 3)
