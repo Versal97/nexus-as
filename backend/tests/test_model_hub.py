@@ -89,6 +89,21 @@ class ModelHubTests(unittest.TestCase):
         self.assertEqual(payload["model"], "qwen2.5:7b")
         self.assertFalse(payload["stream"])
 
+    def test_malformed_provider_payload_is_reported_as_failure(self):
+        class FakeResponse:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, limit):
+                return json.dumps({"message": None}).encode()
+
+        with patch.dict("os.environ", {"VERSAL_OLLAMA_BASE_URL": "http://127.0.0.1:11434"}, clear=True):
+            with patch.object(model_hub.urllib.request, "urlopen", return_value=FakeResponse()):
+                result = model_hub.call_provider("ollama", "Hello")
+
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(result["error"], "AttributeError")
+        self.assertEqual(result["answer"], "")
+
     def test_ollama_is_not_configured_without_base_url(self):
         with patch.dict("os.environ", {}, clear=True):
             result = model_hub.call_provider("ollama", "Hello")
