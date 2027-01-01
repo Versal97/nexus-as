@@ -393,6 +393,13 @@ EXECUTABLE_CAPABILITIES = {"conversation", "research", "runtime_inspection", "co
 DETERMINISTIC_EXECUTABLE_CAPABILITIES = {"mathematical_reasoning"}
 
 
+def coding_execution_status(validation: object) -> str:
+    """Persist syntax-invalid generated Python as failed before releasing its claim."""
+    if isinstance(validation, dict) and validation.get("check") == "python_ast_parse":
+        return "completed" if validation.get("valid") is True else "failed"
+    return "completed"
+
+
 def execution_block_reason(step: dict) -> str | None:
     if step.get("requires_confirmation"):
         return "Для этого шага требуется отдельное подтверждение."
@@ -553,6 +560,8 @@ def _execute_step_claimed(body: ExecuteStepIn, claim_token: str):
                 "step_number": body.step_number, "capability": capability,
                 "status": "completed", "result": result,
             }
+        except HTTPException:
+            raise
         except Exception as exc:
             _update_claimed_step_run( "failed", "Ошибка диагностики: " + type(exc).__name__)
             raise HTTPException(500, "Не удалось получить снимок среды исполнения.") from exc
@@ -599,12 +608,15 @@ def _execute_step_claimed(body: ExecuteStepIn, claim_token: str):
             result = {"file": saved, "validation": validation,
                       "execution_performed": False,
                       "note": "Файл сохранён в проектном workspace. Код не запускался."}
-            _update_claimed_step_run( "completed", json.dumps(result, ensure_ascii=False))
+            status = coding_execution_status(validation)
+            _update_claimed_step_run(status, json.dumps(result, ensure_ascii=False))
             return {"task_id": body.task_id, "run_id": run_id,
                     "step_number": body.step_number, "capability": capability,
-                    "status": "completed", "result": result}
-        except HTTPException:
-            _update_claimed_step_run( "failed", "Ошибка сохранения файла workspace.")
+                    "status": status, "result": result}
+        except HTTPException as exc:
+            if exc.status_code == 409:
+                raise
+            _update_claimed_step_run("failed", "Ошибка сохранения файла workspace.")
             raise
         except Exception as exc:
             _update_claimed_step_run( "failed", "Ошибка генерации файла: " + type(exc).__name__)
@@ -644,8 +656,10 @@ def _execute_step_claimed(body: ExecuteStepIn, claim_token: str):
             "status": "completed",
             "result": result,
         }
+    except HTTPException:
+        raise
     except Exception as exc:
-        _update_claimed_step_run( "failed", "Ошибка выполнения: " + type(exc).__name__)
+        _update_claimed_step_run("failed", "Ошибка выполнения: " + type(exc).__name__)
         raise HTTPException(502, "Не удалось выполнить шаг: " + type(exc).__name__) from exc
 
 @router.get("/diagnostics", dependencies=[Depends(account_session_auth)])
