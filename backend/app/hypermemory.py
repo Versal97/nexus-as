@@ -84,27 +84,63 @@ def store_memory(body: HyperMemoryIn):
 
 def retrieve_memories(body: HyperMemorySearchIn, *, record_access: bool = True):
     query_tokens, query = _tokens(body.query), body.query.strip().casefold()
+    ranked, now = [], datetime.now(timezone.utc)
+    cursor = None
     with connect() as db:
-        rows = db.execute("SELECT id,content,memory_type,tags_json,confidence,importance,source,access_count,created_at,last_accessed_at FROM hypermemory_records WHERE session_id=? AND status='active' ORDER BY created_at DESC LIMIT 500", (body.session_id,)).fetchall()
-        ranked, now = [], datetime.now(timezone.utc)
-        for row in rows:
-            item = _decode(row)
-            overlap = len(query_tokens & _tokens(item["content"]))
-            tag_overlap = len(query_tokens & set(item["tags"]))
-            phrase = 2.0 if query and query in item["content"].casefold() else 0.0
-            try: recency = 1.0 / (1.0 + max(0.0, (now-datetime.fromisoformat(item["created_at"])).total_seconds()/86400) / 30.0)
-            except (TypeError, ValueError): recency = 0.0
-            score = overlap*3.0 + tag_overlap*2.0 + phrase + item["importance"]*0.25 + item["confidence"]*0.5 + recency
-            if not query_tokens or overlap or tag_overlap or phrase: ranked.append((score,item))
+        # Walk the complete session history in stable keyset pages. A fixed
+        # newest-500 window silently hid older relevant memories.
+        while True:
+            if cursor is None:
+                rows = db.execute(
+                    "SELECT id,content,memory_type,tags_json,confidence,importance,source,"
+                    "access_count,created_at,last_accessed_at FROM hypermemory_records "
+                    "WHERE session_id=? AND status='active' "
+                    "ORDER BY created_at DESC,id DESC LIMIT 500",
+                    (body.session_id,),
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    "SELECT id,content,memory_type,tags_json,confidence,importance,source,"
+                    "access_count,created_at,last_accessed_at FROM hypermemory_records "
+                    "WHERE session_id=? AND status='active' "
+                    "AND (created_at < ? OR (created_at = ? AND id < ?)) "
+                    "ORDER BY created_at DESC,id DESC LIMIT 500",
+                    (body.session_id, cursor[0], cursor[0], cursor[1]),
+                ).fetchall()
+            if not rows:
+                break
+            for row in rows:
+                item = _decode(row)
+                overlap = len(query_tokens & _tokens(item["content"]))
+                tag_overlap = len(query_tokens & set(item["tags"]))
+                phrase = 2.0 if query and query in item["content"].casefold() else 0.0
+                try:
+                    recency = 1.0 / (
+                        1.0 + max(0.0, (now-datetime.fromisoformat(item["created_at"])).total_seconds()/86400) / 30.0
+                    )
+                except (TypeError, ValueError):
+                    recency = 0.0
+                score = overlap*3.0 + tag_overlap*2.0 + phrase + item["importance"]*0.25 + item["confidence"]*0.5 + recency
+                if not query_tokens or overlap or tag_overlap or phrase:
+                    ranked.append((score, item))
+            last = rows[-1]
+            cursor = (last["created_at"], last["id"])
+            if len(rows) < 500:
+                break
+
         ranked.sort(key=lambda pair: (-pair[0], pair[1]["created_at"], pair[1]["id"]))
         selected, used = [], 0
-        for score,item in ranked:
-            cost=len(item["content"])+24
-            if len(selected)>=body.limit: break
-            if used+cost>body.max_chars: continue
-            item["relevance_score"]=round(score,3); selected.append(item); used+=cost
+        for score, item in ranked:
+            cost = len(item["content"]) + 24
+            if len(selected) >= body.limit:
+                break
+            if used + cost > body.max_chars:
+                continue
+            item["relevance_score"] = round(score, 3)
+            selected.append(item)
+            used += cost
         if selected and record_access:
-            at=now.isoformat()
+            at = now.isoformat()
             try:
                 db.executemany(
                     "UPDATE hypermemory_records SET access_count=access_count+1,last_accessed_at=? "
@@ -114,10 +150,11 @@ def retrieve_memories(body: HyperMemorySearchIn, *, record_access: bool = True):
             except Exception:
                 # Access analytics are best-effort; do not discard valid retrieved memories.
                 pass
-    return {"items":selected,"count":len(selected),"query":body.query,"method":"lexical_tags_importance_confidence_recency",
+    return {"items":selected,"count":len(selected),"query":body.query,
+            "method":"lexical_tags_importance_confidence_recency",
             "scope":"single_session","model_trained":False,
-            "limitations":["Keyword/tag retrieval is not embedding-based semantic search.","Stored records are not automatically fact-checked."]}
-
+            "limitations":["Keyword/tag retrieval is not embedding-based semantic search.",
+                           "Stored records are not automatically fact-checked."]}
 
 def retrieve_memories_across_sessions(session_ids: list[str], query: str, limit: int = 12, max_chars: int = 7000):
     """Retrieve only from explicitly supplied, already-authorized session scopes."""
