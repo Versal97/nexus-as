@@ -80,7 +80,7 @@ def normalize_plan_steps(raw_steps: object, capabilities: set[str], limit: int =
             raise ValueError(f"Результат шага {raw_index} превышает предел в 300 символов.")
         compact_number = len(nodes) + 1
         raw_to_compact[raw_index] = compact_number
-        requested_capability = item.get("capability")
+        requested_capability = item.get("capability", "conversation")
         if (
             not isinstance(requested_capability, str)
             or requested_capability not in capabilities
