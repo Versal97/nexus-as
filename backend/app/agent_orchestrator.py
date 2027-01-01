@@ -50,6 +50,24 @@ class RecoveryIn(BaseModel):
     session_id: str = Field(default="default", min_length=1, max_length=128)
 
 
+def completed_step_numbers_from_runs(run_rows: list[dict]) -> set[int]:
+    """Return only steps whose latest persisted attempt completed successfully."""
+    latest_status = {}
+    for row in run_rows:
+        if not isinstance(row, dict) or isinstance(row.get("step_number"), bool):
+            continue
+        try:
+            number = int(row.get("step_number"))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if 1 <= number <= 12:
+            latest_status[number] = row.get("status")
+    return {
+        number for number, status in latest_status.items()
+        if status == "completed"
+    }
+
+
 def build_recovery_context(original_task: str, original_plan: dict, run_rows: list[dict]) -> dict:
     """Build a bounded recovery brief from the latest attempt for each step."""
     latest_by_step = {}
@@ -439,18 +457,15 @@ def _execute_step_claimed(body: ExecuteStepIn, claim_token: str):
             (body.task_id, body.session_id),
         ).fetchone()
         completed_cursor = db.execute(
-            "SELECT DISTINCT step_number FROM agent_step_runs "
-            "WHERE task_id = ? AND session_id = ? AND status = 'completed'",
+            "SELECT step_number, status FROM agent_step_runs "
+            "WHERE task_id = ? AND session_id = ? ORDER BY created_at, rowid",
             (body.task_id, body.session_id),
         )
         completed_rows = (
-            completed_cursor.fetchall()
+            [dict(row) for row in completed_cursor.fetchall()]
             if hasattr(completed_cursor, "fetchall") else []
         )
-    completed_step_numbers = {
-        int(row["step_number"]) for row in completed_rows
-        if isinstance(row["step_number"], int)
-    }
+    completed_step_numbers = completed_step_numbers_from_runs(completed_rows)
     if not task_row:
         raise HTTPException(404, "Задача не найдена в этой сессии.")
     if task_row["status"] != "planned":
