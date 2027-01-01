@@ -34,7 +34,7 @@ class FailureRecoveryContextTests(unittest.TestCase):
         self.assertEqual(context["completed_step_numbers_do_not_repeat"], [3])
         self.assertEqual(context["failed_or_blocked_steps"], [])
 
-    def test_invalid_step_numbers_and_statuses_are_ignored(self):
+    def test_invalid_step_numbers_are_ignored_and_live_running_step_is_not_recovered(self):
         context = build_recovery_context(
             "Задача",
             {},
@@ -43,8 +43,34 @@ class FailureRecoveryContextTests(unittest.TestCase):
                 {"step_number": "bad", "status": "failed"},
                 {"step_number": 1, "status": "running"},
             ],
+            active_step_claims={1},
         )
         self.assertEqual(context["completed_step_numbers_do_not_repeat"], [])
+        self.assertEqual(context["failed_or_blocked_steps"], [])
+
+    def test_expired_running_step_is_recovered_as_interrupted(self):
+        context = build_recovery_context(
+            "Задача",
+            {},
+            [{"step_number": 1, "capability": "research", "status": "running", "result": ""}],
+        )
+        self.assertEqual(context["failed_or_blocked_steps"], [{
+            "step_number": 1,
+            "capability": "research",
+            "status": "interrupted",
+            "result": "Исполнение было прервано; срок блокировки шага истёк.",
+        }])
+
+    def test_completed_step_is_not_recovered_even_if_an_old_run_was_interrupted(self):
+        context = build_recovery_context(
+            "Задача",
+            {},
+            [
+                {"step_number": 1, "capability": "research", "status": "running", "result": ""},
+                {"step_number": 1, "capability": "research", "status": "completed", "result": "done"},
+            ],
+        )
+        self.assertEqual(context["completed_step_numbers_do_not_repeat"], [1])
         self.assertEqual(context["failed_or_blocked_steps"], [])
 
     def test_unrecorded_unsupported_step_is_added_as_blocked_recovery_evidence(self):
