@@ -14,7 +14,8 @@ class ChatSpeedDefaultsTests(unittest.TestCase):
         self.assertIn("savedReasoning==='xhigh'?'medium'", self.app_source)
 
     def test_deep_reasoning_remains_available(self):
-        self.assertIn("option.value==='xhigh'", self.app_source)
+        index_source = (Path(__file__).resolve().parents[1] / ".." / "web" / "index.html").resolve().read_text(encoding="utf-8")
+        self.assertIn('value="xhigh"', index_source)
 
 
 if __name__ == "__main__":
