@@ -72,6 +72,17 @@ test("remoteItems separates local-only facts from cloud records", () => {
   assert.deepEqual(plain(memorySync.remoteItems(items)).map(item => item.id), ["20", "19"]);
 });
 
+test("local offline cache keeps up to 500 pending facts", () => {
+  const items = Array.from({ length: 503 }, (_, index) => ({
+    id: "local-" + index,
+    content: "offline fact " + index,
+  }));
+  const retained = memorySync.limitLocalCache(items);
+  assert.equal(retained.length, 500);
+  assert.equal(retained[0].id, "local-0");
+  assert.equal(retained[499].id, "local-499");
+});
+
 test("removeById preserves all unrelated local facts", () => {
   const items = [
     { id: "20", content: "cloud" },
