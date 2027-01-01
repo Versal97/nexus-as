@@ -44,6 +44,28 @@ class SelfLearningTests(unittest.TestCase):
             )
             return cursor.lastrowid
 
+
+    def test_immediate_transaction_retries_transient_turso_writer_contention(self):
+        connection = self.connect()
+        calls = {"count": 0}
+
+        class BusyOnceConnection:
+            def execute(inner_self, sql, *args):
+                if sql == "BEGIN IMMEDIATE" and calls["count"] == 0:
+                    calls["count"] += 1
+                    raise sqlite3.OperationalError("database is locked")
+                if sql == "BEGIN IMMEDIATE":
+                    calls["count"] += 1
+                return connection.execute(sql, *args)
+
+        try:
+            learning._begin_immediate_with_retry(BusyOnceConnection())
+            self.assertEqual(calls["count"], 2)
+            self.assertTrue(connection.in_transaction)
+        finally:
+            connection.rollback()
+            connection.close()
+
     def test_approval_is_limited_to_originating_session(self):
         proposal_id = self.add_proposal()
         with self.assertRaises(HTTPException) as raised:
