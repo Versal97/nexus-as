@@ -1359,8 +1359,9 @@ function renderMemoryItems(items,page=null){
           const response=await fetch(server+'/v1/memory/'+encodeURIComponent(item.id)+'?session_id='+encodeURIComponent(memorySessionId()),{method:'DELETE',headers:{'Authorization':'Bearer '+token}});
           await responseJson(response);
         }
-        const remaining=items.filter(entry=>String(entry.id)!==String(item.id));
-        storageSet(memoryStorageKey(),JSON.stringify(remaining.slice(0,100)));
+        const remaining=window.VersalMemorySync.removeById(items,item.id);
+        const cached=window.VersalMemorySync.removeById(readMemoryItems(),item.id);
+        storageSet(memoryStorageKey(),JSON.stringify(cached.slice(0,100)));
         renderMemoryItems(remaining,page);
         $('#memoryStatus').textContent='Запись удалена из облачной памяти.';
       }catch(error){$('#memoryStatus').textContent='Не удалось удалить запись из облака: '+(error.message||'ошибка сервера');}
@@ -1378,9 +1379,34 @@ function renderMemoryItems(items,page=null){
         const response=await fetch(server+'/v1/memory?'+query.toString(),{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
         const data=await responseJson(response);
         const appended=(Array.isArray(data.items)?data.items:[]).map(item=>({id:String(item.id),content:String(item.content||''),created:item.created_at?Date.parse(item.created_at)||Date.now():Date.now()})).filter(item=>item.content);
-        const combined=[...new Map(items.concat(appended).map(entry=>[String(entry.id),entry])).values()];
-        renderMemoryItems(combined,{hasMore:data.has_more===true,nextBeforeId:data.next_before_id??null});
-        $('#memoryStatus').textContent=data.has_more?'Загружена следующая страница облачной памяти.':'Все записи облачной памяти загружены.';
+        const combined=window.VersalMemorySync.mergeById(items,appended);
+        if(data.has_more!==true){
+          const pending=window.VersalMemorySync.pendingLocalItems(combined);
+          for(const localItem of pending){
+            await responseJson(await fetch(server+'/v1/memory',{
+              method:'POST',
+              headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+              body:JSON.stringify({session_id:memorySessionId(),content:localItem.content})
+            }));
+          }
+          if(pending.length){
+            const firstQuery=new URLSearchParams({session_id:memorySessionId(),limit:'100'});
+            const firstResponse=await fetch(server+'/v1/memory?'+firstQuery.toString(),{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
+            const firstData=await responseJson(firstResponse);
+            const firstPage=(Array.isArray(firstData.items)?firstData.items:[]).map(item=>({id:String(item.id),content:String(item.content||''),created:item.created_at?Date.parse(item.created_at)||Date.now():Date.now()})).filter(item=>item.content);
+            storageSet(memoryStorageKey(),JSON.stringify(firstPage.slice(0,100)));
+            renderMemoryItems(firstPage,{hasMore:firstData.has_more===true,nextBeforeId:firstData.next_before_id??null});
+            $('#memoryStatus').textContent='Локальные записи перенесены в облако. Облачная память синхронизирована.';
+            return;
+          }
+          const cloudOnly=window.VersalMemorySync.remoteItems(combined);
+          storageSet(memoryStorageKey(),JSON.stringify(cloudOnly.slice(0,100)));
+          renderMemoryItems(cloudOnly);
+          $('#memoryStatus').textContent='Все страницы загружены. Локальные дубликаты объединены с облачной памятью.';
+          return;
+        }
+        renderMemoryItems(combined,{hasMore:true,nextBeforeId:data.next_before_id??null});
+        $('#memoryStatus').textContent='Загружена следующая страница облачной памяти.';
       }catch(error){
         more.disabled=false;more.textContent='Повторить загрузку';
         $('#memoryStatus').textContent='Не удалось загрузить старые записи: '+(error.message||'ошибка сервера');
