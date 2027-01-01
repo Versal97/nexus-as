@@ -69,11 +69,23 @@ def restore_backup(ciphertext_path: Path, tag_path: Path, output_path: Path) -> 
     if not shutil.which("openssl"):
         raise RuntimeError("Для расшифровки требуется установленный OpenSSL.")
 
-    _read_and_verify(ciphertext_path, tag_path, passphrase)
+    # Keep the exact authenticated bytes: reopening the caller-controlled source
+    # path after HMAC verification would create a time-of-check/time-of-use race.
+    authenticated_ciphertext = _read_and_verify(ciphertext_path, tag_path, passphrase)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     temporary_path: Path | None = None
+    authenticated_path: Path | None = None
     try:
+        with tempfile.NamedTemporaryFile(
+            prefix=".versal-authenticated-backup-",
+            suffix=".enc",
+            dir=output_path.parent,
+            delete=False,
+        ) as authenticated:
+            authenticated.write(authenticated_ciphertext)
+            authenticated_path = Path(authenticated.name)
+
         with tempfile.NamedTemporaryFile(
             prefix=".versal-restore-",
             suffix=".sqlite3",
@@ -89,7 +101,7 @@ def restore_backup(ciphertext_path: Path, tag_path: Path, output_path: Path) -> 
                 [
                     "openssl", "enc", "-d", "-aes-256-cbc",
                     "-pbkdf2", "-iter", str(ITERATIONS), "-md", "sha256",
-                    "-in", str(ciphertext_path),
+                    "-in", str(authenticated_path),
                     "-out", str(temporary_path),
                     "-pass", f"env:{PASSPHRASE_ENV}",
                 ],
@@ -108,6 +120,8 @@ def restore_backup(ciphertext_path: Path, tag_path: Path, output_path: Path) -> 
     finally:
         if temporary_path is not None:
             temporary_path.unlink(missing_ok=True)
+        if authenticated_path is not None:
+            authenticated_path.unlink(missing_ok=True)
 
 
 def main() -> int:
