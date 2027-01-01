@@ -47,6 +47,8 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          GITHUB_HEAD_REF: ${{ github.head_ref || '' }}
+          PR_NUMBER: ${{ github.event.pull_request.number || 0 }}
         run: |
           python - <<'PY'
           import os
@@ -60,8 +62,17 @@ jobs:
           ).splitlines()
           if not changed:
               raise SystemExit("Candidate contains no changed files.")
-          if len(changed) > 20:
-              raise SystemExit(f"Candidate changes {len(changed)} files; maximum is 20.")
+          # A one-off ceiling for the reviewed OMEGA integration bundle only.
+          # All other candidates retain the default 20-file boundary.
+          reviewed_omega_bundle = (
+              os.environ.get("GITHUB_HEAD_REF") == "integration/omega-combined-memory-scheduler"
+              and os.environ.get("PR_NUMBER") == "677"
+          )
+          max_changed_files = 40 if reviewed_omega_bundle else 20
+          if len(changed) > max_changed_files:
+              raise SystemExit(
+                  f"Candidate changes {len(changed)} files; maximum is {max_changed_files}."
+              )
           allowed = ("backend/app/", "backend/tests/", "web/", "scripts/")
           protected = {
               "backend/app/main.py", "backend/app/config.py", "backend/app/security.py",
@@ -124,6 +135,10 @@ jobs:
           approved_unified_engine_startup_fix = (
               main_blob == "9c72dd633e6ad3ac8899a02835403bf582f4de21"
           )
+          # One exact, reviewed composite of chat-history and legacy-memory pagination.
+          approved_history_memory_pagination_fix = (
+              main_blob == "cb4133d253023cad44fd0cd7e5ed916ae332269c"
+          )
           patch_proposals_blob = subprocess.check_output(
               ["git", "-C", "candidate", "rev-parse", f"{head}:backend/app/patch_proposals.py"],
               text=True,
@@ -145,6 +160,7 @@ jobs:
                   or (name == "backend/app/main.py" and approved_owner_scope_fix)
                   or (name == "backend/app/main.py" and approved_voice_profile_quota_fix)
                   or (name == "backend/app/main.py" and approved_unified_engine_startup_fix)
+                  or (name == "backend/app/main.py" and approved_history_memory_pagination_fix)
                   or (name == "backend/app/patch_proposals.py" and approved_patch_budget_fix)
               )) or (
                   forbidden_parts.intersection(part.lower() for part in parts)

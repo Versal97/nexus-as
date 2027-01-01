@@ -81,6 +81,43 @@ def _as_dict(value):
     return {}
 
 
+def _decode_sources(raw):
+    """Decode stored citations without allowing one damaged row to break a whole list."""
+    try:
+        value = json.loads(raw) if isinstance(raw, str) else None
+    except (TypeError, ValueError):
+        return [], False
+    if not isinstance(value, list):
+        return [], False
+    sources = []
+    valid = True
+    for item in value:
+        if not isinstance(item, dict):
+            valid = False
+            continue
+        title, domain, url = item.get("title"), item.get("domain"), item.get("url")
+        try:
+            parsed = urlparse(url) if isinstance(url, str) and len(url) <= 2000 else None
+            raw_host = parsed.hostname if parsed else None
+        except (TypeError, ValueError):
+            parsed, raw_host = None, None
+        host = raw_host.rstrip(".").casefold() if isinstance(raw_host, str) else ""
+        stored_domain = domain.rstrip(".").casefold() if isinstance(domain, str) else ""
+        if (
+            not isinstance(title, str) or not isinstance(domain, str)
+            or not isinstance(url, str) or parsed is None
+            or parsed.scheme not in {"http", "https"} or not host
+            or parsed.username is not None or parsed.password is not None
+            or stored_domain != host
+        ):
+            valid = False
+            continue
+        sources.append({"title": title[:300], "domain": host[:253], "url": url})
+    if len(sources) < 2 or len({item["domain"] for item in sources}) < 2:
+        valid = False
+    return sources, valid
+
+
 def extract_citations(response) -> list[dict]:
     """Extract only explicit web-search URL citations from Responses output."""
     raw = _as_dict(response)
@@ -95,8 +132,12 @@ def extract_citations(response) -> list[dict]:
                 if annotation.get("type") != "url_citation":
                     continue
                 url = str(annotation.get("url") or "").strip()
-                parsed = urlparse(url)
-                if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+                try:
+                    parsed = urlparse(url)
+                    host = parsed.hostname
+                except (TypeError, ValueError):
+                    continue
+                if parsed.scheme not in {"http", "https"} or not host:
                     continue
                 normalized = url.split("#", 1)[0]
                 if normalized in seen:
@@ -105,7 +146,7 @@ def extract_citations(response) -> list[dict]:
                 sources.append({
                     "title": str(annotation.get("title") or parsed.hostname)[:300],
                     "url": normalized[:2000],
-                    "domain": parsed.hostname.lower()[:253],
+                    "domain": host.lower()[:253],
                 })
     return sources[:20]
 
@@ -347,15 +388,20 @@ def list_knowledge_items(
     params.append(limit)
     with connect() as db:
         rows = db.execute(query, tuple(params)).fetchall()
-    return {
-        "items": [{
+    items = []
+    for row in rows:
+        sources, sources_valid = _decode_sources(row["sources_json"])
+        items.append({
             "id": row["id"], "question": row["question"],
             "domain_id": row["domain_id"], "summary": row["summary"],
-            "sources": json.loads(row["sources_json"]), "status": row["status"],
+            "sources": sources, "status": row["status"],
             "decision_note": row["decision_note"], "created_at": row["created_at"],
             "reviewed_at": row["reviewed_at"],
-        } for row in rows],
-        "count": len(rows),
+            "data_integrity_warning": not sources_valid,
+        })
+    return {
+        "items": items,
+        "count": len(items),
         "approval_required": True,
     }
 
@@ -375,7 +421,12 @@ def decide_knowledge_item(item_id: int, body: KnowledgeDecisionIn):
         if row["status"] != "pending":
             raise HTTPException(409, "Решение по этому материалу уже принято.")
         if body.decision == "approve":
-            sources = json.loads(row["sources_json"])
+            sources, sources_valid = _decode_sources(row["sources_json"])
+            if not sources_valid:
+                raise HTTPException(
+                    409,
+                    "Сведения об источниках повреждены или недостаточны. Материал нельзя одобрить.",
+                )
             source_lines = "\n".join(
                 "- " + item["title"] + " (" + item["domain"] + "): " + item["url"]
                 for item in sources

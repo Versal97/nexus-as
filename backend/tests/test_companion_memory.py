@@ -3,7 +3,7 @@ import sqlite3
 import tempfile
 import unittest
 
-from backend.app.companion_memory import retrieve_session_memories
+from backend.app.companion_memory import retrieve_session_memories, retrieve_session_memories_with_coverage
 
 
 class CompanionMemoryRetrievalTests(unittest.TestCase):
@@ -131,6 +131,53 @@ class CompanionMemoryRetrievalTests(unittest.TestCase):
     def test_non_string_query_fails_closed(self):
         self.add("typed", "s1", "VERSAL memory architecture")
         self.assertEqual(retrieve_session_memories(self.db, "s1", None), [])
+
+
+    def test_retrieves_relevant_memory_older_than_500_newer_records(self):
+        self.add("old-relevant", "s1", "VERSAL rare memory from the older archive")
+        self.db.execute(
+            "UPDATE hypermemory_records SET created_at=? WHERE id=?",
+            ("2020-01-01T00:00:00+00:00", "old-relevant"),
+        )
+        self.db.executemany(
+            "INSERT INTO hypermemory_records "
+            "(id,session_id,content,memory_type,tags_json,confidence,importance,source,status,created_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            [
+                (f"new-{index:04d}", "s1", f"Unrelated recent note {index}", "fact",
+                 "[]", 0.8, 3, "user_confirmed", "active",
+                 f"2026-12-{(index % 28) + 1:02d}T12:00:00+00:00")
+                for index in range(501)
+            ],
+        )
+        self.db.commit()
+        items = retrieve_session_memories(self.db, "s1", "VERSAL rare memory")
+        self.assertIn("old-relevant", [item["id"] for item in items])
+
+
+
+    def test_scan_budget_returns_partial_coverage_instead_of_scanning_forever(self):
+        for index in range(12):
+            self.add(f"bounded-{index:02d}", "s1", f"VERSAL bounded memory record {index}")
+        items, coverage = retrieve_session_memories_with_coverage(
+            self.db, "s1", "VERSAL bounded memory", max_scan=5,
+        )
+        self.assertEqual(coverage["scanned"], 5)
+        self.assertEqual(coverage["available"], 12)
+        self.assertFalse(coverage["complete"])
+        self.assertTrue(coverage["query_succeeded"])
+        self.assertTrue(items)
+
+    def test_small_history_is_reported_complete(self):
+        self.add("complete", "s1", "VERSAL complete memory")
+        items, coverage = retrieve_session_memories_with_coverage(
+            self.db, "s1", "VERSAL complete memory", max_scan=10,
+        )
+        self.assertEqual([item["id"] for item in items], ["complete"])
+        self.assertEqual(coverage["scanned"], 1)
+        self.assertEqual(coverage["available"], 1)
+        self.assertTrue(coverage["complete"])
+
 
 
 if __name__ == "__main__":

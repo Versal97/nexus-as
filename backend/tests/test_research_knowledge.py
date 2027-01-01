@@ -291,5 +291,79 @@ class KnowledgeResearchTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT COUNT(*) FROM memories").fetchone()[0], 0)
 
 
+    def test_corrupt_citation_json_is_visible_and_cannot_be_approved(self):
+        with self.connect() as db:
+            item_id = db.execute(
+                "INSERT INTO knowledge_research(session_id, question, summary, sources_json, status) "
+                "VALUES (?, ?, ?, ?, 'pending')",
+                ("session-a", "Повреждённая запись", "Сводка", '{"unexpected":"object"}'),
+            ).lastrowid
+
+        listed = knowledge.list_knowledge_items(session_id="session-a", status="all", limit=30, domain_id=None)
+        self.assertEqual(listed["count"], 1)
+        self.assertEqual(listed["items"][0]["sources"], [])
+        self.assertTrue(listed["items"][0]["data_integrity_warning"])
+
+        with self.assertRaises(HTTPException) as raised:
+            knowledge.decide_knowledge_item(
+                item_id,
+                knowledge.KnowledgeDecisionIn(session_id="session-a", decision="approve"),
+            )
+        self.assertEqual(raised.exception.status_code, 409)
+        with self.connect() as db:
+            status = db.execute(
+                "SELECT status FROM knowledge_research WHERE id=?", (item_id,)
+            ).fetchone()["status"]
+            self.assertEqual(status, "pending")
+
+
+
+    def test_stored_citation_domain_must_match_url_host(self):
+        item_id = None
+        sources = [
+            {"title": "Source A", "domain": "same.example", "url": "https://same.example/a"},
+            {"title": "Source B", "domain": "other.example", "url": "https://same.example/b"},
+        ]
+        with self.connect() as db:
+            item_id = db.execute(
+                "INSERT INTO knowledge_research(session_id, question, summary, sources_json, status) "
+                "VALUES (?, ?, ?, ?, 'pending')",
+                ("session-a", "Проверка соответствия доменов", "Сводка", json.dumps(sources),),
+            ).lastrowid
+        listed = knowledge.list_knowledge_items(
+            session_id="session-a", status="all", limit=30, domain_id=None
+        )
+        item = next(value for value in listed["items"] if value["id"] == item_id)
+        self.assertTrue(item["data_integrity_warning"])
+        with self.assertRaises(HTTPException) as raised:
+            knowledge.decide_knowledge_item(
+                item_id,
+                knowledge.KnowledgeDecisionIn(session_id="session-a", decision="approve"),
+            )
+        self.assertEqual(raised.exception.status_code, 409)
+
+
+
+    def test_malformed_url_citation_does_not_abort_other_citations(self):
+        response = FakeResponse(
+            "Summary",
+            ["https://[malformed", "https://good.example/path", "javascript:alert(1)"],
+        )
+        citations = knowledge.extract_citations(response)
+        self.assertEqual(len(citations), 1)
+        self.assertEqual(citations[0]["domain"], "good.example")
+
+    def test_malformed_persisted_url_is_reported_as_corrupt(self):
+        sources = [
+            {"title": "Bad", "domain": "bad.example", "url": "https://[malformed"},
+            {"title": "Good A", "domain": "one.example", "url": "https://one.example/a"},
+            {"title": "Good B", "domain": "two.example", "url": "https://two.example/b"},
+        ]
+        decoded, valid = knowledge._decode_sources(json.dumps(sources))
+        self.assertFalse(valid)
+        self.assertEqual(len(decoded), 2)
+
+
+
 if __name__ == "__main__":
     unittest.main()
