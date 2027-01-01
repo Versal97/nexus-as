@@ -34,11 +34,12 @@ class FailureRecoveryContextTests(unittest.TestCase):
         self.assertEqual(context["completed_step_numbers_do_not_repeat"], [3])
         self.assertEqual(context["failed_or_blocked_steps"], [])
 
-    def test_interrupted_running_step_is_recoverable(self):
+    def test_interrupted_running_step_is_recoverable_without_live_claim(self):
         context = build_recovery_context(
             "Задача",
             {},
-            [{"step_number": 1, "capability": "research", "status": "running", "result": ""}],
+            [{"step_number": 1, "capability": "research", "status": "running",
+              "result": "", "claim_active": 0}],
         )
         self.assertEqual(context["completed_step_numbers_do_not_repeat"], [])
         self.assertEqual(
@@ -47,9 +48,19 @@ class FailureRecoveryContextTests(unittest.TestCase):
                 "step_number": 1,
                 "capability": "research",
                 "status": "interrupted",
-                "result": "Шаг остался в статусе running; вероятно, выполнение прервалось до записи результата.",
+                "result": "Шаг остался в статусе running без действующей блокировки; вероятно, выполнение прервалось.",
             }],
         )
+
+    def test_active_running_step_is_not_recovered_concurrently(self):
+        context = build_recovery_context(
+            "Задача",
+            {},
+            [{"step_number": 1, "capability": "research", "status": "running",
+              "result": "", "claim_active": 1}],
+        )
+        self.assertEqual(context["completed_step_numbers_do_not_repeat"], [])
+        self.assertEqual(context["failed_or_blocked_steps"], [])
 
     def test_latest_completion_clears_an_interrupted_run(self):
         context = build_recovery_context(
@@ -70,7 +81,7 @@ class FailureRecoveryContextTests(unittest.TestCase):
             [
                 {"step_number": 0, "status": "failed"},
                 {"step_number": "bad", "status": "failed"},
-                {"step_number": 1, "status": "unknown"},
+                {"step_number": 1, "status": "running", "claim_active": 1},
             ],
         )
         self.assertEqual(context["completed_step_numbers_do_not_repeat"], [])
