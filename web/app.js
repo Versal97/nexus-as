@@ -1304,6 +1304,7 @@ nextStepsBtn?.addEventListener('click',runNextSteps);
 let historyPageCursor=null;
 let historyPagerButton=null;
 let historyPageLoading=false;
+let historyPageRequestSeq=0;
 
 function makeHistoryMessageNode(item){
   const element=document.createElement('div');
@@ -1324,6 +1325,7 @@ function installHistoryPager(session, requestSeq){
     if(historyPageLoading||!historyPageCursor)return;
     const {server,token}=config();
     if(!server||!token)return;
+    const pageRequestSeq=++historyPageRequestSeq;
     historyPageLoading=true;
     button.disabled=true;
     button.textContent='Загружаю…';
@@ -1349,13 +1351,15 @@ function installHistoryPager(session, requestSeq){
       installHistoryPager(session,requestSeq);
       chat.scrollTop=oldTop+(chat.scrollHeight-oldHeight);
     }catch(error){
-      if(requestSeq===historyLoadSeq){
+      if(requestSeq===historyLoadSeq&&pageRequestSeq===historyPageRequestSeq){
         button.disabled=false;
         button.textContent='Не удалось загрузить. Повторить';
         console.warn('Не удалось загрузить предыдущую историю:',error);
       }
     }finally{
-      historyPageLoading=false;
+      if(pageRequestSeq===historyPageRequestSeq&&requestSeq===historyLoadSeq&&session===sessionId){
+        historyPageLoading=false;
+      }
     }
   });
   historyPagerButton=button;
@@ -1366,6 +1370,7 @@ async function loadHistory(){
   const {server,token}=config();
   const requestedSession=sessionId;
   const requestSeq=++historyLoadSeq;
+  historyPageRequestSeq++;
   historyPageCursor=null;
   historyPageLoading=false;
   historyPagerButton=null;
