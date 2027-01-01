@@ -106,6 +106,16 @@ class ProjectWorkspaceTests(unittest.TestCase):
         self.assertEqual(workspaces.list_projects("session-a")["count"], 0)
         self.assertEqual(workspaces.list_projects("session-a", include_archived=True)["count"], 1)
 
+    def test_public_workspace_upload_route_keeps_claim_fields_internal(self):
+        import inspect
+
+        route = next(
+            item for item in workspaces.router.routes
+            if item.path.endswith("/{project_id}/files") and "POST" in item.methods
+        )
+        self.assertEqual(route.endpoint.__name__, "write_project_file")
+        self.assertEqual(set(inspect.signature(route.endpoint).parameters), {"project_id", "body"})
+
     def test_project_code_workspace_crud_and_session_isolation(self):
         project = workspaces.create_project(workspaces.ProjectCreate(
             session_id="session-a", title="Code workspace",
