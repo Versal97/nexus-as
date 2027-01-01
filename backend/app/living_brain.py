@@ -77,11 +77,29 @@ def _is_transient_claim_write_conflict(exc: Exception) -> bool:
         sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED,
     }:
         return True
+    driver_code = str(getattr(exc, "code", "") or "").upper()
+    if "SQLITE_BUSY" in driver_code or "SQLITE_LOCKED" in driver_code:
+        return True
     message = str(exc).casefold()
     return any(marker in message for marker in (
-        "sqlite_busy", "database is locked", "database is busy",
-        "transaction is busy", "write conflict",
+        "sqlite_busy", "sqlite_locked", "database is locked",
+        "database is busy", "transaction is busy", "write conflict",
     ))
+
+
+def begin_immediate_with_retry(db, *, attempts: int = 3) -> None:
+    """Acquire an immediate write transaction with bounded retry on writer contention."""
+    import time
+
+    attempts = max(1, min(int(attempts), 5))
+    for attempt in range(attempts):
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            return
+        except Exception as exc:
+            if not _is_transient_claim_write_conflict(exc) or attempt + 1 >= attempts:
+                raise
+            time.sleep(0.05 * (attempt + 1))
 
 
 def claim_step_execution(
@@ -100,48 +118,44 @@ def claim_step_execution(
     lease = max(60, min(int(lease_seconds), 7200))
     token = uuid.uuid4().hex
     connector = connect_factory or connect
-    for attempt in range(3):
-        try:
-            with connector() as db:
-                db.execute("BEGIN IMMEDIATE")
-                task = db.execute(
-                    "SELECT status, EXISTS(SELECT 1 FROM agent_step_runs "
-                    "WHERE task_id = ? AND session_id = ? AND step_number = ? "
-                    "AND status = 'completed') AS has_completed "
-                    "FROM agent_tasks WHERE id = ? AND session_id = ?",
-                    (task_id, session_id, step_number, task_id, session_id),
-                ).fetchone()
-                if task is None:
-                    raise HTTPException(404, "Задача не найдена в этой сессии.")
-                if task["status"] != "planned":
-                    raise HTTPException(409, "Эта задача уже закрыта.")
-                if "has_completed" in task.keys() and task["has_completed"]:
-                    raise HTTPException(409, "Этот шаг уже успешно выполнен.")
-                existing = db.execute(
-                    "SELECT claim_token, lease_expires_at FROM agent_step_execution_claims "
-                    "WHERE task_id = ? AND step_number = ?",
-                    (task_id, step_number),
-                ).fetchone()
-                if existing and "lease_expires_at" in existing.keys() and int(existing["lease_expires_at"]) > current:
-                    return None
-                db.execute(
-                    "INSERT INTO agent_step_execution_claims "
-                    "(task_id, session_id, step_number, claim_token, claimed_at, lease_expires_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?) "
-                    "ON CONFLICT(task_id, step_number) DO UPDATE SET "
-                    "session_id = excluded.session_id, claim_token = excluded.claim_token, "
-                    "claimed_at = excluded.claimed_at, lease_expires_at = excluded.lease_expires_at",
-                    (task_id, session_id, step_number, token, current, current + lease),
-                )
-            return token
-        except Exception as exc:
-            if not _is_transient_claim_write_conflict(exc):
-                raise
-            if attempt == 2:
-                # A contended claim is safely treated as unavailable; callers must not execute it.
+    try:
+        with connector() as db:
+            begin_immediate_with_retry(db)
+            task = db.execute(
+                "SELECT status, EXISTS(SELECT 1 FROM agent_step_runs "
+                "WHERE task_id = ? AND session_id = ? AND step_number = ? "
+                "AND status = 'completed') AS has_completed "
+                "FROM agent_tasks WHERE id = ? AND session_id = ?",
+                (task_id, session_id, step_number, task_id, session_id),
+            ).fetchone()
+            if task is None:
+                raise HTTPException(404, "Задача не найдена в этой сессии.")
+            if task["status"] != "planned":
+                raise HTTPException(409, "Эта задача уже закрыта.")
+            if "has_completed" in task.keys() and task["has_completed"]:
+                raise HTTPException(409, "Этот шаг уже успешно выполнен.")
+            existing = db.execute(
+                "SELECT claim_token, lease_expires_at FROM agent_step_execution_claims "
+                "WHERE task_id = ? AND step_number = ?",
+                (task_id, step_number),
+            ).fetchone()
+            if existing and "lease_expires_at" in existing.keys() and int(existing["lease_expires_at"]) > current:
                 return None
-            time.sleep(0.05 * (attempt + 1))
-    return None
+            db.execute(
+                "INSERT INTO agent_step_execution_claims "
+                "(task_id, session_id, step_number, claim_token, claimed_at, lease_expires_at) "
+                "VALUES (?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(task_id, step_number) DO UPDATE SET "
+                "session_id = excluded.session_id, claim_token = excluded.claim_token, "
+                "claimed_at = excluded.claimed_at, lease_expires_at = excluded.lease_expires_at",
+                (task_id, session_id, step_number, token, current, current + lease),
+            )
+        return token
+    except Exception as exc:
+        if _is_transient_claim_write_conflict(exc):
+            # A contended claim is safely treated as unavailable; callers must not execute it.
+            return None
+        raise
 
 
 def release_step_execution_claim(
