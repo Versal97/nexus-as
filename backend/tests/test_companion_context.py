@@ -405,7 +405,7 @@ class CompanionContextTests(unittest.TestCase):
                 "session-a", "No matching context term", max_chars=12000,
             )
         self.assertTrue(result)
-        payload = json.loads(result.rsplit("\\n", 1)[-1])
+        payload = json.loads(result.rsplit("\n", 1)[-1])
         coverage = payload["retrieval_coverage"]["world_observations"]
         self.assertEqual(coverage["scanned"], 2)
         self.assertEqual(coverage["available"], 3)
