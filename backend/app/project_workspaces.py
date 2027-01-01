@@ -359,8 +359,6 @@ def list_project_files(project_id: str, session_id: str = Query(min_length=1, ma
                        "max_session_files": MAX_PROJECT_FILES}}
 
 
-@router.post("/{project_id}/files", dependencies=[Depends(account_session_auth)])
-
 def _require_active_step_claim(db, session_id: str, task_id: str | None,
                                step_number: int | None, claim_token: str | None) -> None:
     """Fence an agent-generated workspace write to its current live execution claim."""
@@ -382,6 +380,7 @@ def _require_active_step_claim(db, session_id: str, task_id: str | None,
     if claim is None:
         raise HTTPException(409, "Срок блокировки шага истёк; устаревший исполнитель не может записать файл.")
 
+@router.post("/{project_id}/files", dependencies=[Depends(account_session_auth)])
 def write_project_file(
     project_id: str,
     body: ProjectFileCreate,
