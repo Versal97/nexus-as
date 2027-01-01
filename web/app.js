@@ -1326,6 +1326,39 @@ async function loadHistory(){
   }
 }
 
+// Pure helpers for safe paginated cloud/local memory reconciliation.
+const memorySync = (() => {
+  const normalizedContent = item =>
+    String(item && item.content || '').trim().toLocaleLowerCase('ru-RU');
+  const isLocal = item => String(item && item.id || '').startsWith('local-');
+  function mergeById(existing, incoming) {
+    const merged = [];
+    const positions = new Map();
+    for (const item of [...(existing || []), ...(incoming || [])]) {
+      if (!item || item.id === undefined || item.id === null) continue;
+      const key = String(item.id);
+      if (positions.has(key)) merged[positions.get(key)] = item;
+      else { positions.set(key, merged.length); merged.push(item); }
+    }
+    return merged;
+  }
+  function removeById(items, id) {
+    const key = String(id);
+    return (items || []).filter(item => String(item && item.id) !== key);
+  }
+  function pendingLocalItems(items) {
+    const known = new Set((items || []).filter(item => !isLocal(item)).map(normalizedContent).filter(Boolean));
+    return (items || []).filter(item => {
+      const content = normalizedContent(item);
+      return isLocal(item) && content && !known.has(content);
+    });
+  }
+  function remoteItems(items) {
+    return (items || []).filter(item => !isLocal(item));
+  }
+  return Object.freeze({ mergeById, removeById, pendingLocalItems, remoteItems });
+})();
+
 const memoryStorageKey=()=>storageGet('nexus_account_email')
   ? 'versal_permanent_memory_account_'+storageGet('nexus_account_email').toLowerCase()
   : 'versal_permanent_memory';
@@ -1359,8 +1392,8 @@ function renderMemoryItems(items,page=null){
           const response=await fetch(server+'/v1/memory/'+encodeURIComponent(item.id)+'?session_id='+encodeURIComponent(memorySessionId()),{method:'DELETE',headers:{'Authorization':'Bearer '+token}});
           await responseJson(response);
         }
-        const remaining=window.VersalMemorySync.removeById(items,item.id);
-        const cached=window.VersalMemorySync.removeById(readMemoryItems(),item.id);
+        const remaining=memorySync.removeById(items,item.id);
+        const cached=memorySync.removeById(readMemoryItems(),item.id);
         storageSet(memoryStorageKey(),JSON.stringify(cached.slice(0,100)));
         renderMemoryItems(remaining,page);
         $('#memoryStatus').textContent='Запись удалена из облачной памяти.';
@@ -1379,9 +1412,9 @@ function renderMemoryItems(items,page=null){
         const response=await fetch(server+'/v1/memory?'+query.toString(),{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
         const data=await responseJson(response);
         const appended=(Array.isArray(data.items)?data.items:[]).map(item=>({id:String(item.id),content:String(item.content||''),created:item.created_at?Date.parse(item.created_at)||Date.now():Date.now()})).filter(item=>item.content);
-        const combined=window.VersalMemorySync.mergeById(items,appended);
+        const combined=memorySync.mergeById(items,appended);
         if(data.has_more!==true){
-          const pending=window.VersalMemorySync.pendingLocalItems(combined);
+          const pending=memorySync.pendingLocalItems(combined);
           for(const localItem of pending){
             await responseJson(await fetch(server+'/v1/memory',{
               method:'POST',
@@ -1399,7 +1432,7 @@ function renderMemoryItems(items,page=null){
             $('#memoryStatus').textContent='Локальные записи перенесены в облако. Облачная память синхронизирована.';
             return;
           }
-          const cloudOnly=window.VersalMemorySync.remoteItems(combined);
+          const cloudOnly=memorySync.remoteItems(combined);
           storageSet(memoryStorageKey(),JSON.stringify(cloudOnly.slice(0,100)));
           renderMemoryItems(cloudOnly);
           $('#memoryStatus').textContent='Все страницы загружены. Локальные дубликаты объединены с облачной памятью.';
