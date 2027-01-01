@@ -12,6 +12,13 @@ class HyperMemoryTests(unittest.TestCase):
         hypermemory.init_hypermemory_db()
     def tearDown(self):
         self.patch_connect.stop(); os.unlink(self.path)
+    def test_init_creates_stable_keyset_retrieval_index(self):
+        with hypermemory.connect() as db:
+            indexes = {
+                row["name"] for row in db.execute("PRAGMA index_list(hypermemory_records)").fetchall()
+            }
+        self.assertIn("hypermemory_session_status_created_id", indexes)
+
     def test_store_and_retrieve_relevant_record(self):
         saved=hypermemory.store_memory(hypermemory.HyperMemoryIn(session_id="s1",content="Проект VERSAL AI предназначен для iPhone",memory_type="project",tags=["VERSAL","iPhone"],importance=5))
         result=hypermemory.retrieve_memories(hypermemory.HyperMemorySearchIn(session_id="s1",query="Как улучшить VERSAL на iPhone?"))
@@ -186,5 +193,97 @@ class HyperMemoryTests(unittest.TestCase):
             db.close()
         self.assertEqual(counts[short["id"]], 1)
         self.assertEqual(counts[long["id"]], 0)
+
+
+    def test_single_session_retrieval_survives_read_only_access_analytics(self):
+        saved = hypermemory.store_memory(
+            hypermemory.HyperMemoryIn(session_id="s1", content="VERSAL durable memory")
+        )
+        def readonly_connect():
+            db = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True)
+            db.row_factory = sqlite3.Row
+            return db
+        with patch.object(hypermemory, "connect", readonly_connect):
+            result = hypermemory.retrieve_memories(
+                hypermemory.HyperMemorySearchIn(session_id="s1", query="VERSAL durable memory")
+            )
+        self.assertEqual([item["id"] for item in result["items"]], [saved["id"]])
+
+    def test_multi_session_retrieval_survives_read_only_access_analytics(self):
+        saved = hypermemory.store_memory(
+            hypermemory.HyperMemoryIn(session_id="s1", content="VERSAL profile memory")
+        )
+        def readonly_connect():
+            db = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True)
+            db.row_factory = sqlite3.Row
+            return db
+        with patch.object(hypermemory, "connect", readonly_connect):
+            result = hypermemory.retrieve_memories_across_sessions(["s1"], "VERSAL profile memory")
+        self.assertEqual([item["id"] for item in result["items"]], [saved["id"]])
+
+
+
+    def test_retrieval_finds_relevant_memory_older_than_500_newer_records(self):
+        saved = hypermemory.store_memory(
+            hypermemory.HyperMemoryIn(
+                session_id="s1", content="VERSAL rare memory from the older archive"
+            )
+        )
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "UPDATE hypermemory_records SET created_at=? WHERE id=?",
+                ("2020-01-01T00:00:00+00:00", saved["id"]),
+            )
+            db.executemany(
+                "INSERT INTO hypermemory_records "
+                "(id,session_id,content,memory_type,tags_json,confidence,importance,source,created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?)",
+                [
+                    (f"new-{i:04d}", "s1", f"Unrelated recent note {i}", "fact", "[]",
+                     0.8, 3, "user_supplied", f"2026-12-{(i % 28) + 1:02d}T12:00:00+00:00")
+                    for i in range(501)
+                ],
+            )
+        result = hypermemory.retrieve_memories(
+            hypermemory.HyperMemorySearchIn(session_id="s1", query="VERSAL rare memory")
+        )
+        self.assertIn(saved["id"], [item["id"] for item in result["items"]])
+
+
+
+    def test_single_session_retrieval_reports_partial_scan_coverage(self):
+        with sqlite3.connect(self.path) as db:
+            db.executemany(
+                "INSERT INTO hypermemory_records "
+                "(id,session_id,content,memory_type,tags_json,confidence,importance,source,status,created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                [
+                    (f"bounded-{i:02d}", "s1", f"VERSAL bounded memory {i}", "fact",
+                     "[]", 0.8, 3, "user_supplied", "active",
+                     f"2026-12-{(i % 28) + 1:02d}T12:00:00+00:00")
+                    for i in range(12)
+                ],
+            )
+        result = hypermemory.retrieve_memories(
+            hypermemory.HyperMemorySearchIn(session_id="s1", query="VERSAL bounded memory"),
+            max_scan=5,
+        )
+        self.assertEqual(result["retrieval_coverage"]["scanned"], 5)
+        self.assertEqual(result["retrieval_coverage"]["available"], 12)
+        self.assertFalse(result["retrieval_coverage"]["complete"])
+        self.assertTrue(result["items"])
+
+    def test_multi_session_retrieval_reports_coverage_for_each_scope(self):
+        for session in ("s1", "s2"):
+            hypermemory.store_memory(
+                hypermemory.HyperMemoryIn(session_id=session, content=f"VERSAL {session} memory")
+            )
+        result = hypermemory.retrieve_memories_across_sessions(
+            ["s1", "s2"], "VERSAL memory", max_scan=1,
+        )
+        self.assertEqual(len(result["retrieval_coverage"]["sessions"]), 2)
+        self.assertEqual(result["retrieval_coverage"]["available"], 2)
+        self.assertTrue(result["retrieval_coverage"]["complete"])
+
 
 if __name__=="__main__": unittest.main()
