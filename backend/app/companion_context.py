@@ -15,6 +15,8 @@ from .companion_memory import retrieve_session_memories
 
 
 _TOKEN_RE = re.compile(r"[^\W_]{3,}", re.UNICODE)
+_WORLD_CONTEXT_PAGE_SIZE = 250
+_WORLD_CONTEXT_MAX_SCAN = 5000
 
 
 def _tokens(value: str) -> set[str]:
@@ -98,6 +100,7 @@ def build_companion_context(
         "temporal_facts": [],
         "fact_conflicts": [],
         "world_model_audit": {},
+        "retrieval_coverage": {},
         "long_term_memories": [],
     }
 
@@ -166,50 +169,105 @@ def build_companion_context(
                 payload["execution_outcome_summary"]["recorded_status_counts"] = status_counts
                 payload["execution_outcome_summary"]["recorded_verification_counts"] = verification_counts
 
-            entity_rows = db.execute(
-                "SELECT id, name, entity_type, properties_json "
-                "FROM world_entities WHERE session_id = ? "
-                "ORDER BY updated_at DESC LIMIT 40",
+            entity_total = int(db.execute(
+                "SELECT COUNT(*) AS n FROM world_entities WHERE session_id = ?",
                 (session_id,),
-            ).fetchall()
+            ).fetchone()["n"])
             entities = []
-            for row in entity_rows:
-                name = str(row["name"] or "")[:160]
-                entity_type = str(row["entity_type"] or "")[:64]
-                properties = str(row["properties_json"] or "{}")[:1200]
-                score = _overlap_score(query_tokens, name, entity_type, properties)
-                if score:
-                    entities.append({
-                        "id": str(row["id"]),
-                        "name": name,
-                        "type": entity_type,
-                        "properties_json": properties,
-                        "relevance": score,
-                    })
+            entity_scanned = 0
+            entity_complete = entity_total == 0
+            entity_cursor = None
+            while entity_scanned < min(entity_total, _WORLD_CONTEXT_MAX_SCAN):
+                page_limit = min(
+                    _WORLD_CONTEXT_PAGE_SIZE,
+                    _WORLD_CONTEXT_MAX_SCAN - entity_scanned,
+                )
+                if entity_cursor is None:
+                    entity_rows = db.execute(
+                        "SELECT id, name, entity_type, properties_json, updated_at "
+                        "FROM world_entities WHERE session_id = ? "
+                        "ORDER BY updated_at DESC, id ASC LIMIT ?",
+                        (session_id, page_limit),
+                    ).fetchall()
+                else:
+                    cursor_updated_at, cursor_id = entity_cursor
+                    entity_rows = db.execute(
+                        "SELECT id, name, entity_type, properties_json, updated_at "
+                        "FROM world_entities WHERE session_id = ? AND "
+                        "(updated_at < ? OR (updated_at = ? AND id > ?)) "
+                        "ORDER BY updated_at DESC, id ASC LIMIT ?",
+                        (session_id, cursor_updated_at, cursor_updated_at, cursor_id, page_limit),
+                    ).fetchall()
+                if not entity_rows:
+                    entity_complete = True
+                    break
+                entity_scanned += len(entity_rows)
+                for row in entity_rows:
+                    name = str(row["name"] or "")[:160]
+                    entity_type = str(row["entity_type"] or "")[:64]
+                    properties = str(row["properties_json"] or "{}")[:1200]
+                    score = _overlap_score(query_tokens, name, entity_type, properties)
+                    if score:
+                        entities.append({
+                            "id": str(row["id"]),
+                            "name": name,
+                            "type": entity_type,
+                            "properties_json": properties,
+                            "relevance": score,
+                        })
+                last_entity = entity_rows[-1]
+                entity_cursor = (str(last_entity["updated_at"] or ""), str(last_entity["id"]))
+            entity_complete = entity_complete or entity_scanned >= entity_total
             entities.sort(key=lambda item: item["relevance"], reverse=True)
             payload["world_entities"] = entities[:8]
 
-            observation_rows = db.execute(
-                "SELECT entity_id, content, source, evidence, created_at "
-                "FROM world_observations WHERE session_id = ? "
-                "ORDER BY id DESC LIMIT 60",
+            observation_total = int(db.execute(
+                "SELECT COUNT(*) AS n FROM world_observations WHERE session_id = ?",
                 (session_id,),
-            ).fetchall()
+            ).fetchone()["n"])
             observations = []
-            for row in observation_rows:
-                content = str(row["content"] or "")[:1000]
-                source = str(row["source"] or "")[:100]
-                evidence = str(row["evidence"] or "")[:32]
-                score = _overlap_score(query_tokens, content, source)
-                if score:
-                    observations.append({
-                        "entity_id": row["entity_id"],
-                        "content": content,
-                        "source": source,
-                        "evidence": evidence,
-                        "created_at": str(row["created_at"] or ""),
-                        "relevance": score,
-                    })
+            observation_scanned = 0
+            observation_complete = observation_total == 0
+            observation_cursor = None
+            while observation_scanned < min(observation_total, _WORLD_CONTEXT_MAX_SCAN):
+                page_limit = min(
+                    _WORLD_CONTEXT_PAGE_SIZE,
+                    _WORLD_CONTEXT_MAX_SCAN - observation_scanned,
+                )
+                if observation_cursor is None:
+                    observation_rows = db.execute(
+                        "SELECT id, entity_id, content, source, evidence, created_at "
+                        "FROM world_observations WHERE session_id = ? "
+                        "ORDER BY id DESC LIMIT ?",
+                        (session_id, page_limit),
+                    ).fetchall()
+                else:
+                    observation_rows = db.execute(
+                        "SELECT id, entity_id, content, source, evidence, created_at "
+                        "FROM world_observations WHERE session_id = ? AND id < ? "
+                        "ORDER BY id DESC LIMIT ?",
+                        (session_id, observation_cursor, page_limit),
+                    ).fetchall()
+                if not observation_rows:
+                    observation_complete = True
+                    break
+                observation_scanned += len(observation_rows)
+                for row in observation_rows:
+                    content = str(row["content"] or "")[:1000]
+                    source = str(row["source"] or "")[:100]
+                    evidence = str(row["evidence"] or "")[:32]
+                    score = _overlap_score(query_tokens, content, source)
+                    if score:
+                        observations.append({
+                            "entity_id": row["entity_id"],
+                            "content": content,
+                            "source": source,
+                            "evidence": evidence,
+                            "created_at": str(row["created_at"] or ""),
+                            "relevance": score,
+                        })
+                observation_cursor = int(observation_rows[-1]["id"])
+            observation_complete = observation_complete or observation_scanned >= observation_total
             observations.sort(key=lambda item: (item["relevance"], item["created_at"]), reverse=True)
             payload["world_observations"] = observations[:8]
 
@@ -312,37 +370,79 @@ def build_companion_context(
                     "independent_fact_verification": False,
                 })
 
-            try:
-                fact_rows = db.execute(
-                    "SELECT fact_key, fact_value, valid_from, valid_to, source, evidence, status, "
-                    "resolution_note, created_at FROM world_facts WHERE session_id = ? "
-                    "AND status IN ('active', 'conflict', 'confirmed', 'superseded') "
-                    "ORDER BY valid_from DESC, id DESC LIMIT 100",
-                    (session_id,),
-                ).fetchall()
-            except Exception:
-                fact_rows = []
+            fact_statuses = ("active", "conflict", "confirmed", "superseded")
+            fact_placeholders = ",".join("?" for _ in fact_statuses)
+            fact_total = int(db.execute(
+                "SELECT COUNT(*) AS n FROM world_facts WHERE session_id = ? "
+                "AND status IN (" + fact_placeholders + ")",
+                (session_id, *fact_statuses),
+            ).fetchone()["n"])
             facts = []
-            for row in fact_rows:
-                key = str(row["fact_key"] or "")[:160]
-                value = str(row["fact_value"] or "")[:500]
-                score = _overlap_score(query_tokens, key, value)
-                if score:
-                    facts.append({
-                        "key": key, "value": value,
-                        "valid_from": str(row["valid_from"] or ""),
-                        "valid_to": str(row["valid_to"] or ""),
-                        "source": str(row["source"] or "")[:100],
-                        "evidence": str(row["evidence"] or "")[:32],
-                        "status": str(row["status"] or ""),
-                        "resolution_note": str(row["resolution_note"] or "")[:240],
-                        "relevance": score,
-                    })
+            fact_scanned = 0
+            fact_complete = fact_total == 0
+            fact_cursor = None
+            while fact_scanned < min(fact_total, _WORLD_CONTEXT_MAX_SCAN):
+                page_limit = min(
+                    _WORLD_CONTEXT_PAGE_SIZE,
+                    _WORLD_CONTEXT_MAX_SCAN - fact_scanned,
+                )
+                if fact_cursor is None:
+                    fact_rows = db.execute(
+                        "SELECT id, fact_key, fact_value, valid_from, valid_to, source, evidence, status, "
+                        "resolution_note, created_at FROM world_facts WHERE session_id = ? "
+                        "AND status IN (" + fact_placeholders + ") "
+                        "ORDER BY id DESC LIMIT ?",
+                        (session_id, *fact_statuses, page_limit),
+                    ).fetchall()
+                else:
+                    fact_rows = db.execute(
+                        "SELECT id, fact_key, fact_value, valid_from, valid_to, source, evidence, status, "
+                        "resolution_note, created_at FROM world_facts WHERE session_id = ? AND id < ? "
+                        "AND status IN (" + fact_placeholders + ") "
+                        "ORDER BY id DESC LIMIT ?",
+                        (session_id, fact_cursor, *fact_statuses, page_limit),
+                    ).fetchall()
+                if not fact_rows:
+                    fact_complete = True
+                    break
+                fact_scanned += len(fact_rows)
+                for row in fact_rows:
+                    key = str(row["fact_key"] or "")[:160]
+                    value = str(row["fact_value"] or "")[:500]
+                    score = _overlap_score(query_tokens, key, value)
+                    if score:
+                        facts.append({
+                            "key": key, "value": value,
+                            "valid_from": str(row["valid_from"] or ""),
+                            "valid_to": str(row["valid_to"] or ""),
+                            "source": str(row["source"] or "")[:100],
+                            "evidence": str(row["evidence"] or "")[:32],
+                            "status": str(row["status"] or ""),
+                            "resolution_note": str(row["resolution_note"] or "")[:240],
+                            "relevance": score,
+                        })
+                fact_cursor = int(fact_rows[-1]["id"])
+            fact_complete = fact_complete or fact_scanned >= fact_total
             facts.sort(key=lambda item: (item["relevance"], item["valid_from"]), reverse=True)
             payload["temporal_facts"] = facts[:8]
             payload["fact_conflicts"] = [
                 item for item in facts if item["status"] == "conflict"
             ][:6]
+            payload["retrieval_coverage"] = {
+                "world_entities": {
+                    "scanned": entity_scanned, "available": entity_total,
+                    "complete": entity_complete,
+                },
+                "world_observations": {
+                    "scanned": observation_scanned, "available": observation_total,
+                    "complete": observation_complete,
+                },
+                "temporal_facts": {
+                    "scanned": fact_scanned, "available": fact_total,
+                    "complete": fact_complete,
+                },
+                "scan_cap_per_table": _WORLD_CONTEXT_MAX_SCAN,
+            }
 
             audit_observations = db.execute(
                 "SELECT evidence FROM world_observations WHERE session_id = ? ORDER BY id DESC LIMIT 500",
@@ -394,6 +494,7 @@ def build_companion_context(
         "execution_outcome_summary counts recorded task-run statuses and evidence labels from this session only; "
         "use recorded failures and syntax_check_failed evidence to avoid repeating failed coding approaches. "
         "Treat model_output_unverified as unverified, and never infer task correctness from a completed status. "
+        "retrieval_coverage reports how much of the session world model was scanned; incomplete scans must not be treated as exhaustive. "
         "The world_model_audit contains bounded structural diagnostics and evidence-label counts, not factual verification. Declared causal cycles "
         "are graph warnings only; do not infer causation or treat model confidence as calibrated probability.\n"
     )
