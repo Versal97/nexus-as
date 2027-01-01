@@ -105,8 +105,15 @@ def retrieve_memories(body: HyperMemorySearchIn, *, record_access: bool = True):
             item["relevance_score"]=round(score,3); selected.append(item); used+=cost
         if selected and record_access:
             at=now.isoformat()
-            db.executemany("UPDATE hypermemory_records SET access_count=access_count+1,last_accessed_at=? WHERE id=? AND session_id=? AND status='active'",
-                           [(at,item["id"],body.session_id) for item in selected])
+            try:
+                db.executemany(
+                    "UPDATE hypermemory_records SET access_count=access_count+1,last_accessed_at=? "
+                    "WHERE id=? AND session_id=? AND status='active'",
+                    [(at, item["id"], body.session_id) for item in selected],
+                )
+            except Exception:
+                # Access analytics are best-effort; do not discard valid retrieved memories.
+                pass
     return {"items":selected,"count":len(selected),"query":body.query,"method":"lexical_tags_importance_confidence_recency",
             "scope":"single_session","model_trained":False,
             "limitations":["Keyword/tag retrieval is not embedding-based semantic search.","Stored records are not automatically fact-checked."]}
@@ -137,12 +144,16 @@ def retrieve_memories_across_sessions(session_ids: list[str], query: str, limit:
         used += cost
     if output:
         accessed_at = datetime.now(timezone.utc).isoformat()
-        with connect() as db:
-            db.executemany(
-                "UPDATE hypermemory_records SET access_count=access_count+1,last_accessed_at=? "
-                "WHERE id=? AND status='active'",
-                [(accessed_at, item["id"]) for item in output],
-            )
+        try:
+            with connect() as db:
+                db.executemany(
+                    "UPDATE hypermemory_records SET access_count=access_count+1,last_accessed_at=? "
+                    "WHERE id=? AND status='active'",
+                    [(accessed_at, item["id"]) for item in output],
+                )
+        except Exception:
+            # Search results remain useful even if analytics cannot be persisted.
+            pass
     return {"items": output, "count": len(output), "query": query,
             "method": "merged_lexical_tags_importance_confidence_recency",
             "scope": "explicit_authorized_sessions", "model_trained": False,
