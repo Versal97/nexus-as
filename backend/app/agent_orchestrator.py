@@ -68,12 +68,18 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
         status = row.get("status")
         if status == "completed":
             completed.add(number)
-        elif status in {"failed", "blocked"}:
+        elif status in {"failed", "blocked", "running"}:
+            # A process restart can leave a run permanently marked as running.
+            # Surface it as interrupted so the recovery planner can diagnose it.
+            recovery_status = "interrupted" if status == "running" else status
+            result = str(row.get("result", ""))[:1200]
+            if status == "running" and not result:
+                result = "Шаг остался в статусе running; вероятно, выполнение прервалось до записи результата."
             failed.append({
                 "step_number": number,
                 "capability": str(row.get("capability", ""))[:80],
-                "status": status,
-                "result": str(row.get("result", ""))[:1200],
+                "status": recovery_status,
+                "result": result,
             })
 
     # Some steps are blocked before an executor run is created (for example,
