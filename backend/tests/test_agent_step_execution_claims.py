@@ -93,6 +93,55 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
             living_brain.claim_step_execution("task-1", "session-1", 3, now=100)
         self.assertEqual(raised.exception.status_code, 409)
 
+    def test_step_result_write_requires_current_claim_generation(self):
+        run_id = living_brain.save_step_run(
+            "task-1", "session-1", 4, "research", "running"
+        )
+        token = living_brain.claim_step_execution(
+            "task-1", "session-1", 4, now=100, lease_seconds=60
+        )
+        living_brain.update_step_run(
+            run_id, "completed", "verified",
+            task_id="task-1", session_id="session-1", step_number=4,
+            claim_token=token,
+        )
+        with sqlite3.connect(self.path) as db:
+            row = db.execute(
+                "SELECT status, result FROM agent_step_runs WHERE id = ?",
+                (run_id,),
+            ).fetchone()
+        self.assertEqual(row, ("completed", "verified"))
+
+    def test_expired_worker_cannot_write_after_claim_is_replaced(self):
+        run_id = living_brain.save_step_run(
+            "task-1", "session-1", 5, "research", "running"
+        )
+        stale_token = living_brain.claim_step_execution(
+            "task-1", "session-1", 5, now=100, lease_seconds=60
+        )
+        current_token = living_brain.claim_step_execution(
+            "task-1", "session-1", 5, now=200, lease_seconds=60
+        )
+        self.assertNotEqual(stale_token, current_token)
+        with self.assertRaises(HTTPException) as raised:
+            living_brain.update_step_run(
+                run_id, "completed", "stale result",
+                task_id="task-1", session_id="session-1", step_number=5,
+                claim_token=stale_token,
+            )
+        self.assertEqual(raised.exception.status_code, 409)
+        living_brain.update_step_run(
+            run_id, "completed", "current result",
+            task_id="task-1", session_id="session-1", step_number=5,
+            claim_token=current_token,
+        )
+        with sqlite3.connect(self.path) as db:
+            row = db.execute(
+                "SELECT status, result FROM agent_step_runs WHERE id = ?",
+                (run_id,),
+            ).fetchone()
+        self.assertEqual(row, ("completed", "current result"))
+
     def test_closed_or_foreign_task_cannot_be_claimed(self):
         with self.assertRaises(HTTPException) as missing:
             living_brain.claim_step_execution("task-1", "other-session", 1, now=100)
