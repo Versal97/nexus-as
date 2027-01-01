@@ -44,6 +44,28 @@ class SelfLearningTests(unittest.TestCase):
             )
             return cursor.lastrowid
 
+
+    def test_immediate_transaction_retries_transient_turso_writer_contention(self):
+        connection = self.connect()
+        calls = {"count": 0}
+
+        class BusyOnceConnection:
+            def execute(inner_self, sql, *args):
+                if sql == "BEGIN IMMEDIATE" and calls["count"] == 0:
+                    calls["count"] += 1
+                    raise sqlite3.OperationalError("database is locked")
+                if sql == "BEGIN IMMEDIATE":
+                    calls["count"] += 1
+                return connection.execute(sql, *args)
+
+        try:
+            learning._begin_immediate_with_retry(BusyOnceConnection())
+            self.assertEqual(calls["count"], 2)
+            self.assertTrue(connection.in_transaction)
+        finally:
+            connection.rollback()
+            connection.close()
+
     def test_approval_is_limited_to_originating_session(self):
         proposal_id = self.add_proposal()
         with self.assertRaises(HTTPException) as raised:
@@ -176,7 +198,7 @@ class SelfLearningTests(unittest.TestCase):
                 "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
                 ("session-b", "user", "Привет"),
             )
-        with patch.object(learning, "reflect", return_value={"created": 2}) as mocked:
+        with patch.object(learning, "_reflect", return_value={"created": 2}) as mocked:
             result = learning.run_due_scheduled_reflections()
         self.assertEqual(result["processed"], 1)
         self.assertEqual(result["results"][0]["session_id"], "session-a")
@@ -195,6 +217,53 @@ class SelfLearningTests(unittest.TestCase):
         self.assertEqual(result["failed"], 0)
         self.assertEqual(result["proposals_created"], 2)
 
+    def test_concurrent_due_runner_calls_claim_one_session_only(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+
+        learning.update_schedule(
+            learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=24)
+        )
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
+                ("session-a", "user", "Не запускай два одинаковых цикла."),
+            )
+
+        started = Event()
+        release = Event()
+
+        def slow_reflect(_body, run_token=None):
+            self.assertTrue(run_token)
+            started.set()
+            if not release.wait(timeout=5):
+                raise AssertionError("Timed out waiting to release the first scheduled run")
+            return {"created": 1}
+
+        with patch.object(learning, "_reflect", side_effect=slow_reflect) as mocked:
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                first = executor.submit(learning.run_due_scheduled_reflections)
+                self.assertTrue(started.wait(timeout=5))
+                second = executor.submit(learning.run_due_scheduled_reflections)
+                second_result = second.result(timeout=5)
+                release.set()
+                first_result = first.result(timeout=5)
+
+        self.assertEqual(mocked.call_count, 1)
+        self.assertEqual(first_result["processed"], 1)
+        self.assertEqual(first_result["successful"], 1)
+        self.assertEqual(second_result["processed"], 0)
+        with self.connect() as db:
+            schedule = db.execute(
+                "SELECT last_status, run_token, lease_expires_at, last_created_count "
+                "FROM learning_schedules WHERE session_id = ?",
+                ("session-a",),
+            ).fetchone()
+        self.assertEqual(schedule["last_status"], "ok")
+        self.assertIsNone(schedule["run_token"])
+        self.assertIsNone(schedule["lease_expires_at"])
+        self.assertEqual(schedule["last_created_count"], 1)
+
     def test_scheduled_runner_records_unexpected_failures_without_exception_text(self):
         learning.update_schedule(
             learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=24)
@@ -204,7 +273,7 @@ class SelfLearningTests(unittest.TestCase):
                 "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
                 ("session-a", "user", "Проверь ошибку"),
             )
-        with patch.object(learning, "reflect", side_effect=RuntimeError("private detail")):
+        with patch.object(learning, "_reflect", side_effect=RuntimeError("private detail")):
             result = learning.run_due_scheduled_reflections()
         self.assertEqual(result["processed"], 1)
         self.assertEqual(result["failed"], 1)
@@ -221,30 +290,192 @@ class SelfLearningTests(unittest.TestCase):
         self.assertEqual(schedule["last_created_count"], 0)
         self.assertGreaterEqual(schedule["last_duration_ms"], 0)
 
+
+    def test_scheduled_runner_recovers_expired_running_lease(self):
+        learning.update_schedule(
+            learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=168)
+        )
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
+                ("session-a", "user", "Продолжи работу"),
+            )
+            db.execute(
+                "UPDATE learning_schedules SET last_attempt_at = datetime('now', '-3 hours'), "
+                "last_status = 'running', run_token = 'abandoned-token', "
+                "lease_expires_at = datetime('now', '-1 minute') WHERE session_id = ?",
+                ("session-a",),
+            )
+        with patch.object(learning, "_reflect", return_value={"created": 1}) as mocked:
+            result = learning.run_due_scheduled_reflections()
+        self.assertEqual(result["processed"], 1)
+        self.assertEqual(result["successful"], 1)
+        mocked.assert_called_once()
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT last_status, run_token, lease_expires_at, last_created_count "
+                "FROM learning_schedules WHERE session_id = ?", ("session-a",)
+            ).fetchone()
+        self.assertEqual(row["last_status"], "ok")
+        self.assertIsNone(row["run_token"])
+        self.assertIsNone(row["lease_expires_at"])
+        self.assertEqual(row["last_created_count"], 1)
+
+    def test_scheduled_runner_does_not_reclaim_unexpired_running_lease(self):
+        learning.update_schedule(
+            learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=24)
+        )
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
+                ("session-a", "user", "Не запускай повторно"),
+            )
+            db.execute(
+                "UPDATE learning_schedules SET last_attempt_at = datetime('now', '-3 days'), "
+                "last_status = 'running', run_token = 'active-token', "
+                "lease_expires_at = datetime('now', '+1 hour') WHERE session_id = ?",
+                ("session-a",),
+            )
+        with patch.object(learning, "_reflect", return_value={"created": 1}) as mocked:
+            result = learning.run_due_scheduled_reflections()
+        self.assertEqual(result["processed"], 0)
+        mocked.assert_not_called()
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT last_status, run_token FROM learning_schedules WHERE session_id = ?",
+                ("session-a",),
+            ).fetchone()
+        self.assertEqual(row["last_status"], "running")
+        self.assertEqual(row["run_token"], "active-token")
+
+    def test_stale_reflection_cannot_overwrite_reclaimed_schedule(self):
+        learning.update_schedule(
+            learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=24)
+        )
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
+                ("session-a", "user", "Проверка устаревшего процесса"),
+            )
+
+        def replace_lease(_body, run_token=None):
+            self.assertTrue(run_token)
+            with self.connect() as db:
+                db.execute(
+                    "UPDATE learning_schedules SET run_token = 'new-owner', "
+                    "lease_expires_at = datetime('now', '+2 hours') WHERE session_id = ?",
+                    ("session-a",),
+                )
+            return {"created": 3}
+
+        with patch.object(learning, "_reflect", side_effect=replace_lease):
+            result = learning.run_due_scheduled_reflections()
+        self.assertEqual(result["processed"], 1)
+        self.assertEqual(result["results"][0]["status"], "superseded")
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT last_status, run_token, last_created_count "
+                "FROM learning_schedules WHERE session_id = ?", ("session-a",)
+            ).fetchone()
+        self.assertEqual(row["last_status"], "running")
+        self.assertEqual(row["run_token"], "new-owner")
+        self.assertEqual(row["last_created_count"], 0)
+
+
+
+    def test_stale_scheduled_reflection_cannot_insert_proposals(self):
+        learning.update_schedule(
+            learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=24)
+        )
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
+                ("session-a", "user", "Мне нужны подробные пошаговые объяснения."),
+            )
+            db.execute(
+                "CREATE TABLE feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "session_id TEXT NOT NULL, rating INTEGER, preference TEXT)"
+            )
+            db.execute(
+                "UPDATE learning_schedules SET last_status = 'running', "
+                "run_token = 'current-token', lease_expires_at = datetime('now', '+1 hour') "
+                "WHERE session_id = ?", ("session-a",)
+            )
+
+        response = type("Response", (), {
+            "output_text": '[{"content":"Пользователь предпочитает подробные пошаговые объяснения.","rationale":"Это повторяющееся пожелание."}]'
+        })()
+        fake_client = type("Client", (), {
+            "responses": type("Responses", (), {
+                "create": staticmethod(lambda **_kwargs: response)
+            })()
+        })()
+        with patch.object(learning, "client", fake_client):
+            with self.assertRaises(HTTPException) as raised:
+                learning._reflect(
+                    learning.ReflectIn(session_id="session-a"),
+                    run_token="stale-token",
+                )
+        self.assertEqual(raised.exception.status_code, 409)
+        with self.connect() as db:
+            count = db.execute(
+                "SELECT COUNT(*) FROM learning_proposals WHERE session_id = ?",
+                ("session-a",),
+            ).fetchone()[0]
+        self.assertEqual(count, 0)
+
+
     def test_learning_schedule_migrates_existing_database_without_data_loss(self):
         with self.connect() as db:
             db.execute("DROP TABLE learning_schedules")
             db.execute(
                 "CREATE TABLE learning_schedules ("
-                "session_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, "
-                "interval_hours INTEGER NOT NULL DEFAULT 24, last_attempt_at DATETIME, "
-                "last_success_at DATETIME, last_error TEXT NOT NULL DEFAULT '', "
-                "updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)"
+                "session_id TEXT PRIMARY KEY, "
+                "enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0, 1)), "
+                "interval_hours INTEGER NOT NULL DEFAULT 24 CHECK(interval_hours IN (24, 72, 168)), "
+                "last_attempt_at DATETIME, last_success_at DATETIME, "
+                "last_error TEXT NOT NULL DEFAULT '', "
+                "last_created_count INTEGER NOT NULL DEFAULT 0, "
+                "last_status TEXT NOT NULL DEFAULT 'never' "
+                "CHECK(last_status IN ('never', 'running', 'ok', 'error')), "
+                "last_duration_ms INTEGER, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)"
             )
             db.execute(
-                "INSERT INTO learning_schedules(session_id, enabled, interval_hours) "
-                "VALUES ('session-legacy', 1, 72)"
+                "INSERT INTO learning_schedules(session_id, enabled, interval_hours, "
+                "last_attempt_at, last_success_at, last_error, last_created_count, "
+                "last_status, last_duration_ms, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                ("session-legacy", 1, 72, "2026-12-30 10:00:00", "2026-12-29 10:00:00",
+                 "Previous transient error", 3, "running", 987, "2026-12-30 10:01:00"),
             )
+        learning.init_learning_db()
         learning.init_learning_db()
         with self.connect() as db:
             row = db.execute(
-                "SELECT enabled, interval_hours, last_status, last_created_count "
+                "SELECT enabled, interval_hours, last_attempt_at, last_success_at, "
+                "last_error, last_created_count, last_status, last_duration_ms, "
+                "updated_at, run_token, lease_expires_at "
                 "FROM learning_schedules WHERE session_id = 'session-legacy'"
             ).fetchone()
+            schema = db.execute(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'learning_schedules'"
+            ).fetchone()["sql"]
+            legacy_table_count = db.execute(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' "
+                "AND name = 'learning_schedules_legacy'"
+            ).fetchone()[0]
         self.assertEqual(row["enabled"], 1)
         self.assertEqual(row["interval_hours"], 72)
-        self.assertEqual(row["last_status"], "never")
-        self.assertEqual(row["last_created_count"], 0)
+        self.assertEqual(row["last_attempt_at"], "2026-12-30 10:00:00")
+        self.assertEqual(row["last_success_at"], "2026-12-29 10:00:00")
+        self.assertEqual(row["last_error"], "Previous transient error")
+        self.assertEqual(row["last_created_count"], 3)
+        self.assertEqual(row["last_status"], "running")
+        self.assertEqual(row["last_duration_ms"], 987)
+        self.assertEqual(row["updated_at"], "2026-12-30 10:01:00")
+        self.assertIsNone(row["run_token"])
+        self.assertIsNone(row["lease_expires_at"])
+        self.assertIn("'disabled'", schema)
+        self.assertEqual(legacy_table_count, 0)
 
     def test_schedule_interval_is_limited_to_supported_choices(self):
         with self.assertRaises(Exception):
@@ -446,6 +677,65 @@ class SelfLearningTests(unittest.TestCase):
             learning.get_active_learning_instruction("session-a"),
             "Пользователь предпочитает пошаговые инструкции.",
         )
+
+    def test_disabling_schedule_revokes_inflight_lease_before_proposal_insert(self):
+        learning.update_schedule(
+            learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=24)
+        )
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
+                ("session-a", "user", "Мне нужны подробные пошаговые объяснения."),
+            )
+            db.execute(
+                "CREATE TABLE feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "session_id TEXT NOT NULL, rating INTEGER, preference TEXT)"
+            )
+            db.execute(
+                "UPDATE learning_schedules SET last_status='running', run_token='active-token', "
+                "lease_expires_at=datetime('now', '+1 hour') WHERE session_id=?",
+                ("session-a",),
+            )
+
+        response = type("Response", (), {
+            "output_text": '[{"content":"Пользователь предпочитает подробные пошаговые объяснения.",'
+                           '"rationale":"Это повторяющееся пожелание формата ответа."}]'
+        })()
+
+        def disable_during_model_call(**_kwargs):
+            learning.update_schedule(
+                learning.ScheduleIn(session_id="session-a", enabled=False, interval_hours=24)
+            )
+            return response
+
+        fake_client = type("Client", (), {
+            "responses": type("Responses", (), {
+                "create": staticmethod(disable_during_model_call)
+            })()
+        })()
+        with patch.object(learning, "client", fake_client):
+            with self.assertRaises(HTTPException) as raised:
+                learning._reflect(
+                    learning.ReflectIn(session_id="session-a"),
+                    run_token="active-token",
+                )
+        self.assertEqual(raised.exception.status_code, 409)
+        with self.connect() as db:
+            schedule = db.execute(
+                "SELECT enabled, last_status, run_token, lease_expires_at "
+                "FROM learning_schedules WHERE session_id=?",
+                ("session-a",),
+            ).fetchone()
+            proposal_count = db.execute(
+                "SELECT COUNT(*) FROM learning_proposals WHERE session_id=?",
+                ("session-a",),
+            ).fetchone()[0]
+        self.assertEqual(schedule["enabled"], 0)
+        self.assertEqual(schedule["last_status"], "disabled")
+        self.assertIsNone(schedule["run_token"])
+        self.assertIsNone(schedule["lease_expires_at"])
+        self.assertEqual(proposal_count, 0)
+
 
 
 if __name__ == "__main__":
