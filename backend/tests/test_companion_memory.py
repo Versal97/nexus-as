@@ -2,6 +2,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from backend.app.companion_memory import retrieve_session_memories
 
@@ -153,6 +154,34 @@ class CompanionMemoryRetrievalTests(unittest.TestCase):
         self.db.commit()
         items = retrieve_session_memories(self.db, "s1", "VERSAL rare memory")
         self.assertIn("old-relevant", [item["id"] for item in items])
+
+
+    def test_scan_budget_is_enforced_and_reported_as_incomplete(self):
+        self.add("000-old", "s1", "VERSAL rare memory from the older archive")
+        self.db.execute(
+            "UPDATE hypermemory_records SET created_at=? WHERE id=?",
+            ("2020-01-01T00:00:00+00:00", "000-old"),
+        )
+        self.db.executemany(
+            "INSERT INTO hypermemory_records "
+            "(id,session_id,content,memory_type,tags_json,confidence,importance,source,status,created_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            [
+                (f"new-{index:02d}", "s1", f"Unrelated recent note {index}", "fact",
+                 "[]", 0.8, 3, "user_confirmed", "active",
+                 f"2026-12-{(index % 28) + 1:02d}T12:00:00+00:00")
+                for index in range(8)
+            ],
+        )
+        self.db.commit()
+        with patch("backend.app.companion_memory.RETRIEVAL_SCAN_LIMIT", 5):
+            result = retrieve_session_memories(
+                self.db, "s1", "VERSAL rare memory", return_metadata=True,
+            )
+        self.assertEqual(result["coverage"]["available_records"], 9)
+        self.assertEqual(result["coverage"]["scanned_records"], 5)
+        self.assertFalse(result["coverage"]["complete"])
+        self.assertNotIn("000-old", [item["id"] for item in result["items"]])
 
 
 
