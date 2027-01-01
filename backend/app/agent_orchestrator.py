@@ -450,7 +450,8 @@ def _execute_step_claimed(body: ExecuteStepIn, claim_token: str):
         )
 
     run_id = save_step_run(
-        body.task_id, body.session_id, body.step_number, capability, "running"
+        body.task_id, body.session_id, body.step_number, capability, "running",
+        claim_token=claim_token,
     )
     def _update_claimed_step_run(status: str, result: str = ""):
         update_step_run(
