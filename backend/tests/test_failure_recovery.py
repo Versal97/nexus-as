@@ -1,6 +1,9 @@
 import unittest
 
-from backend.app.agent_orchestrator import build_recovery_context, coding_execution_status
+from backend.app.agent_orchestrator import (
+    build_recovery_context, coding_execution_status,
+    completed_step_numbers_from_runs,
+)
 from backend.app.agent_execution import resolve_task_status_from_ledger, completed_step_records
 
 
@@ -87,6 +90,14 @@ class FailureRecoveryContextTests(unittest.TestCase):
         )
         self.assertEqual(context["completed_step_numbers_do_not_repeat"], [3])
         self.assertEqual(context["failed_or_blocked_steps"], [])
+
+    def test_execute_step_dependencies_use_latest_attempt_status(self):
+        rows = [
+            {"step_number": 1, "status": "completed"},
+            {"step_number": 1, "status": "failed"},
+            {"step_number": 2, "status": "completed"},
+        ]
+        self.assertEqual(completed_step_numbers_from_runs(rows), {2})
 
     def test_latest_failure_supersedes_an_older_completion(self):
         context = build_recovery_context(
