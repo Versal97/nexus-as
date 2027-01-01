@@ -96,15 +96,19 @@ def _decode_sources(raw):
             valid = False
             continue
         title, domain, url = item.get("title"), item.get("domain"), item.get("url")
-        parsed = urlparse(url) if isinstance(url, str) else None
+        parsed = urlparse(url) if isinstance(url, str) and len(url) <= 2000 else None
+        host = parsed.hostname.rstrip(".").casefold() if parsed and parsed.hostname else ""
+        stored_domain = domain.rstrip(".").casefold() if isinstance(domain, str) else ""
         if (
             not isinstance(title, str) or not isinstance(domain, str)
             or not isinstance(url, str) or parsed is None
-            or parsed.scheme not in {"http", "https"} or not parsed.hostname
+            or parsed.scheme not in {"http", "https"} or not host
+            or parsed.username is not None or parsed.password is not None
+            or stored_domain != host
         ):
             valid = False
             continue
-        sources.append({"title": title[:300], "domain": domain[:253].lower(), "url": url[:2000]})
+        sources.append({"title": title[:300], "domain": host[:253], "url": url})
     if len(sources) < 2 or len({item["domain"] for item in sources}) < 2:
         valid = False
     return sources, valid
