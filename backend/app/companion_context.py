@@ -106,26 +106,65 @@ def build_companion_context(
 
     try:
         with connect() as db:
-            task_rows = db.execute(
-                "SELECT id, task, status, plan_json, updated_at "
-                "FROM agent_tasks WHERE session_id = ? "
-                "ORDER BY updated_at DESC, created_at DESC LIMIT 12",
+            task_total = int(db.execute(
+                "SELECT COUNT(*) AS n FROM agent_tasks WHERE session_id = ?",
                 (session_id,),
-            ).fetchall()
+            ).fetchone()["n"])
             tasks = []
-            for row in task_rows:
-                task = str(row["task"] or "")[:500]
-                score = _overlap_score(query_tokens, task)
-                # Keep the most recent active tasks even if the wording differs.
-                if score or row["status"] == "planned":
-                    tasks.append({
-                        "id": str(row["id"]),
-                        "task": task,
-                        "status": str(row["status"]),
-                        "updated_at": str(row["updated_at"] or ""),
-                        "plan": _compact_plan(str(row["plan_json"] or "{}")),
-                        "relevance": score,
-                    })
+            task_scanned = 0
+            task_complete = task_total == 0
+            task_cursor = None
+            while task_scanned < min(task_total, _WORLD_CONTEXT_MAX_SCAN):
+                page_limit = min(
+                    _WORLD_CONTEXT_PAGE_SIZE,
+                    _WORLD_CONTEXT_MAX_SCAN - task_scanned,
+                )
+                if task_cursor is None:
+                    task_rows = db.execute(
+                        "SELECT id, task, status, plan_json, updated_at, created_at "
+                        "FROM agent_tasks WHERE session_id = ? "
+                        "ORDER BY updated_at DESC, created_at DESC, id ASC LIMIT ?",
+                        (session_id, page_limit),
+                    ).fetchall()
+                else:
+                    cursor_updated_at, cursor_created_at, cursor_id = task_cursor
+                    task_rows = db.execute(
+                        "SELECT id, task, status, plan_json, updated_at, created_at "
+                        "FROM agent_tasks WHERE session_id = ? AND ("
+                        "updated_at < ? OR (updated_at = ? AND created_at < ?) OR "
+                        "(updated_at = ? AND created_at = ? AND id > ?)) "
+                        "ORDER BY updated_at DESC, created_at DESC, id ASC LIMIT ?",
+                        (
+                            session_id, cursor_updated_at,
+                            cursor_updated_at, cursor_created_at,
+                            cursor_updated_at, cursor_created_at, cursor_id,
+                            page_limit,
+                        ),
+                    ).fetchall()
+                if not task_rows:
+                    task_complete = True
+                    break
+                task_scanned += len(task_rows)
+                for row in task_rows:
+                    task = str(row["task"] or "")[:500]
+                    score = _overlap_score(query_tokens, task)
+                    # Keep recent active tasks even if their wording differs.
+                    if score or row["status"] == "planned":
+                        tasks.append({
+                            "id": str(row["id"]),
+                            "task": task,
+                            "status": str(row["status"]),
+                            "updated_at": str(row["updated_at"] or ""),
+                            "plan": _compact_plan(str(row["plan_json"] or "{}")),
+                            "relevance": score,
+                        })
+                last_task = task_rows[-1]
+                task_cursor = (
+                    str(last_task["updated_at"] or ""),
+                    str(last_task["created_at"] or ""),
+                    str(last_task["id"]),
+                )
+            task_complete = task_complete or task_scanned >= task_total
             tasks.sort(key=lambda item: (item["relevance"], item["updated_at"]), reverse=True)
             payload["tasks"] = tasks[:5]
             task_ids = [item["id"] for item in payload["tasks"]]
@@ -429,6 +468,10 @@ def build_companion_context(
                 item for item in facts if item["status"] == "conflict"
             ][:6]
             payload["retrieval_coverage"] = {
+                "agent_tasks": {
+                    "scanned": task_scanned, "available": task_total,
+                    "complete": task_complete,
+                },
                 "world_entities": {
                     "scanned": entity_scanned, "available": entity_total,
                     "complete": entity_complete,
