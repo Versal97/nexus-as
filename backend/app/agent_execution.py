@@ -114,19 +114,21 @@ def unmet_dependencies(step: dict, completed_step_numbers: set[int]) -> list[obj
 
 def completed_step_records(rows: list[dict]) -> dict[int, dict]:
     """Index previously completed step runs so a retried batch does not repeat work."""
-    completed = {}
+    latest_by_step = {}
     for row in rows:
-        if not isinstance(row, dict) or row.get("status") != "completed":
+        if not isinstance(row, dict) or isinstance(row.get("step_number"), bool):
             continue
         try:
             step_number = int(row.get("step_number"))
         except (TypeError, ValueError, OverflowError):
             continue
         if 1 <= step_number <= 12:
-            completed[step_number] = {
-                "run_id": row.get("id"),
-            }
-    return completed
+            latest_by_step[step_number] = row
+    return {
+        number: {"run_id": row.get("id")}
+        for number, row in latest_by_step.items()
+        if row.get("status") == "completed"
+    }
 
 
 def coding_steps_requiring_execution(coding_steps: list[dict], completed_records: dict[int, dict]) -> list[dict]:
@@ -325,8 +327,8 @@ def execute_plan(body: ExecutePlanIn):
     with connect() as db:
         previous_runs = db.execute(
             "SELECT id, step_number, status FROM agent_step_runs "
-            "WHERE task_id = ? AND session_id = ? AND status = 'completed' "
-            "ORDER BY created_at",
+            "WHERE task_id = ? AND session_id = ? "
+            "ORDER BY created_at, rowid",
             (body.task_id, body.session_id),
         ).fetchall()
     completed_records = completed_step_records([dict(item) for item in previous_runs])
