@@ -64,6 +64,22 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertEqual(status_b["counts"]["temporal_facts"], 0)
         self.assertEqual(status_b["counts"]["fact_history_entries"], 0)
 
+    def test_malformed_relation_confidence_is_reported_and_timeline_fails_safe(self):
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO world_relations(session_id,source_id,target_id,relation_type,evidence,confidence) "
+                "VALUES(?,?,?,?,?,?)",
+                ("session-a", "missing-source", "missing-target", "causes", "corrupt confidence", "not-a-number"),
+            )
+        audit = world_model.world_model_integrity_audit(session_id="session-a", limit=20)
+        self.assertIn(1, audit["issues"]["relations_with_malformed_confidence"])
+        self.assertEqual(audit["status"], "issues_found")
+
+        timeline = world_model.world_model_timeline(session_id="session-a", limit=20)
+        link = timeline["causal_hypotheses"][0]
+        self.assertIsNone(link["confidence"])
+        self.assertTrue(link["confidence_data_warning"])
+
     def test_integrity_audit_detects_session_local_dangling_records_and_time_conflicts(self):
         with world_model.connect() as db:
             db.execute(
