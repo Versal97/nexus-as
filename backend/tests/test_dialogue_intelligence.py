@@ -3,6 +3,7 @@ import unittest
 from backend.app.dialogue_intelligence import (
     augment_history_with_semantic_context,
     build_dialogue_guidance,
+    latest_user_message_from_newest_first,
 )
 
 
@@ -93,9 +94,12 @@ class DialogueIntelligenceTests(unittest.TestCase):
             {"role": "assistant", "content": "Ответ на старую просьбу."},
             {"role": "user", "content": "Старая просьба о погоде."},
         ]
+        self.assertEqual(
+            latest_user_message_from_newest_first(newest_first),
+            "Последняя просьба: продолжить VERSAL.",
+        )
         guidance = build_dialogue_guidance("Делай.", newest_first)
-        self.assertIn("Последняя просьба: продолжить VERSAL.", guidance)
-        self.assertNotIn("Старая просьба о погоде.", guidance)
+        self.assertIn("короткое продолжение", guidance)
 
 
 
