@@ -344,5 +344,26 @@ class KnowledgeResearchTests(unittest.TestCase):
 
 
 
+    def test_malformed_url_citation_does_not_abort_other_citations(self):
+        response = FakeResponse(
+            "Summary",
+            ["https://[malformed", "https://good.example/path", "javascript:alert(1)"],
+        )
+        citations = knowledge.extract_citations(response)
+        self.assertEqual(len(citations), 1)
+        self.assertEqual(citations[0]["domain"], "good.example")
+
+    def test_malformed_persisted_url_is_reported_as_corrupt(self):
+        sources = [
+            {"title": "Bad", "domain": "bad.example", "url": "https://[malformed"},
+            {"title": "Good A", "domain": "one.example", "url": "https://one.example/a"},
+            {"title": "Good B", "domain": "two.example", "url": "https://two.example/b"},
+        ]
+        decoded, valid = knowledge._decode_sources(json.dumps(sources))
+        self.assertFalse(valid)
+        self.assertEqual(len(decoded), 2)
+
+
+
 if __name__ == "__main__":
     unittest.main()
