@@ -112,6 +112,23 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
             ).fetchone()
         self.assertEqual(row, ("completed", "verified"))
 
+    def test_expired_worker_cannot_create_step_run_record(self):
+        token = living_brain.claim_step_execution(
+            "task-1", "session-1", 7, now=100, lease_seconds=60
+        )
+        with self.assertRaises(HTTPException) as raised:
+            living_brain.save_step_run(
+                "task-1", "session-1", 7, "research", "running",
+                claim_token=token, now=160,
+            )
+        self.assertEqual(raised.exception.status_code, 409)
+        with sqlite3.connect(self.path) as db:
+            count = db.execute(
+                "SELECT COUNT(*) FROM agent_step_runs WHERE task_id = ? AND step_number = ?",
+                ("task-1", 7),
+            ).fetchone()[0]
+        self.assertEqual(count, 0)
+
     def test_worker_cannot_write_after_lease_expires_without_reclaim(self):
         run_id = living_brain.save_step_run(
             "task-1", "session-1", 6, "research", "running"
