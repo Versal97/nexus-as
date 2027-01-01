@@ -50,8 +50,18 @@ class RecoveryIn(BaseModel):
     session_id: str = Field(default="default", min_length=1, max_length=128)
 
 
-def build_recovery_context(original_task: str, original_plan: dict, run_rows: list[dict]) -> dict:
-    """Build a bounded recovery brief while preserving completed work."""
+def build_recovery_context(
+    original_task: str,
+    original_plan: dict,
+    run_rows: list[dict],
+    active_step_claims: set[int] | None = None,
+) -> dict:
+    """Build a bounded recovery brief while preserving completed work.
+
+    A running record is recoverable only after its execution lease has expired;
+    live claims are left untouched so recovery cannot race an active worker.
+    """
+    active_step_claims = active_step_claims or set()
     completed = set()
     failed = []
     recorded = set()
@@ -68,12 +78,17 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
         status = row.get("status")
         if status == "completed":
             completed.add(number)
-        elif status in {"failed", "blocked"}:
+        elif status in {"failed", "blocked"} or (
+            status == "running" and number not in active_step_claims
+        ):
             failed.append({
                 "step_number": number,
                 "capability": str(row.get("capability", ""))[:80],
-                "status": status,
-                "result": str(row.get("result", ""))[:1200],
+                "status": "interrupted" if status == "running" else status,
+                "result": (
+                    "Исполнение было прервано; срок блокировки шага истёк."
+                    if status == "running" else str(row.get("result", ""))[:1200]
+                ),
             })
 
     # Some steps are blocked before an executor run is created (for example,
@@ -284,6 +299,11 @@ def recover_failed_task(body: RecoveryIn):
             "WHERE task_id = ? AND session_id = ? ORDER BY created_at",
             (body.task_id, body.session_id),
         ).fetchall()
+        active_claim_rows = db.execute(
+            "SELECT DISTINCT step_number FROM agent_step_execution_claims "
+            "WHERE task_id = ? AND session_id = ? AND lease_expires_at > ?",
+            (body.task_id, body.session_id, int(time.time())),
+        ).fetchall()
     if not task_row:
         raise HTTPException(404, "Задача не найдена в этой сессии.")
     try:
@@ -293,7 +313,10 @@ def recover_failed_task(body: RecoveryIn):
     if not isinstance(original_plan, dict):
         raise HTTPException(500, "Сохранённый план имеет неверный формат.")
     recovery_context = build_recovery_context(
-        task_row["task"], original_plan, [dict(row) for row in run_rows]
+        task_row["task"],
+        original_plan,
+        [dict(row) for row in run_rows],
+        active_step_claims={int(row["step_number"]) for row in active_claim_rows},
     )
     if not recovery_context["failed_or_blocked_steps"]:
         raise HTTPException(409, "Нет неудачных или заблокированных шагов для перепланирования.")
@@ -303,6 +326,7 @@ def recover_failed_task(body: RecoveryIn):
         "requirements": [
             "Диагностируй причины неудачи только по переданным фактам; если причины неясны, прямо укажи неопределённость.",
             "Не повторяй и не перепланируй шаги из completed_step_numbers_do_not_repeat.",
+            "Шаг со статусом interrupted можно перепланировать: его исполнительный lease уже истёк, поэтому активного владельца у него нет.",
             "Предложи другой допустимый способ для неудачных шагов; если инструмент отсутствует, предложи реально выполнимую альтернативу или обозначь блокировку.",
             "Сохрани исходную цель, но исправь причину сбоя. Не выдавай предположение за факт.",
             "Сформируй не более 12 новых проверяемых шагов, с критериями проверки и резервным планом.",
