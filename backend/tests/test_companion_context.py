@@ -390,5 +390,38 @@ class CompanionContextTests(unittest.TestCase):
 
 
 
+    def test_context_recovers_relevant_old_task_and_its_saved_result(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO agent_tasks(id,session_id,task,status,plan_json,created_at,updated_at) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("task-old", "session-a", "Archive ancient nebula chronicle", "completed",
+                 '{"title":"Archived nebula study"}', "2000-01-01", "2000-01-01"),
+            )
+            db.execute(
+                "INSERT INTO agent_step_runs(id,task_id,session_id,step_number,capability,status,result) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("run-old", "task-old", "session-a", 1, "research", "completed",
+                 "Saved result: ancient nebula chronicle verified as an archived observation"),
+            )
+            for index in range(30):
+                db.execute(
+                    "INSERT INTO agent_tasks(id,session_id,task,status,plan_json,created_at,updated_at) "
+                    "VALUES(?,?,?,?,?,?,?)",
+                    (f"task-new-{index:03d}", "session-a", f"Recent unrelated task {index}",
+                     "completed", "{}", "2026-01-01", "2026-01-01"),
+                )
+
+        result = companion_context.build_companion_context(
+            "session-a", "Ancient nebula chronicle", max_chars=12000,
+        )
+        payload = json.loads(result.rsplit("\\n", 1)[-1])
+        self.assertIn("Archive ancient nebula chronicle", result)
+        self.assertIn("Saved result: ancient nebula chronicle", result)
+        self.assertEqual(payload["retrieval_coverage"]["agent_tasks"]["scanned"], 31)
+        self.assertTrue(payload["retrieval_coverage"]["agent_tasks"]["complete"])
+
+
+
 if __name__ == "__main__":
     unittest.main()
