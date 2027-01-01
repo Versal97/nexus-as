@@ -582,6 +582,65 @@ class SelfLearningTests(unittest.TestCase):
             "Пользователь предпочитает пошаговые инструкции.",
         )
 
+    def test_disabling_schedule_revokes_inflight_lease_before_proposal_insert(self):
+        learning.update_schedule(
+            learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=24)
+        )
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
+                ("session-a", "user", "Мне нужны подробные пошаговые объяснения."),
+            )
+            db.execute(
+                "CREATE TABLE feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "session_id TEXT NOT NULL, rating INTEGER, preference TEXT)"
+            )
+            db.execute(
+                "UPDATE learning_schedules SET last_status='running', run_token='active-token', "
+                "lease_expires_at=datetime('now', '+1 hour') WHERE session_id=?",
+                ("session-a",),
+            )
+
+        response = type("Response", (), {
+            "output_text": '[{"content":"Пользователь предпочитает подробные пошаговые объяснения.",'
+                           '"rationale":"Это повторяющееся пожелание формата ответа."}]'
+        })()
+
+        def disable_during_model_call(**_kwargs):
+            learning.update_schedule(
+                learning.ScheduleIn(session_id="session-a", enabled=False, interval_hours=24)
+            )
+            return response
+
+        fake_client = type("Client", (), {
+            "responses": type("Responses", (), {
+                "create": staticmethod(disable_during_model_call)
+            })()
+        })()
+        with patch.object(learning, "client", fake_client):
+            with self.assertRaises(HTTPException) as raised:
+                learning._reflect(
+                    learning.ReflectIn(session_id="session-a"),
+                    run_token="active-token",
+                )
+        self.assertEqual(raised.exception.status_code, 409)
+        with self.connect() as db:
+            schedule = db.execute(
+                "SELECT enabled, last_status, run_token, lease_expires_at "
+                "FROM learning_schedules WHERE session_id=?",
+                ("session-a",),
+            ).fetchone()
+            proposal_count = db.execute(
+                "SELECT COUNT(*) FROM learning_proposals WHERE session_id=?",
+                ("session-a",),
+            ).fetchone()[0]
+        self.assertEqual(schedule["enabled"], 0)
+        self.assertEqual(schedule["last_status"], "disabled")
+        self.assertIsNone(schedule["run_token"])
+        self.assertIsNone(schedule["lease_expires_at"])
+        self.assertEqual(proposal_count, 0)
+
+
 
 if __name__ == "__main__":
     unittest.main()
