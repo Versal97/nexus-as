@@ -592,7 +592,22 @@ def build_companion_context(
         payload["long_term_memory_retrieval_coverage"].get("query_succeeded") is True
         and payload["long_term_memory_retrieval_coverage"].get("complete") is False
     )
-    if not has_relevant_context and not memory_scan_incomplete:
+    # Even when no matching row was found, disclose bounded world-model scans.
+    # Otherwise a 5,000-row cap could silently turn a partial search into an
+    # apparently empty context and hide older relevant records.
+    coverage_sections = payload.get("retrieval_coverage", {})
+    world_scan_incomplete = any(
+        isinstance(section, dict) and section.get("complete") is False
+        for key, section in coverage_sections.items()
+        if key != "bounded_sections"
+    )
+    bounded_sections = coverage_sections.get("bounded_sections", {})
+    if isinstance(bounded_sections, dict):
+        world_scan_incomplete = world_scan_incomplete or any(
+            isinstance(section, dict) and section.get("complete") is False
+            for section in bounded_sections.values()
+        )
+    if not has_relevant_context and not memory_scan_incomplete and not world_scan_incomplete:
         return ""
     header = (
         "PERSISTENT COMPANION CONTEXT — VERIFIED SESSION DATA\n"
