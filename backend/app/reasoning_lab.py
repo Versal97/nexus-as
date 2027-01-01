@@ -73,6 +73,13 @@ def _finite(value: Any):
     return value
 
 
+def _number(value: Any):
+    """Require a finite numeric value; Python booleans are not numbers here."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("Логическое значение нельзя использовать как число.")
+    return _finite(value)
+
+
 def evaluate_expression(expression: str, variables: dict[str, float]):
     try:
         tree = ast.parse(expression, mode="eval")
@@ -85,7 +92,7 @@ def evaluate_expression(expression: str, variables: dict[str, float]):
         if isinstance(node, ast.Expression):
             return visit(node.body)
         if isinstance(node, ast.Constant) and type(node.value) in (int, float):
-            return _finite(node.value)
+            return _number(node.value)
         if isinstance(node, ast.Name):
             if node.id == "pi":
                 return math.pi
@@ -93,25 +100,33 @@ def evaluate_expression(expression: str, variables: dict[str, float]):
                 return math.e
             if node.id not in variables:
                 raise ValueError("Неизвестная переменная: " + node.id)
-            return _finite(variables[node.id])
+            return _number(variables[node.id])
         if isinstance(node, ast.BinOp) and type(node.op) in BINARY:
-            left, right = visit(node.left), visit(node.right)
+            left, right = _number(visit(node.left)), _number(visit(node.right))
             if isinstance(node.op, ast.Pow) and abs(right) > MAX_EXPONENT:
                 raise ValueError("Степень превышает допустимый предел.")
             return _finite(BINARY[type(node.op)](left, right))
         if isinstance(node, ast.UnaryOp) and type(node.op) in UNARY:
-            return _finite(UNARY[type(node.op)](visit(node.operand)))
+            operand = visit(node.operand)
+            if isinstance(node.op, ast.Not):
+                if not isinstance(operand, bool):
+                    raise ValueError("Логическое отрицание требует логического выражения.")
+                return not operand
+            return _finite(UNARY[type(node.op)](_number(operand)))
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             function = FUNCTIONS.get(node.func.id)
             if function is None or node.keywords or len(node.args) > 10:
                 raise ValueError("Функция не разрешена или имеет слишком много аргументов.")
-            args = [visit(arg) for arg in node.args]
+            args = [_number(visit(arg)) for arg in node.args]
             return _finite(function(*args))
         if isinstance(node, ast.Compare) and len(node.ops) == 1 and len(node.comparators) == 1:
             operation = COMPARE.get(type(node.ops[0]))
             if operation is None:
                 raise ValueError("Тип сравнения не поддерживается.")
-            return operation(visit(node.left), visit(node.comparators[0]))
+            return operation(
+                _number(visit(node.left)),
+                _number(visit(node.comparators[0])),
+            )
         if isinstance(node, ast.BoolOp) and isinstance(node.op, (ast.And, ast.Or)):
             is_and = isinstance(node.op, ast.And)
             for item in node.values:
