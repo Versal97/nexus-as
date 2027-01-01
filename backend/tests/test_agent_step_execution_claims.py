@@ -103,7 +103,7 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
         living_brain.update_step_run(
             run_id, "completed", "verified",
             task_id="task-1", session_id="session-1", step_number=4,
-            claim_token=token,
+            claim_token=token, now=120,
         )
         with sqlite3.connect(self.path) as db:
             row = db.execute(
@@ -111,6 +111,27 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
                 (run_id,),
             ).fetchone()
         self.assertEqual(row, ("completed", "verified"))
+
+    def test_worker_cannot_write_after_lease_expires_without_reclaim(self):
+        run_id = living_brain.save_step_run(
+            "task-1", "session-1", 6, "research", "running"
+        )
+        token = living_brain.claim_step_execution(
+            "task-1", "session-1", 6, now=100, lease_seconds=60
+        )
+        with self.assertRaises(HTTPException) as raised:
+            living_brain.update_step_run(
+                run_id, "completed", "late result",
+                task_id="task-1", session_id="session-1", step_number=6,
+                claim_token=token, now=160,
+            )
+        self.assertEqual(raised.exception.status_code, 409)
+        with sqlite3.connect(self.path) as db:
+            row = db.execute(
+                "SELECT status, result FROM agent_step_runs WHERE id = ?",
+                (run_id,),
+            ).fetchone()
+        self.assertEqual(row, ("running", ""))
 
     def test_expired_worker_cannot_write_after_claim_is_replaced(self):
         run_id = living_brain.save_step_run(
@@ -127,13 +148,13 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
             living_brain.update_step_run(
                 run_id, "completed", "stale result",
                 task_id="task-1", session_id="session-1", step_number=5,
-                claim_token=stale_token,
+                claim_token=stale_token, now=250,
             )
         self.assertEqual(raised.exception.status_code, 409)
         living_brain.update_step_run(
             run_id, "completed", "current result",
             task_id="task-1", session_id="session-1", step_number=5,
-            claim_token=current_token,
+            claim_token=current_token, now=250,
         )
         with sqlite3.connect(self.path) as db:
             row = db.execute(
