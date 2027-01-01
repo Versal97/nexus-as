@@ -99,7 +99,7 @@ def call_provider(provider: str, task: str) -> dict:
             if not isinstance(answer, str) or not answer.strip():
                 raise ValueError("provider_empty_answer")
             return {"provider": provider, "model": model, "status": "completed", "answer": answer[:12000]}
-        except (urllib.error.URLError, TimeoutError, ValueError, KeyError, IndexError, TypeError) as exc:
+        except Exception as exc:
             return {"provider": provider, "model": model, "status": "failed",
                     "error": type(exc).__name__, "answer": ""}
     api_key = os.getenv(key_name, "").strip()
@@ -150,7 +150,7 @@ def call_provider(provider: str, task: str) -> dict:
         if not isinstance(answer, str) or not answer.strip():
             raise ValueError("provider_empty_answer")
         return {"provider": provider, "model": model, "status": "completed", "answer": answer[:12000]}
-    except (urllib.error.URLError, TimeoutError, ValueError, KeyError, IndexError, TypeError) as exc:
+    except Exception as exc:
         return {"provider": provider, "model": model, "status": "failed",
                 "error": type(exc).__name__, "answer": ""}
 
