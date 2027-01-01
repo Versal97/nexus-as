@@ -1301,13 +1301,80 @@ async function runNextSteps(){
 }
 nextStepsBtn?.addEventListener('click',runNextSteps);
 
+let historyPageCursor=null;
+let historyPagerButton=null;
+let historyPageLoading=false;
+
+function makeHistoryMessageNode(item){
+  const element=document.createElement('div');
+  element.className='bubble '+(item.role==='user'?'user':'assistant');
+  element.textContent=String(item.content||'');
+  return element;
+}
+
+function installHistoryPager(session, requestSeq){
+  if(historyPagerButton)historyPagerButton.remove();
+  historyPagerButton=null;
+  if(!historyPageCursor)return;
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='history-load-older';
+  button.textContent='Загрузить предыдущие сообщения';
+  button.addEventListener('click',async()=>{
+    if(historyPageLoading||!historyPageCursor)return;
+    const {server,token}=config();
+    if(!server||!token)return;
+    historyPageLoading=true;
+    button.disabled=true;
+    button.textContent='Загружаю…';
+    const oldHeight=chat.scrollHeight;
+    const oldTop=chat.scrollTop;
+    try{
+      const url=new URL(server+'/v1/history');
+      url.searchParams.set('session_id',session);
+      url.searchParams.set('limit','40');
+      url.searchParams.set('before_id',String(historyPageCursor));
+      const response=await fetch(url.toString(),{
+        headers:{'Authorization':'Bearer '+token},
+        cache:'no-store'
+      });
+      const data=await responseJson(response);
+      if(requestSeq!==historyLoadSeq||session!==sessionId)return;
+      const fragment=document.createDocumentFragment();
+      for(const item of data.items||[])fragment.append(makeHistoryMessageNode(item));
+      button.remove();
+      historyPagerButton=null;
+      chat.insertBefore(fragment,chat.firstChild);
+      historyPageCursor=data.has_more?data.next_before_id:null;
+      installHistoryPager(session,requestSeq);
+      chat.scrollTop=oldTop+(chat.scrollHeight-oldHeight);
+    }catch(error){
+      if(requestSeq===historyLoadSeq){
+        button.disabled=false;
+        button.textContent='Не удалось загрузить. Повторить';
+        console.warn('Не удалось загрузить предыдущую историю:',error);
+      }
+    }finally{
+      historyPageLoading=false;
+    }
+  });
+  historyPagerButton=button;
+  chat.insertBefore(button,chat.firstChild);
+}
+
 async function loadHistory(){
   const {server,token}=config();
   const requestedSession=sessionId;
   const requestSeq=++historyLoadSeq;
+  historyPageCursor=null;
+  historyPageLoading=false;
+  historyPagerButton=null;
   if(!server||!token)return;
   try{
-    const response=await fetch(`${server}/v1/history?session_id=${encodeURIComponent(requestedSession)}`,{
+    const url=new URL(server+'/v1/history');
+    url.searchParams.set('session_id',requestedSession);
+    url.searchParams.set('limit','40');
+    const response=await fetch(url.toString(),{
       headers:{'Authorization':'Bearer '+token},
       cache:'no-store'
     });
@@ -1315,9 +1382,12 @@ async function loadHistory(){
     if(requestSeq!==historyLoadSeq||requestedSession!==sessionId)return;
     chat.replaceChildren();
     if(data.items?.length){
-      for(const item of data.items){
-        const messageNode=bubble(item.content,item.role==='user'?'user':'assistant');
-      }
+      const fragment=document.createDocumentFragment();
+      for(const item of data.items)fragment.append(makeHistoryMessageNode(item));
+      chat.append(fragment);
+      historyPageCursor=data.has_more?data.next_before_id:null;
+      installHistoryPager(requestedSession,requestSeq);
+      chat.scrollTop=chat.scrollHeight;
     }else{
       showWelcome();
     }
