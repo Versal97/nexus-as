@@ -243,4 +243,40 @@ class HyperMemoryTests(unittest.TestCase):
         self.assertIn(saved["id"], [item["id"] for item in result["items"]])
 
 
+
+    def test_single_session_retrieval_reports_partial_scan_coverage(self):
+        with sqlite3.connect(self.path) as db:
+            db.executemany(
+                "INSERT INTO hypermemory_records "
+                "(id,session_id,content,memory_type,tags_json,confidence,importance,source,status,created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                [
+                    (f"bounded-{i:02d}", "s1", f"VERSAL bounded memory {i}", "fact",
+                     "[]", 0.8, 3, "user_supplied", "active",
+                     f"2026-12-{(i % 28) + 1:02d}T12:00:00+00:00")
+                    for i in range(12)
+                ],
+            )
+        result = hypermemory.retrieve_memories(
+            hypermemory.HyperMemorySearchIn(session_id="s1", query="VERSAL bounded memory"),
+            max_scan=5,
+        )
+        self.assertEqual(result["retrieval_coverage"]["scanned"], 5)
+        self.assertEqual(result["retrieval_coverage"]["available"], 12)
+        self.assertFalse(result["retrieval_coverage"]["complete"])
+        self.assertTrue(result["items"])
+
+    def test_multi_session_retrieval_reports_coverage_for_each_scope(self):
+        for session in ("s1", "s2"):
+            hypermemory.store_memory(
+                hypermemory.HyperMemoryIn(session_id=session, content=f"VERSAL {session} memory")
+            )
+        result = hypermemory.retrieve_memories_across_sessions(
+            ["s1", "s2"], "VERSAL memory", max_scan=1,
+        )
+        self.assertEqual(len(result["retrieval_coverage"]["sessions"]), 2)
+        self.assertEqual(result["retrieval_coverage"]["available"], 2)
+        self.assertTrue(result["retrieval_coverage"]["complete"])
+
+
 if __name__=="__main__": unittest.main()
