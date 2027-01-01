@@ -58,6 +58,37 @@ class ModelHubTests(unittest.TestCase):
         self.assertEqual(result["status"], "completed")
         self.assertIn("не доказывает истинность", result["comparison"]["note"])
 
+
+    def test_council_preserves_successful_peer_when_provider_raises(self):
+        body = model_hub.CouncilIn(
+            task="Compare two approaches", providers=["openai", "claude"]
+        )
+
+        def fake(provider, task):
+            if provider == "openai":
+                raise RuntimeError("private transport detail")
+            return {
+                "provider": provider,
+                "status": "completed",
+                "answer": "Independent peer answer",
+            }
+
+        with patch.object(model_hub, "call_provider", side_effect=fake):
+            result = model_hub.consult_model_council(body)
+
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(
+            [item["status"] for item in result["results"]],
+            ["failed", "completed"],
+        )
+        self.assertEqual(result["results"][0]["error"], "RuntimeError")
+        self.assertNotIn("private transport detail", json.dumps(result))
+        self.assertEqual(result["comparison"]["completed"], ["claude"])
+        self.assertEqual(
+            result["comparison"]["failed_or_unconfigured"],
+            [{"provider": "openai", "status": "failed"}],
+        )
+
     def test_council_reports_partial_availability_without_fabricating_results(self):
         body = model_hub.CouncilIn(task="Compare", providers=["openai", "claude"])
         def fake(provider, task):
