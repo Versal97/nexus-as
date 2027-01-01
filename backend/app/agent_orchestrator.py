@@ -51,34 +51,34 @@ class RecoveryIn(BaseModel):
 
 
 def build_recovery_context(original_task: str, original_plan: dict, run_rows: list[dict]) -> dict:
-    """Build a bounded recovery brief while preserving completed and active work."""
-    completed = set()
-    active_running = set()
-    failed_by_step = {}
+    """Build a bounded recovery brief from the latest attempt for each step."""
+    latest_by_step = {}
     recorded = set()
     for row in run_rows:
         if not isinstance(row, dict):
             continue
+        raw_number = row.get("step_number")
+        if isinstance(raw_number, bool):
+            continue
         try:
-            number = int(row.get("step_number"))
+            number = int(raw_number)
         except (TypeError, ValueError, OverflowError):
             continue
         if not 1 <= number <= 12:
             continue
         recorded.add(number)
+        latest_by_step[number] = row
+
+    completed = set()
+    active_running = set()
+    failed_by_step = {}
+    for number, row in latest_by_step.items():
         status = row.get("status")
         if status == "completed":
             completed.add(number)
-            active_running.discard(number)
-            failed_by_step.pop(number, None)
         elif status == "running" and row.get("claim_active"):
-            # A live attempt supersedes older failures for this same step.
             active_running.add(number)
-            failed_by_step.pop(number, None)
         elif status == "running":
-            # A run without a live lease is an interrupted attempt, not proof
-            # that the step completed or failed normally.
-            active_running.discard(number)
             result = str(row.get("result", ""))[:1200]
             if not result:
                 result = "Шаг остался в статусе running без действующей блокировки; вероятно, выполнение прервалось."
@@ -89,7 +89,6 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
                 "result": result,
             }
         elif status in {"failed", "blocked"}:
-            active_running.discard(number)
             failed_by_step[number] = {
                 "step_number": number,
                 "capability": str(row.get("capability", ""))[:80],
@@ -105,7 +104,6 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
     if isinstance(plan_steps, list):
         known_blockers = {
             item["step_number"] for item in failed
-            if item["step_number"] not in completed
         } | active_running
         for step in plan_steps[:12]:
             if not isinstance(step, dict):
@@ -145,8 +143,8 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
         "completed_step_numbers_do_not_repeat": sorted(completed),
         "failed_or_blocked_steps": failed,
         "recorded_step_numbers": sorted(recorded),
-        # Keep the original plan available to the recovery model. Without it,
-        # replanning loses the initial approach, dependencies and deliverables.
+        # Keep the original plan available to the recovery model. Without it, replanning
+        # loses the initial approach, dependencies and deliverables.
         "original_plan": {
             "title": str(original_plan.get("title", ""))[:160],
             "summary": str(original_plan.get("summary", ""))[:1200],
