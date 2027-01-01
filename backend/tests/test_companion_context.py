@@ -317,5 +317,59 @@ class CompanionContextTests(unittest.TestCase):
         self.assertEqual(companion_context.build_companion_context("session-a", "VERSAL robotics"), "")
 
 
+    def test_context_retrieves_relevant_world_records_beyond_recent_windows(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO world_entities(id,session_id,name,entity_type,properties_json,updated_at) "
+                "VALUES(?,?,?,?,?,?)",
+                ("entity-old", "session-a", "Ancient Nebula Archive", "system", "{}", "2000-01-01"),
+            )
+            db.execute(
+                "INSERT INTO world_observations(session_id,content,source,evidence,created_at) "
+                "VALUES(?,?,?,?,?)",
+                ("session-a", "Ancient Nebula Chronicle observation", "user", "observed", "2000-01-01"),
+            )
+            db.execute(
+                "INSERT INTO world_facts(session_id,fact_key,fact_value,valid_from,source,evidence,status,created_at) "
+                "VALUES(?,?,?,?,?,?,?,?)",
+                ("session-a", "ancient.nebula.chronicle", "The archive is preserved", "2000-01-01",
+                 "user", "observed", "active", "2000-01-01"),
+            )
+            for index in range(300):
+                db.execute(
+                    "INSERT INTO world_entities(id,session_id,name,entity_type,properties_json,updated_at) "
+                    "VALUES(?,?,?,?,?,?)",
+                    (f"entity-new-{index:03d}", "session-a", f"Recent unrelated entity {index}",
+                     "note", "{}", "2026-01-01"),
+                )
+                db.execute(
+                    "INSERT INTO world_observations(session_id,content,source,evidence) "
+                    "VALUES(?,?,?,?)",
+                    ("session-a", f"Recent unrelated observation {index}", "test", "observed"),
+                )
+                db.execute(
+                    "INSERT INTO world_facts(session_id,fact_key,fact_value,valid_from,source,evidence,status) "
+                    "VALUES(?,?,?,?,?,?,?)",
+                    ("session-a", f"recent.unrelated.{index}", f"Unrelated value {index}",
+                     "2026-01-01", "test", "observed", "active"),
+                )
+
+        result = companion_context.build_companion_context(
+            "session-a", "Ancient Nebula Chronicle", max_chars=12000,
+        )
+        payload = json.loads(result.rsplit("\\n", 1)[-1])
+        self.assertIn("Ancient Nebula Archive", result)
+        self.assertIn("Ancient Nebula Chronicle observation", result)
+        self.assertIn("ancient.nebula.chronicle", result)
+        coverage = payload["retrieval_coverage"]
+        self.assertEqual(coverage["world_entities"]["scanned"], 301)
+        self.assertTrue(coverage["world_entities"]["complete"])
+        self.assertEqual(coverage["world_observations"]["scanned"], 301)
+        self.assertTrue(coverage["world_observations"]["complete"])
+        self.assertEqual(coverage["temporal_facts"]["scanned"], 301)
+        self.assertTrue(coverage["temporal_facts"]["complete"])
+
+
+
 if __name__ == "__main__":
     unittest.main()
