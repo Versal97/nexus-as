@@ -243,4 +243,46 @@ class HyperMemoryTests(unittest.TestCase):
         self.assertIn(saved["id"], [item["id"] for item in result["items"]])
 
 
+    def test_scan_budget_is_enforced_and_coverage_is_reported(self):
+        saved = hypermemory.store_memory(
+            hypermemory.HyperMemoryIn(session_id="s1", content="VERSAL rare memory from the archive")
+        )
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "UPDATE hypermemory_records SET created_at=? WHERE id=?",
+                ("2020-01-01T00:00:00+00:00", saved["id"]),
+            )
+            db.executemany(
+                "INSERT INTO hypermemory_records "
+                "(id,session_id,content,memory_type,tags_json,confidence,importance,source,created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?)",
+                [
+                    (f"new-{index:04d}", "s1", f"Unrelated recent note {index}", "fact",
+                     "[]", 0.8, 3, "user_supplied", f"2026-12-{(index % 28) + 1:02d}T12:00:00+00:00")
+                    for index in range(501)
+                ],
+            )
+        with patch.object(hypermemory, "RETRIEVAL_SCAN_LIMIT", 500):
+            result = hypermemory.retrieve_memories(
+                hypermemory.HyperMemorySearchIn(session_id="s1", query="VERSAL rare memory")
+            )
+        self.assertEqual(result["retrieval_coverage"]["available_records"], 502)
+        self.assertEqual(result["retrieval_coverage"]["scanned_records"], 500)
+        self.assertFalse(result["retrieval_coverage"]["complete"])
+        self.assertNotIn(saved["id"], [item["id"] for item in result["items"]])
+        self.assertTrue(any("capped or incomplete" in item for item in result["limitations"]))
+
+    def test_complete_scan_reports_full_coverage(self):
+        hypermemory.store_memory(
+            hypermemory.HyperMemoryIn(session_id="s1", content="VERSAL memory complete coverage")
+        )
+        result = hypermemory.retrieve_memories(
+            hypermemory.HyperMemorySearchIn(session_id="s1", query="VERSAL memory")
+        )
+        self.assertTrue(result["retrieval_coverage"]["complete"])
+        self.assertEqual(result["retrieval_coverage"]["available_records"], 1)
+        self.assertEqual(result["retrieval_coverage"]["scanned_records"], 1)
+
+
+
 if __name__=="__main__": unittest.main()
