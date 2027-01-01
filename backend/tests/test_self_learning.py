@@ -176,7 +176,7 @@ class SelfLearningTests(unittest.TestCase):
                 "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
                 ("session-b", "user", "Привет"),
             )
-        with patch.object(learning, "reflect", return_value={"created": 2}) as mocked:
+        with patch.object(learning, "_reflect", return_value={"created": 2}) as mocked:
             result = learning.run_due_scheduled_reflections()
         self.assertEqual(result["processed"], 1)
         self.assertEqual(result["results"][0]["session_id"], "session-a")
@@ -204,7 +204,7 @@ class SelfLearningTests(unittest.TestCase):
                 "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
                 ("session-a", "user", "Проверь ошибку"),
             )
-        with patch.object(learning, "reflect", side_effect=RuntimeError("private detail")):
+        with patch.object(learning, "_reflect", side_effect=RuntimeError("private detail")):
             result = learning.run_due_scheduled_reflections()
         self.assertEqual(result["processed"], 1)
         self.assertEqual(result["failed"], 1)
@@ -220,6 +220,98 @@ class SelfLearningTests(unittest.TestCase):
         self.assertEqual(schedule["last_status"], "error")
         self.assertEqual(schedule["last_created_count"], 0)
         self.assertGreaterEqual(schedule["last_duration_ms"], 0)
+
+
+    def test_scheduled_runner_recovers_expired_running_lease(self):
+        learning.update_schedule(
+            learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=168)
+        )
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
+                ("session-a", "user", "Продолжи работу"),
+            )
+            db.execute(
+                "UPDATE learning_schedules SET last_attempt_at = datetime('now', '-3 hours'), "
+                "last_status = 'running', run_token = 'abandoned-token', "
+                "lease_expires_at = datetime('now', '-1 minute') WHERE session_id = ?",
+                ("session-a",),
+            )
+        with patch.object(learning, "_reflect", return_value={"created": 1}) as mocked:
+            result = learning.run_due_scheduled_reflections()
+        self.assertEqual(result["processed"], 1)
+        self.assertEqual(result["successful"], 1)
+        mocked.assert_called_once()
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT last_status, run_token, lease_expires_at, last_created_count "
+                "FROM learning_schedules WHERE session_id = ?", ("session-a",)
+            ).fetchone()
+        self.assertEqual(row["last_status"], "ok")
+        self.assertIsNone(row["run_token"])
+        self.assertIsNone(row["lease_expires_at"])
+        self.assertEqual(row["last_created_count"], 1)
+
+    def test_scheduled_runner_does_not_reclaim_unexpired_running_lease(self):
+        learning.update_schedule(
+            learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=24)
+        )
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
+                ("session-a", "user", "Не запускай повторно"),
+            )
+            db.execute(
+                "UPDATE learning_schedules SET last_attempt_at = datetime('now', '-3 days'), "
+                "last_status = 'running', run_token = 'active-token', "
+                "lease_expires_at = datetime('now', '+1 hour') WHERE session_id = ?",
+                ("session-a",),
+            )
+        with patch.object(learning, "_reflect", return_value={"created": 1}) as mocked:
+            result = learning.run_due_scheduled_reflections()
+        self.assertEqual(result["processed"], 0)
+        mocked.assert_not_called()
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT last_status, run_token FROM learning_schedules WHERE session_id = ?",
+                ("session-a",),
+            ).fetchone()
+        self.assertEqual(row["last_status"], "running")
+        self.assertEqual(row["run_token"], "active-token")
+
+    def test_stale_reflection_cannot_overwrite_reclaimed_schedule(self):
+        learning.update_schedule(
+            learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=24)
+        )
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
+                ("session-a", "user", "Проверка устаревшего процесса"),
+            )
+
+        def replace_lease(_body, run_token=None):
+            self.assertTrue(run_token)
+            with self.connect() as db:
+                db.execute(
+                    "UPDATE learning_schedules SET run_token = 'new-owner', "
+                    "lease_expires_at = datetime('now', '+2 hours') WHERE session_id = ?",
+                    ("session-a",),
+                )
+            return {"created": 3}
+
+        with patch.object(learning, "_reflect", side_effect=replace_lease):
+            result = learning.run_due_scheduled_reflections()
+        self.assertEqual(result["processed"], 1)
+        self.assertEqual(result["results"][0]["status"], "superseded")
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT last_status, run_token, last_created_count "
+                "FROM learning_schedules WHERE session_id = ?", ("session-a",)
+            ).fetchone()
+        self.assertEqual(row["last_status"], "running")
+        self.assertEqual(row["run_token"], "new-owner")
+        self.assertEqual(row["last_created_count"], 0)
+
 
     def test_learning_schedule_migrates_existing_database_without_data_loss(self):
         with self.connect() as db:
