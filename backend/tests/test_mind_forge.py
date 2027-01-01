@@ -231,5 +231,34 @@ class MindForgeTests(unittest.TestCase):
         self.assertIn("critiqued_at", columns)
 
 
+    def test_corrupt_persisted_json_is_reported_without_breaking_item_list(self):
+        item_id, _ = self.create_pending_item()
+        with self.connect() as db:
+            db.execute(
+                "UPDATE mind_forge_items SET synthesis_json=?, critique_json=? WHERE id=?",
+                ("not-json", "{bad-json", item_id),
+            )
+        result = mind_forge.list_mind_forge_items(session_id="session-a", status="all", limit=20)
+        item = next(value for value in result["items"] if value["id"] == item_id)
+        self.assertIsNone(item["synthesis"])
+        self.assertIsNone(item["critique"])
+        self.assertTrue(item["data_integrity_warning"])
+
+    def test_corrupt_materials_stop_critique_with_controlled_conflict(self):
+        item_id, _ = self.create_pending_item()
+        with self.connect() as db:
+            db.execute(
+                "UPDATE mind_forge_items SET materials_json=? WHERE id=?",
+                ("not-json", item_id),
+            )
+        fake = FakeClient(CRITIQUE)
+        with patch.object(mind_forge, "client", fake):
+            with self.assertRaises(HTTPException) as raised:
+                mind_forge.critique_mind_forge_item(item_id, session_id="session-a")
+        self.assertEqual(raised.exception.status_code, 409)
+        self.assertIsNone(fake.last_args)
+
+
+
 if __name__ == "__main__":
     unittest.main()

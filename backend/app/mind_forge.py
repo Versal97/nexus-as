@@ -94,6 +94,15 @@ def init_mind_forge_db():
         db.execute("CREATE INDEX IF NOT EXISTS versal_skill_catalog_session ON versal_skill_catalog(session_id, id)")
 
 
+def _decode_json_field(raw, expected_type):
+    """Return parsed persisted JSON only when it has the expected top-level shape."""
+    try:
+        value = json.loads(raw) if isinstance(raw, str) else None
+    except (TypeError, ValueError):
+        return None
+    return value if isinstance(value, expected_type) else None
+
+
 def _extract_object(text: str, error_message: str) -> dict:
     value = (text or "").strip()
     if value.startswith("```"):
@@ -223,10 +232,9 @@ def synthesize_from_approved_knowledge(body: KnowledgeForgeIn):
         )
     materials = []
     for row in rows:
-        try:
-            sources = json.loads(row["sources_json"])
-        except (TypeError, ValueError):
-            raise HTTPException(500, "У одного из исследований повреждены сведения об источниках.")
+        sources = _decode_json_field(row["sources_json"], list)
+        if sources is None or any(not isinstance(source, dict) for source in sources):
+            raise HTTPException(409, "У одного из исследований повреждены сведения об источниках.")
         source_lines = "\n".join(
             "- " + str(source.get("title", "Источник"))[:240]
             + " (" + str(source.get("domain", "unknown"))[:253] + "): "
@@ -270,20 +278,31 @@ def list_mind_forge_items(
     params.append(limit)
     with connect() as db:
         rows = db.execute(query, tuple(params)).fetchall()
-    return {
-        "items": [{
+    items = []
+    for row in rows:
+        synthesis = _decode_json_field(row["synthesis_json"], dict)
+        critique = (
+            _decode_json_field(row["critique_json"], dict)
+            if row["critique_json"] else None
+        )
+        items.append({
             "id": row["id"],
             "research_question": row["research_question"],
             "objective": row["objective"],
-            "synthesis": json.loads(row["synthesis_json"]),
+            "synthesis": synthesis,
             "status": row["status"],
             "decision_note": row["decision_note"],
             "created_at": row["created_at"],
             "reviewed_at": row["reviewed_at"],
-            "critique": json.loads(row["critique_json"]) if row["critique_json"] else None,
+            "critique": critique,
             "critiqued_at": row["critiqued_at"],
-        } for row in rows],
-        "count": len(rows),
+            "data_integrity_warning": (
+                synthesis is None or (row["critique_json"] is not None and critique is None)
+            ),
+        })
+    return {
+        "items": items,
+        "count": len(items),
         "approval_required": True,
     }
 
@@ -306,11 +325,15 @@ def critique_mind_forge_item(
         raise HTTPException(404, "Материал не найден в этой сессии.")
     if row["status"] != "pending":
         raise HTTPException(409, "Критиковать можно только ожидающее проверки предложение.")
+    materials = _decode_json_field(row["materials_json"], list)
+    synthesis = _decode_json_field(row["synthesis_json"], dict)
+    if materials is None or synthesis is None:
+        raise HTTPException(409, "Сохранённые материалы повреждены. Проверочный проход остановлен.")
     review_input = {
         "research_question": row["research_question"],
         "objective": row["objective"],
-        "materials": json.loads(row["materials_json"]),
-        "candidate_synthesis": json.loads(row["synthesis_json"]),
+        "materials": materials,
+        "candidate_synthesis": synthesis,
     }
     try:
         response = client.responses.create(
