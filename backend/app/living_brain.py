@@ -198,18 +198,12 @@ def update_step_run(
     import time
 
     current = int(time.time()) if now is None else int(now)
+    if (
+        not task_id or not session_id or not isinstance(step_number, int)
+        or isinstance(step_number, bool) or not claim_token
+    ):
+        raise ValueError("complete_step_claim_identity_required")
     with connect() as db:
-        if claim_token is None:
-            db.execute(
-                "UPDATE agent_step_runs SET status = ?, result = ? WHERE id = ?",
-                (status, result[:20000], run_id),
-            )
-            return
-        if (
-            not task_id or not session_id or not isinstance(step_number, int)
-            or isinstance(step_number, bool) or not claim_token
-        ):
-            raise ValueError("complete_step_claim_identity_required")
         cursor = db.execute(
             "UPDATE agent_step_runs SET status = ?, result = ? "
             "WHERE id = ? AND task_id = ? AND session_id = ? AND step_number = ? "
