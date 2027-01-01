@@ -29,6 +29,22 @@ class MathematicalReasoningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ExpressionIn(expression="1 + 1", expected=float("inf"))
 
+    def test_boolean_results_cannot_be_used_as_numeric_operands(self):
+        for expression in (
+            "(1 < 2) + 1",
+            "(1 < 2) * 10",
+            "abs(1 < 2)",
+            "-(1 < 2)",
+            "(1 < 2) ** 2",
+        ):
+            with self.subTest(expression=expression):
+                with self.assertRaisesRegex(ValueError, "Логическое значение"):
+                    evaluate_expression(expression, {})
+
+    def test_boolean_logic_from_numeric_comparisons_remains_supported(self):
+        self.assertTrue(evaluate_expression("(3 > 2) and (5 < 8)", {}))
+        self.assertFalse(evaluate_expression("not (3 > 2)", {}))
+
     def test_unknown_names_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "Неизвестная переменная"):
             evaluate_expression("secret + 1", {})
