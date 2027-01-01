@@ -39,6 +39,14 @@ def _expanded(tokens):
     return result
 
 
+def chronological_chat_history_from_newest_first(items):
+    """Restore oldest-to-newest order for rows queried with ORDER BY id DESC."""
+    try:
+        return list(reversed(list(items or [])))
+    except TypeError:
+        return []
+
+
 def augment_history_with_semantic_context(items, query, max_messages=6, max_chars=5000):
     """Add older semantically related turns, retaining chronology and strict budgets."""
     normalized = [
