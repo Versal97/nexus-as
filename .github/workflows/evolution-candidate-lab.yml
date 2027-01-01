@@ -126,7 +126,7 @@ jobs:
           )
           # One exact, reviewed backwards-compatible chat-history pagination change.
           approved_history_pagination_fix = (
-              main_blob == "8fa60f5bc8a2af136a08ea1e3e095061346463e3"
+              main_blob == "8484d046764a7c868d0436162b06861754fc05ea"
           )
           patch_proposals_blob = subprocess.check_output(
               ["git", "-C", "candidate", "rev-parse", f"{head}:backend/app/patch_proposals.py"],
