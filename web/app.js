@@ -1435,7 +1435,7 @@ function renderMemoryItems(items,page=null){
             }));
             items=memorySync.removeLocalContent(items,localItem.content);
             const cached=memorySync.removeLocalContent(readMemoryItems(),localItem.content);
-            storageSet(memoryStorageKey(),JSON.stringify(cached.slice(0,100)));
+            storageSet(memoryStorageKey(),JSON.stringify(memorySync.limitLocalCache(cached)));
           }
           if(pending.length){
             const firstQuery=new URLSearchParams({session_id:memorySessionId(),limit:'100'});
