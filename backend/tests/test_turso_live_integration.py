@@ -6,6 +6,7 @@ Never point these variables at the production database.
 import os
 import unittest
 import uuid
+from urllib.parse import urlsplit
 
 
 ACK = "I_AM_USING_A_DEDICATED_TEST_DATABASE"
@@ -13,11 +14,13 @@ DATABASE_URL = os.getenv("VERSAL_TURSO_TEST_DATABASE_URL", "").strip()
 AUTH_TOKEN = os.getenv("VERSAL_TURSO_TEST_AUTH_TOKEN", "").strip()
 ENABLED = os.getenv("VERSAL_TURSO_INTEGRATION", "").strip() == "1"
 ACKNOWLEDGED = os.getenv("VERSAL_TURSO_TEST_DATABASE_ACK", "").strip() == ACK
+HOST = (urlsplit(DATABASE_URL).hostname or "").lower()
+ISOLATED_HOST = any(marker in HOST for marker in ("test", "staging", "sandbox", "ci"))
 
 
 @unittest.skipUnless(
-    ENABLED and DATABASE_URL and AUTH_TOKEN and ACKNOWLEDGED,
-    "requires explicit opt-in and dedicated non-production Turso test credentials",
+    ENABLED and DATABASE_URL and AUTH_TOKEN and ACKNOWLEDGED and ISOLATED_HOST,
+    "requires explicit opt-in, test-only credentials, and a database hostname marked test/staging/sandbox/ci",
 )
 class TursoLiveDriverIntegrationTests(unittest.TestCase):
     @classmethod
