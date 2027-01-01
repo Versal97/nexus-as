@@ -38,6 +38,7 @@ def init_hypermemory_db():
             importance INTEGER NOT NULL, source TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active',
             access_count INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, last_accessed_at TEXT)""")
         db.execute("CREATE INDEX IF NOT EXISTS hypermemory_session_status ON hypermemory_records(session_id, status, created_at)")
+        db.execute("CREATE INDEX IF NOT EXISTS hypermemory_session_status_created_id ON hypermemory_records(session_id, status, created_at DESC, id DESC)")
 
 def _tokens(value):
     return {w.casefold() for w in _WORDS.findall(value or "") if w.casefold() not in _STOP}
