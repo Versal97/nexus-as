@@ -293,8 +293,11 @@ class CompanionContextTests(unittest.TestCase):
     def test_context_can_retrieve_long_term_memory_without_access_metadata_writes(self):
         with patch.object(
             companion_context,
-            "retrieve_session_memories",
-            return_value=[],
+            "retrieve_session_memories_with_coverage",
+            return_value=([], {
+                "scanned": 0, "available": 0, "complete": True,
+                "max_scan": 5000, "query_succeeded": True,
+            }),
         ) as retrieve:
             companion_context.build_companion_context(
                 "session-a",
@@ -315,6 +318,231 @@ class CompanionContextTests(unittest.TestCase):
                 ("session-a", "A note about gardening", "user", "observed"),
             )
         self.assertEqual(companion_context.build_companion_context("session-a", "VERSAL robotics"), "")
+
+
+    def test_context_retrieves_relevant_world_records_beyond_recent_windows(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO world_entities(id,session_id,name,entity_type,properties_json,updated_at) "
+                "VALUES(?,?,?,?,?,?)",
+                ("entity-old", "session-a", "Ancient Nebula Archive", "system", "{}", "2000-01-01"),
+            )
+            db.execute(
+                "INSERT INTO world_observations(session_id,content,source,evidence,created_at) "
+                "VALUES(?,?,?,?,?)",
+                ("session-a", "Ancient Nebula Chronicle observation", "user", "observed", "2000-01-01"),
+            )
+            db.execute(
+                "INSERT INTO world_facts(session_id,fact_key,fact_value,valid_from,source,evidence,status,created_at) "
+                "VALUES(?,?,?,?,?,?,?,?)",
+                ("session-a", "ancient.nebula.chronicle", "The archive is preserved", "2000-01-01",
+                 "user", "observed", "active", "2000-01-01"),
+            )
+            for index in range(300):
+                db.execute(
+                    "INSERT INTO world_entities(id,session_id,name,entity_type,properties_json,updated_at) "
+                    "VALUES(?,?,?,?,?,?)",
+                    (f"entity-new-{index:03d}", "session-a", f"Recent unrelated entity {index}",
+                     "note", "{}", "2026-01-01"),
+                )
+                db.execute(
+                    "INSERT INTO world_observations(session_id,content,source,evidence) "
+                    "VALUES(?,?,?,?)",
+                    ("session-a", f"Recent unrelated observation {index}", "test", "observed"),
+                )
+                db.execute(
+                    "INSERT INTO world_facts(session_id,fact_key,fact_value,valid_from,source,evidence,status) "
+                    "VALUES(?,?,?,?,?,?,?)",
+                    ("session-a", f"recent.unrelated.{index}", f"Unrelated value {index}",
+                     "2026-01-01", "test", "observed", "active"),
+                )
+
+        result = companion_context.build_companion_context(
+            "session-a", "Ancient Nebula Chronicle", max_chars=12000,
+        )
+        payload = json.loads(result.rsplit("\n", 1)[-1])
+        self.assertIn("Ancient Nebula Archive", result)
+        self.assertIn("Ancient Nebula Chronicle observation", result)
+        self.assertIn("ancient.nebula.chronicle", result)
+        coverage = payload["retrieval_coverage"]
+        self.assertEqual(coverage["world_entities"]["scanned"], 301)
+        self.assertTrue(coverage["world_entities"]["complete"])
+        self.assertEqual(coverage["world_observations"]["scanned"], 301)
+        self.assertTrue(coverage["world_observations"]["complete"])
+        self.assertEqual(coverage["temporal_facts"]["scanned"], 301)
+        self.assertTrue(coverage["temporal_facts"]["complete"])
+
+
+
+    def test_context_marks_world_retrieval_incomplete_at_scan_cap(self):
+        with sqlite3.connect(self.path) as db:
+            for index in range(3):
+                db.execute(
+                    "INSERT INTO world_observations(session_id,content,source,evidence) VALUES(?,?,?,?)",
+                    ("session-a", f"Cap check observation {index}", "test", "observed"),
+                )
+        with patch.object(companion_context, "_WORLD_CONTEXT_MAX_SCAN", 2):
+            result = companion_context.build_companion_context(
+                "session-a", "Cap check observation", max_chars=12000,
+            )
+        payload = json.loads(result.rsplit("\n", 1)[-1])
+        coverage = payload["retrieval_coverage"]["world_observations"]
+        self.assertEqual(coverage["scanned"], 2)
+        self.assertEqual(coverage["available"], 3)
+        self.assertFalse(coverage["complete"])
+
+
+
+    def test_incomplete_world_scan_is_disclosed_even_without_matches(self):
+        with sqlite3.connect(self.path) as db:
+            for index in range(3):
+                db.execute(
+                    "INSERT INTO world_observations(session_id,content,source,evidence) VALUES(?,?,?,?)",
+                    ("session-a", f"Unrelated observation {index}", "test", "observed"),
+                )
+        with patch.object(companion_context, "_WORLD_CONTEXT_MAX_SCAN", 2):
+            result = companion_context.build_companion_context(
+                "session-a", "No matching context term", max_chars=12000,
+            )
+        self.assertTrue(result)
+        payload = json.loads(result.rsplit("\n", 1)[-1])
+        coverage = payload["retrieval_coverage"]["world_observations"]
+        self.assertEqual(coverage["scanned"], 2)
+        self.assertEqual(coverage["available"], 3)
+        self.assertFalse(coverage["complete"])
+        self.assertEqual(payload["world_observations"], [])
+
+
+    def test_context_recovers_relevant_old_task_and_its_saved_result(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO agent_tasks(id,session_id,task,status,plan_json,created_at,updated_at) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("task-old", "session-a", "Archive ancient nebula chronicle", "completed",
+                 '{"title":"Archived nebula study"}', "2000-01-01", "2000-01-01"),
+            )
+            db.execute(
+                "INSERT INTO agent_step_runs(id,task_id,session_id,step_number,capability,status,result) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("run-old", "task-old", "session-a", 1, "research", "completed",
+                 "Saved result: ancient nebula chronicle verified as an archived observation"),
+            )
+            for index in range(30):
+                db.execute(
+                    "INSERT INTO agent_tasks(id,session_id,task,status,plan_json,created_at,updated_at) "
+                    "VALUES(?,?,?,?,?,?,?)",
+                    (f"task-new-{index:03d}", "session-a", f"Recent unrelated task {index}",
+                     "completed", "{}", "2026-01-01", "2026-01-01"),
+                )
+
+        result = companion_context.build_companion_context(
+            "session-a", "Ancient nebula chronicle", max_chars=12000,
+        )
+        payload = json.loads(result.rsplit("\n", 1)[-1])
+        self.assertIn("Archive ancient nebula chronicle", result)
+        self.assertIn("Saved result: ancient nebula chronicle", result)
+        self.assertEqual(payload["retrieval_coverage"]["agent_tasks"]["scanned"], 31)
+        self.assertTrue(payload["retrieval_coverage"]["agent_tasks"]["complete"])
+
+
+    def test_context_reports_coverage_for_bounded_relations_evaluations_and_audit(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO world_entities(id,session_id,name,entity_type) VALUES(?,?,?,?)",
+                ("coverage-entity", "session-a", "Coverage target", "system"),
+            )
+            for index in range(85):
+                db.execute(
+                    "INSERT INTO world_relations(session_id,source_id,target_id,relation_type,evidence,confidence) VALUES(?,?,?,?,?,?)",
+                    ("session-a", "coverage-entity", f"target-{index}", "supports", "observed", 0.5),
+                )
+            for index in range(5):
+                db.execute(
+                    "INSERT INTO learning_evaluations(session_id,overall_score,scores_json,improvements_json,summary) VALUES(?,?,?,?,?)",
+                    ("session-a", 80, "{}", "[]", f"review-{index}"),
+                )
+            for index in range(505):
+                db.execute(
+                    "INSERT INTO world_observations(session_id,content,source,evidence) VALUES(?,?,?,?)",
+                    ("session-a", f"Coverage observation {index}", "test", "observed"),
+                )
+        result = companion_context.build_companion_context("session-a", "Coverage target", max_chars=12000)
+        payload = json.loads(result.rsplit("\n", 1)[-1])
+        coverage = payload["retrieval_coverage"]["bounded_sections"]
+        self.assertEqual(coverage["world_relations"]["available"], 85)
+        self.assertEqual(coverage["world_relations"]["scanned"], 80)
+        self.assertFalse(coverage["world_relations"]["complete"])
+        self.assertEqual(coverage["learning_evaluations"]["available"], 5)
+        self.assertEqual(coverage["learning_evaluations"]["scanned"], 3)
+        self.assertFalse(coverage["learning_evaluations"]["complete"])
+        self.assertEqual(coverage["world_model_audit"]["observations"]["available"], 505)
+        self.assertEqual(coverage["world_model_audit"]["observations"]["scanned"], 500)
+        self.assertFalse(coverage["world_model_audit"]["observations"]["complete"])
+
+    def test_context_marks_sections_trimmed_by_prompt_budget(self):
+        with sqlite3.connect(self.path) as db:
+            for index in range(8):
+                db.execute(
+                    "INSERT INTO world_observations(session_id,content,source,evidence) VALUES(?,?,?,?)",
+                    ("session-a", "VERSAL memory " + (f"detail-{index} " * 90), "user", "observed"),
+                )
+        result = companion_context.build_companion_context("session-a", "VERSAL memory", max_chars=7000)
+        self.assertTrue(result)
+        payload = json.loads(result.rsplit("\n", 1)[-1])
+        self.assertIn("world_observations", payload["retrieval_coverage"]["context_budget"]["trimmed_sections"])
+
+
+    def test_corrupt_numeric_metadata_does_not_erase_other_context(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO agent_tasks(id,session_id,task,status,plan_json) VALUES(?,?,?,?,?)",
+                ("task-bad", "session-a", "VERSAL memory reliability", "planned", "{}"),
+            )
+            db.execute(
+                "INSERT INTO agent_step_runs(id,task_id,session_id,step_number,capability,status,result) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("run-bad", "task-bad", "session-a", "not-a-number", "research", "failed", "failed result"),
+            )
+            db.execute(
+                "INSERT INTO world_entities(id,session_id,name,entity_type) VALUES(?,?,?,?)",
+                ("entity-bad", "session-a", "VERSAL memory", "system"),
+            )
+            db.execute(
+                "INSERT INTO world_relations(session_id,source_id,target_id,relation_type,evidence,confidence) "
+                "VALUES(?,?,?,?,?,?)",
+                ("session-a", "entity-bad", "missing", "supports", "hypothesis", "not-a-number"),
+            )
+            db.execute(
+                "INSERT INTO learning_evaluations(session_id,overall_score,scores_json,improvements_json,summary) "
+                "VALUES(?,?,?,?,?)",
+                ("session-a", "bad-score", "{}", "[]", "Damaged assessment"),
+            )
+        result = companion_context.build_companion_context("session-a", "VERSAL memory reliability")
+        self.assertTrue(result)
+        payload = json.loads(result.rsplit("\n", 1)[-1])
+        self.assertEqual(payload["recent_step_results"][0]["step"], None)
+        self.assertTrue(payload["recent_step_results"][0]["step_number_data_warning"])
+        self.assertTrue(payload["world_relations"][0]["confidence_data_warning"])
+        self.assertTrue(payload["learning_evaluations"][0]["score_data_warning"])
+        self.assertIsNone(payload["learning_evaluations"][0]["overall_score"])
+        self.assertIn("VERSAL memory reliability", result)
+
+    def test_partial_memory_scan_is_disclosed_even_without_a_match(self):
+        with patch.object(
+            companion_context,
+            "retrieve_session_memories_with_coverage",
+            return_value=([], {
+                "scanned": 5000, "available": 5001, "complete": False,
+                "max_scan": 5000, "query_succeeded": True,
+            }),
+        ):
+            result = companion_context.build_companion_context(
+                "session-a", "Find my old VERSAL memory",
+            )
+        self.assertIn('"complete":false', result)
+        self.assertIn('"available":5001', result)
+        self.assertIn('"returned":0', result)
+
 
 
 if __name__ == "__main__":
