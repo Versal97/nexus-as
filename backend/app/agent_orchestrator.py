@@ -380,7 +380,7 @@ def execute_step(body: ExecuteStepIn):
     if claim_token is None:
         raise HTTPException(409, "Этот шаг уже выполняется в другом запросе.")
     try:
-        return _execute_step_claimed(body)
+        return _execute_step_claimed(body, claim_token)
     finally:
         release_step_execution_claim(
             body.task_id, body.session_id, body.step_number, claim_token,
@@ -388,7 +388,7 @@ def execute_step(body: ExecuteStepIn):
         )
 
 
-def _execute_step_claimed(body: ExecuteStepIn):
+def _execute_step_claimed(body: ExecuteStepIn, claim_token: str):
     """Run one explicitly selected, read-only AI or runtime-inspection step."""
     with connect() as db:
         task_row = db.execute(
@@ -452,10 +452,18 @@ def _execute_step_claimed(body: ExecuteStepIn):
     run_id = save_step_run(
         body.task_id, body.session_id, body.step_number, capability, "running"
     )
+    def _update_claimed_step_run(status: str, result: str = ""):
+        update_step_run(
+            run_id, status, result,
+            task_id=body.task_id,
+            session_id=body.session_id,
+            step_number=body.step_number,
+            claim_token=claim_token,
+        )
     if capability == "mathematical_reasoning":
         calculation = step.get("calculation")
         if not isinstance(calculation, dict):
-            update_step_run(run_id, "failed", "Не заданы проверенные параметры вычисления.")
+            _update_claimed_step_run( "failed", "Не заданы проверенные параметры вычисления.")
             raise HTTPException(422, "Для математического шага нужны параметры calculation.")
         try:
             value = evaluate_expression(
@@ -481,7 +489,7 @@ def _execute_step_claimed(body: ExecuteStepIn):
                 "code_execution": False,
             }
             status = "completed" if expected_match is not False else "failed"
-            update_step_run(run_id, status, json.dumps(result, ensure_ascii=False))
+            _update_claimed_step_run( status, json.dumps(result, ensure_ascii=False))
             return {
                 "task_id": body.task_id, "run_id": run_id,
                 "step_number": body.step_number, "capability": capability,
@@ -490,7 +498,7 @@ def _execute_step_claimed(body: ExecuteStepIn):
         except HTTPException:
             raise
         except Exception as exc:
-            update_step_run(run_id, "failed", "Ошибка вычисления: " + type(exc).__name__)
+            _update_claimed_step_run( "failed", "Ошибка вычисления: " + type(exc).__name__)
             return {
                 "task_id": body.task_id, "run_id": run_id,
                 "step_number": body.step_number, "capability": capability,
@@ -501,18 +509,18 @@ def _execute_step_claimed(body: ExecuteStepIn):
     if capability == "runtime_inspection":
         try:
             result = runtime_snapshot()
-            update_step_run(run_id, "completed", json.dumps(result, ensure_ascii=False))
+            _update_claimed_step_run( "completed", json.dumps(result, ensure_ascii=False))
             return {
                 "task_id": body.task_id, "run_id": run_id,
                 "step_number": body.step_number, "capability": capability,
                 "status": "completed", "result": result,
             }
         except Exception as exc:
-            update_step_run(run_id, "failed", "Ошибка диагностики: " + type(exc).__name__)
+            _update_claimed_step_run( "failed", "Ошибка диагностики: " + type(exc).__name__)
             raise HTTPException(500, "Не удалось получить снимок среды исполнения.") from exc
 
     if not client:
-        update_step_run(run_id, "failed", "Облачная модель не настроена.")
+        _update_claimed_step_run( "failed", "Облачная модель не настроена.")
         raise HTTPException(503, "На сервере не настроена облачная модель.")
 
     if capability == "coding":
@@ -550,15 +558,15 @@ def _execute_step_claimed(body: ExecuteStepIn):
             result = {"file": saved, "validation": validation,
                       "execution_performed": False,
                       "note": "Файл сохранён в проектном workspace. Код не запускался."}
-            update_step_run(run_id, "completed", json.dumps(result, ensure_ascii=False))
+            _update_claimed_step_run( "completed", json.dumps(result, ensure_ascii=False))
             return {"task_id": body.task_id, "run_id": run_id,
                     "step_number": body.step_number, "capability": capability,
                     "status": "completed", "result": result}
         except HTTPException:
-            update_step_run(run_id, "failed", "Ошибка сохранения файла workspace.")
+            _update_claimed_step_run( "failed", "Ошибка сохранения файла workspace.")
             raise
         except Exception as exc:
-            update_step_run(run_id, "failed", "Ошибка генерации файла: " + type(exc).__name__)
+            _update_claimed_step_run( "failed", "Ошибка генерации файла: " + type(exc).__name__)
             raise HTTPException(502, "Не удалось создать файл проекта: " + type(exc).__name__) from exc
 
     request_payload = {
@@ -586,7 +594,7 @@ def _execute_step_claimed(body: ExecuteStepIn):
         result = (response.output_text or "").strip()
         if not result:
             raise ValueError("Модель не вернула результат шага.")
-        update_step_run(run_id, "completed", result)
+        _update_claimed_step_run( "completed", result)
         return {
             "task_id": body.task_id,
             "run_id": run_id,
@@ -596,7 +604,7 @@ def _execute_step_claimed(body: ExecuteStepIn):
             "result": result,
         }
     except Exception as exc:
-        update_step_run(run_id, "failed", "Ошибка выполнения: " + type(exc).__name__)
+        _update_claimed_step_run( "failed", "Ошибка выполнения: " + type(exc).__name__)
         raise HTTPException(502, "Не удалось выполнить шаг: " + type(exc).__name__) from exc
 
 @router.get("/diagnostics", dependencies=[Depends(account_session_auth)])
