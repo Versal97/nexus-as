@@ -66,6 +66,23 @@ def _compact_plan(raw: str) -> dict[str, Any]:
     }
 
 
+def _safe_int(value):
+    if isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _safe_float(value):
+    try:
+        result = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return result if math.isfinite(result) else None
+
+
 def build_companion_context(
     session_id: str,
     message: str,
@@ -199,7 +216,8 @@ def build_companion_context(
                             verification_counts[evidence_status] = verification_counts.get(evidence_status, 0) + 1
                     recent_results.append({
                         "task_id": str(row["task_id"]),
-                        "step": int(row["step_number"]),
+                        "step": _safe_int(row["step_number"]),
+                        "step_number_data_warning": _safe_int(row["step_number"]) is None,
                         "capability": str(row["capability"]),
                         "status": status,
                         "result": raw_result[:900],
@@ -327,12 +345,13 @@ def build_companion_context(
                 relation_type = str(row["relation_type"] or "")[:80]
                 if row["source_id"] in relevant_ids or row["target_id"] in relevant_ids or _overlap_score(query_tokens, relation_type):
                     relations.append({
-                        "relation_id": int(row["id"]),
+                        "relation_id": _safe_int(row["id"]),
                         "source_id": str(row["source_id"]),
                         "target_id": str(row["target_id"]),
                         "relation": relation_type,
                         "evidence": str(row["evidence"]),
-                        "confidence": float(row["confidence"]),
+                        "confidence": _safe_float(row["confidence"]),
+                        "confidence_data_warning": _safe_float(row["confidence"]) is None,
                     })
             payload["world_relations"] = relations[:12]
 
@@ -372,7 +391,7 @@ def build_companion_context(
                     if not isinstance(confounders, list):
                         confounders = []
                     payload["causal_evaluations"].append({
-                        "evaluation_id": int(row["id"]),
+                        "evaluation_id": _safe_int(row["id"]),
                         "relation_id": int(row["relation_id"]),
                         "outcome": str(row["outcome"])[:24],
                         "study_design": str(row["study_design"])[:32],
@@ -422,7 +441,8 @@ def build_companion_context(
                     improvements = []
                 payload["learning_evaluations"].append({
                     "evaluation_id": int(row["id"]),
-                    "overall_score": int(row["overall_score"]),
+                    "overall_score": _safe_int(row["overall_score"]),
+                    "score_data_warning": _safe_int(row["overall_score"]) is None,
                     "scores": scores,
                     "improvements": [
                         str(item)[:240] for item in improvements[:4] if isinstance(item, str)
