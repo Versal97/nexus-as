@@ -1,9 +1,20 @@
 import unittest
 
-from backend.app.agent_orchestrator import build_recovery_context
+from backend.app.agent_orchestrator import build_recovery_context, coding_execution_status
 
 
 class FailureRecoveryContextTests(unittest.TestCase):
+    def test_coding_step_is_failed_when_python_ast_validation_fails(self):
+        self.assertEqual(
+            coding_execution_status({"check": "python_ast_parse", "valid": False}),
+            "failed",
+        )
+        self.assertEqual(
+            coding_execution_status({"check": "python_ast_parse", "valid": True}),
+            "completed",
+        )
+        self.assertEqual(coding_execution_status(None), "completed")
+
     def test_completed_steps_are_preserved_and_never_replanned(self):
         context = build_recovery_context(
             "Сделать проект",
