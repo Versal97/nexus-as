@@ -35,6 +35,12 @@ class FailureRecoveryContextTests(unittest.TestCase):
                 ], 0
             ), "completed",
         )
+        self.assertEqual(
+            resolve_task_status_from_ledger(
+                {1, 2}, [{"step_number": 1, "status": "completed"}], 0,
+                blocked_count=1, blocked_step_numbers={2},
+            ), "failed",
+        )
 
     def test_completed_steps_are_preserved_and_never_replanned(self):
         context = build_recovery_context(
