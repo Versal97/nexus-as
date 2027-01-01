@@ -50,6 +50,19 @@ test("pendingLocalItems deduplicates repeated local facts", () => {
   assert.deepEqual(plain(pending).map(item => item.id), ["local-a", "local-c"]);
 });
 
+test("removeLocalContent clears local duplicates only after a successful cloud write", () => {
+  const items = [
+    { id: "local-a", content: "same fact" },
+    { id: "local-b", content: " SAME FACT " },
+    { id: "local-c", content: "other fact" },
+    { id: "30", content: "same fact" },
+  ];
+  assert.deepEqual(
+    plain(memorySync.removeLocalContent(items, "Same Fact")).map(item => item.id),
+    ["local-c", "30"],
+  );
+});
+
 test("remoteItems separates local-only facts from cloud records", () => {
   const items = [
     { id: "20", content: "cloud newest" },
