@@ -63,7 +63,7 @@ from .code_review_skill import router as skills_router
 from .patch_proposals import router as patch_proposals_router, init_patch_proposals_db
 from .github_patch_publish import router as github_patch_publish_router
 from .memory_evaluation import router as memory_evaluation_router, init_memory_evaluation_db
-from .hypermemory import (router as hypermemory_router, init_hypermemory_db,\n                          retrieve_memories_across_sessions, build_retrieval_coverage_notice)
+from .hypermemory import router as hypermemory_router, init_hypermemory_db, retrieve_memories_across_sessions
 from .training_data import router as training_data_router, init_training_data_db
 from .meta_learning import router as meta_learning_router, init_meta_learning_db
 from .knowledge_auditor import router as knowledge_auditor_router, init_knowledge_auditor_db
@@ -843,28 +843,19 @@ async def chat(request: Request, principal: dict = Depends(auth)):
             (body.session_id,),
         ).fetchall()
     supplied_memory = [r["content"] for r in rows] + body.memory
-    hypermemory_notice = ""
     try:
         hypermemory_sessions = [body.session_id]
         if profile_session_id and profile_session_id != body.session_id:
             hypermemory_sessions.append(profile_session_id)
         hypermemory_result = retrieve_memories_across_sessions(hypermemory_sessions, body.message, limit=12, max_chars=6000)
         supplied_memory.extend("[HyperMemory / " + item["memory_type"] + "] " + item["content"] for item in hypermemory_result["items"])
-        hypermemory_notice = build_retrieval_coverage_notice(hypermemory_result)
     except Exception as exc:
         logger.warning("VERSAL HyperMemory retrieval unavailable: %s", type(exc).__name__)
-        hypermemory_notice = (
-            "ОГРАНИЧЕНИЕ ПОСТОЯННОЙ ПАМЯТИ: поиск памяти сейчас недоступен. "
-            "Отсутствие воспоминания в текущем контексте не означает, что такой записи нет. "
-            "Не выдумывай содержимое памяти; обозначь неопределённость и при необходимости уточни у пользователя."
-        )
     memory_items = select_relevant_memories(supplied_memory, body.message)
     preference_keys = [row["preference"] for row in feedback if row["preference"]]
     preference_keys.extend(profile_preferences)
     preference_keys.extend(body.feedback_preferences)
     instructions = build_instructions(memory_items, preference_keys)
-    if hypermemory_notice:
-        instructions += "\n\n" + hypermemory_notice
     instructions += "\n\n" + build_unified_core_guidance(
         body.message, has_files=bool(attachment_content), has_image=bool(body.image_data),
         web_search=body.web_search
