@@ -66,6 +66,24 @@ Required repository Actions secrets:
 
 Artifacts are retained for 90 days. Keep the encryption key securely: without the same key, the backup cannot be decrypted. The workflow's round-trip test validates the generated artifact on the runner; it does not replace a separately rehearsed disaster-recovery procedure against an isolated restore target.
 
+### Local restore procedure
+
+1. Download the `versal-ai-encrypted-sqlite-backup` artifact from a successful backup run and extract both files: `versal-ai-backup.sqlite3.enc` and `versal-ai-backup.sqlite3.enc.hmac`.
+2. On a trusted computer with Python 3 and OpenSSL installed, set `VERSAL_BACKUP_ENCRYPTION_KEY` in the local environment using the same secret stored in GitHub Actions. Do not put the key in a command-line argument, source file, or repository.
+3. Restore to a new local file:
+
+   ```bash
+   python scripts/restore_encrypted_backup.py \
+     versal-ai-backup.sqlite3.enc \
+     versal-ai-backup.sqlite3.enc.hmac \
+     ./versal-ai-restored.sqlite3
+   ```
+
+4. The utility verifies the HMAC before decryption, checks SQLite integrity, and refuses to overwrite an existing destination. It does not connect to Render or modify production.
+5. Inspect the restored database in isolation before planning any recovery. A production restore requires a separate, explicitly approved operational procedure and a fresh backup.
+
+The restore utility has regression tests for tampered ciphertext, an incorrect key, malformed HMAC, invalid SQLite output, and overwrite protection.
+
 ## Security principles
 
 - Keep API keys, access tokens, and encryption keys in the host's secret manager or GitHub Actions secrets.
