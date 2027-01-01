@@ -1,6 +1,3 @@
-import hashlib
-import hmac
-import os
 import shutil
 import sqlite3
 import tempfile
@@ -9,8 +6,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts.restore_encrypted_backup import (
-    HMAC_DOMAIN,
-    HMAC_ITERATIONS,
     expected_hmac,
     restore_backup,
 )
