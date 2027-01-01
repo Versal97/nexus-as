@@ -43,6 +43,18 @@ class DatabaseDurabilityTests(unittest.TestCase):
         class FakeConnection:
             def __init__(self):
                 self.row_factory = None
+                self.exit_args = None
+                self.closed = False
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc_value, traceback):
+                self.exit_args = (exc_type, exc_value, traceback)
+                return False
+
+            def close(self):
+                self.closed = True
 
         class FakeDriver(types.ModuleType):
             Row = object
@@ -57,9 +69,39 @@ class DatabaseDurabilityTests(unittest.TestCase):
             db, "TURSO_AUTH_TOKEN", "test-token"
         ), patch.dict(sys.modules, {"turso_serverless": driver}):
             connection = db.connect()
-            self.assertIs(connection, driver.connection)
+            self.assertIs(connection._connection, driver.connection)
             self.assertEqual(driver.args, ("libsql://example.turso.io", "test-token"))
             self.assertIs(connection.row_factory, driver.Row)
+            with connection as managed:
+                self.assertIs(managed, connection)
+            self.assertTrue(driver.connection.closed)
+            self.assertEqual(driver.connection.exit_args, (None, None, None))
+
+    def test_database_context_rolls_back_and_closes_after_body_error(self):
+        class FakeConnection:
+            def __init__(self):
+                self.exit_args = None
+                self.closed = False
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc_value, traceback):
+                self.exit_args = (exc_type, exc_value, traceback)
+                return False
+
+            def close(self):
+                self.closed = True
+
+        raw = FakeConnection()
+        managed = db._ManagedConnection(raw)
+        error = ValueError("expected")
+        with self.assertRaisesRegex(ValueError, "expected"):
+            with managed:
+                raise error
+        self.assertIs(raw.exit_args[0], ValueError)
+        self.assertIs(raw.exit_args[1], error)
+        self.assertTrue(raw.closed)
 
     def test_partial_turso_configuration_fails_closed(self):
         with patch.object(db, "TURSO_DATABASE_URL", "libsql://example.turso.io"), patch.object(
