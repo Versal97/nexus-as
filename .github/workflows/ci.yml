@@ -8,6 +8,12 @@ on:
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
+    inputs:
+      run_turso_live_integration:
+        description: "Run live Turso checks against the dedicated test database"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -53,6 +59,24 @@ jobs:
         run: python -m unittest backend.tests.test_device_registry -v
       - name: Run backend unit tests
         run: python -m unittest discover -s backend/tests -v
+      - name: Run opt-in live Turso integration
+        if: github.event_name == 'workflow_dispatch' && inputs.run_turso_live_integration
+        env:
+          VERSAL_TURSO_INTEGRATION: "1"
+          VERSAL_TURSO_TEST_DATABASE_URL: ${{ secrets.VERSAL_TURSO_TEST_DATABASE_URL }}
+          VERSAL_TURSO_TEST_AUTH_TOKEN: ${{ secrets.VERSAL_TURSO_TEST_AUTH_TOKEN }}
+          VERSAL_TURSO_TEST_DATABASE_ACK: "I_AM_USING_A_DEDICATED_TEST_DATABASE"
+        run: |
+          test -n "$VERSAL_TURSO_TEST_DATABASE_URL" || { echo "Missing VERSAL_TURSO_TEST_DATABASE_URL Actions secret" >&2; exit 1; }
+          test -n "$VERSAL_TURSO_TEST_AUTH_TOKEN" || { echo "Missing VERSAL_TURSO_TEST_AUTH_TOKEN Actions secret" >&2; exit 1; }
+          python - <<'PY'
+          import os
+          from urllib.parse import urlsplit
+          host = (urlsplit(os.environ["VERSAL_TURSO_TEST_DATABASE_URL"]).hostname or "").lower()
+          if not any(marker in host for marker in ("test", "staging", "sandbox", "ci")):
+              raise SystemExit("Refusing live test: database hostname must contain test, staging, sandbox, or ci")
+          PY
+          python -m unittest backend.tests.test_turso_live_integration -v
       - name: Test crossed bootstrap research analyzer
         run: python -m unittest discover -s docs/research/mind-forge-api-matrix -p 'test_*.py' -v
       - name: Verify Omni-Intelligence frontend contract
