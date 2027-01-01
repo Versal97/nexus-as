@@ -371,5 +371,24 @@ class CompanionContextTests(unittest.TestCase):
 
 
 
+    def test_context_marks_world_retrieval_incomplete_at_scan_cap(self):
+        with sqlite3.connect(self.path) as db:
+            for index in range(3):
+                db.execute(
+                    "INSERT INTO world_observations(session_id,content,source,evidence) VALUES(?,?,?,?)",
+                    ("session-a", f"Cap check observation {index}", "test", "observed"),
+                )
+        with patch.object(companion_context, "_WORLD_CONTEXT_MAX_SCAN", 2):
+            result = companion_context.build_companion_context(
+                "session-a", "Cap check observation", max_chars=12000,
+            )
+        payload = json.loads(result.rsplit("\\n", 1)[-1])
+        coverage = payload["retrieval_coverage"]["world_observations"]
+        self.assertEqual(coverage["scanned"], 2)
+        self.assertEqual(coverage["available"], 3)
+        self.assertFalse(coverage["complete"])
+
+
+
 if __name__ == "__main__":
     unittest.main()
