@@ -215,4 +215,32 @@ class HyperMemoryTests(unittest.TestCase):
         self.assertEqual([item["id"] for item in result["items"]], [saved["id"]])
 
 
+
+    def test_retrieval_finds_relevant_memory_older_than_500_newer_records(self):
+        saved = hypermemory.store_memory(
+            hypermemory.HyperMemoryIn(
+                session_id="s1", content="VERSAL rare memory from the older archive"
+            )
+        )
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "UPDATE hypermemory_records SET created_at=? WHERE id=?",
+                ("2020-01-01T00:00:00+00:00", saved["id"]),
+            )
+            db.executemany(
+                "INSERT INTO hypermemory_records "
+                "(id,session_id,content,memory_type,tags_json,confidence,importance,source,created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?)",
+                [
+                    (f"new-{i:04d}", "s1", f"Unrelated recent note {i}", "fact", "[]",
+                     0.8, 3, "user_supplied", f"2026-12-{(i % 28) + 1:02d}T12:00:00+00:00")
+                    for i in range(501)
+                ],
+            )
+        result = hypermemory.retrieve_memories(
+            hypermemory.HyperMemorySearchIn(session_id="s1", query="VERSAL rare memory")
+        )
+        self.assertIn(saved["id"], [item["id"] for item in result["items"]])
+
+
 if __name__=="__main__": unittest.main()
