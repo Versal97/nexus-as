@@ -12,6 +12,13 @@ class HyperMemoryTests(unittest.TestCase):
         hypermemory.init_hypermemory_db()
     def tearDown(self):
         self.patch_connect.stop(); os.unlink(self.path)
+    def test_init_creates_stable_keyset_retrieval_index(self):
+        with hypermemory.connect() as db:
+            indexes = {
+                row["name"] for row in db.execute("PRAGMA index_list(hypermemory_records)").fetchall()
+            }
+        self.assertIn("hypermemory_session_status_created_id", indexes)
+
     def test_store_and_retrieve_relevant_record(self):
         saved=hypermemory.store_memory(hypermemory.HyperMemoryIn(session_id="s1",content="Проект VERSAL AI предназначен для iPhone",memory_type="project",tags=["VERSAL","iPhone"],importance=5))
         result=hypermemory.retrieve_memories(hypermemory.HyperMemorySearchIn(session_id="s1",query="Как улучшить VERSAL на iPhone?"))
