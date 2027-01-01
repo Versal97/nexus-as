@@ -1,9 +1,62 @@
 import unittest
 
 from backend.app.agent_orchestrator import build_recovery_context
+from backend.app.agent_execution import resolve_task_status_from_ledger
 
 
 class FailureRecoveryContextTests(unittest.TestCase):
+    def test_task_remains_planned_while_any_worker_holds_a_live_claim(self):
+        self.assertEqual(
+            resolve_task_status_from_ledger(
+                {1, 2}, [{"step_number": 1, "status": "completed"}], 1
+            ),
+            "planned",
+        )
+
+    def test_task_remains_recoverable_when_running_record_has_no_live_claim(self):
+        self.assertEqual(
+            resolve_task_status_from_ledger(
+                {1}, [{"step_number": 1, "status": "running"}], 0
+            ),
+            "planned",
+        )
+
+    def test_task_stays_open_when_a_failed_step_exists_but_another_step_is_missing(self):
+        self.assertEqual(
+            resolve_task_status_from_ledger(
+                {1, 2}, [{"step_number": 1, "status": "failed"}], 0
+            ),
+            "planned",
+        )
+
+    def test_completed_retry_supersedes_an_older_running_record(self):
+        self.assertEqual(
+            resolve_task_status_from_ledger(
+                {1}, [
+                    {"step_number": 1, "status": "running"},
+                    {"step_number": 1, "status": "completed"},
+                ], 0
+            ),
+            "completed",
+        )
+
+    def test_task_closes_only_after_all_ready_steps_are_persisted_completed(self):
+        self.assertEqual(
+            resolve_task_status_from_ledger(
+                {1, 2}, [
+                    {"step_number": 1, "status": "completed"},
+                    {"step_number": 2, "status": "completed"},
+                ], 0
+            ),
+            "completed",
+        )
+        self.assertEqual(
+            resolve_task_status_from_ledger(
+                {1, 2}, [{"step_number": 1, "status": "failed"}], 0
+            ),
+            "failed",
+        )
+
     def test_completed_steps_are_preserved_and_never_replanned(self):
         context = build_recovery_context(
             "Сделать проект",

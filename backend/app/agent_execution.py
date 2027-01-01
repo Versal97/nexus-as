@@ -5,6 +5,7 @@ are reported as blocked instead of being simulated. Code artifacts are saved to
 the session-owned project workspace and are never executed on the API host.
 """
 from fastapi import APIRouter, Depends, HTTPException
+import time
 from pydantic import BaseModel, Field
 
 from .universal_task_executor import (
@@ -138,10 +139,49 @@ def coding_steps_requiring_execution(coding_steps: list[dict], completed_records
 
 
 def final_task_status(completed: int, attempted: int, blocked: int) -> str:
-    """Close the task ledger only after the execution batch has a terminal outcome."""
+    """Legacy batch-local status helper retained for compatibility."""
     if attempted == 0:
         return "planned"
     return "completed" if completed == attempted and blocked == 0 else "failed"
+
+
+def resolve_task_status_from_ledger(
+    ready_step_numbers: set[int], run_rows: list[dict], active_claim_count: int,
+    blocked_count: int = 0,
+) -> str:
+    """Keep tasks open while any step is running or still held by a live claim."""
+    if active_claim_count > 0:
+        return "planned"
+    completed_steps: set[int] = set()
+    failed_steps: set[int] = set()
+    running_steps: set[int] = set()
+    for row in run_rows:
+        try:
+            number = int(row.get("step_number"))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        status = row.get("status")
+        if status == "completed":
+            completed_steps.add(number)
+        elif status == "failed":
+            failed_steps.add(number)
+        elif status == "running":
+            running_steps.add(number)
+    # A previous interrupted attempt may remain in the ledger after a later
+    # successful retry. A completed record supersedes that old running row.
+    if running_steps - completed_steps:
+        return "planned"
+    terminal_steps = completed_steps | failed_steps
+    # A batch may be between sequential steps when another request checks the
+    # ledger. Missing terminal records mean the task is still open, even if a
+    # different step previously failed or the local request saw a busy claim.
+    if not ready_step_numbers.issubset(terminal_steps):
+        return "planned"
+    if blocked_count > 0:
+        return "failed"
+    if ready_step_numbers.issubset(completed_steps):
+        return "completed"
+    return "failed"
 
 
 
@@ -377,9 +417,27 @@ def execute_plan(body: ExecutePlanIn):
 
     blocked_count = sum(item.get("status") == "blocked" for item in results)
     failed_count = sum(item.get("status") == "failed" for item in results)
-    task_status = final_task_status(completed, len(ready), blocked_count)
-    if task_status != "planned":
-        with connect() as db:
+    # Finalize under the same immediate write lock used by step claiming. This
+    # prevents a new worker from claiming a step between the idle check and the
+    # task status transition.
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        active_claims = db.execute(
+            "SELECT COUNT(*) AS count FROM agent_step_execution_claims "
+            "WHERE task_id = ? AND session_id = ? AND lease_expires_at > ?",
+            (body.task_id, body.session_id, int(time.time())),
+        ).fetchone()["count"]
+        persisted_runs = db.execute(
+            "SELECT step_number, status FROM agent_step_runs "
+            "WHERE task_id = ? AND session_id = ? ORDER BY created_at, id",
+            (body.task_id, body.session_id),
+        ).fetchall()
+        task_status = resolve_task_status_from_ledger(
+            {int(step["number"]) for step in ready},
+            [dict(item) for item in persisted_runs],
+            int(active_claims), blocked_count,
+        )
+        if task_status != "planned":
             db.execute(
                 "UPDATE agent_tasks SET status = ?, updated_at = CURRENT_TIMESTAMP "
                 "WHERE id = ? AND session_id = ? AND status = 'planned'",
