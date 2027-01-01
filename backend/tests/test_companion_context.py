@@ -353,6 +353,23 @@ class CompanionContextTests(unittest.TestCase):
         self.assertIn("VERSAL memory reliability", result)
 
 
+    def test_partial_memory_scan_is_disclosed_even_without_a_match(self):
+        with patch.object(
+            companion_context,
+            "retrieve_session_memories_with_coverage",
+            return_value=([], {
+                "scanned": 5000, "available": 5001, "complete": False,
+                "max_scan": 5000, "query_succeeded": True,
+            }),
+        ):
+            result = companion_context.build_companion_context(
+                "session-a", "Find my old VERSAL memory",
+            )
+        self.assertIn('"complete":false', result)
+        self.assertIn('"available":5001', result)
+        self.assertIn('"returned":0', result)
+
+
 
 if __name__ == "__main__":
     unittest.main()
