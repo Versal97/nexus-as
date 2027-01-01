@@ -236,7 +236,7 @@ class MindForgeTests(unittest.TestCase):
         with self.connect() as db:
             db.execute(
                 "UPDATE mind_forge_items SET synthesis_json=?, critique_json=? WHERE id=?",
-                ("not-json", "{bad-json"),
+                ("not-json", "{bad-json", item_id),
             )
         result = mind_forge.list_mind_forge_items(session_id="session-a", status="all", limit=20)
         item = next(value for value in result["items"] if value["id"] == item_id)
