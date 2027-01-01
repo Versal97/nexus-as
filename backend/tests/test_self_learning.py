@@ -408,25 +408,52 @@ class SelfLearningTests(unittest.TestCase):
             db.execute("DROP TABLE learning_schedules")
             db.execute(
                 "CREATE TABLE learning_schedules ("
-                "session_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, "
-                "interval_hours INTEGER NOT NULL DEFAULT 24, last_attempt_at DATETIME, "
-                "last_success_at DATETIME, last_error TEXT NOT NULL DEFAULT '', "
-                "updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)"
+                "session_id TEXT PRIMARY KEY, "
+                "enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0, 1)), "
+                "interval_hours INTEGER NOT NULL DEFAULT 24 CHECK(interval_hours IN (24, 72, 168)), "
+                "last_attempt_at DATETIME, last_success_at DATETIME, "
+                "last_error TEXT NOT NULL DEFAULT '', "
+                "last_created_count INTEGER NOT NULL DEFAULT 0, "
+                "last_status TEXT NOT NULL DEFAULT 'never' "
+                "CHECK(last_status IN ('never', 'running', 'ok', 'error')), "
+                "last_duration_ms INTEGER, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)"
             )
             db.execute(
-                "INSERT INTO learning_schedules(session_id, enabled, interval_hours) "
-                "VALUES ('session-legacy', 1, 72)"
+                "INSERT INTO learning_schedules(session_id, enabled, interval_hours, "
+                "last_attempt_at, last_success_at, last_error, last_created_count, "
+                "last_status, last_duration_ms, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                ("session-legacy", 1, 72, "2026-12-30 10:00:00", "2026-12-29 10:00:00",
+                 "Previous transient error", 3, "running", 987, "2026-12-30 10:01:00"),
             )
+        learning.init_learning_db()
         learning.init_learning_db()
         with self.connect() as db:
             row = db.execute(
-                "SELECT enabled, interval_hours, last_status, last_created_count "
+                "SELECT enabled, interval_hours, last_attempt_at, last_success_at, "
+                "last_error, last_created_count, last_status, last_duration_ms, "
+                "updated_at, run_token, lease_expires_at "
                 "FROM learning_schedules WHERE session_id = 'session-legacy'"
             ).fetchone()
+            schema = db.execute(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'learning_schedules'"
+            ).fetchone()["sql"]
+            legacy_table_count = db.execute(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' "
+                "AND name = 'learning_schedules_legacy'"
+            ).fetchone()[0]
         self.assertEqual(row["enabled"], 1)
         self.assertEqual(row["interval_hours"], 72)
-        self.assertEqual(row["last_status"], "never")
-        self.assertEqual(row["last_created_count"], 0)
+        self.assertEqual(row["last_attempt_at"], "2026-12-30 10:00:00")
+        self.assertEqual(row["last_success_at"], "2026-12-29 10:00:00")
+        self.assertEqual(row["last_error"], "Previous transient error")
+        self.assertEqual(row["last_created_count"], 3)
+        self.assertEqual(row["last_status"], "running")
+        self.assertEqual(row["last_duration_ms"], 987)
+        self.assertEqual(row["updated_at"], "2026-12-30 10:01:00")
+        self.assertIsNone(row["run_token"])
+        self.assertIsNone(row["lease_expires_at"])
+        self.assertIn("'disabled'", schema)
+        self.assertEqual(legacy_table_count, 0)
 
     def test_schedule_interval_is_limited_to_supported_choices(self):
         with self.assertRaises(Exception):
