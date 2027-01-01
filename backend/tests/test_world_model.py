@@ -64,6 +64,22 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertEqual(status_b["counts"]["temporal_facts"], 0)
         self.assertEqual(status_b["counts"]["fact_history_entries"], 0)
 
+    def test_malformed_relation_confidence_is_reported_and_timeline_fails_safe(self):
+        with world_model.connect() as db:
+            db.execute(
+                "INSERT INTO world_relations(session_id,source_id,target_id,relation_type,evidence,confidence) "
+                "VALUES(?,?,?,?,?,?)",
+                ("session-a", "missing-source", "missing-target", "causes", "corrupt confidence", "not-a-number"),
+            )
+        audit = world_model.world_model_integrity_audit(session_id="session-a", limit=20)
+        self.assertIn(1, audit["issues"]["relations_with_malformed_confidence"])
+        self.assertEqual(audit["status"], "issues_found")
+
+        timeline = world_model.world_model_timeline(session_id="session-a", limit=20)
+        link = timeline["causal_hypotheses"][0]
+        self.assertIsNone(link["confidence"])
+        self.assertTrue(link["confidence_data_warning"])
+
     def test_integrity_audit_detects_session_local_dangling_records_and_time_conflicts(self):
         with world_model.connect() as db:
             db.execute(
@@ -102,6 +118,16 @@ class PersistentWorldModelTests(unittest.TestCase):
                 "INSERT INTO world_fact_history(session_id, fact_id, action, snapshot_json) VALUES (?, ?, ?, ?)",
                 ("session-a", 987654, "legacy", "{}"),
             )
+            db.execute(
+                "INSERT INTO world_entities(id, session_id, name, entity_type, properties_json) "
+                "VALUES (?, ?, ?, ?, ?)",
+                ("bad-properties", "session-a", "Broken entity", "node", "{not-json"),
+            )
+            db.execute(
+                "INSERT INTO world_causal_evaluations(session_id, relation_id, outcome, study_design, evidence_summary, confounders_json) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                ("session-a", 987654, "inconclusive", "observational", "Broken confounders", "{not-json"),
+            )
             before = {
                 table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
                 for table in (
@@ -122,8 +148,10 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertEqual(result["status"], "issues_found")
         self.assertEqual(len(result["issues"]["observations_with_missing_or_foreign_entities"]), 1)
         self.assertEqual(len(result["issues"]["relations_with_missing_or_foreign_entities"]), 1)
-        self.assertEqual(len(result["issues"]["causal_evaluations_with_missing_relations"]), 1)
+        self.assertEqual(len(result["issues"]["causal_evaluations_with_missing_relations"]), 2)
         self.assertEqual(len(result["issues"]["fact_history_with_missing_facts"]), 1)
+        self.assertEqual(result["issues"]["entities_with_malformed_properties"], ["bad-properties"])
+        self.assertEqual(len(result["issues"]["causal_evaluations_with_malformed_confounders"]), 1)
         self.assertEqual(len(result["issues"]["invalid_fact_intervals"]), 1)
         self.assertEqual(len(result["issues"]["overlapping_conflicting_facts"]), 1)
         self.assertNotIn("secret-from-session-b", str(result))

@@ -134,6 +134,18 @@ def _json_properties(value: dict[str, Any]) -> str:
     return encoded
 
 
+
+def _safe_confidence(value: Any) -> float | None:
+    """Decode persisted confidence without letting corrupt numeric data break reads."""
+    try:
+        result = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(result) or not 0.0 <= result <= 1.0:
+        return None
+    return result
+
+
 def _entity_exists(db, session_id: str, entity_id: str) -> bool:
     return db.execute(
         "SELECT 1 FROM world_entities WHERE session_id = ? AND id = ?",
@@ -294,6 +306,11 @@ def world_model_integrity_audit(
             "ORDER BY r.id DESC LIMIT ?",
             (session_id, limit),
         ).fetchall()
+        confidence_rows = db.execute(
+            "SELECT id, confidence FROM world_relations "
+            "WHERE session_id = ? ORDER BY id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
         orphan_evaluations = db.execute(
             "SELECT e.id, e.relation_id FROM world_causal_evaluations e "
             "LEFT JOIN world_relations r ON r.id = e.relation_id AND r.session_id = e.session_id "
@@ -304,6 +321,16 @@ def world_model_integrity_audit(
             "SELECT h.id, h.fact_id FROM world_fact_history h "
             "LEFT JOIN world_facts f ON f.id = h.fact_id AND f.session_id = h.session_id "
             "WHERE h.session_id = ? AND f.id IS NULL ORDER BY h.id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+        malformed_entities = db.execute(
+            "SELECT id, properties_json FROM world_entities "
+            "WHERE session_id = ? ORDER BY updated_at DESC, id LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+        malformed_evaluations = db.execute(
+            "SELECT id, confounders_json FROM world_causal_evaluations "
+            "WHERE session_id = ? ORDER BY id DESC LIMIT ?",
             (session_id, limit),
         ).fetchall()
         facts = db.execute(
@@ -339,6 +366,31 @@ def world_model_integrity_audit(
             return parsed.astimezone(timezone.utc)
         except (ValueError, TypeError, AttributeError):
             return None
+
+    malformed_relation_confidence = [
+        int(row["id"]) for row in confidence_rows
+        if _safe_confidence(row["confidence"]) is None
+    ]
+
+    malformed_entity_properties = []
+    for row in malformed_entities:
+        try:
+            properties = json.loads(row["properties_json"])
+            if not isinstance(properties, dict):
+                malformed_entity_properties.append(str(row["id"]))
+        except (TypeError, ValueError):
+            malformed_entity_properties.append(str(row["id"]))
+
+    malformed_causal_confounders = []
+    for row in malformed_evaluations:
+        try:
+            confounders = json.loads(row["confounders_json"])
+            if not isinstance(confounders, list) or any(
+                not isinstance(item, str) for item in confounders
+            ):
+                malformed_causal_confounders.append(int(row["id"]))
+        except (TypeError, ValueError):
+            malformed_causal_confounders.append(int(row["id"]))
 
     invalid_intervals = []
     malformed_times = []
@@ -400,6 +452,9 @@ def world_model_integrity_audit(
             {"history_id": int(row["id"]), "fact_id": int(row["fact_id"])}
             for row in orphan_history
         ],
+        "relations_with_malformed_confidence": malformed_relation_confidence,
+        "entities_with_malformed_properties": malformed_entity_properties,
+        "causal_evaluations_with_malformed_confounders": malformed_causal_confounders,
         "invalid_fact_intervals": invalid_intervals,
         "malformed_fact_timestamps": malformed_times,
         "overlapping_conflicting_facts": conflicting_pairs,
@@ -516,7 +571,8 @@ def world_model_timeline(
             "target_name": entity_names.get(row["target_id"]),
             "relation": row["relation_type"],
             "evidence": row["evidence"],
-            "confidence": float(row["confidence"]),
+            "confidence": _safe_confidence(row["confidence"]),
+            "confidence_data_warning": _safe_confidence(row["confidence"]) is None,
             "declared_at": row["created_at"],
             "independently_verified": False,
         }
