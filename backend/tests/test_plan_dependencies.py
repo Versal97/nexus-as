@@ -100,6 +100,12 @@ class PlanDependencyTests(unittest.TestCase):
                         {"description": "Untrusted capability", "capability": capability},
                     ], CAPABILITIES)
 
+    def test_omitted_capability_uses_explicit_safe_conversation_default(self):
+        steps = normalize_plan_steps([
+            {"description": "Explain the result"},
+        ], CAPABILITIES)
+        self.assertEqual(steps[0]["capability"], "conversation")
+
     def test_confirmation_gate_rejects_truthy_string(self):
         with self.assertRaisesRegex(ValueError, "логическим значением"):
             normalize_plan_steps([
