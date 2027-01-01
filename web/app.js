@@ -1415,8 +1415,14 @@ function renderMemoryItems(items,page=null){
   }
   if(page&&page.hasMore&&page.nextBeforeId){
     const more=document.createElement('button');more.type='button';more.className='memory-load-more';more.textContent='Загрузить ещё записи';
+    let restartFromFirstPage=false;
     more.addEventListener('click',async()=>{
       if(more.disabled)return;
+      if(restartFromFirstPage){
+        restartFromFirstPage=false;
+        await loadMemory();
+        return;
+      }
       more.disabled=true;more.textContent='Загружаю…';
       try{
         const {server,token}=config();
@@ -1456,8 +1462,9 @@ function renderMemoryItems(items,page=null){
         renderMemoryItems(combined,{hasMore:true,nextBeforeId:data.next_before_id??null});
         $('#memoryStatus').textContent='Загружена следующая страница облачной памяти.';
       }catch(error){
-        more.disabled=false;more.textContent='Повторить загрузку';
-        $('#memoryStatus').textContent='Не удалось загрузить старые записи: '+(error.message||'ошибка сервера');
+        restartFromFirstPage=true;
+        more.disabled=false;more.textContent='Перезапустить загрузку';
+        $('#memoryStatus').textContent='Не удалось загрузить или перенести память: '+(error.message||'ошибка сервера')+'. При повторе список начнётся с первой страницы, чтобы безопасно сверить записи, которые сервер мог уже сохранить.';
       }
     });
     list.append(more);
