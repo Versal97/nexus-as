@@ -26,7 +26,7 @@ from .dual_core import should_use_astra_review
 from .security import auth, backup_auth, router as identity_router, init_identity_db, create_signed_session_id, verify_signed_session_id
 from .db import init_db, connect, using_turso
 from .brain import build_instructions, select_relevant_memories, select_relevant_history
-from .dialogue_intelligence import build_dialogue_guidance, augment_history_with_semantic_context
+from .dialogue_intelligence import build_dialogue_guidance, augment_history_with_semantic_context, chronological_chat_history_from_newest_first
 from .cognitive_core import router as cognitive_core_router, build_cognitive_guidance, build_speech_control_plan
 from .cognitive_engine import add_cognitive_protocol
 from .intelligence_hub import router as intelligence_hub_router
@@ -860,6 +860,7 @@ async def chat(request: Request, principal: dict = Depends(auth)):
         body.message, has_files=bool(attachment_content), has_image=bool(body.image_data),
         web_search=body.web_search
     )
+    history = chronological_chat_history_from_newest_first(history)
     instructions += "\n\n" + build_dialogue_guidance(body.message, history)
     instructions += "\n\n" + build_companion_persona_guidance(profile_preferences)
     instructions += "\n\n" + build_meta_architecture_guidance(
