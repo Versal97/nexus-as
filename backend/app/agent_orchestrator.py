@@ -68,18 +68,24 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
         status = row.get("status")
         if status == "completed":
             completed.add(number)
-        elif status in {"failed", "blocked", "running"}:
-            # A process restart can leave a run permanently marked as running.
-            # Surface it as interrupted so the recovery planner can diagnose it.
-            recovery_status = "interrupted" if status == "running" else status
+        elif status == "running" and not row.get("claim_active"):
+            # A run without a live lease is an interrupted attempt, not proof
+            # that the step completed or failed normally.
             result = str(row.get("result", ""))[:1200]
-            if status == "running" and not result:
-                result = "Шаг остался в статусе running; вероятно, выполнение прервалось до записи результата."
+            if not result:
+                result = "Шаг остался в статусе running без действующей блокировки; вероятно, выполнение прервалось."
             failed.append({
                 "step_number": number,
                 "capability": str(row.get("capability", ""))[:80],
-                "status": recovery_status,
+                "status": "interrupted",
                 "result": result,
+            })
+        elif status in {"failed", "blocked"}:
+            failed.append({
+                "step_number": number,
+                "capability": str(row.get("capability", ""))[:80],
+                "status": status,
+                "result": str(row.get("result", ""))[:1200],
             })
 
     # Some steps are blocked before an executor run is created (for example,
@@ -286,8 +292,14 @@ def recover_failed_task(body: RecoveryIn):
             (body.task_id, body.session_id),
         ).fetchone()
         run_rows = db.execute(
-            "SELECT step_number, capability, status, result FROM agent_step_runs "
-            "WHERE task_id = ? AND session_id = ? ORDER BY created_at",
+            "SELECT r.step_number, r.capability, r.status, r.result, "
+            "CASE WHEN c.claim_token IS NOT NULL AND "
+            "c.lease_expires_at > CAST(strftime('%s', 'now') AS INTEGER) "
+            "THEN 1 ELSE 0 END AS claim_active "
+            "FROM agent_step_runs r LEFT JOIN agent_step_execution_claims c "
+            "ON c.task_id = r.task_id AND c.session_id = r.session_id "
+            "AND c.step_number = r.step_number "
+            "WHERE r.task_id = ? AND r.session_id = ? ORDER BY r.created_at",
             (body.task_id, body.session_id),
         ).fetchall()
     if not task_row:
