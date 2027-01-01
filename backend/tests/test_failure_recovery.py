@@ -142,6 +142,36 @@ class FailureRecoveryContextTests(unittest.TestCase):
         )
         self.assertEqual(len(context["failed_or_blocked_steps"][0]["result"]), 1200)
 
+    def test_active_running_retry_suppresses_older_failure_for_same_step(self):
+        context = build_recovery_context(
+            "Задача",
+            {},
+            [
+                {"step_number": 2, "capability": "research", "status": "failed",
+                 "result": "Предыдущая попытка не удалась."},
+                {"step_number": 2, "capability": "research", "status": "running",
+                 "result": "", "claim_active": 1},
+            ],
+        )
+        self.assertEqual(context["completed_step_numbers_do_not_repeat"], [])
+        self.assertEqual(context["failed_or_blocked_steps"], [])
+
+    def test_recovery_keeps_only_latest_failed_attempt_per_step(self):
+        context = build_recovery_context(
+            "Задача",
+            {},
+            [
+                {"step_number": 3, "capability": "research", "status": "failed",
+                 "result": "Старая ошибка."},
+                {"step_number": 3, "capability": "research", "status": "running",
+                 "result": "", "claim_active": 0},
+            ],
+        )
+        self.assertEqual(len(context["failed_or_blocked_steps"]), 1)
+        self.assertEqual(context["failed_or_blocked_steps"][0]["status"], "interrupted")
+        self.assertIn("без действующей блокировки", context["failed_or_blocked_steps"][0]["result"])
+
+
 
 if __name__ == "__main__":
     unittest.main()
