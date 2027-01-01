@@ -34,6 +34,17 @@ Important limitations:
 - Research and learning proposals that require human review remain pending until an authorized person decides.
 - A PWA is not a native iOS App Store application.
 
+
+### Optional free local model provider (Ollama)
+
+The independent model council can use an Ollama server without a paid model API:
+
+- `VERSAL_OLLAMA_BASE_URL` — base URL reachable **from the backend process**, for example `http://127.0.0.1:11434` when the backend and Ollama run on the same host.
+- `VERSAL_OLLAMA_MODEL` — model tag available on that Ollama server; defaults to `qwen2.5:7b`.
+- No API key or additional Python package is required for this provider.
+
+The provider is reported as unconfigured until `VERSAL_OLLAMA_BASE_URL` is set. The model council endpoint can then include `ollama` in its `providers` list. The Ollama server must already be installed, running, and have the selected model pulled. A local address such as `127.0.0.1` refers to the backend host/container, not a user's phone or laptop. On a hosted deployment, configure only a trusted, network-reachable Ollama endpoint; do not expose an unauthenticated Ollama port to the public internet. Adding this adapter does not install or host Ollama and does not change production configuration.
+
 ## Development and checks
 
 The main CI workflow runs on pushes to `main` and pull requests targeting `main`. It checks Python and JavaScript syntax, runs the backend unit-test suite, and verifies selected frontend/API contracts.
