@@ -109,5 +109,18 @@ class DialogueIntelligenceTests(unittest.TestCase):
 
 
 
+    def test_guidance_uses_newest_user_turn_from_descending_history(self):
+        newest_first = [
+            {"role": "assistant", "content": "Ответ на последнюю просьбу."},
+            {"role": "user", "content": "Последняя просьба: продолжить VERSAL."},
+            {"role": "assistant", "content": "Ответ на старую просьбу."},
+            {"role": "user", "content": "Старая просьба о погоде."},
+        ]
+        guidance = build_dialogue_guidance("Делай.", newest_first)
+        self.assertIn("Последняя просьба: продолжить VERSAL.", guidance)
+        self.assertNotIn("Старая просьба о погоде.", guidance)
+
+
+
 if __name__ == "__main__":
     unittest.main()
