@@ -195,6 +195,53 @@ class SelfLearningTests(unittest.TestCase):
         self.assertEqual(result["failed"], 0)
         self.assertEqual(result["proposals_created"], 2)
 
+    def test_concurrent_due_runner_calls_claim_one_session_only(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+
+        learning.update_schedule(
+            learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=24)
+        )
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO chat_messages(session_id, role, content) VALUES (?, ?, ?)",
+                ("session-a", "user", "Не запускай два одинаковых цикла."),
+            )
+
+        started = Event()
+        release = Event()
+
+        def slow_reflect(_body, run_token=None):
+            self.assertTrue(run_token)
+            started.set()
+            if not release.wait(timeout=5):
+                raise AssertionError("Timed out waiting to release the first scheduled run")
+            return {"created": 1}
+
+        with patch.object(learning, "_reflect", side_effect=slow_reflect) as mocked:
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                first = executor.submit(learning.run_due_scheduled_reflections)
+                self.assertTrue(started.wait(timeout=5))
+                second = executor.submit(learning.run_due_scheduled_reflections)
+                second_result = second.result(timeout=5)
+                release.set()
+                first_result = first.result(timeout=5)
+
+        self.assertEqual(mocked.call_count, 1)
+        self.assertEqual(first_result["processed"], 1)
+        self.assertEqual(first_result["successful"], 1)
+        self.assertEqual(second_result["processed"], 0)
+        with self.connect() as db:
+            schedule = db.execute(
+                "SELECT last_status, run_token, lease_expires_at, last_created_count "
+                "FROM learning_schedules WHERE session_id = ?",
+                ("session-a",),
+            ).fetchone()
+        self.assertEqual(schedule["last_status"], "ok")
+        self.assertIsNone(schedule["run_token"])
+        self.assertIsNone(schedule["lease_expires_at"])
+        self.assertEqual(schedule["last_created_count"], 1)
+
     def test_scheduled_runner_records_unexpected_failures_without_exception_text(self):
         learning.update_schedule(
             learning.ScheduleIn(session_id="session-a", enabled=True, interval_hours=24)
