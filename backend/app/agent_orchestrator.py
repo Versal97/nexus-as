@@ -23,7 +23,7 @@ from .living_brain import (
     claim_step_execution, release_step_execution_claim,
 )
 from .db import connect
-from .project_workspaces import ProjectFileCreate, write_project_file, validate_project_python
+from .project_workspaces import ProjectFileCreate, write_project_file as _write_project_file, validate_project_python
 from .plan_dependencies import normalize_plan_steps
 from .reasoning_lab import evaluate_expression
 
@@ -574,7 +574,7 @@ def _execute_step_claimed(body: ExecuteStepIn, claim_token: str):
             file_content = generated.get("content") if isinstance(generated, dict) else None
             if not isinstance(file_content, str) or not file_content.strip():
                 raise ValueError("Модель не вернула содержимое файла.")
-            saved = write_project_file(
+            saved = _write_project_file(
                 body.project_id,
                 ProjectFileCreate(session_id=body.session_id, path=body.file_path, content=file_content),
                 claim_task_id=body.task_id,
