@@ -1473,8 +1473,7 @@ async function loadMemory(){
     const local=readMemoryItems();
     if(data.has_more===true){
       const normalized=remote.map(item=>({id:String(item.id),content:String(item.content||''),created:item.created_at?Date.parse(item.created_at)||Date.now():Date.now()})).filter(item=>item.content);
-      const firstPageIds=new Set(normalized.map(item=>String(item.id)));
-      const localOnly=local.filter(item=>!firstPageIds.has(String(item.id)));
+      const localOnly=memorySync.pendingLocalItems([...normalized,...local]);
       renderMemoryItems(normalized.concat(localOnly),{hasMore:true,nextBeforeId:data.next_before_id??null});
       $('#memoryStatus').textContent='Показаны последние 100 облачных записей. Старые можно загрузить отдельно; перенос локальных записей отложен, чтобы не создавать дубликаты.';
       return;
