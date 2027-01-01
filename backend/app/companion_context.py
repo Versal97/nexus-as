@@ -243,7 +243,7 @@ def build_companion_context(
                 relation_type = str(row["relation_type"] or "")[:80]
                 if row["source_id"] in relevant_ids or row["target_id"] in relevant_ids or _overlap_score(query_tokens, relation_type):
                     relations.append({
-                        "relation_id": int(row["id"]),
+                        "relation_id": _safe_int(row["id"]),
                         "source_id": str(row["source_id"]),
                         "target_id": str(row["target_id"]),
                         "relation": relation_type,
