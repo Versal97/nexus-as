@@ -2,8 +2,9 @@
 import json
 import re
 import unicodedata
+import uuid
 from difflib import SequenceMatcher
-from time import monotonic
+from time import monotonic, sleep
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -17,6 +18,34 @@ from .session_authorization import account_session_auth
 
 router = APIRouter(prefix="/v1/learning", tags=["self-learning"])
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
+
+
+def _is_transient_write_conflict(exc: Exception) -> bool:
+    """Recognize transient SQLite/Turso writer contention."""
+    code = getattr(exc, "sqlite_errorcode", None)
+    if isinstance(code, int) and (code & 0xFF) in {5, 6}:  # SQLITE_BUSY / SQLITE_LOCKED
+        return True
+    driver_code = str(getattr(exc, "code", "") or "").upper()
+    if "SQLITE_BUSY" in driver_code or "SQLITE_LOCKED" in driver_code:
+        return True
+    message = str(exc).casefold()
+    return any(marker in message for marker in (
+        "sqlite_busy", "sqlite_locked", "database is locked",
+        "database is busy", "transaction is busy", "write conflict",
+    ))
+
+
+def _begin_immediate_with_retry(db, *, attempts: int = 3) -> None:
+    """Acquire the scheduler/proposal write lock with a short bounded retry."""
+    attempts = max(1, min(int(attempts), 5))
+    for attempt in range(attempts):
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            return
+        except Exception as exc:
+            if not _is_transient_write_conflict(exc) or attempt + 1 >= attempts:
+                raise
+            sleep(0.05 * (attempt + 1))
 
 # Redact secrets and direct contact details before any reflection request leaves the DB.
 REDACTION_PATTERNS = (
@@ -171,12 +200,52 @@ def init_learning_db():
             ("last_created_count", "INTEGER NOT NULL DEFAULT 0"),
             ("last_status", "TEXT NOT NULL DEFAULT 'never'"),
             ("last_duration_ms", "INTEGER"),
+            ("run_token", "TEXT"),
+            ("lease_expires_at", "DATETIME"),
         )
         for column, definition in schedule_migrations:
             if column not in schedule_columns:
                 db.execute(
                     f"ALTER TABLE learning_schedules ADD COLUMN {column} {definition}"
                 )
+        schedule_sql_row = db.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'learning_schedules'"
+        ).fetchone()
+        schedule_sql = str(schedule_sql_row["sql"] or "") if schedule_sql_row else ""
+        if "'disabled'" not in schedule_sql:
+            # SQLite cannot alter a CHECK constraint in place. Rebuild this small
+            # per-session control table while preserving every existing value.
+            db.execute("ALTER TABLE learning_schedules RENAME TO learning_schedules_legacy")
+            db.execute("""
+                CREATE TABLE learning_schedules (
+                    session_id TEXT PRIMARY KEY,
+                    enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0, 1)),
+                    interval_hours INTEGER NOT NULL DEFAULT 24 CHECK(interval_hours IN (24, 72, 168)),
+                    last_attempt_at DATETIME,
+                    last_success_at DATETIME,
+                    last_error TEXT NOT NULL DEFAULT '',
+                    last_created_count INTEGER NOT NULL DEFAULT 0,
+                    last_status TEXT NOT NULL DEFAULT 'never'
+                        CHECK(last_status IN ('never', 'running', 'ok', 'error', 'disabled')),
+                    last_duration_ms INTEGER,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    run_token TEXT,
+                    lease_expires_at DATETIME
+                )
+            """)
+            db.execute(
+                "INSERT INTO learning_schedules(session_id, enabled, interval_hours, "
+                "last_attempt_at, last_success_at, last_error, last_created_count, "
+                "last_status, last_duration_ms, updated_at, run_token, lease_expires_at) "
+                "SELECT session_id, enabled, interval_hours, last_attempt_at, last_success_at, "
+                "last_error, last_created_count, last_status, last_duration_ms, updated_at, "
+                "run_token, lease_expires_at FROM learning_schedules_legacy"
+            )
+            db.execute("DROP TABLE learning_schedules_legacy")
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS learning_schedules_lease "
+            "ON learning_schedules(last_status, lease_expires_at)"
+        )
 
 
 def _evaluate_proposal(content: str, rationale: str):
@@ -210,6 +279,10 @@ def _parse_proposals(raw: str):
 
 @router.post("/reflect", dependencies=[Depends(account_session_auth)])
 def reflect(body: ReflectIn):
+    return _reflect(body)
+
+
+def _reflect(body: ReflectIn, run_token: str | None = None):
     """Analyze recent interactions and create reviewable, session-scoped proposals."""
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
@@ -266,9 +339,18 @@ def reflect(body: ReflectIn):
 
     created = []
     with connect() as db:
-        # Serialize proposal creation so two concurrent reflection runs cannot
-        # insert the same idea. Rejected proposals are also part of the history.
-        db.execute("BEGIN IMMEDIATE")
+        # Serialize proposal creation and reject workers whose schedule lease
+        # was replaced while the model request was in flight.
+        _begin_immediate_with_retry(db)
+        if run_token is not None:
+            current_run = db.execute(
+                "SELECT 1 FROM learning_schedules WHERE session_id = ? "
+                "AND run_token = ? AND last_status = 'running' AND enabled = 1 "
+                "AND lease_expires_at > CURRENT_TIMESTAMP",
+                (body.session_id, run_token),
+            ).fetchone()
+            if current_run is None:
+                raise HTTPException(409, "Срок запуска самообучения истёк; устаревший процесс остановлен.")
         for item in proposals[:5]:
             if not isinstance(item, dict):
                 continue
@@ -358,7 +440,13 @@ def update_schedule(body: ScheduleIn):
             "INSERT INTO learning_schedules(session_id, enabled, interval_hours, updated_at) "
             "VALUES (?, ?, ?, CURRENT_TIMESTAMP) "
             "ON CONFLICT(session_id) DO UPDATE SET enabled = excluded.enabled, "
-            "interval_hours = excluded.interval_hours, updated_at = CURRENT_TIMESTAMP",
+            "interval_hours = excluded.interval_hours, updated_at = CURRENT_TIMESTAMP, "
+            "run_token = CASE WHEN excluded.enabled = 0 THEN NULL ELSE learning_schedules.run_token END, "
+            "lease_expires_at = CASE WHEN excluded.enabled = 0 THEN NULL ELSE learning_schedules.lease_expires_at END, "
+            "last_status = CASE WHEN excluded.enabled = 0 AND learning_schedules.last_status = 'running' "
+            "THEN 'disabled' ELSE learning_schedules.last_status END, "
+            "last_error = CASE WHEN excluded.enabled = 0 AND learning_schedules.last_status = 'running' "
+            "THEN '' ELSE learning_schedules.last_error END",
             (body.session_id, int(body.enabled), body.interval_hours),
         )
         row = db.execute(
@@ -373,64 +461,89 @@ def update_schedule(body: ScheduleIn):
 
 @router.post("/run-due", dependencies=[Depends(auth)])
 def run_due_scheduled_reflections():
-    """Cron entry point. Processes at most three opted-in, recently active sessions."""
+    """Run opted-in sessions and reclaim only expired reflection leases."""
     with connect() as db:
-        db.execute("BEGIN IMMEDIATE")
+        _begin_immediate_with_retry(db)
         due = db.execute(
             "SELECT s.session_id FROM learning_schedules s "
-            "WHERE s.enabled = 1 AND "
+            "WHERE s.enabled = 1 AND ("
+            "(s.last_status = 'running' AND "
+            "(s.lease_expires_at IS NULL OR s.lease_expires_at <= CURRENT_TIMESTAMP)) "
+            "OR (s.last_status != 'running' AND "
             "(s.last_attempt_at IS NULL OR "
-            "datetime(s.last_attempt_at, '+' || s.interval_hours || ' hours') <= CURRENT_TIMESTAMP) "
-            "AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.session_id = s.session_id "
+            "datetime(s.last_attempt_at, '+' || s.interval_hours || ' hours') <= CURRENT_TIMESTAMP))"
+            ") AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.session_id = s.session_id "
             "AND m.created_at >= datetime('now', '-30 days')) "
             "ORDER BY COALESCE(s.last_attempt_at, '1970-01-01') ASC LIMIT 3"
         ).fetchall()
-        session_ids = [row["session_id"] for row in due]
-        for session_id in session_ids:
+        runs = []
+        for row in due:
+            session_id = row["session_id"]
+            run_token = uuid.uuid4().hex
             db.execute(
                 "UPDATE learning_schedules SET last_attempt_at = CURRENT_TIMESTAMP, "
+                "run_token = ?, lease_expires_at = datetime(CURRENT_TIMESTAMP, '+2 hours'), "
                 "last_error = '', last_status = 'running', last_created_count = 0, "
-                "last_duration_ms = NULL WHERE session_id = ?", (session_id,)
+                "last_duration_ms = NULL WHERE session_id = ?",
+                (run_token, session_id),
             )
+            runs.append((session_id, run_token))
     results = []
-    for session_id in session_ids:
+    for session_id, run_token in runs:
         started_at = monotonic()
         try:
-            outcome = reflect(ReflectIn(session_id=session_id))
+            outcome = _reflect(ReflectIn(session_id=session_id), run_token=run_token)
             created_count = max(0, int(outcome.get("created", 0) or 0))
             duration_ms = max(0, int((monotonic() - started_at) * 1000))
             with connect() as db:
-                db.execute(
+                updated = db.execute(
                     "UPDATE learning_schedules SET last_success_at = CURRENT_TIMESTAMP, "
                     "last_error = '', last_created_count = ?, last_status = 'ok', "
-                    "last_duration_ms = ? WHERE session_id = ?",
-                    (created_count, duration_ms, session_id),
+                    "last_duration_ms = ?, run_token = NULL, lease_expires_at = NULL "
+                    "WHERE session_id = ? AND run_token = ? AND last_status = 'running' "
+                    "AND enabled = 1 AND lease_expires_at > CURRENT_TIMESTAMP",
+                    (created_count, duration_ms, session_id, run_token),
                 )
+            if updated.rowcount != 1:
+                results.append({"session_id": session_id, "status": "superseded"})
+                continue
             results.append({"session_id": session_id, "created": created_count,
                             "duration_ms": duration_ms, "status": "ok"})
         except HTTPException as exc:
             error_label = "HTTP " + str(exc.status_code)
             duration_ms = max(0, int((monotonic() - started_at) * 1000))
             with connect() as db:
-                db.execute(
+                updated = db.execute(
                     "UPDATE learning_schedules SET last_error = ?, last_status = 'error', "
-                    "last_created_count = 0, last_duration_ms = ? WHERE session_id = ?",
-                    (error_label, duration_ms, session_id),
+                    "last_created_count = 0, last_duration_ms = ?, "
+                    "run_token = NULL, lease_expires_at = NULL "
+                    "WHERE session_id = ? AND run_token = ? AND last_status = 'running' "
+                    "AND enabled = 1 AND lease_expires_at > CURRENT_TIMESTAMP",
+                    (error_label, duration_ms, session_id, run_token),
                 )
-            results.append({"session_id": session_id, "status": "error",
-                            "error": error_label, "duration_ms": duration_ms})
+            if updated.rowcount == 1:
+                results.append({"session_id": session_id, "status": "error",
+                                "error": error_label, "duration_ms": duration_ms})
+            else:
+                results.append({"session_id": session_id, "status": "superseded"})
         except Exception as exc:
             # Store only the exception class; never persist raw exception text or secrets.
             error_label = type(exc).__name__[:80]
             duration_ms = max(0, int((monotonic() - started_at) * 1000))
             with connect() as db:
-                db.execute(
+                updated = db.execute(
                     "UPDATE learning_schedules SET last_error = ?, last_status = 'error', "
-                    "last_created_count = 0, last_duration_ms = ? WHERE session_id = ?",
-                    (error_label, duration_ms, session_id),
+                    "last_created_count = 0, last_duration_ms = ?, "
+                    "run_token = NULL, lease_expires_at = NULL "
+                    "WHERE session_id = ? AND run_token = ? AND last_status = 'running' "
+                    "AND enabled = 1 AND lease_expires_at > CURRENT_TIMESTAMP",
+                    (error_label, duration_ms, session_id, run_token),
                 )
-            results.append({"session_id": session_id, "status": "error",
-                            "error": error_label, "duration_ms": duration_ms})
+            if updated.rowcount == 1:
+                results.append({"session_id": session_id, "status": "error",
+                                "error": error_label, "duration_ms": duration_ms})
+            else:
+                results.append({"session_id": session_id, "status": "superseded"})
     return {"processed": len(results), "results": results,
             "successful": sum(1 for item in results if item["status"] == "ok"),
             "failed": sum(1 for item in results if item["status"] == "error"),
@@ -561,7 +674,7 @@ def create_learning_version_candidate(proposal_id: int, body: ProposalActionIn):
     with connect() as db:
         # Candidate creation is idempotent per approved proposal while a
         # candidate exists. Serialize the check and insert to prevent duplicates.
-        db.execute("BEGIN IMMEDIATE")
+        _begin_immediate_with_retry(db)
         proposal = db.execute(
             "SELECT content, status FROM learning_proposals "
             "WHERE id = ? AND session_id = ?", (proposal_id, body.session_id)
@@ -638,7 +751,7 @@ def promote_learning_version(version_id: int, body: ProposalActionIn):
     """Manually promote a fully evaluated candidate; retain the previous version for rollback."""
     with connect() as db:
         # Serialize the candidate check and active-version swap as one transition.
-        db.execute("BEGIN IMMEDIATE")
+        _begin_immediate_with_retry(db)
         row = db.execute(
             "SELECT v.*, p.status AS proposal_status FROM learning_versions v "
             "JOIN learning_proposals p ON p.id = v.proposal_id "
@@ -673,7 +786,7 @@ def rollback_learning_version(body: ProposalActionIn):
     with connect() as db:
         # Serialize selection and restoration so concurrent rollbacks cannot
         # act on the same stale archived-version snapshot.
-        db.execute("BEGIN IMMEDIATE")
+        _begin_immediate_with_retry(db)
         previous = db.execute(
             "SELECT id FROM learning_versions WHERE session_id = ? AND status = 'archived' "
             "ORDER BY id DESC LIMIT 1", (body.session_id,)
@@ -734,7 +847,7 @@ def approve_proposal(proposal_id: int, body: ProposalActionIn):
     with connect() as db:
         # Acquire the SQLite write lock before reading status. This makes the
         # status transition and memory insert one serialized review operation.
-        db.execute("BEGIN IMMEDIATE")
+        _begin_immediate_with_retry(db)
         row = db.execute(
             "SELECT content FROM learning_proposals "
             "WHERE id = ? AND session_id = ? AND status = 'pending'",
@@ -765,7 +878,7 @@ def reject_proposal(proposal_id: int, body: ProposalActionIn):
     with connect() as db:
         # Serialize review decisions so concurrent requests return a stable
         # already-reviewed response instead of a deferred-lock upgrade error.
-        db.execute("BEGIN IMMEDIATE")
+        _begin_immediate_with_retry(db)
         updated = db.execute(
             "UPDATE learning_proposals SET status = 'rejected', review_note = ?, "
             "reviewed_at = CURRENT_TIMESTAMP "
