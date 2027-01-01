@@ -337,12 +337,19 @@ class CompanionContextTests(unittest.TestCase):
                 "VALUES(?,?,?,?,?,?)",
                 ("session-a", "entity-bad", "missing", "supports", "hypothesis", "not-a-number"),
             )
+            db.execute(
+                "INSERT INTO learning_evaluations(session_id,overall_score,scores_json,improvements_json,summary) "
+                "VALUES(?,?,?,?,?)",
+                ("session-a", "bad-score", "{}", "[]", "Damaged assessment"),
+            )
         result = companion_context.build_companion_context("session-a", "VERSAL memory reliability")
         self.assertTrue(result)
-        payload = json.loads(result.rsplit("\\n", 1)[-1])
+        payload = json.loads(result.rsplit("\n", 1)[-1])
         self.assertEqual(payload["recent_step_results"][0]["step"], None)
         self.assertTrue(payload["recent_step_results"][0]["step_number_data_warning"])
         self.assertTrue(payload["world_relations"][0]["confidence_data_warning"])
+        self.assertTrue(payload["learning_evaluations"][0]["score_data_warning"])
+        self.assertIsNone(payload["learning_evaluations"][0]["overall_score"])
         self.assertIn("VERSAL memory reliability", result)
 
 
