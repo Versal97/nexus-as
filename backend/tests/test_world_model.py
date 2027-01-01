@@ -132,7 +132,7 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertEqual(result["status"], "issues_found")
         self.assertEqual(len(result["issues"]["observations_with_missing_or_foreign_entities"]), 1)
         self.assertEqual(len(result["issues"]["relations_with_missing_or_foreign_entities"]), 1)
-        self.assertEqual(len(result["issues"]["causal_evaluations_with_missing_relations"]), 1)
+        self.assertEqual(len(result["issues"]["causal_evaluations_with_missing_relations"]), 2)
         self.assertEqual(len(result["issues"]["fact_history_with_missing_facts"]), 1)
         self.assertEqual(result["issues"]["entities_with_malformed_properties"], ["bad-properties"])
         self.assertEqual(len(result["issues"]["causal_evaluations_with_malformed_confounders"]), 1)
