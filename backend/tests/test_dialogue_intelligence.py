@@ -1,4 +1,5 @@
 import unittest
+import sqlite3
 
 from backend.app.dialogue_intelligence import (
     augment_history_with_semantic_context,
@@ -99,6 +100,33 @@ class DialogueIntelligenceTests(unittest.TestCase):
             "Последняя просьба: продолжить VERSAL.",
         )
         guidance = build_dialogue_guidance("Делай.", newest_first)
+        self.assertIn("короткое продолжение", guidance)
+
+
+    def test_guidance_reads_sqlite_rows_from_descending_chat_query(self):
+        db = sqlite3.connect(":memory:")
+        db.row_factory = sqlite3.Row
+        try:
+            db.execute("CREATE TABLE chat_messages(role TEXT, content TEXT, id INTEGER)")
+            db.executemany(
+                "INSERT INTO chat_messages(role, content, id) VALUES(?,?,?)",
+                [
+                    ("user", "Старая просьба о погоде.", 1),
+                    ("assistant", "Ответ на старую просьбу.", 2),
+                    ("user", "Последняя просьба: продолжить VERSAL.", 3),
+                    ("assistant", "Ответ на последнюю просьбу.", 4),
+                ],
+            )
+            history = db.execute(
+                "SELECT role, content FROM chat_messages ORDER BY id DESC"
+            ).fetchall()
+        finally:
+            db.close()
+        self.assertEqual(
+            latest_user_message_from_newest_first(history),
+            "Последняя просьба: продолжить VERSAL.",
+        )
+        guidance = build_dialogue_guidance("Делай.", history)
         self.assertIn("короткое продолжение", guidance)
 
 
