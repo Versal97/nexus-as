@@ -463,9 +463,9 @@ class CompanionContextTests(unittest.TestCase):
                 ("session-a", "VERSAL memory " + ("detail " * 120), "user", "observed"),
             )
         result = companion_context.build_companion_context("session-a", "VERSAL memory", max_chars=1800)
-        if result:
-            payload = json.loads(result.rsplit("\\n", 1)[-1])
-            self.assertIn("world_observations", payload["retrieval_coverage"]["context_budget"]["trimmed_sections"])
+        self.assertTrue(result)
+        payload = json.loads(result.rsplit("\n", 1)[-1])
+        self.assertIn("world_observations", payload["retrieval_coverage"]["context_budget"]["trimmed_sections"])
 
 
 
