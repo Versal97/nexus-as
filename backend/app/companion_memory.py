@@ -15,14 +15,19 @@ RETRIEVAL_SCAN_LIMIT = 5000
 def retrieve_session_memories(db, session_id: str, query: str, *, limit: int = 6,
                               max_chars: int = 2400, record_access: bool = True, return_metadata: bool = False):
     """Rank relevant active memories with a bounded scan and explicit coverage."""
+    empty_result = {"items": [], "coverage": {
+        "available_records": 0, "scanned_records": 0,
+        "scan_limit": RETRIEVAL_SCAN_LIMIT, "complete": False,
+        "query_succeeded": False, "skipped": True,
+    }}
     if not isinstance(session_id, str) or not session_id or len(session_id) > 128:
-        return []
+        return empty_result if return_metadata else []
     if not isinstance(query, str):
-        return []
+        return empty_result if return_metadata else []
     query = query.strip().casefold()[:2000]
     tokens = {word for word in _WORDS.findall(query) if len(word) >= 3}
     if not tokens and not query:
-        return []
+        return empty_result if return_metadata else []
 
     now = datetime.now(timezone.utc)
     ranked = []
