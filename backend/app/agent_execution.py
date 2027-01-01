@@ -147,7 +147,7 @@ def final_task_status(completed: int, attempted: int, blocked: int) -> str:
 
 def resolve_task_status_from_ledger(
     ready_step_numbers: set[int], run_rows: list[dict], active_claim_count: int,
-    blocked_count: int = 0, failed_count: int = 0,
+    blocked_count: int = 0,
 ) -> str:
     """Keep tasks open while any step is running or still held by a live claim."""
     if active_claim_count > 0:
@@ -163,7 +163,7 @@ def resolve_task_status_from_ledger(
     if ready_step_numbers and ready_step_numbers.issubset(completed_steps) and blocked_count == 0:
         return "completed"
     has_failed_run = any(row.get("status") == "failed" for row in run_rows)
-    if has_failed_run or failed_count > 0 or blocked_count > 0:
+    if has_failed_run or blocked_count > 0:
         return "failed"
     return "planned"
 
@@ -419,7 +419,7 @@ def execute_plan(body: ExecutePlanIn):
         task_status = resolve_task_status_from_ledger(
             {int(step["number"]) for step in ready},
             [dict(item) for item in persisted_runs],
-            int(active_claims), blocked_count, failed_count,
+            int(active_claims), blocked_count,
         )
         if task_status != "planned":
             db.execute(
