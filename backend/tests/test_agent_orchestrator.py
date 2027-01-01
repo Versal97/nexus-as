@@ -5,7 +5,7 @@ from unittest.mock import patch
 from backend.app.agent_orchestrator import (
     validate_plan, execution_block_reason, runtime_snapshot, EXECUTABLE_CAPABILITIES,
     ExecuteStepIn, execute_step, DETERMINISTIC_EXECUTABLE_CAPABILITIES,
-    build_recovery_context,
+    build_recovery_context, resolve_task_status_from_ledger,
 )
 
 
@@ -88,6 +88,37 @@ class IntelligencePlanTests(unittest.TestCase):
         self.assertEqual(plan["steps"][0]["capability"], "conversation")
         self.assertFalse(plan["steps"][0]["requires_confirmation"])
 
+
+    def test_latest_failed_retry_supersedes_older_interrupted_run(self):
+        status = resolve_task_status_from_ledger(
+            {1},
+            [
+                {"step_number": 1, "status": "running"},
+                {"step_number": 1, "status": "failed"},
+            ],
+            active_claim_count=0,
+        )
+        self.assertEqual(status, "failed")
+
+    def test_latest_successful_retry_supersedes_older_failed_run(self):
+        status = resolve_task_status_from_ledger(
+            {1},
+            [
+                {"step_number": 1, "status": "failed"},
+                {"step_number": 1, "status": "running"},
+                {"step_number": 1, "status": "completed"},
+            ],
+            active_claim_count=0,
+        )
+        self.assertEqual(status, "completed")
+
+    def test_active_claim_keeps_task_open_even_after_terminal_records(self):
+        status = resolve_task_status_from_ledger(
+            {1},
+            [{"step_number": 1, "status": "completed"}],
+            active_claim_count=1,
+        )
+        self.assertEqual(status, "planned")
 
     def test_recovery_context_preserves_bounded_original_plan(self):
         plan = {
