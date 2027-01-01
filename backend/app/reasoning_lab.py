@@ -131,6 +131,8 @@ def evaluate_expression(expression: str, variables: dict[str, float]):
             is_and = isinstance(node.op, ast.And)
             for item in node.values:
                 value = visit(item)
+                if not isinstance(value, bool):
+                    raise ValueError("Логическая операция требует логических выражений.")
                 if is_and and not value:
                     return False
                 if not is_and and value:
