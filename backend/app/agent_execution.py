@@ -13,7 +13,9 @@ from .universal_task_executor import (
 from .project_workspaces import ProjectCreate, create_project
 from .security import auth
 from .session_authorization import account_session_auth
-from .living_brain import update_step_run
+from .living_brain import (
+    claim_step_execution, release_step_execution_claim, update_step_run,
+)
 
 router = APIRouter(prefix="/v1/agent", tags=["intelligence"])
 
@@ -334,6 +336,17 @@ def execute_plan(body: ExecutePlanIn):
             continue
         capability = step.get("capability")
         file_path = workspace_path_for_step(step) if capability == "coding" else None
+        claim_token = claim_step_execution(
+            body.task_id, body.session_id, int(step["number"])
+        )
+        if claim_token is None:
+            results.append({
+                "step_number": step.get("number"),
+                "status": "blocked",
+                "capability": capability,
+                "reason": "Этот шаг уже выполняется другим запросом. Повторите попытку позже.",
+            })
+            continue
         try:
             result = execute_registered_step(
                 step=step,
@@ -374,6 +387,10 @@ def execute_plan(body: ExecutePlanIn):
                 "step_number": step.get("number"), "status": "failed",
                 "capability": capability, "reason": type(exc).__name__,
             })
+        finally:
+            release_step_execution_claim(
+                body.task_id, body.session_id, int(step["number"]), claim_token
+            )
 
     blocked_count = sum(item.get("status") == "blocked" for item in results)
     failed_count = sum(item.get("status") == "failed" for item in results)
