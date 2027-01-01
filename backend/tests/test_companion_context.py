@@ -415,7 +415,7 @@ class CompanionContextTests(unittest.TestCase):
         result = companion_context.build_companion_context(
             "session-a", "Ancient nebula chronicle", max_chars=12000,
         )
-        payload = json.loads(result.rsplit("\\n", 1)[-1])
+        payload = json.loads(result.rsplit("\n", 1)[-1])
         self.assertIn("Archive ancient nebula chronicle", result)
         self.assertIn("Saved result: ancient nebula chronicle", result)
         self.assertEqual(payload["retrieval_coverage"]["agent_tasks"]["scanned"], 31)
