@@ -145,6 +145,18 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
         "completed_step_numbers_do_not_repeat": sorted(completed),
         "failed_or_blocked_steps": failed,
         "recorded_step_numbers": sorted(recorded),
+        # Keep the original plan available to the recovery model. Without it,
+        # replanning loses the initial approach, dependencies and deliverables.
+        "original_plan": {
+            "title": str(original_plan.get("title", ""))[:160],
+            "summary": str(original_plan.get("summary", ""))[:1200],
+            "selected_approach": str(original_plan.get("selected_approach", ""))[:600],
+            "alternatives": original_plan.get("alternatives", [])[:5]
+                if isinstance(original_plan.get("alternatives", []), list) else [],
+            "fallback_plan": str(original_plan.get("fallback_plan", ""))[:600],
+            "steps": original_plan.get("steps", [])[:12]
+                if isinstance(original_plan.get("steps", []), list) else [],
+        },
     }
 
 class PlanIn(BaseModel):
