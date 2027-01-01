@@ -461,9 +461,9 @@ class CompanionContextTests(unittest.TestCase):
             for index in range(8):
                 db.execute(
                     "INSERT INTO world_observations(session_id,content,source,evidence) VALUES(?,?,?,?)",
-                    ("session-a", "VERSAL memory " + (f"detail-{index} " * 45), "user", "observed"),
+                    ("session-a", "VERSAL memory " + (f"detail-{index} " * 90), "user", "observed"),
                 )
-        result = companion_context.build_companion_context("session-a", "VERSAL memory", max_chars=3000)
+        result = companion_context.build_companion_context("session-a", "VERSAL memory", max_chars=7000)
         self.assertTrue(result)
         payload = json.loads(result.rsplit("\n", 1)[-1])
         self.assertIn("world_observations", payload["retrieval_coverage"]["context_budget"]["trimmed_sections"])
