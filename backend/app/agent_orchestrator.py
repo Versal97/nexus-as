@@ -51,9 +51,10 @@ class RecoveryIn(BaseModel):
 
 
 def build_recovery_context(original_task: str, original_plan: dict, run_rows: list[dict]) -> dict:
-    """Build a bounded recovery brief while preserving completed work."""
+    """Build a bounded recovery brief while preserving completed and active work."""
     completed = set()
-    failed = []
+    active_running = set()
+    failed_by_step = {}
     recorded = set()
     for row in run_rows:
         if not isinstance(row, dict):
@@ -68,26 +69,35 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
         status = row.get("status")
         if status == "completed":
             completed.add(number)
-        elif status == "running" and not row.get("claim_active"):
+            active_running.discard(number)
+            failed_by_step.pop(number, None)
+        elif status == "running" and row.get("claim_active"):
+            # A live attempt supersedes older failures for this same step.
+            active_running.add(number)
+            failed_by_step.pop(number, None)
+        elif status == "running":
             # A run without a live lease is an interrupted attempt, not proof
             # that the step completed or failed normally.
+            active_running.discard(number)
             result = str(row.get("result", ""))[:1200]
             if not result:
                 result = "Шаг остался в статусе running без действующей блокировки; вероятно, выполнение прервалось."
-            failed.append({
+            failed_by_step[number] = {
                 "step_number": number,
                 "capability": str(row.get("capability", ""))[:80],
                 "status": "interrupted",
                 "result": result,
-            })
+            }
         elif status in {"failed", "blocked"}:
-            failed.append({
+            active_running.discard(number)
+            failed_by_step[number] = {
                 "step_number": number,
                 "capability": str(row.get("capability", ""))[:80],
                 "status": status,
                 "result": str(row.get("result", ""))[:1200],
-            })
+            }
 
+    failed = list(failed_by_step.values())
     # Some steps are blocked before an executor run is created (for example,
     # an unavailable adapter or a confirmation gate). Recover from the saved
     # plan itself instead of losing those blockers from the recovery context.
@@ -96,7 +106,7 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
         known_blockers = {
             item["step_number"] for item in failed
             if item["step_number"] not in completed
-        }
+        } | active_running
         for step in plan_steps[:12]:
             if not isinstance(step, dict):
                 continue
@@ -116,101 +126,27 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
                 ):
                     reason = "Предварительный шаг не выполнен; зависимый шаг заблокирован."
             if reason:
-                failed.append({
+                blocker = {
                     "step_number": number,
                     "capability": str(step.get("capability", ""))[:80],
                     "status": "blocked",
                     "result": str(reason)[:1200],
-                })
+                }
+                failed.append(blocker)
                 known_blockers.add(number)
 
-    failed = [item for item in failed if item["step_number"] not in completed]
+    failed = [
+        item for item in failed
+        if item["step_number"] not in completed
+        and item["step_number"] not in active_running
+    ]
     return {
         "original_task": str(original_task)[:12000],
         "completed_step_numbers_do_not_repeat": sorted(completed),
-        "failed_or_blocked_steps": failed[:12],
-        "original_plan": {
-            "selected_approach": str(original_plan.get("selected_approach", ""))[:600],
-            "alternatives": original_plan.get("alternatives", [])[:5]
-                if isinstance(original_plan.get("alternatives", []), list) else [],
-            "fallback_plan": str(original_plan.get("fallback_plan", ""))[:600],
-            "steps": original_plan.get("steps", [])[:12]
-                if isinstance(original_plan.get("steps", []), list) else [],
-        },
+        "failed_or_blocked_steps": failed,
+        "recorded_step_numbers": sorted(recorded),
     }
 
-
-class PlanIn(BaseModel):
-    task: str = Field(min_length=3, max_length=12000)
-    session_id: str = Field(default="default", min_length=1, max_length=128)
-    constraints: list[str] = Field(default_factory=list, max_length=20)
-
-def validate_plan(data: object) -> dict:
-    """Normalize model output into a bounded, UI-friendly plan."""
-    if not isinstance(data, dict):
-        raise ValueError("План должен быть объектом JSON.")
-    title = str(data.get("title", "План выполнения задачи")).strip()[:160]
-    summary = str(data.get("summary", "")).strip()[:1200]
-    raw_steps = data.get("steps", [])
-    steps = normalize_plan_steps(
-        raw_steps,
-        {capability["id"] for capability in CAPABILITIES},
-        limit=12,
-    )
-    risks = data.get("risks", [])
-    if not isinstance(risks, list):
-        risks = []
-    return {
-        "title": title or "План выполнения задачи",
-        "summary": summary,
-        "selected_approach": str(data.get("selected_approach", "")).strip()[:600],
-        "alternatives": [
-            {"name": str(x.get("name", "")).strip()[:120],
-             "pros": [str(v).strip()[:200] for v in x.get("pros", [])[:4] if str(v).strip()] if isinstance(x.get("pros"), list) else [],
-             "cons": [str(v).strip()[:200] for v in x.get("cons", [])[:4] if str(v).strip()] if isinstance(x.get("cons"), list) else []}
-            for x in data.get("alternatives", [])[:5]
-            if isinstance(x, dict) and str(x.get("name", "")).strip()
-        ] if isinstance(data.get("alternatives", []), list) else [],
-        "fallback_plan": str(data.get("fallback_plan", "")).strip()[:600],
-        "steps": steps,
-        "risks": [str(x).strip()[:300] for x in risks[:8] if str(x).strip()],
-        "completion_criteria": [str(x).strip()[:300] for x in data.get("completion_criteria", [])[:8] if str(x).strip()] if isinstance(data.get("completion_criteria", []), list) else [],
-        "execution_policy": "Планирование не запускает внешние действия. Затраты, публикации, удаление и необратимые изменения требуют отдельного подтверждения.",
-    }
-
-def runtime_snapshot() -> dict:
-    """Return bounded, read-only facts about this VERSAL API process.
-
-    Never returns environment values, credentials, arbitrary paths, or executes
-    commands. This is process introspection, not a general-purpose code sandbox.
-    """
-    def package_version(name: str) -> str | None:
-        try:
-            return version(name)
-        except PackageNotFoundError:
-            return None
-
-    try:
-        database_backend = "turso" if using_turso() else "sqlite"
-    except Exception:
-        database_backend = "unknown"
-
-    return {
-        "runtime": "versal-api",
-        "status": "available",
-        "verified_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
-        "uptime_seconds": max(0, round(time.monotonic() - _PROCESS_STARTED_MONOTONIC, 2)),
-        "python": {"version": platform.python_version(), "implementation": platform.python_implementation()},
-        "host": {"system": platform.system(), "architecture": platform.machine(), "logical_cpu_count": __import__("os").cpu_count()},
-        "application": {"model_id": MODEL, "model_provider_configured": bool(OPENAI_API_KEY), "database_backend": database_backend,
-            "dependencies": {"fastapi": package_version("fastapi"), "pydantic": package_version("pydantic"), "openai": package_version("openai")}},
-        "access_policy": {"mode": "read_only_introspection", "shell_execution": False, "arbitrary_python_execution": False,
-            "arbitrary_filesystem_read": False, "filesystem_write": False, "environment_values_exposed": False,
-            "production_database_records_exposed": False, "network_proxy": False},
-        "limitations": ["Снимок описывает только текущий процесс API, а не весь хост Render.",
-            "Это не терминал и не универсальная среда запуска пользовательского кода.",
-            "Для произвольного выполнения кода требуется отдельный изолированный runner с лимитами и запретом доступа к секретам."],
-    }
 
 
 @router.get("/runtime", dependencies=[Depends(auth)])
@@ -299,7 +235,7 @@ def recover_failed_task(body: RecoveryIn):
             "FROM agent_step_runs r LEFT JOIN agent_step_execution_claims c "
             "ON c.task_id = r.task_id AND c.session_id = r.session_id "
             "AND c.step_number = r.step_number "
-            "WHERE r.task_id = ? AND r.session_id = ? ORDER BY r.created_at",
+            "WHERE r.task_id = ? AND r.session_id = ? ORDER BY r.created_at, r.id",
             (body.task_id, body.session_id),
         ).fetchall()
     if not task_row:
