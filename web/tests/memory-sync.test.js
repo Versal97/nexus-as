@@ -1,27 +1,44 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { mergeById, removeById, pendingLocalItems, remoteItems } = require("../memory-sync.js");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const appSource = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+const marker = "const memorySync = (() => {";
+const start = appSource.indexOf(marker);
+assert.notEqual(start, -1, "app.js must contain the tested memorySync helper");
+const endMarker = "})();";
+const end = appSource.indexOf(endMarker, start);
+assert.notEqual(end, -1, "memorySync helper must be closed");
+const context = {};
+vm.runInNewContext(
+  appSource.slice(start, end + endMarker.length) + "\nglobalThis.__memorySync = memorySync;",
+  context,
+);
+const memorySync = context.__memorySync;
+const plain = value => JSON.parse(JSON.stringify(value));
 
 test("mergeById appends unseen page records without duplicates", () => {
-  const merged = mergeById(
+  const merged = memorySync.mergeById(
     [{ id: "10", content: "newest" }, { id: "local-a", content: "device-only" }],
     [{ id: "10", content: "updated" }, { id: "9", content: "older" }],
   );
-  assert.deepEqual(merged, [
+  assert.deepEqual(plain(merged), [
     { id: "10", content: "updated" },
     { id: "local-a", content: "device-only" },
     { id: "9", content: "older" },
   ]);
 });
 
-test("pendingLocalItems excludes facts already present in cloud pages", () => {
-  const pending = pendingLocalItems([
+test("pendingLocalItems excludes facts already present in all cloud pages", () => {
+  const pending = memorySync.pendingLocalItems([
     { id: "12", content: "  Рабочий факт " },
     { id: "local-a", content: "рабочий факт" },
     { id: "local-b", content: "Уникальный локальный факт" },
   ]);
-  assert.deepEqual(pending.map(item => item.id), ["local-b"]);
+  assert.deepEqual(plain(pending).map(item => item.id), ["local-b"]);
 });
 
 test("remoteItems separates local-only facts from cloud records", () => {
@@ -30,7 +47,7 @@ test("remoteItems separates local-only facts from cloud records", () => {
     { id: "local-a", content: "device fact" },
     { id: "19", content: "cloud older" },
   ];
-  assert.deepEqual(remoteItems(items).map(item => item.id), ["20", "19"]);
+  assert.deepEqual(plain(memorySync.remoteItems(items)).map(item => item.id), ["20", "19"]);
 });
 
 test("removeById preserves all unrelated local facts", () => {
@@ -39,6 +56,6 @@ test("removeById preserves all unrelated local facts", () => {
     { id: "local-a", content: "first local" },
     { id: "local-b", content: "second local" },
   ];
-  assert.deepEqual(removeById(items, "20").map(item => item.id), ["local-a", "local-b"]);
-  assert.deepEqual(removeById(items, "local-a").map(item => item.id), ["20", "local-b"]);
+  assert.deepEqual(plain(memorySync.removeById(items, "20")).map(item => item.id), ["local-a", "local-b"]);
+  assert.deepEqual(plain(memorySync.removeById(items, "local-a")).map(item => item.id), ["20", "local-b"]);
 });
