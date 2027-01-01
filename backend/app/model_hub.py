@@ -140,8 +140,20 @@ def consult_model_council(body: CouncilIn):
     selected = list(dict.fromkeys(body.providers))
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(selected))) as pool:
         futures = {name: pool.submit(call_provider, name, body.task) for name in selected}
-        results = [futures[name].result() for name in selected]
-    completed = [item for item in results if item["status"] == "completed"]
+        results = []
+        for name in selected:
+            try:
+                results.append(futures[name].result())
+            except Exception as exc:
+                # A provider-specific failure must not discard successful peer results.
+                # Keep only the exception class; never expose raw transport details.
+                results.append({
+                    "provider": name,
+                    "status": "failed",
+                    "error": type(exc).__name__,
+                    "answer": "",
+                })
+    completed = [item for item in results if item.get("status") == "completed"]
     return {
         "controller": "VERSAL AI",
         "status": "completed" if completed else "no_provider_available",
@@ -151,7 +163,7 @@ def consult_model_council(body: CouncilIn):
             "completed": [item["provider"] for item in completed],
             "failed_or_unconfigured": [
                 {"provider": item["provider"], "status": item["status"]}
-                for item in results if item["status"] != "completed"
+                for item in results if item.get("status") != "completed"
             ],
             "note": "Это ответы разных провайдеров, если их ключи настроены. Совпадение ответов не доказывает истинность.",
         },
