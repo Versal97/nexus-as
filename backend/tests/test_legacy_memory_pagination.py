@@ -69,6 +69,40 @@ class LegacyMemoryPaginationTests(unittest.TestCase):
         self.assertTrue(page["has_more"])
         self.assertEqual(page["next_before_id"], page["items"][-1]["id"])
 
+
+    def test_delete_memory_is_scoped_to_session(self):
+        with self.connect_patch() as db:
+            cursor = db.execute(
+                "INSERT INTO memories(session_id, content) VALUES (?, ?)",
+                ("session-a", "private fact"),
+            )
+            memory_id = cursor.lastrowid
+
+        with self.assertRaises(main.HTTPException) as raised:
+            main.delete_memory(memory_id=memory_id, session_id="session-b")
+        self.assertEqual(raised.exception.status_code, 404)
+
+        with self.connect_patch() as db:
+            row = db.execute(
+                "SELECT content FROM memories WHERE id = ?", (memory_id,)
+            ).fetchone()
+        self.assertIsNotNone(row)
+        self.assertEqual(row["content"], "private fact")
+
+        result = main.delete_memory(memory_id=memory_id, session_id="session-a")
+        self.assertEqual(result, {"deleted": True})
+
+        with self.connect_patch() as db:
+            row = db.execute(
+                "SELECT id FROM memories WHERE id = ?", (memory_id,)
+            ).fetchone()
+        self.assertIsNone(row)
+
+    def test_delete_missing_memory_returns_not_found(self):
+        with self.assertRaises(main.HTTPException) as raised:
+            main.delete_memory(memory_id=999999, session_id="session-a")
+        self.assertEqual(raised.exception.status_code, 404)
+
     def test_empty_session_returns_empty_terminal_page(self):
         page = main.list_memory(session_id="missing-session", limit=100, before_id=None)
         self.assertEqual(page["items"], [])
