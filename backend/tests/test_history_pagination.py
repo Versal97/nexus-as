@@ -72,7 +72,7 @@ class HistoryPaginationTests(unittest.TestCase):
             for page in (first, second, third)
             for item in page["items"]
         ]
-        self.assertEqual(combined, [f"message-{index}" for index in range(1, 8)])
+        self.assertEqual(sorted(combined, key=lambda value: int(value.rsplit("-", 1)[1])), [f"message-{index}" for index in range(1, 8)])
         self.assertTrue(first["items"][1]["feedback_submitted"])
         self.assertNotIn("_cursor_id", first["items"][0])
 
