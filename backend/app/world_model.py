@@ -306,6 +306,16 @@ def world_model_integrity_audit(
             "WHERE h.session_id = ? AND f.id IS NULL ORDER BY h.id DESC LIMIT ?",
             (session_id, limit),
         ).fetchall()
+        malformed_entities = db.execute(
+            "SELECT id, properties_json FROM world_entities "
+            "WHERE session_id = ? ORDER BY updated_at DESC, id LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+        malformed_evaluations = db.execute(
+            "SELECT id, confounders_json FROM world_causal_evaluations "
+            "WHERE session_id = ? ORDER BY id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
         facts = db.execute(
             "SELECT id, fact_key, fact_value, valid_from, valid_to, status "
             "FROM world_facts WHERE session_id = ? ORDER BY id DESC LIMIT ?",
@@ -339,6 +349,26 @@ def world_model_integrity_audit(
             return parsed.astimezone(timezone.utc)
         except (ValueError, TypeError, AttributeError):
             return None
+
+    malformed_entity_properties = []
+    for row in malformed_entities:
+        try:
+            properties = json.loads(row["properties_json"])
+            if not isinstance(properties, dict):
+                malformed_entity_properties.append(str(row["id"]))
+        except (TypeError, ValueError):
+            malformed_entity_properties.append(str(row["id"]))
+
+    malformed_causal_confounders = []
+    for row in malformed_evaluations:
+        try:
+            confounders = json.loads(row["confounders_json"])
+            if not isinstance(confounders, list) or any(
+                not isinstance(item, str) for item in confounders
+            ):
+                malformed_causal_confounders.append(int(row["id"]))
+        except (TypeError, ValueError):
+            malformed_causal_confounders.append(int(row["id"]))
 
     invalid_intervals = []
     malformed_times = []
@@ -400,6 +430,8 @@ def world_model_integrity_audit(
             {"history_id": int(row["id"]), "fact_id": int(row["fact_id"])}
             for row in orphan_history
         ],
+        "entities_with_malformed_properties": malformed_entity_properties,
+        "causal_evaluations_with_malformed_confounders": malformed_causal_confounders,
         "invalid_fact_intervals": invalid_intervals,
         "malformed_fact_timestamps": malformed_times,
         "overlapping_conflicting_facts": conflicting_pairs,
