@@ -3,7 +3,7 @@ import sqlite3
 import tempfile
 import unittest
 
-from backend.app.companion_memory import retrieve_session_memories
+from backend.app.companion_memory import retrieve_session_memories, retrieve_session_memories_with_coverage
 
 
 class CompanionMemoryRetrievalTests(unittest.TestCase):
@@ -153,6 +153,30 @@ class CompanionMemoryRetrievalTests(unittest.TestCase):
         self.db.commit()
         items = retrieve_session_memories(self.db, "s1", "VERSAL rare memory")
         self.assertIn("old-relevant", [item["id"] for item in items])
+
+
+
+    def test_scan_budget_returns_partial_coverage_instead_of_scanning_forever(self):
+        for index in range(12):
+            self.add(f"bounded-{index:02d}", "s1", f"VERSAL bounded memory record {index}")
+        items, coverage = retrieve_session_memories_with_coverage(
+            self.db, "s1", "VERSAL bounded memory", max_scan=5,
+        )
+        self.assertEqual(coverage["scanned"], 5)
+        self.assertEqual(coverage["available"], 12)
+        self.assertFalse(coverage["complete"])
+        self.assertTrue(coverage["query_succeeded"])
+        self.assertTrue(items)
+
+    def test_small_history_is_reported_complete(self):
+        self.add("complete", "s1", "VERSAL complete memory")
+        items, coverage = retrieve_session_memories_with_coverage(
+            self.db, "s1", "VERSAL complete memory", max_scan=10,
+        )
+        self.assertEqual([item["id"] for item in items], ["complete"])
+        self.assertEqual(coverage["scanned"], 1)
+        self.assertEqual(coverage["available"], 1)
+        self.assertTrue(coverage["complete"])
 
 
 
