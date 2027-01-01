@@ -157,7 +157,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
             session_id="session-a", path="src/valid.py", content="answer = 42\n",
         )
         with patch("backend.app.project_workspaces.time.time", return_value=120):
-            saved = workspaces.write_project_file(
+            saved = workspaces._write_project_file(
                 project["id"], body,
                 claim_task_id=task_id, claim_step_number=3, claim_token=token,
             )
@@ -181,7 +181,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
         )
         with patch("backend.app.project_workspaces.time.time", return_value=170):
             with self.assertRaises(HTTPException) as raised:
-                workspaces.write_project_file(
+                workspaces._write_project_file(
                     project["id"], body,
                     claim_task_id=task_id, claim_step_number=4, claim_token=stale_token,
                 )
@@ -203,7 +203,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
 
         with patch("backend.app.project_workspaces.time.time", return_value=160):
             with self.assertRaises(HTTPException) as raised:
-                workspaces.write_project_file(
+                workspaces._write_project_file(
                     project["id"], body,
                     claim_task_id=task_id, claim_step_number=1, claim_token=token,
                 )
@@ -226,7 +226,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
         # The first check is before expiry; the second is after expiry.
         with patch("backend.app.project_workspaces.time.time", side_effect=[120, 160]):
             with self.assertRaises(HTTPException) as raised:
-                workspaces.write_project_file(
+                workspaces._write_project_file(
                     project["id"], body,
                     claim_task_id=task_id, claim_step_number=2, claim_token=token,
                 )
