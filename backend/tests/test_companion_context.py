@@ -422,6 +422,52 @@ class CompanionContextTests(unittest.TestCase):
         self.assertTrue(payload["retrieval_coverage"]["agent_tasks"]["complete"])
 
 
+    def test_context_reports_coverage_for_bounded_relations_evaluations_and_audit(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO world_entities(id,session_id,name,entity_type) VALUES(?,?,?,?)",
+                ("coverage-entity", "session-a", "Coverage target", "system"),
+            )
+            for index in range(85):
+                db.execute(
+                    "INSERT INTO world_relations(session_id,source_id,target_id,relation_type,evidence,confidence) VALUES(?,?,?,?,?,?)",
+                    ("session-a", "coverage-entity", f"target-{index}", "supports", "observed", 0.5),
+                )
+            for index in range(5):
+                db.execute(
+                    "INSERT INTO learning_evaluations(session_id,overall_score,scores_json,improvements_json,summary) VALUES(?,?,?,?,?)",
+                    ("session-a", 80, "{}", "[]", f"review-{index}"),
+                )
+            for index in range(505):
+                db.execute(
+                    "INSERT INTO world_observations(session_id,content,source,evidence) VALUES(?,?,?,?)",
+                    ("session-a", f"Coverage observation {index}", "test", "observed"),
+                )
+        result = companion_context.build_companion_context("session-a", "Coverage target", max_chars=12000)
+        payload = json.loads(result.rsplit("\\n", 1)[-1])
+        coverage = payload["retrieval_coverage"]["bounded_sections"]
+        self.assertEqual(coverage["world_relations"]["available"], 85)
+        self.assertEqual(coverage["world_relations"]["scanned"], 80)
+        self.assertFalse(coverage["world_relations"]["complete"])
+        self.assertEqual(coverage["learning_evaluations"]["available"], 5)
+        self.assertEqual(coverage["learning_evaluations"]["scanned"], 3)
+        self.assertFalse(coverage["learning_evaluations"]["complete"])
+        self.assertEqual(coverage["world_model_audit"]["observations"]["available"], 505)
+        self.assertEqual(coverage["world_model_audit"]["observations"]["scanned"], 500)
+        self.assertFalse(coverage["world_model_audit"]["observations"]["complete"])
+
+    def test_context_marks_sections_trimmed_by_prompt_budget(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO world_observations(session_id,content,source,evidence) VALUES(?,?,?,?)",
+                ("session-a", "VERSAL memory " + ("detail " * 120), "user", "observed"),
+            )
+        result = companion_context.build_companion_context("session-a", "VERSAL memory", max_chars=900)
+        if result:
+            payload = json.loads(result.rsplit("\\n", 1)[-1])
+            self.assertIn("world_observations", payload["retrieval_coverage"]["context_budget"]["trimmed_sections"])
+
+
 
 if __name__ == "__main__":
     unittest.main()
