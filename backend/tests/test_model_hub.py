@@ -31,6 +31,31 @@ class ModelHubTests(unittest.TestCase):
         self.assertEqual(result["answer"], "Independent answer")
         self.assertIn("Bearer test-key", mocked.call_args.args[0].headers["Authorization"])
 
+    def test_claude_provider_uses_messages_api_without_exposing_key(self):
+        class FakeResponse:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, limit):
+                return json.dumps({"content": [{"type": "text", "text": "Claude answer"}]}).encode()
+
+        with patch.dict("os.environ", {
+            "ANTHROPIC_API_KEY": "test-anthropic-key",
+            "VERSAL_CLAUDE_MODEL": "claude-sonnet-5-6",
+        }, clear=True):
+            with patch.object(model_hub.urllib.request, "urlopen", return_value=FakeResponse()) as mocked:
+                result = model_hub.call_provider("claude", "Review this design")
+
+        request = mocked.call_args.args[0]
+        payload = json.loads(request.data.decode())
+        self.assertEqual(request.full_url, "https://api.anthropic.com/v1/messages")
+        self.assertEqual(request.headers["X-api-key"], "test-anthropic-key")
+        self.assertEqual(request.headers["Anthropic-version"], "2023-06-01")
+        self.assertEqual(payload["model"], "claude-sonnet-5-6")
+        self.assertEqual(payload["messages"][0]["content"], "Review this design")
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["answer"], "Claude answer")
+        self.assertNotIn("test-anthropic-key", json.dumps(result))
+
     def test_unconfigured_provider_is_not_called(self):
         with patch.dict("os.environ", {}, clear=True):
             result = model_hub.call_provider("claude", "Hello")
