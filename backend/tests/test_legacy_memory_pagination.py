@@ -55,8 +55,11 @@ class LegacyMemoryPaginationTests(unittest.TestCase):
         self.assertEqual(len(collected), len(set(collected)))
 
     def test_cursor_is_scoped_to_requested_session(self):
+        # A supplied cursor must still be constrained to session-b.
+        # This upper bound includes all session-b rows but would also expose
+        # session-a rows if the SQL omitted its session predicate.
         second = main.list_memory(
-            session_id="session-b", limit=20, before_id=None
+            session_id="session-b", limit=20, before_id=999999
         )
         self.assertEqual(len(second["items"]), 3)
         self.assertTrue(all(item["content"].startswith("other-") for item in second["items"]))
