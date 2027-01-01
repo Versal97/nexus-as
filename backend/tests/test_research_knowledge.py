@@ -291,5 +291,32 @@ class KnowledgeResearchTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT COUNT(*) FROM memories").fetchone()[0], 0)
 
 
+    def test_corrupt_citation_json_is_visible_and_cannot_be_approved(self):
+        with self.connect() as db:
+            item_id = db.execute(
+                "INSERT INTO knowledge_research(session_id, question, summary, sources_json, status) "
+                "VALUES (?, ?, ?, ?, 'pending')",
+                ("session-a", "Повреждённая запись", "Сводка", '{"unexpected":"object"}'),
+            ).lastrowid
+
+        listed = knowledge.list_knowledge_items(session_id="session-a", status="all", limit=30)
+        self.assertEqual(listed["count"], 1)
+        self.assertEqual(listed["items"][0]["sources"], [])
+        self.assertTrue(listed["items"][0]["data_integrity_warning"])
+
+        with self.assertRaises(HTTPException) as raised:
+            knowledge.decide_knowledge_item(
+                item_id,
+                knowledge.KnowledgeDecisionIn(session_id="session-a", decision="approve"),
+            )
+        self.assertEqual(raised.exception.status_code, 409)
+        with self.connect() as db:
+            status = db.execute(
+                "SELECT status FROM knowledge_research WHERE id=?", (item_id,)
+            ).fetchone()["status"]
+            self.assertEqual(status, "pending")
+
+
+
 if __name__ == "__main__":
     unittest.main()
