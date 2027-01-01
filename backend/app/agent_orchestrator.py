@@ -235,7 +235,7 @@ def recover_failed_task(body: RecoveryIn):
             "FROM agent_step_runs r LEFT JOIN agent_step_execution_claims c "
             "ON c.task_id = r.task_id AND c.session_id = r.session_id "
             "AND c.step_number = r.step_number "
-            "WHERE r.task_id = ? AND r.session_id = ? ORDER BY r.created_at, r.id",
+            "WHERE r.task_id = ? AND r.session_id = ? ORDER BY r.created_at, r.rowid",
             (body.task_id, body.session_id),
         ).fetchall()
     if not task_row:
