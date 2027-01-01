@@ -7,6 +7,33 @@ def using_turso():
     return bool(TURSO_DATABASE_URL and TURSO_AUTH_TOKEN)
 
 
+class _ManagedConnection:
+    """Give every database context a deterministic commit/rollback and close."""
+
+    def __init__(self, connection):
+        object.__setattr__(self, "_connection", connection)
+
+    def __getattr__(self, name):
+        return getattr(self._connection, name)
+
+    def __setattr__(self, name, value):
+        if name == "_connection":
+            object.__setattr__(self, name, value)
+        else:
+            setattr(self._connection, name, value)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        try:
+            return self._connection.__exit__(exc_type, exc_value, traceback)
+        finally:
+            # Both sqlite3 and turso_serverless leave connection closure to
+            # the caller; their context managers only finish the transaction.
+            self._connection.close()
+
+
 def connect():
     if using_turso():
         import turso_serverless
@@ -16,7 +43,7 @@ def connect():
             auth_token=TURSO_AUTH_TOKEN,
         )
         db.row_factory = turso_serverless.Row
-        return db
+        return _ManagedConnection(db)
 
     if TURSO_DATABASE_URL or TURSO_AUTH_TOKEN:
         raise RuntimeError(
@@ -28,7 +55,7 @@ def connect():
     db.execute("PRAGMA busy_timeout = 30000")
     db.execute("PRAGMA foreign_keys = ON")
     db.execute("PRAGMA synchronous = FULL")
-    return db
+    return _ManagedConnection(db)
 
 
 def init_db():
