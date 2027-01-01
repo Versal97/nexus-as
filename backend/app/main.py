@@ -718,6 +718,14 @@ def export_database_backup():
         },
     )
 
+def load_chat_context_history(db, session_id: str):
+    """Load a bounded recent window so relevance selection can recover older turns."""
+    return db.execute(
+        "SELECT role, content FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 200",
+        (session_id,),
+    ).fetchall()
+
+
 def persist_chat_exchange(session_id: str, user_message: str, assistant_message: str, message_id: str):
     """Persist a complete exchange without deleting older conversation history."""
     with connect() as db:
@@ -837,10 +845,7 @@ async def chat(request: Request, principal: dict = Depends(auth)):
                 "ORDER BY id DESC LIMIT 30",
                 (body.session_id,),
             ).fetchall()
-        history = db.execute(
-            "SELECT role, content FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 40",
-            (body.session_id,),
-        ).fetchall()
+        history = load_chat_context_history(db, body.session_id)
         session_owner = (
             body.session_id.split(".", 2)[1]
             if principal.get("type") == "user" else None
@@ -872,7 +877,7 @@ async def chat(request: Request, principal: dict = Depends(auth)):
         body.message, has_files=bool(attachment_content), has_image=bool(body.image_data),
         web_search=body.web_search
     )
-    instructions += "\n\n" + build_dialogue_guidance(body.message, history)
+    instructions += "\n\n" + build_dialogue_guidance(body.message, list(reversed(history)))
     instructions += "\n\n" + build_companion_persona_guidance(profile_preferences)
     instructions += "\n\n" + build_meta_architecture_guidance(
         body.message, has_image=bool(body.image_data), web_search=body.web_search
