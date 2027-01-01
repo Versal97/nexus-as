@@ -94,11 +94,12 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 409)
 
     def test_step_result_write_requires_current_claim_generation(self):
-        run_id = living_brain.save_step_run(
-            "task-1", "session-1", 4, "research", "running"
-        )
         token = living_brain.claim_step_execution(
             "task-1", "session-1", 4, now=100, lease_seconds=60
+        )
+        run_id = living_brain.save_step_run(
+            "task-1", "session-1", 4, "research", "running",
+            claim_token=token, now=120,
         )
         living_brain.update_step_run(
             run_id, "completed", "verified",
@@ -130,11 +131,12 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
         self.assertEqual(count, 0)
 
     def test_worker_cannot_write_after_lease_expires_without_reclaim(self):
-        run_id = living_brain.save_step_run(
-            "task-1", "session-1", 6, "research", "running"
-        )
         token = living_brain.claim_step_execution(
             "task-1", "session-1", 6, now=100, lease_seconds=60
+        )
+        run_id = living_brain.save_step_run(
+            "task-1", "session-1", 6, "research", "running",
+            claim_token=token, now=120,
         )
         with self.assertRaises(HTTPException) as raised:
             living_brain.update_step_run(
@@ -151,11 +153,12 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
         self.assertEqual(row, ("running", ""))
 
     def test_expired_worker_cannot_write_after_claim_is_replaced(self):
-        run_id = living_brain.save_step_run(
-            "task-1", "session-1", 5, "research", "running"
-        )
         stale_token = living_brain.claim_step_execution(
             "task-1", "session-1", 5, now=100, lease_seconds=60
+        )
+        run_id = living_brain.save_step_run(
+            "task-1", "session-1", 5, "research", "running",
+            claim_token=stale_token, now=120,
         )
         current_token = living_brain.claim_step_execution(
             "task-1", "session-1", 5, now=200, lease_seconds=60
