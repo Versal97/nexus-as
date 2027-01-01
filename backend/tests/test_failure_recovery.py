@@ -34,14 +34,43 @@ class FailureRecoveryContextTests(unittest.TestCase):
         self.assertEqual(context["completed_step_numbers_do_not_repeat"], [3])
         self.assertEqual(context["failed_or_blocked_steps"], [])
 
-    def test_invalid_step_numbers_and_statuses_are_ignored(self):
+    def test_interrupted_running_step_is_recoverable(self):
+        context = build_recovery_context(
+            "Задача",
+            {},
+            [{"step_number": 1, "capability": "research", "status": "running", "result": ""}],
+        )
+        self.assertEqual(context["completed_step_numbers_do_not_repeat"], [])
+        self.assertEqual(
+            context["failed_or_blocked_steps"],
+            [{
+                "step_number": 1,
+                "capability": "research",
+                "status": "interrupted",
+                "result": "Шаг остался в статусе running; вероятно, выполнение прервалось до записи результата.",
+            }],
+        )
+
+    def test_latest_completion_clears_an_interrupted_run(self):
+        context = build_recovery_context(
+            "Задача",
+            {},
+            [
+                {"step_number": 1, "capability": "research", "status": "running", "result": ""},
+                {"step_number": 1, "capability": "research", "status": "completed", "result": "done"},
+            ],
+        )
+        self.assertEqual(context["completed_step_numbers_do_not_repeat"], [1])
+        self.assertEqual(context["failed_or_blocked_steps"], [])
+
+    def test_invalid_step_numbers_and_unknown_statuses_are_ignored(self):
         context = build_recovery_context(
             "Задача",
             {},
             [
                 {"step_number": 0, "status": "failed"},
                 {"step_number": "bad", "status": "failed"},
-                {"step_number": 1, "status": "running"},
+                {"step_number": 1, "status": "unknown"},
             ],
         )
         self.assertEqual(context["completed_step_numbers_do_not_repeat"], [])
