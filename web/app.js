@@ -1301,13 +1301,85 @@ async function runNextSteps(){
 }
 nextStepsBtn?.addEventListener('click',runNextSteps);
 
+let historyPageCursor=null;
+let historyPagerButton=null;
+let historyPageLoading=false;
+let historyPageRequestSeq=0;
+
+function makeHistoryMessageNode(item){
+  const element=document.createElement('div');
+  element.className='bubble '+(item.role==='user'?'user':'assistant');
+  element.textContent=String(item.content||'');
+  return element;
+}
+
+function installHistoryPager(session, requestSeq){
+  if(historyPagerButton)historyPagerButton.remove();
+  historyPagerButton=null;
+  if(!historyPageCursor)return;
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='history-load-older';
+  button.textContent='Загрузить предыдущие сообщения';
+  button.addEventListener('click',async()=>{
+    if(historyPageLoading||!historyPageCursor)return;
+    const {server,token}=config();
+    if(!server||!token)return;
+    const pageRequestSeq=++historyPageRequestSeq;
+    historyPageLoading=true;
+    button.disabled=true;
+    button.textContent='Загружаю…';
+    const oldHeight=chat.scrollHeight;
+    const oldTop=chat.scrollTop;
+    try{
+      const url=new URL(server+'/v1/history');
+      url.searchParams.set('session_id',session);
+      url.searchParams.set('limit','40');
+      url.searchParams.set('before_id',String(historyPageCursor));
+      const response=await fetch(url.toString(),{
+        headers:{'Authorization':'Bearer '+token},
+        cache:'no-store'
+      });
+      const data=await responseJson(response);
+      if(requestSeq!==historyLoadSeq||session!==sessionId)return;
+      const fragment=document.createDocumentFragment();
+      for(const item of data.items||[])fragment.append(makeHistoryMessageNode(item));
+      button.remove();
+      historyPagerButton=null;
+      chat.insertBefore(fragment,chat.firstChild);
+      historyPageCursor=data.has_more?data.next_before_id:null;
+      installHistoryPager(session,requestSeq);
+      chat.scrollTop=oldTop+(chat.scrollHeight-oldHeight);
+    }catch(error){
+      if(requestSeq===historyLoadSeq&&pageRequestSeq===historyPageRequestSeq){
+        button.disabled=false;
+        button.textContent='Не удалось загрузить. Повторить';
+        console.warn('Не удалось загрузить предыдущую историю:',error);
+      }
+    }finally{
+      if(pageRequestSeq===historyPageRequestSeq&&requestSeq===historyLoadSeq&&session===sessionId){
+        historyPageLoading=false;
+      }
+    }
+  });
+  historyPagerButton=button;
+  chat.insertBefore(button,chat.firstChild);
+}
+
 async function loadHistory(){
   const {server,token}=config();
   const requestedSession=sessionId;
   const requestSeq=++historyLoadSeq;
+  historyPageRequestSeq++;
+  historyPageCursor=null;
+  historyPageLoading=false;
+  historyPagerButton=null;
   if(!server||!token)return;
   try{
-    const response=await fetch(`${server}/v1/history?session_id=${encodeURIComponent(requestedSession)}`,{
+    const url=new URL(server+'/v1/history');
+    url.searchParams.set('session_id',requestedSession);
+    url.searchParams.set('limit','40');
+    const response=await fetch(url.toString(),{
       headers:{'Authorization':'Bearer '+token},
       cache:'no-store'
     });
@@ -1315,9 +1387,12 @@ async function loadHistory(){
     if(requestSeq!==historyLoadSeq||requestedSession!==sessionId)return;
     chat.replaceChildren();
     if(data.items?.length){
-      for(const item of data.items){
-        const messageNode=bubble(item.content,item.role==='user'?'user':'assistant');
-      }
+      const fragment=document.createDocumentFragment();
+      for(const item of data.items)fragment.append(makeHistoryMessageNode(item));
+      chat.append(fragment);
+      historyPageCursor=data.has_more?data.next_before_id:null;
+      installHistoryPager(requestedSession,requestSeq);
+      chat.scrollTop=chat.scrollHeight;
     }else{
       showWelcome();
     }
@@ -1325,6 +1400,51 @@ async function loadHistory(){
     if(requestSeq===historyLoadSeq)console.error('Не удалось восстановить историю:',error);
   }
 }
+
+// Pure helpers for safe paginated cloud/local memory reconciliation.
+const memorySync = (() => {
+  const normalizedContent = item =>
+    String(item && item.content || '').trim().toLocaleLowerCase('ru-RU');
+  const isLocal = item => String(item && item.id || '').startsWith('local-');
+  function mergeById(existing, incoming) {
+    const merged = [];
+    const positions = new Map();
+    for (const item of [...(existing || []), ...(incoming || [])]) {
+      if (!item || item.id === undefined || item.id === null) continue;
+      const key = String(item.id);
+      if (positions.has(key)) merged[positions.get(key)] = item;
+      else { positions.set(key, merged.length); merged.push(item); }
+    }
+    return merged;
+  }
+  function removeById(items, id) {
+    const key = String(id);
+    return (items || []).filter(item => String(item && item.id) !== key);
+  }
+  function pendingLocalItems(items) {
+    const known = new Set((items || []).filter(item => !isLocal(item)).map(normalizedContent).filter(Boolean));
+    const pending = [];
+    for (const item of items || []) {
+      const content = normalizedContent(item);
+      if (isLocal(item) && content && !known.has(content)) {
+        pending.push(item);
+        known.add(content);
+      }
+    }
+    return pending;
+  }
+  function removeLocalContent(items, content) {
+    const key = String(content || '').trim().toLocaleLowerCase('ru-RU');
+    return (items || []).filter(item => !isLocal(item) || normalizedContent(item) !== key);
+  }
+  function remoteItems(items) {
+    return (items || []).filter(item => !isLocal(item));
+  }
+  function limitLocalCache(items) {
+    return (items || []).slice(0, 500);
+  }
+  return Object.freeze({ mergeById, removeById, pendingLocalItems, removeLocalContent, remoteItems, limitLocalCache });
+})();
 
 const memoryStorageKey=()=>storageGet('nexus_account_email')
   ? 'versal_permanent_memory_account_'+storageGet('nexus_account_email').toLowerCase()
@@ -1334,20 +1454,20 @@ const feedbackStorageKey=()=>storageGet('nexus_account_email')
   ? 'versal_feedback_preferences_account_'+storageGet('nexus_account_email').toLowerCase()
   : 'versal_feedback_preferences';
 function readMemoryItems(){
-  try{const items=JSON.parse(storageGet(memoryStorageKey())||'[]');return Array.isArray(items)?items.filter(item=>item&&typeof item.content==='string').slice(0,100):[]}
+  try{const items=JSON.parse(storageGet(memoryStorageKey())||'[]');return Array.isArray(items)?memorySync.limitLocalCache(items.filter(item=>item&&typeof item.content==='string')):[]}
   catch{return []}
 }
 function saveMemoryItem(content){
   const items=readMemoryItems();
   if(items.some(item=>item.content.trim().toLocaleLowerCase('ru-RU')===content.trim().toLocaleLowerCase('ru-RU')))return;
   items.unshift({id:'local-'+createSessionId(),content:content.slice(0,2000),created:Date.now()});
-  storageSet(memoryStorageKey(),JSON.stringify(items.slice(0,100)));
+  storageSet(memoryStorageKey(),JSON.stringify(memorySync.limitLocalCache(items)));
 }
-function renderMemoryItems(items){
+function renderMemoryItems(items,page=null){
   const list=$('#memoryList');
   if(!list)return;
   list.replaceChildren();
-  if(!items.length){const empty=document.createElement('p');empty.className='memory-empty';empty.textContent='Пока нет сохранённых фактов.';list.append(empty);return;}
+  if(!items.length){const empty=document.createElement('p');empty.className='memory-empty';empty.textContent='Пока нет сохранённых фактов.';list.append(empty);}
   for(const item of items){
     const row=document.createElement('div');row.className='memory-item';
     const content=document.createElement('span');content.textContent=item.content;
@@ -1359,26 +1479,93 @@ function renderMemoryItems(items){
           const response=await fetch(server+'/v1/memory/'+encodeURIComponent(item.id)+'?session_id='+encodeURIComponent(memorySessionId()),{method:'DELETE',headers:{'Authorization':'Bearer '+token}});
           await responseJson(response);
         }
-        const remaining=readMemoryItems().filter(entry=>String(entry.id)!==String(item.id));
-        storageSet(memoryStorageKey(),JSON.stringify(remaining));
-        renderMemoryItems(remaining);
+        const remaining=memorySync.removeById(items,item.id);
+        const cached=memorySync.removeById(readMemoryItems(),item.id);
+        storageSet(memoryStorageKey(),JSON.stringify(memorySync.limitLocalCache(cached)));
+        renderMemoryItems(remaining,page);
         $('#memoryStatus').textContent='Запись удалена из облачной памяти.';
       }catch(error){$('#memoryStatus').textContent='Не удалось удалить запись из облака: '+(error.message||'ошибка сервера');}
     });
     row.append(content,remove);list.append(row);
   }
+  if(page&&page.hasMore&&page.nextBeforeId){
+    const more=document.createElement('button');more.type='button';more.className='memory-load-more';more.textContent='Загрузить ещё записи';
+    let restartFromFirstPage=false;
+    more.addEventListener('click',async()=>{
+      if(more.disabled)return;
+      if(restartFromFirstPage){
+        restartFromFirstPage=false;
+        await loadMemory();
+        return;
+      }
+      more.disabled=true;more.textContent='Загружаю…';
+      try{
+        const {server,token}=config();
+        const query=new URLSearchParams({session_id:memorySessionId(),limit:'100',before_id:String(page.nextBeforeId)});
+        const response=await fetch(server+'/v1/memory?'+query.toString(),{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
+        const data=await responseJson(response);
+        const appended=(Array.isArray(data.items)?data.items:[]).map(item=>({id:String(item.id),content:String(item.content||''),created:item.created_at?Date.parse(item.created_at)||Date.now():Date.now()})).filter(item=>item.content);
+        const combined=memorySync.mergeById(items,appended);
+        if(data.has_more!==true){
+          const pending=memorySync.pendingLocalItems(combined);
+          for(const localItem of pending){
+            await responseJson(await fetch(server+'/v1/memory',{
+              method:'POST',
+              headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+              body:JSON.stringify({session_id:memorySessionId(),content:localItem.content})
+            }));
+            items=memorySync.removeLocalContent(items,localItem.content);
+            const cached=memorySync.removeLocalContent(readMemoryItems(),localItem.content);
+            storageSet(memoryStorageKey(),JSON.stringify(memorySync.limitLocalCache(cached)));
+          }
+          if(pending.length){
+            const firstQuery=new URLSearchParams({session_id:memorySessionId(),limit:'100'});
+            const firstResponse=await fetch(server+'/v1/memory?'+firstQuery.toString(),{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
+            const firstData=await responseJson(firstResponse);
+            const firstPage=(Array.isArray(firstData.items)?firstData.items:[]).map(item=>({id:String(item.id),content:String(item.content||''),created:item.created_at?Date.parse(item.created_at)||Date.now():Date.now()})).filter(item=>item.content);
+            storageSet(memoryStorageKey(),JSON.stringify(firstPage.slice(0,100)));
+            renderMemoryItems(firstPage,{hasMore:firstData.has_more===true,nextBeforeId:firstData.next_before_id??null});
+            $('#memoryStatus').textContent='Локальные записи перенесены в облако. Облачная память синхронизирована.';
+            return;
+          }
+          const cloudOnly=memorySync.remoteItems(combined);
+          storageSet(memoryStorageKey(),JSON.stringify(cloudOnly.slice(0,100)));
+          renderMemoryItems(cloudOnly);
+          $('#memoryStatus').textContent='Все страницы загружены. Локальные дубликаты объединены с облачной памятью.';
+          return;
+        }
+        renderMemoryItems(combined,{hasMore:true,nextBeforeId:data.next_before_id??null});
+        $('#memoryStatus').textContent='Загружена следующая страница облачной памяти.';
+      }catch(error){
+        restartFromFirstPage=true;
+        more.disabled=false;more.textContent='Перезапустить загрузку';
+        $('#memoryStatus').textContent='Не удалось загрузить или перенести память: '+(error.message||'ошибка сервера')+'. При повторе список начнётся с первой страницы, чтобы безопасно сверить записи, которые сервер мог уже сохранить.';
+      }
+    });
+    list.append(more);
+  }
 }
+let memoryLoadInFlight=false;
 async function loadMemory(){
   const list=$('#memoryList');
   if(!list)return;
-  renderMemoryItems(readMemoryItems());
+  if(memoryLoadInFlight)return;
   const {server,token}=config();
-  if(!server||!token)return;
+  if(!server||!token){renderMemoryItems(readMemoryItems());return;}
+  memoryLoadInFlight=true;
+  renderMemoryItems(readMemoryItems());
   try{
-    let response=await fetch(server+'/v1/memory?session_id='+encodeURIComponent(memorySessionId()),{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
+    let response=await fetch(server+'/v1/memory?session_id='+encodeURIComponent(memorySessionId())+'&limit=100',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
     let data=await responseJson(response);
     let remote=Array.isArray(data.items)?data.items:[];
     const local=readMemoryItems();
+    if(data.has_more===true){
+      const normalized=remote.map(item=>({id:String(item.id),content:String(item.content||''),created:item.created_at?Date.parse(item.created_at)||Date.now():Date.now()})).filter(item=>item.content);
+      const localOnly=memorySync.pendingLocalItems([...normalized,...local]);
+      renderMemoryItems(normalized.concat(localOnly),{hasMore:true,nextBeforeId:data.next_before_id??null});
+      $('#memoryStatus').textContent='Показаны последние 100 облачных записей. Старые можно загрузить отдельно; перенос локальных записей отложен, чтобы не создавать дубликаты.';
+      return;
+    }
     const known=new Set(remote.map(item=>String(item.content||'').trim().toLocaleLowerCase('ru-RU')));
     let migrated=false;
     for(const item of local){
@@ -1393,17 +1580,19 @@ async function loadMemory(){
       }
     }
     if(migrated){
-      response=await fetch(server+'/v1/memory?session_id='+encodeURIComponent(memorySessionId()),{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
+      response=await fetch(server+'/v1/memory?session_id='+encodeURIComponent(memorySessionId())+'&limit=100',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
       data=await responseJson(response);
       remote=Array.isArray(data.items)?data.items:[];
     }
     const normalized=remote.map(item=>({id:String(item.id),content:String(item.content||''),created:item.created_at?Date.parse(item.created_at)||Date.now():Date.now()})).filter(item=>item.content);
-    storageSet(memoryStorageKey(),JSON.stringify(normalized));
-    renderMemoryItems(normalized);
-    $('#memoryStatus').textContent='Облачная память синхронизирована.';
+    storageSet(memoryStorageKey(),JSON.stringify(normalized.slice(0,100)));
+    renderMemoryItems(normalized,{hasMore:data.has_more===true,nextBeforeId:data.next_before_id??null});
+    $('#memoryStatus').textContent=data.has_more?'Облачная память синхронизирована. Старые записи доступны ниже.':'Облачная память синхронизирована.';
   }catch(error){
     $('#memoryStatus').textContent='Облако памяти временно недоступно. Показаны сохранённые на устройстве записи.';
     console.warn('Не удалось синхронизировать память VERSAL:',error);
+  }finally{
+    memoryLoadInFlight=false;
   }
 }
 function extractMemoryCandidate(message){
