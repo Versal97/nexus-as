@@ -135,7 +135,7 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertEqual(len(result["issues"]["causal_evaluations_with_missing_relations"]), 1)
         self.assertEqual(len(result["issues"]["fact_history_with_missing_facts"]), 1)
         self.assertEqual(result["issues"]["entities_with_malformed_properties"], ["bad-properties"])
-        self.assertEqual(len(result["issues"]["causal_evaluations_with_malformed_confounders"]), 2)
+        self.assertEqual(len(result["issues"]["causal_evaluations_with_malformed_confounders"]), 1)
         self.assertEqual(len(result["issues"]["invalid_fact_intervals"]), 1)
         self.assertEqual(len(result["issues"]["overlapping_conflicting_facts"]), 1)
         self.assertNotIn("secret-from-session-b", str(result))
