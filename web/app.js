@@ -1365,7 +1365,10 @@ const memorySync = (() => {
   function remoteItems(items) {
     return (items || []).filter(item => !isLocal(item));
   }
-  return Object.freeze({ mergeById, removeById, pendingLocalItems, removeLocalContent, remoteItems });
+  function limitLocalCache(items) {
+    return (items || []).slice(0, 500);
+  }
+  return Object.freeze({ mergeById, removeById, pendingLocalItems, removeLocalContent, remoteItems, limitLocalCache });
 })();
 
 const memoryStorageKey=()=>storageGet('nexus_account_email')
@@ -1376,14 +1379,14 @@ const feedbackStorageKey=()=>storageGet('nexus_account_email')
   ? 'versal_feedback_preferences_account_'+storageGet('nexus_account_email').toLowerCase()
   : 'versal_feedback_preferences';
 function readMemoryItems(){
-  try{const items=JSON.parse(storageGet(memoryStorageKey())||'[]');return Array.isArray(items)?items.filter(item=>item&&typeof item.content==='string').slice(0,100):[]}
+  try{const items=JSON.parse(storageGet(memoryStorageKey())||'[]');return Array.isArray(items)?memorySync.limitLocalCache(items.filter(item=>item&&typeof item.content==='string')):[]}
   catch{return []}
 }
 function saveMemoryItem(content){
   const items=readMemoryItems();
   if(items.some(item=>item.content.trim().toLocaleLowerCase('ru-RU')===content.trim().toLocaleLowerCase('ru-RU')))return;
   items.unshift({id:'local-'+createSessionId(),content:content.slice(0,2000),created:Date.now()});
-  storageSet(memoryStorageKey(),JSON.stringify(items.slice(0,100)));
+  storageSet(memoryStorageKey(),JSON.stringify(memorySync.limitLocalCache(items)));
 }
 function renderMemoryItems(items,page=null){
   const list=$('#memoryList');
@@ -1403,7 +1406,7 @@ function renderMemoryItems(items,page=null){
         }
         const remaining=memorySync.removeById(items,item.id);
         const cached=memorySync.removeById(readMemoryItems(),item.id);
-        storageSet(memoryStorageKey(),JSON.stringify(cached.slice(0,100)));
+        storageSet(memoryStorageKey(),JSON.stringify(memorySync.limitLocalCache(cached)));
         renderMemoryItems(remaining,page);
         $('#memoryStatus').textContent='Запись удалена из облачной памяти.';
       }catch(error){$('#memoryStatus').textContent='Не удалось удалить запись из облака: '+(error.message||'ошибка сервера');}
