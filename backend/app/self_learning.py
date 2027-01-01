@@ -283,7 +283,7 @@ def _reflect(body: ReflectIn, run_token: str | None = None):
         if run_token is not None:
             current_run = db.execute(
                 "SELECT 1 FROM learning_schedules WHERE session_id = ? "
-                "AND run_token = ? AND last_status = 'running' "
+                "AND run_token = ? AND last_status = 'running' AND enabled = 1 "
                 "AND lease_expires_at > CURRENT_TIMESTAMP",
                 (body.session_id, run_token),
             ).fetchone()
@@ -378,7 +378,11 @@ def update_schedule(body: ScheduleIn):
             "INSERT INTO learning_schedules(session_id, enabled, interval_hours, updated_at) "
             "VALUES (?, ?, ?, CURRENT_TIMESTAMP) "
             "ON CONFLICT(session_id) DO UPDATE SET enabled = excluded.enabled, "
-            "interval_hours = excluded.interval_hours, updated_at = CURRENT_TIMESTAMP",
+            "interval_hours = excluded.interval_hours, updated_at = CURRENT_TIMESTAMP, "
+            "run_token = CASE WHEN excluded.enabled = 0 THEN NULL ELSE learning_schedules.run_token END, "
+            "lease_expires_at = CASE WHEN excluded.enabled = 0 THEN NULL ELSE learning_schedules.lease_expires_at END, "
+            "last_status = CASE WHEN excluded.enabled = 0 AND learning_schedules.last_status = 'running' "
+            "THEN 'disabled' ELSE learning_schedules.last_status END",
             (body.session_id, int(body.enabled), body.interval_hours),
         )
         row = db.execute(
@@ -432,7 +436,8 @@ def run_due_scheduled_reflections():
                     "UPDATE learning_schedules SET last_success_at = CURRENT_TIMESTAMP, "
                     "last_error = '', last_created_count = ?, last_status = 'ok', "
                     "last_duration_ms = ?, run_token = NULL, lease_expires_at = NULL "
-                    "WHERE session_id = ? AND run_token = ? AND last_status = 'running'",
+                    "WHERE session_id = ? AND run_token = ? AND last_status = 'running' "
+                    "AND enabled = 1 AND lease_expires_at > CURRENT_TIMESTAMP",
                     (created_count, duration_ms, session_id, run_token),
                 )
             if updated.rowcount != 1:
