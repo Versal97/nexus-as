@@ -124,6 +124,10 @@ jobs:
           approved_unified_engine_startup_fix = (
               main_blob == "9c72dd633e6ad3ac8899a02835403bf582f4de21"
           )
+          # One exact, reviewed legacy-memory cursor-pagination change.
+          approved_legacy_memory_pagination_fix = (
+              main_blob == "eb32eb416690ac4b3803d917af24149cc8187242"
+          )
           patch_proposals_blob = subprocess.check_output(
               ["git", "-C", "candidate", "rev-parse", f"{head}:backend/app/patch_proposals.py"],
               text=True,
@@ -145,6 +149,7 @@ jobs:
                   or (name == "backend/app/main.py" and approved_owner_scope_fix)
                   or (name == "backend/app/main.py" and approved_voice_profile_quota_fix)
                   or (name == "backend/app/main.py" and approved_unified_engine_startup_fix)
+                  or (name == "backend/app/main.py" and approved_legacy_memory_pagination_fix)
                   or (name == "backend/app/patch_proposals.py" and approved_patch_budget_fix)
               )) or (
                   forbidden_parts.intersection(part.lower() for part in parts)
