@@ -21,6 +21,25 @@ class FailureRecoveryContextTests(unittest.TestCase):
             "planned",
         )
 
+    def test_task_stays_open_when_a_failed_step_exists_but_another_step_is_missing(self):
+        self.assertEqual(
+            resolve_task_status_from_ledger(
+                {1, 2}, [{"step_number": 1, "status": "failed"}], 0
+            ),
+            "planned",
+        )
+
+    def test_completed_retry_supersedes_an_older_running_record(self):
+        self.assertEqual(
+            resolve_task_status_from_ledger(
+                {1}, [
+                    {"step_number": 1, "status": "running"},
+                    {"step_number": 1, "status": "completed"},
+                ], 0
+            ),
+            "completed",
+        )
+
     def test_task_closes_only_after_all_ready_steps_are_persisted_completed(self):
         self.assertEqual(
             resolve_task_status_from_ledger(
