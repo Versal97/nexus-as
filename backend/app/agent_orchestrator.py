@@ -456,11 +456,11 @@ def _execute_step_claimed(body: ExecuteStepIn, claim_token: str):
     )
 
     def persist(status: str, result: str = ""):
-        return persist( status, result, claim=claim)
+        return update_step_run(run_id, status, result, claim=claim)
     if capability == "mathematical_reasoning":
         calculation = step.get("calculation")
         if not isinstance(calculation, dict):
-            persist( "failed", "Не заданы проверенные параметры вычисления.")
+            persist("failed", "Не заданы проверенные параметры вычисления.")
             raise HTTPException(422, "Для математического шага нужны параметры calculation.")
         try:
             value = evaluate_expression(
@@ -486,7 +486,7 @@ def _execute_step_claimed(body: ExecuteStepIn, claim_token: str):
                 "code_execution": False,
             }
             status = "completed" if expected_match is not False else "failed"
-            persist( status, json.dumps(result, ensure_ascii=False))
+            persist(status, json.dumps(result, ensure_ascii=False))
             return {
                 "task_id": body.task_id, "run_id": run_id,
                 "step_number": body.step_number, "capability": capability,
@@ -495,7 +495,7 @@ def _execute_step_claimed(body: ExecuteStepIn, claim_token: str):
         except HTTPException:
             raise
         except Exception as exc:
-            persist( "failed", "Ошибка вычисления: " + type(exc).__name__)
+            persist("failed", "Ошибка вычисления: " + type(exc).__name__)
             return {
                 "task_id": body.task_id, "run_id": run_id,
                 "step_number": body.step_number, "capability": capability,
@@ -506,18 +506,20 @@ def _execute_step_claimed(body: ExecuteStepIn, claim_token: str):
     if capability == "runtime_inspection":
         try:
             result = runtime_snapshot()
-            persist( "completed", json.dumps(result, ensure_ascii=False))
+            persist("completed", json.dumps(result, ensure_ascii=False))
             return {
                 "task_id": body.task_id, "run_id": run_id,
                 "step_number": body.step_number, "capability": capability,
                 "status": "completed", "result": result,
             }
+        except HTTPException:
+            raise
         except Exception as exc:
-            persist( "failed", "Ошибка диагностики: " + type(exc).__name__)
+            persist("failed", "Ошибка диагностики: " + type(exc).__name__)
             raise HTTPException(500, "Не удалось получить снимок среды исполнения.") from exc
 
     if not client:
-        persist( "failed", "Облачная модель не настроена.")
+        persist("failed", "Облачная модель не настроена.")
         raise HTTPException(503, "На сервере не настроена облачная модель.")
 
     if capability == "coding":
@@ -555,15 +557,15 @@ def _execute_step_claimed(body: ExecuteStepIn, claim_token: str):
             result = {"file": saved, "validation": validation,
                       "execution_performed": False,
                       "note": "Файл сохранён в проектном workspace. Код не запускался."}
-            persist( "completed", json.dumps(result, ensure_ascii=False))
+            persist("completed", json.dumps(result, ensure_ascii=False))
             return {"task_id": body.task_id, "run_id": run_id,
                     "step_number": body.step_number, "capability": capability,
                     "status": "completed", "result": result}
         except HTTPException:
-            persist( "failed", "Ошибка сохранения файла workspace.")
+            persist("failed", "Ошибка сохранения файла workspace.")
             raise
         except Exception as exc:
-            persist( "failed", "Ошибка генерации файла: " + type(exc).__name__)
+            persist("failed", "Ошибка генерации файла: " + type(exc).__name__)
             raise HTTPException(502, "Не удалось создать файл проекта: " + type(exc).__name__) from exc
 
     request_payload = {
@@ -591,7 +593,7 @@ def _execute_step_claimed(body: ExecuteStepIn, claim_token: str):
         result = (response.output_text or "").strip()
         if not result:
             raise ValueError("Модель не вернула результат шага.")
-        persist( "completed", result)
+        persist("completed", result)
         return {
             "task_id": body.task_id,
             "run_id": run_id,
@@ -600,8 +602,10 @@ def _execute_step_claimed(body: ExecuteStepIn, claim_token: str):
             "status": "completed",
             "result": result,
         }
+    except HTTPException:
+        raise
     except Exception as exc:
-        persist( "failed", "Ошибка выполнения: " + type(exc).__name__)
+        persist("failed", "Ошибка выполнения: " + type(exc).__name__)
         raise HTTPException(502, "Не удалось выполнить шаг: " + type(exc).__name__) from exc
 
 @router.get("/diagnostics", dependencies=[Depends(account_session_auth)])
