@@ -149,9 +149,9 @@ class ProjectWorkspaceTests(unittest.TestCase):
         project = workspaces.create_project(workspaces.ProjectCreate(
             session_id="session-a", title="Valid claimed write",
         ))
-        living_brain.save_planned_task("session-a", "Generate a workspace file", {"steps": []})
+        task_id = living_brain.save_planned_task("session-a", "Generate a workspace file", {"steps": []})
         token = living_brain.claim_step_execution(
-            "task-valid", "session-a", 3, now=100, lease_seconds=60,
+            task_id, "session-a", 3, now=100, lease_seconds=60,
         )
         body = workspaces.ProjectFileCreate(
             session_id="session-a", path="src/valid.py", content="answer = 42\n",
@@ -159,7 +159,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
         with patch("backend.app.project_workspaces.time.time", return_value=120):
             saved = workspaces.write_project_file(
                 project["id"], body,
-                claim_task_id="task-valid", claim_step_number=3, claim_token=token,
+                claim_task_id=task_id, claim_step_number=3, claim_token=token,
             )
         self.assertTrue(saved["saved"])
         self.assertEqual(workspaces.list_project_files(project["id"], "session-a")["count"], 1)
@@ -168,12 +168,12 @@ class ProjectWorkspaceTests(unittest.TestCase):
         project = workspaces.create_project(workspaces.ProjectCreate(
             session_id="session-a", title="Replaced claim",
         ))
-        living_brain.save_planned_task("session-a", "Generate a workspace file", {"steps": []})
+        task_id = living_brain.save_planned_task("session-a", "Generate a workspace file", {"steps": []})
         stale_token = living_brain.claim_step_execution(
-            "task-replaced", "session-a", 4, now=100, lease_seconds=60,
+            task_id, "session-a", 4, now=100, lease_seconds=60,
         )
         current_token = living_brain.claim_step_execution(
-            "task-replaced", "session-a", 4, now=160, lease_seconds=60,
+            task_id, "session-a", 4, now=160, lease_seconds=60,
         )
         self.assertNotEqual(stale_token, current_token)
         body = workspaces.ProjectFileCreate(
@@ -183,7 +183,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
             with self.assertRaises(HTTPException) as raised:
                 workspaces.write_project_file(
                     project["id"], body,
-                    claim_task_id="task-replaced", claim_step_number=4, claim_token=stale_token,
+                    claim_task_id=task_id, claim_step_number=4, claim_token=stale_token,
                 )
         self.assertEqual(raised.exception.status_code, 409)
         self.assertEqual(workspaces.list_project_files(project["id"], "session-a")["count"], 0)
@@ -192,9 +192,9 @@ class ProjectWorkspaceTests(unittest.TestCase):
         project = workspaces.create_project(workspaces.ProjectCreate(
             session_id="session-a", title="Fenced workspace",
         ))
-        living_brain.save_planned_task("session-a", "Generate a workspace file", {"steps": []})
+        task_id = living_brain.save_planned_task("session-a", "Generate a workspace file", {"steps": []})
         token = living_brain.claim_step_execution(
-            "task-a", "session-a", 1, now=100, lease_seconds=60,
+            task_id, "session-a", 1, now=100, lease_seconds=60,
         )
         self.assertTrue(token)
         body = workspaces.ProjectFileCreate(
@@ -205,7 +205,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
             with self.assertRaises(HTTPException) as raised:
                 workspaces.write_project_file(
                     project["id"], body,
-                    claim_task_id="task-a", claim_step_number=1, claim_token=token,
+                    claim_task_id=task_id, claim_step_number=1, claim_token=token,
                 )
         self.assertEqual(raised.exception.status_code, 409)
         self.assertEqual(workspaces.list_project_files(project["id"], "session-a")["count"], 0)
@@ -214,9 +214,9 @@ class ProjectWorkspaceTests(unittest.TestCase):
         project = workspaces.create_project(workspaces.ProjectCreate(
             session_id="session-a", title="Lease expiry during write",
         ))
-        living_brain.save_planned_task("session-a", "Generate a workspace file", {"steps": []})
+        task_id = living_brain.save_planned_task("session-a", "Generate a workspace file", {"steps": []})
         token = living_brain.claim_step_execution(
-            "task-b", "session-a", 2, now=100, lease_seconds=60,
+            task_id, "session-a", 2, now=100, lease_seconds=60,
         )
         self.assertTrue(token)
         body = workspaces.ProjectFileCreate(
@@ -228,7 +228,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
             with self.assertRaises(HTTPException) as raised:
                 workspaces.write_project_file(
                     project["id"], body,
-                    claim_task_id="task-b", claim_step_number=2, claim_token=token,
+                    claim_task_id=task_id, claim_step_number=2, claim_token=token,
                 )
         self.assertEqual(raised.exception.status_code, 409)
         self.assertEqual(workspaces.list_project_files(project["id"], "session-a")["count"], 0)
