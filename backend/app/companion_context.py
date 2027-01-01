@@ -123,7 +123,7 @@ def build_companion_context(
                     task_rows = db.execute(
                         "SELECT id, task, status, plan_json, updated_at, created_at "
                         "FROM agent_tasks WHERE session_id = ? "
-                        "ORDER BY updated_at DESC, created_at DESC, id ASC LIMIT ?",
+                        "ORDER BY COALESCE(updated_at, '') DESC, COALESCE(created_at, '') DESC, id ASC LIMIT ?",
                         (session_id, page_limit),
                     ).fetchall()
                 else:
@@ -131,8 +131,8 @@ def build_companion_context(
                     task_rows = db.execute(
                         "SELECT id, task, status, plan_json, updated_at, created_at "
                         "FROM agent_tasks WHERE session_id = ? AND ("
-                        "updated_at < ? OR (updated_at = ? AND created_at < ?) OR "
-                        "(updated_at = ? AND created_at = ? AND id > ?)) "
+                        "COALESCE(updated_at, '') < ? OR (COALESCE(updated_at, '') = ? AND COALESCE(created_at, '') < ?) OR "
+                        "(COALESCE(updated_at, '') = ? AND COALESCE(created_at, '') = ? AND id > ?)) "
                         "ORDER BY updated_at DESC, created_at DESC, id ASC LIMIT ?",
                         (
                             session_id, cursor_updated_at,
@@ -225,7 +225,7 @@ def build_companion_context(
                     entity_rows = db.execute(
                         "SELECT id, name, entity_type, properties_json, updated_at "
                         "FROM world_entities WHERE session_id = ? "
-                        "ORDER BY updated_at DESC, id ASC LIMIT ?",
+                        "ORDER BY COALESCE(updated_at, '') DESC, id ASC LIMIT ?",
                         (session_id, page_limit),
                     ).fetchall()
                 else:
@@ -233,7 +233,7 @@ def build_companion_context(
                     entity_rows = db.execute(
                         "SELECT id, name, entity_type, properties_json, updated_at "
                         "FROM world_entities WHERE session_id = ? AND "
-                        "(updated_at < ? OR (updated_at = ? AND id > ?)) "
+                        "(COALESCE(updated_at, '') < ? OR (COALESCE(updated_at, '') = ? AND id > ?)) "
                         "ORDER BY updated_at DESC, id ASC LIMIT ?",
                         (session_id, cursor_updated_at, cursor_updated_at, cursor_id, page_limit),
                     ).fetchall()
