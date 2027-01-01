@@ -4,6 +4,7 @@ from __future__ import annotations
 import ast
 import json
 import posixpath
+import time
 import uuid
 from typing import Literal, Optional
 
@@ -359,7 +360,36 @@ def list_project_files(project_id: str, session_id: str = Query(min_length=1, ma
 
 
 @router.post("/{project_id}/files", dependencies=[Depends(account_session_auth)])
-def write_project_file(project_id: str, body: ProjectFileCreate):
+
+def _require_active_step_claim(db, session_id: str, task_id: str | None,
+                               step_number: int | None, claim_token: str | None) -> None:
+    """Fence an agent-generated workspace write to its current live execution claim."""
+    if task_id is None and step_number is None and claim_token is None:
+        return
+    if (
+        not isinstance(task_id, str) or not task_id
+        or not isinstance(step_number, int) or isinstance(step_number, bool)
+        or not isinstance(claim_token, str) or not claim_token
+    ):
+        raise HTTPException(409, "Для записи файла требуется полный токен блокировки шага.")
+    current = int(time.time())
+    claim = db.execute(
+        "SELECT 1 FROM agent_step_execution_claims "
+        "WHERE task_id = ? AND session_id = ? AND step_number = ? "
+        "AND claim_token = ? AND lease_expires_at > ?",
+        (task_id, session_id, step_number, claim_token, current),
+    ).fetchone()
+    if claim is None:
+        raise HTTPException(409, "Срок блокировки шага истёк; устаревший исполнитель не может записать файл.")
+
+def write_project_file(
+    project_id: str,
+    body: ProjectFileCreate,
+    *,
+    claim_task_id: str | None = None,
+    claim_step_number: int | None = None,
+    claim_token: str | None = None,
+):
     path = _validate_project_file_path(body.path)
     encoded = body.content.encode("utf-8")
     if len(encoded) > MAX_PROJECT_FILE_BYTES:
@@ -369,6 +399,9 @@ def write_project_file(project_id: str, body: ProjectFileCreate):
         # Otherwise simultaneous uploads can exceed the file-count/byte limits.
         db.execute("BEGIN IMMEDIATE")
         _owned_project(db, project_id, body.session_id)
+        _require_active_step_claim(
+            db, body.session_id, claim_task_id, claim_step_number, claim_token,
+        )
         existing = db.execute(
             "SELECT id, byte_size FROM project_workspace_files WHERE project_id = ? AND session_id = ? AND path = ?",
             (project_id, body.session_id, path),
@@ -395,6 +428,11 @@ def write_project_file(project_id: str, body: ProjectFileCreate):
             "SELECT id, project_id, path, byte_size, created_at, updated_at FROM project_workspace_files "
             "WHERE id = ? AND session_id = ?", (file_id, body.session_id),
         ).fetchone()
+        # Recheck before commit. If the lease expires while writing, raising here
+        # rolls back the file and quota updates in this same transaction.
+        _require_active_step_claim(
+            db, body.session_id, claim_task_id, claim_step_number, claim_token,
+        )
     result = _project_file_row(row)
     result["saved"] = True
     return result
