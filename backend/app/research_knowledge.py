@@ -96,8 +96,12 @@ def _decode_sources(raw):
             valid = False
             continue
         title, domain, url = item.get("title"), item.get("domain"), item.get("url")
-        parsed = urlparse(url) if isinstance(url, str) and len(url) <= 2000 else None
-        host = parsed.hostname.rstrip(".").casefold() if parsed and parsed.hostname else ""
+        try:
+            parsed = urlparse(url) if isinstance(url, str) and len(url) <= 2000 else None
+            raw_host = parsed.hostname if parsed else None
+        except (TypeError, ValueError):
+            parsed, raw_host = None, None
+        host = raw_host.rstrip(".").casefold() if isinstance(raw_host, str) else ""
         stored_domain = domain.rstrip(".").casefold() if isinstance(domain, str) else ""
         if (
             not isinstance(title, str) or not isinstance(domain, str)
@@ -128,8 +132,12 @@ def extract_citations(response) -> list[dict]:
                 if annotation.get("type") != "url_citation":
                     continue
                 url = str(annotation.get("url") or "").strip()
-                parsed = urlparse(url)
-                if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+                try:
+                    parsed = urlparse(url)
+                    host = parsed.hostname
+                except (TypeError, ValueError):
+                    continue
+                if parsed.scheme not in {"http", "https"} or not host:
                     continue
                 normalized = url.split("#", 1)[0]
                 if normalized in seen:
@@ -138,7 +146,7 @@ def extract_citations(response) -> list[dict]:
                 sources.append({
                     "title": str(annotation.get("title") or parsed.hostname)[:300],
                     "url": normalized[:2000],
-                    "domain": parsed.hostname.lower()[:253],
+                    "domain": host.lower()[:253],
                 })
     return sources[:20]
 
