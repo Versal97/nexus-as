@@ -44,6 +44,8 @@ class MathematicalReasoningTests(unittest.TestCase):
     def test_boolean_logic_from_numeric_comparisons_remains_supported(self):
         self.assertTrue(evaluate_expression("(3 > 2) and (5 < 8)", {}))
         self.assertFalse(evaluate_expression("not (3 > 2)", {}))
+        with self.assertRaisesRegex(ValueError, "Логическая операция"):
+            evaluate_expression("1 and (2 > 1)", {})
 
     def test_unknown_names_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "Неизвестная переменная"):
