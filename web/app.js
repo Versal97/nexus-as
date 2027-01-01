@@ -1348,10 +1348,15 @@ const memorySync = (() => {
   }
   function pendingLocalItems(items) {
     const known = new Set((items || []).filter(item => !isLocal(item)).map(normalizedContent).filter(Boolean));
-    return (items || []).filter(item => {
+    const pending = [];
+    for (const item of items || []) {
       const content = normalizedContent(item);
-      return isLocal(item) && content && !known.has(content);
-    });
+      if (isLocal(item) && content && !known.has(content)) {
+        pending.push(item);
+        known.add(content);
+      }
+    }
+    return pending;
   }
   function remoteItems(items) {
     return (items || []).filter(item => !isLocal(item));
