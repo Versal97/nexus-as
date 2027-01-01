@@ -152,20 +152,36 @@ def resolve_task_status_from_ledger(
     """Keep tasks open while any step is running or still held by a live claim."""
     if active_claim_count > 0:
         return "planned"
-    completed_steps = {
-        int(row["step_number"]) for row in run_rows
-        if row.get("status") == "completed"
-    }
-    if any(row.get("status") == "running" for row in run_rows):
-        # A worker may have died after writing its running record. Leave the
-        # task recoverable instead of prematurely closing the task ledger.
+    completed_steps: set[int] = set()
+    failed_steps: set[int] = set()
+    running_steps: set[int] = set()
+    for row in run_rows:
+        try:
+            number = int(row.get("step_number"))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        status = row.get("status")
+        if status == "completed":
+            completed_steps.add(number)
+        elif status == "failed":
+            failed_steps.add(number)
+        elif status == "running":
+            running_steps.add(number)
+    # A previous interrupted attempt may remain in the ledger after a later
+    # successful retry. A completed record supersedes that old running row.
+    if running_steps - completed_steps:
         return "planned"
-    if ready_step_numbers and ready_step_numbers.issubset(completed_steps) and blocked_count == 0:
-        return "completed"
-    has_failed_run = any(row.get("status") == "failed" for row in run_rows)
-    if has_failed_run or blocked_count > 0:
+    terminal_steps = completed_steps | failed_steps
+    # A batch may be between sequential steps when another request checks the
+    # ledger. Missing terminal records mean the task is still open, even if a
+    # different step previously failed or the local request saw a busy claim.
+    if not ready_step_numbers.issubset(terminal_steps):
+        return "planned"
+    if blocked_count > 0:
         return "failed"
-    return "planned"
+    if ready_step_numbers.issubset(completed_steps):
+        return "completed"
+    return "failed"
 
 
 
