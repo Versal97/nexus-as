@@ -33,7 +33,7 @@ class FailureRecoveryContextTests(unittest.TestCase):
         )
         self.assertEqual(
             resolve_task_status_from_ledger(
-                {1, 2}, [{"step_number": 1, "status": "failed"}], 0, failed_count=1
+                {1, 2}, [{"step_number": 1, "status": "failed"}], 0
             ),
             "failed",
         )
