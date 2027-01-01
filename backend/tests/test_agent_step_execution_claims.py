@@ -88,7 +88,7 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
             "task-1", "session-1", 3, now=100, connect_factory=connect_factory,
         )
         self.assertTrue(token)
-        self.assertEqual(calls["count"], 2)
+        self.assertEqual(calls["count"], 1)
         with original_connect() as db:
             row = db.execute(
                 "SELECT claim_token FROM agent_step_execution_claims "
