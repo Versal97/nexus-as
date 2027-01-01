@@ -2,6 +2,7 @@
 import json
 import re
 import unicodedata
+import uuid
 from difflib import SequenceMatcher
 from time import monotonic
 from typing import Literal, Optional
@@ -171,12 +172,18 @@ def init_learning_db():
             ("last_created_count", "INTEGER NOT NULL DEFAULT 0"),
             ("last_status", "TEXT NOT NULL DEFAULT 'never'"),
             ("last_duration_ms", "INTEGER"),
+            ("run_token", "TEXT"),
+            ("lease_expires_at", "DATETIME"),
         )
         for column, definition in schedule_migrations:
             if column not in schedule_columns:
                 db.execute(
                     f"ALTER TABLE learning_schedules ADD COLUMN {column} {definition}"
                 )
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS learning_schedules_lease "
+            "ON learning_schedules(last_status, lease_expires_at)"
+        )
 
 
 def _evaluate_proposal(content: str, rationale: str):
@@ -210,6 +217,10 @@ def _parse_proposals(raw: str):
 
 @router.post("/reflect", dependencies=[Depends(account_session_auth)])
 def reflect(body: ReflectIn):
+    return _reflect(body)
+
+
+def _reflect(body: ReflectIn, run_token: str | None = None):
     """Analyze recent interactions and create reviewable, session-scoped proposals."""
     if not client:
         raise HTTPException(503, "На сервере не задан OPENAI_API_KEY")
@@ -266,9 +277,18 @@ def reflect(body: ReflectIn):
 
     created = []
     with connect() as db:
-        # Serialize proposal creation so two concurrent reflection runs cannot
-        # insert the same idea. Rejected proposals are also part of the history.
+        # Serialize proposal creation and reject workers whose schedule lease
+        # was replaced while the model request was in flight.
         db.execute("BEGIN IMMEDIATE")
+        if run_token is not None:
+            current_run = db.execute(
+                "SELECT 1 FROM learning_schedules WHERE session_id = ? "
+                "AND run_token = ? AND last_status = 'running' "
+                "AND lease_expires_at > CURRENT_TIMESTAMP",
+                (body.session_id, run_token),
+            ).fetchone()
+            if current_run is None:
+                raise HTTPException(409, "Срок запуска самообучения истёк; устаревший процесс остановлен.")
         for item in proposals[:5]:
             if not isinstance(item, dict):
                 continue
@@ -373,64 +393,86 @@ def update_schedule(body: ScheduleIn):
 
 @router.post("/run-due", dependencies=[Depends(auth)])
 def run_due_scheduled_reflections():
-    """Cron entry point. Processes at most three opted-in, recently active sessions."""
+    """Run opted-in sessions and reclaim only expired reflection leases."""
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
         due = db.execute(
             "SELECT s.session_id FROM learning_schedules s "
-            "WHERE s.enabled = 1 AND "
+            "WHERE s.enabled = 1 AND ("
+            "(s.last_status = 'running' AND "
+            "(s.lease_expires_at IS NULL OR s.lease_expires_at <= CURRENT_TIMESTAMP)) "
+            "OR (s.last_status != 'running' AND "
             "(s.last_attempt_at IS NULL OR "
-            "datetime(s.last_attempt_at, '+' || s.interval_hours || ' hours') <= CURRENT_TIMESTAMP) "
-            "AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.session_id = s.session_id "
+            "datetime(s.last_attempt_at, '+' || s.interval_hours || ' hours') <= CURRENT_TIMESTAMP))"
+            ") AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.session_id = s.session_id "
             "AND m.created_at >= datetime('now', '-30 days')) "
             "ORDER BY COALESCE(s.last_attempt_at, '1970-01-01') ASC LIMIT 3"
         ).fetchall()
-        session_ids = [row["session_id"] for row in due]
-        for session_id in session_ids:
+        runs = []
+        for row in due:
+            session_id = row["session_id"]
+            run_token = uuid.uuid4().hex
             db.execute(
                 "UPDATE learning_schedules SET last_attempt_at = CURRENT_TIMESTAMP, "
+                "run_token = ?, lease_expires_at = datetime(CURRENT_TIMESTAMP, '+2 hours'), "
                 "last_error = '', last_status = 'running', last_created_count = 0, "
-                "last_duration_ms = NULL WHERE session_id = ?", (session_id,)
+                "last_duration_ms = NULL WHERE session_id = ?",
+                (run_token, session_id),
             )
+            runs.append((session_id, run_token))
     results = []
-    for session_id in session_ids:
+    for session_id, run_token in runs:
         started_at = monotonic()
         try:
-            outcome = reflect(ReflectIn(session_id=session_id))
+            outcome = _reflect(ReflectIn(session_id=session_id), run_token=run_token)
             created_count = max(0, int(outcome.get("created", 0) or 0))
             duration_ms = max(0, int((monotonic() - started_at) * 1000))
             with connect() as db:
-                db.execute(
+                updated = db.execute(
                     "UPDATE learning_schedules SET last_success_at = CURRENT_TIMESTAMP, "
                     "last_error = '', last_created_count = ?, last_status = 'ok', "
-                    "last_duration_ms = ? WHERE session_id = ?",
-                    (created_count, duration_ms, session_id),
+                    "last_duration_ms = ?, run_token = NULL, lease_expires_at = NULL "
+                    "WHERE session_id = ? AND run_token = ? AND last_status = 'running'",
+                    (created_count, duration_ms, session_id, run_token),
                 )
+            if updated.rowcount != 1:
+                results.append({"session_id": session_id, "status": "superseded"})
+                continue
             results.append({"session_id": session_id, "created": created_count,
                             "duration_ms": duration_ms, "status": "ok"})
         except HTTPException as exc:
             error_label = "HTTP " + str(exc.status_code)
             duration_ms = max(0, int((monotonic() - started_at) * 1000))
             with connect() as db:
-                db.execute(
+                updated = db.execute(
                     "UPDATE learning_schedules SET last_error = ?, last_status = 'error', "
-                    "last_created_count = 0, last_duration_ms = ? WHERE session_id = ?",
-                    (error_label, duration_ms, session_id),
+                    "last_created_count = 0, last_duration_ms = ?, "
+                    "run_token = NULL, lease_expires_at = NULL "
+                    "WHERE session_id = ? AND run_token = ? AND last_status = 'running'",
+                    (error_label, duration_ms, session_id, run_token),
                 )
-            results.append({"session_id": session_id, "status": "error",
-                            "error": error_label, "duration_ms": duration_ms})
+            if updated.rowcount == 1:
+                results.append({"session_id": session_id, "status": "error",
+                                "error": error_label, "duration_ms": duration_ms})
+            else:
+                results.append({"session_id": session_id, "status": "superseded"})
         except Exception as exc:
             # Store only the exception class; never persist raw exception text or secrets.
             error_label = type(exc).__name__[:80]
             duration_ms = max(0, int((monotonic() - started_at) * 1000))
             with connect() as db:
-                db.execute(
+                updated = db.execute(
                     "UPDATE learning_schedules SET last_error = ?, last_status = 'error', "
-                    "last_created_count = 0, last_duration_ms = ? WHERE session_id = ?",
-                    (error_label, duration_ms, session_id),
+                    "last_created_count = 0, last_duration_ms = ?, "
+                    "run_token = NULL, lease_expires_at = NULL "
+                    "WHERE session_id = ? AND run_token = ? AND last_status = 'running'",
+                    (error_label, duration_ms, session_id, run_token),
                 )
-            results.append({"session_id": session_id, "status": "error",
-                            "error": error_label, "duration_ms": duration_ms})
+            if updated.rowcount == 1:
+                results.append({"session_id": session_id, "status": "error",
+                                "error": error_label, "duration_ms": duration_ms})
+            else:
+                results.append({"session_id": session_id, "status": "superseded"})
     return {"processed": len(results), "results": results,
             "successful": sum(1 for item in results if item["status"] == "ok"),
             "failed": sum(1 for item in results if item["status"] == "error"),
