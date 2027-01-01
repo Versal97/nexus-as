@@ -365,6 +365,8 @@ def update_task_status(
             409,
             "Задача может быть завершена только после проверки журнала выполнения.",
         )
+    import time
+
     with connect() as db:
         begin_immediate_with_retry(db)
         task = db.execute(
