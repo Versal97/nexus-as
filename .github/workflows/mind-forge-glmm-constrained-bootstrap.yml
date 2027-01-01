@@ -1,0 +1,215 @@
+name: Mind Forge GLMM constrained-null bootstrap and singularity audit
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "docs/research/mind-forge-api-matrix/glmm_constrained_bootstrap.R"
+      - "docs/research/mind-forge-api-matrix/test_glmm_constrained_bootstrap.R"
+      - "docs/research/mind-forge-api-matrix/glmm_wald_bootstrap.R"
+      - "docs/research/mind-forge-api-matrix/glmm_fit_diagnostics.R"
+      - "docs/research/mind-forge-api-matrix/glmm_crossed_power.R"
+      - ".github/workflows/mind-forge-glmm-constrained-bootstrap.yml"
+  push:
+    branches: [main]
+    paths:
+      - "docs/research/mind-forge-api-matrix/glmm_constrained_bootstrap.R"
+      - "docs/research/mind-forge-api-matrix/test_glmm_constrained_bootstrap.R"
+      - "docs/research/mind-forge-api-matrix/glmm_wald_bootstrap.R"
+      - "docs/research/mind-forge-api-matrix/glmm_fit_diagnostics.R"
+      - "docs/research/mind-forge-api-matrix/glmm_crossed_power.R"
+      - ".github/workflows/mind-forge-glmm-constrained-bootstrap.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mind-forge-glmm-constrained-bootstrap-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  constrained-bootstrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        scenario: [conditional, marginal, alternative]
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: "4.4"
+      - name: Install isolated research dependency
+        run: Rscript -e 'install.packages("lme4", repos = Sys.getenv("RSPM"))'
+      - name: Run constrained-null bootstrap contract tests
+        if: matrix.scenario == 'conditional' && matrix.shard == 1
+        run: Rscript docs/research/mind-forge-api-matrix/test_glmm_constrained_bootstrap.R
+      - name: Run 12 datasets with 99 constrained-null draws per contrast
+        shell: bash
+        run: |
+          case "${{ matrix.scenario }}" in
+            conditional) scenario_offset=1 ;;
+            marginal) scenario_offset=2 ;;
+            alternative) scenario_offset=3 ;;
+          esac
+          if [ "${{ matrix.scenario }}" = "alternative" ]; then delta=0.07; else delta=0; fi
+          seed=$((930000 + scenario_offset * 100000 + ${{ matrix.shard }} * 10000))
+          Rscript docs/research/mind-forge-api-matrix/glmm_constrained_bootstrap.R \
+            --n 60 \
+            --scenario "${{ matrix.scenario }}" \
+            --delta "$delta" \
+            --reps 12 \
+            --bootstrap-reps 99 \
+            --seed "$seed" \
+            > glmm-constrained-bootstrap-${{ matrix.scenario }}-${{ matrix.shard }}.txt
+          cat glmm-constrained-bootstrap-${{ matrix.scenario }}-${{ matrix.shard }}.txt
+      - name: Upload constrained-null shard
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: mind-forge-glmm-constrained-bootstrap-${{ matrix.scenario }}-${{ matrix.shard }}
+          path: glmm-constrained-bootstrap-${{ matrix.scenario }}-${{ matrix.shard }}.txt
+          if-no-files-found: warn
+          retention-days: 30
+
+  aggregate:
+    needs: constrained-bootstrap
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: mind-forge-glmm-constrained-bootstrap-*
+          path: comparison
+          merge-multiple: true
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: "4.4"
+      - name: Validate and aggregate all constrained-null results
+        shell: Rscript {0}
+        run: |
+          files <- list.files(
+            "comparison",
+            pattern = "^glmm-constrained-bootstrap-(conditional|marginal|alternative)-[0-9]+[.]txt$",
+            full.names = TRUE
+          )
+          stopifnot(length(files) == 12L)
+          scenarios <- c("conditional", "marginal", "alternative")
+          combined <- lapply(scenarios, function(scenario) {
+            selected <- files[grepl(
+              paste0("^glmm-constrained-bootstrap-", scenario, "-"),
+              basename(files)
+            )]
+            stopifnot(length(selected) == 4L)
+            x <- lapply(selected, dget)
+            stopifnot(all(vapply(x, function(z) z$scenario == scenario, logical(1))))
+            stopifnot(all(vapply(x, function(z) z$repetitions == 12L, logical(1))))
+            stopifnot(all(vapply(x, function(z) z$bootstrap_repetitions_per_contrast == 99L, logical(1))))
+            stopifnot(all(vapply(x, function(z)
+              z$successful_dataset_fits + z$failed_dataset_fits == 12L, logical(1))))
+            sum_field <- function(field) sum(vapply(x, function(z) z[[field]], numeric(1)))
+            group_summary <- function(field) {
+              all_rows <- unlist(lapply(x, function(z) z[[field]]), recursive = FALSE)
+              if (!length(all_rows)) return(list())
+              groups <- unique(vapply(all_rows, function(z) z$grouping_factor, character(1)))
+              lapply(groups, function(g) {
+                rows <- Filter(function(z) identical(z$grouping_factor, g), all_rows)
+                list(grouping_factor = g,
+                  observed_singular_fits = sum(vapply(rows, function(z) z$observed_singular_fits, numeric(1))),
+                  near_zero_dimensions_total = sum(vapply(rows, function(z) z$near_zero_dimensions_total, numeric(1))))
+              })
+            }
+            p_values <- function(field) unlist(lapply(x, function(z) z[[field]]), use.names = FALSE)
+            p_summary <- function(field) {
+              p <- p_values(field)
+              p <- p[is.finite(p)]
+              if (!length(p)) return(list(evaluable = 0L))
+              list(evaluable = length(p), minimum = min(p),
+                q10 = unname(quantile(p, 0.10)), median = median(p),
+                q90 = unname(quantile(p, 0.90)),
+                below_005 = sum(p <= 0.05), below_0025 = sum(p <= 0.025))
+            }
+            t_summary <- function(field) {
+              v <- p_values(field)
+              v <- v[is.finite(v)]
+              if (!length(v)) return(list(evaluable = 0L))
+              list(evaluable = length(v), minimum = min(v),
+                median = median(v), q90 = unname(quantile(v, 0.90)),
+                maximum = max(v))
+            }
+            datasets <- sum_field("repetitions")
+            requested <- sum_field("bootstrap_refits_requested")
+            singular <- sum_field("bootstrap_refits_singular")
+            list(
+              scenario = scenario,
+              external_datasets = datasets,
+              constrained_bootstrap_refits_requested = requested,
+              successful_dataset_fits = sum_field("successful_dataset_fits"),
+              failed_dataset_fits = sum_field("failed_dataset_fits"),
+              singular_dataset_fits = sum_field("singular_dataset_fits"),
+              null_model_fit_failures = sum_field("null_model_fit_failures"),
+              null_model_singular_fits = sum_field("null_model_singular_fits"),
+              bootstrap_refits_failed = sum_field("bootstrap_refits_failed"),
+              bootstrap_refits_singular = singular,
+              bootstrap_refit_singularity_rate = singular / requested,
+              bootstrap_familywise_rejections = sum_field("bootstrap_familywise_rejections"),
+              bootstrap_familywise_rate = sum_field("bootstrap_familywise_rejections") / datasets,
+              bootstrap_h1_evaluable = sum_field("bootstrap_h1_evaluable"),
+              bootstrap_h2_evaluable = sum_field("bootstrap_h2_evaluable"),
+              bootstrap_p_h1_diagnostics = p_summary("bootstrap_p_h1"),
+              bootstrap_p_h2_diagnostics = p_summary("bootstrap_p_h2"),
+              observed_t_h1_diagnostics = t_summary("observed_t_h1"),
+              observed_t_h2_diagnostics = t_summary("observed_t_h2"),
+              bootstrap_null_t_max_h1_diagnostics = t_summary("bootstrap_t_max_h1"),
+              bootstrap_null_t_max_h2_diagnostics = t_summary("bootstrap_t_max_h2"),
+              alternate_optimizer_audits = sum_field("alternate_optimizer_audits"),
+              alternate_optimizer_converged = sum_field("alternate_optimizer_converged"),
+              alternate_optimizer_remained_singular = sum_field("alternate_optimizer_remained_singular"),
+              singularity_by_covariance_term = group_summary("singularity_components_by_covariance_term"),
+              singularity_by_pca = group_summary("singularity_components_by_pca"),
+              monte_carlo_se_familywise = sqrt(
+                (sum_field("bootstrap_familywise_rejections") / datasets) *
+                (1 - sum_field("bootstrap_familywise_rejections") / datasets) / datasets
+              ),
+              interpretation = x[[1]]$interpretation
+            )
+          })
+          names(combined) <- scenarios
+          result <- list(
+            status = "GLMM_constrained_null_bootstrap_singularity_sensitivity_not_confirmatory",
+            total_external_datasets = 144L,
+            datasets_per_scenario = 48L,
+            bootstrap_repetitions_per_contrast = 99L,
+            total_constrained_bootstrap_refits_requested = 28512L,
+            scenarios = combined,
+            method = paste(
+              "For each contrast separately, fit a restricted GLMM with that contrast fixed to zero;",
+              "simulate responses from the restricted fit; refit the unrestricted crossed GLMM;",
+              "compare one-sided studentized statistics and apply Holm across both contrasts."
+            ),
+            singularity_diagnostics = paste(
+              "Report singular rates, covariance-term near-zero dimensions, rePCA dimensions,",
+              "restricted-null singularity, and a bounded alternate-optimizer audit of singular refits."
+            ),
+            limitations = paste(
+              "Exploratory synthetic Monte Carlo. The restricted-null bootstrap is a plug-in",
+              "parametric bootstrap, not exact finite-sample inference. 48 outer datasets per",
+              "scenario still imply appreciable Monte Carlo uncertainty. Marginal scenario is",
+              "an estimand-mismatch diagnostic, not type-I error for conditional contrasts."
+            ),
+            note = "Research-only; no production API, UI, database, model, or deployment changes."
+          )
+          writeLines(capture.output(dput(result)), "glmm-constrained-bootstrap-aggregate.txt")
+          cat(readLines("glmm-constrained-bootstrap-aggregate.txt"), sep = "\n")
+      - name: Upload constrained-null aggregate report
+        uses: actions/upload-artifact@v5
+        with:
+          name: mind-forge-glmm-constrained-bootstrap-aggregate
+          path: glmm-constrained-bootstrap-aggregate.txt
+          if-no-files-found: error
+          retention-days: 30
