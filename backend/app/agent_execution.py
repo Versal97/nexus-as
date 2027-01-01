@@ -339,16 +339,23 @@ def execute_plan(body: ExecutePlanIn):
             continue
         capability = step.get("capability")
         file_path = workspace_path_for_step(step) if capability == "coding" else None
-        claim_token = claim_step_execution(
-            body.task_id, body.session_id, int(step["number"])
-        )
+        try:
+            claim_token = claim_step_execution(
+                body.task_id, body.session_id, int(step["number"])
+            )
+        except HTTPException as exc:
+            if exc.status_code != 409:
+                raise
+            # Another request may have completed the step after this request
+            # loaded its completed-run snapshot. Treat that race as retryable.
+            claim_token = None
         if claim_token is None:
             retryable_claim_conflict = True
             results.append({
                 "step_number": step.get("number"),
                 "status": "blocked",
                 "capability": capability,
-                "reason": "Этот шаг уже выполняется другим запросом. Повторите попытку позже.",
+                "reason": "Этот шаг уже выполняется или завершён другим запросом. Повторите попытку позже.",
             })
             continue
         try:
