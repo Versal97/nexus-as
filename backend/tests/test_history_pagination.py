@@ -69,7 +69,7 @@ class HistoryPaginationTests(unittest.TestCase):
         self.assertFalse(third["has_more"])
         combined = [
             item["message_id"]
-            for page in (first, second, third)
+            for page in reversed((first, second, third))
             for item in page["items"]
         ]
         self.assertEqual(combined, [f"message-{index}" for index in range(1, 8)])
