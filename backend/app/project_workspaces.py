@@ -381,6 +381,11 @@ def _require_active_step_claim(db, session_id: str, task_id: str | None,
         raise HTTPException(409, "Срок блокировки шага истёк; устаревший исполнитель не может записать файл.")
 
 @router.post("/{project_id}/files", dependencies=[Depends(account_session_auth)])
+def write_project_file_endpoint(project_id: str, body: ProjectFileCreate):
+    """Public upload route; agent-only fencing parameters stay internal."""
+    return write_project_file(project_id, body)
+
+
 def write_project_file(
     project_id: str,
     body: ProjectFileCreate,
