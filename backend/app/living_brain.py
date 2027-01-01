@@ -163,8 +163,12 @@ def update_step_run(
     session_id: str | None = None,
     step_number: int | None = None,
     claim_token: str | None = None,
+    now: int | None = None,
 ):
-    """Update a step run; when supplied, require the current claim generation."""
+    """Update a step run only while its supplied claim generation is still leased."""
+    import time
+
+    current = int(time.time()) if now is None else int(now)
     with connect() as db:
         if claim_token is None:
             db.execute(
@@ -181,10 +185,11 @@ def update_step_run(
             "UPDATE agent_step_runs SET status = ?, result = ? "
             "WHERE id = ? AND task_id = ? AND session_id = ? AND step_number = ? "
             "AND EXISTS (SELECT 1 FROM agent_step_execution_claims "
-            "WHERE task_id = ? AND session_id = ? AND step_number = ? AND claim_token = ?)",
+            "WHERE task_id = ? AND session_id = ? AND step_number = ? "
+            "AND claim_token = ? AND lease_expires_at > ?)",
             (
                 status, result[:20000], run_id, task_id, session_id, step_number,
-                task_id, session_id, step_number, claim_token,
+                task_id, session_id, step_number, claim_token, current,
             ),
         )
         if getattr(cursor, "rowcount", 1) != 1:
