@@ -187,4 +187,32 @@ class HyperMemoryTests(unittest.TestCase):
         self.assertEqual(counts[short["id"]], 1)
         self.assertEqual(counts[long["id"]], 0)
 
+
+    def test_single_session_retrieval_survives_read_only_access_analytics(self):
+        saved = hypermemory.store_memory(
+            hypermemory.HyperMemoryIn(session_id="s1", content="VERSAL durable memory")
+        )
+        def readonly_connect():
+            db = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True)
+            db.row_factory = sqlite3.Row
+            return db
+        with patch.object(hypermemory, "connect", readonly_connect):
+            result = hypermemory.retrieve_memories(
+                hypermemory.HyperMemorySearchIn(session_id="s1", query="VERSAL durable memory")
+            )
+        self.assertEqual([item["id"] for item in result["items"]], [saved["id"]])
+
+    def test_multi_session_retrieval_survives_read_only_access_analytics(self):
+        saved = hypermemory.store_memory(
+            hypermemory.HyperMemoryIn(session_id="s1", content="VERSAL profile memory")
+        )
+        def readonly_connect():
+            db = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True)
+            db.row_factory = sqlite3.Row
+            return db
+        with patch.object(hypermemory, "connect", readonly_connect):
+            result = hypermemory.retrieve_memories_across_sessions(["s1"], "VERSAL profile memory")
+        self.assertEqual([item["id"] for item in result["items"]], [saved["id"]])
+
+
 if __name__=="__main__": unittest.main()
