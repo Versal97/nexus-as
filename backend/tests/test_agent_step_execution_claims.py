@@ -125,6 +125,23 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(count, 0)
 
+    def test_newer_failure_allows_retry_after_older_success(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO agent_step_runs "
+                "(id, task_id, session_id, step_number, capability, status, result) "
+                "VALUES (?, ?, ?, ?, ?, 'completed', ?)",
+                ("run-old", "task-1", "session-1", 8, "research", "older success"),
+            )
+            db.execute(
+                "INSERT INTO agent_step_runs "
+                "(id, task_id, session_id, step_number, capability, status, result) "
+                "VALUES (?, ?, ?, ?, ?, 'failed', ?)",
+                ("run-new", "task-1", "session-1", 8, "research", "newer failure"),
+            )
+        token = living_brain.claim_step_execution("task-1", "session-1", 8, now=100)
+        self.assertTrue(token)
+
     def test_successfully_completed_step_cannot_be_claimed_again(self):
         with sqlite3.connect(self.path) as db:
             db.execute(
