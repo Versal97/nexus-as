@@ -9,6 +9,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from backend.app import living_brain
+from backend.app.living_brain import TaskStatusIn, update_task_status
 
 
 class AgentStepExecutionClaimTests(unittest.TestCase):
@@ -35,6 +36,50 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
     def tearDown(self):
         self.connect_patch.stop()
         os.unlink(self.path)
+
+    def test_task_cancellation_and_step_claim_are_serialized(self):
+        barrier = Barrier(2)
+        now = int(time.time())
+
+        def claim():
+            barrier.wait()
+            try:
+                return ("claimed", living_brain.claim_step_execution(
+                    "task-1", "session-1", 9, now=now
+                ))
+            except HTTPException as exc:
+                return ("claim_rejected", exc.status_code)
+
+        def cancel():
+            barrier.wait()
+            try:
+                return ("cancelled", update_task_status(
+                    "task-1", TaskStatusIn(status="cancelled"), "session-1"
+                ))
+            except HTTPException as exc:
+                return ("cancel_rejected", exc.status_code)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            outcomes = list(executor.map(lambda fn: fn(), (claim, cancel)))
+
+        labels = {item[0] for item in outcomes}
+        self.assertIn(
+            labels,
+            (
+                {"claimed", "cancel_rejected"},
+                {"claim_rejected", "cancelled"},
+            ),
+        )
+        with sqlite3.connect(self.path) as db:
+            task_status = db.execute(
+                "SELECT status FROM agent_tasks WHERE id = 'task-1'"
+            ).fetchone()[0]
+            active_claims = db.execute(
+                "SELECT COUNT(*) FROM agent_step_execution_claims "
+                "WHERE task_id = 'task-1' AND lease_expires_at > ?",
+                (now,),
+            ).fetchone()[0]
+        self.assertFalse(task_status == "cancelled" and active_claims > 0)
 
     def test_only_one_concurrent_request_can_claim_a_step(self):
         barrier = Barrier(2)
