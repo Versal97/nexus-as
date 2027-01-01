@@ -71,7 +71,7 @@ class LegacyMemoryPaginationTests(unittest.TestCase):
 
 
     def test_delete_memory_is_scoped_to_session(self):
-        with self.connect_patch() as db:
+        with main.connect() as db:
             cursor = db.execute(
                 "INSERT INTO memories(session_id, content) VALUES (?, ?)",
                 ("session-a", "private fact"),
@@ -82,7 +82,7 @@ class LegacyMemoryPaginationTests(unittest.TestCase):
             main.delete_memory(memory_id=memory_id, session_id="session-b")
         self.assertEqual(raised.exception.status_code, 404)
 
-        with self.connect_patch() as db:
+        with main.connect() as db:
             row = db.execute(
                 "SELECT content FROM memories WHERE id = ?", (memory_id,)
             ).fetchone()
@@ -92,7 +92,7 @@ class LegacyMemoryPaginationTests(unittest.TestCase):
         result = main.delete_memory(memory_id=memory_id, session_id="session-a")
         self.assertEqual(result, {"deleted": True})
 
-        with self.connect_patch() as db:
+        with main.connect() as db:
             row = db.execute(
                 "SELECT id FROM memories WHERE id = ?", (memory_id,)
             ).fetchone()
