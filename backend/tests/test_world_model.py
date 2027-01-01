@@ -65,7 +65,7 @@ class PersistentWorldModelTests(unittest.TestCase):
         self.assertEqual(status_b["counts"]["fact_history_entries"], 0)
 
     def test_malformed_relation_confidence_is_reported_and_timeline_fails_safe(self):
-        with self.connect() as db:
+        with world_model.connect() as db:
             db.execute(
                 "INSERT INTO world_relations(session_id,source_id,target_id,relation_type,evidence,confidence) "
                 "VALUES(?,?,?,?,?,?)",
