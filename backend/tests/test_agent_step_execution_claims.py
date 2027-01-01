@@ -57,6 +57,46 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(count, 1)
 
+
+    def test_claim_retries_transient_database_writer_contention(self):
+        calls = {"count": 0}
+        original_connect = self.connect
+
+        class BusyOnceConnection:
+            def __init__(self, connection, fail_first):
+                self.connection = connection
+                self.fail_first = fail_first
+
+            def __enter__(self):
+                self.connection.__enter__()
+                return self
+
+            def __exit__(self, *args):
+                return self.connection.__exit__(*args)
+
+            def execute(self, sql, *args):
+                if self.fail_first and sql == "BEGIN IMMEDIATE":
+                    self.fail_first = False
+                    raise sqlite3.OperationalError("database is locked")
+                return self.connection.execute(sql, *args)
+
+        def connect_factory():
+            calls["count"] += 1
+            return BusyOnceConnection(original_connect(), calls["count"] == 1)
+
+        token = living_brain.claim_step_execution(
+            "task-1", "session-1", 3, now=100, connect_factory=connect_factory,
+        )
+        self.assertTrue(token)
+        self.assertEqual(calls["count"], 2)
+        with original_connect() as db:
+            row = db.execute(
+                "SELECT claim_token FROM agent_step_execution_claims "
+                "WHERE task_id = ? AND session_id = ? AND step_number = ?",
+                ("task-1", "session-1", 3),
+            ).fetchone()
+        self.assertEqual(row["claim_token"], token)
+
     def test_expired_claim_can_be_reclaimed_and_stale_release_is_fenced(self):
         first = living_brain.claim_step_execution(
             "task-1", "session-1", 2, now=100, lease_seconds=60
