@@ -1,16 +1,20 @@
 import unittest
-
-from backend.app.main import ChatIn
+from pathlib import Path
 
 
 class ChatSpeedDefaultsTests(unittest.TestCase):
-    def test_chat_defaults_to_standard_reasoning_for_lower_latency(self):
-        request = ChatIn(message="Привет")
-        self.assertEqual(request.reasoning_effort, "medium")
+    @classmethod
+    def setUpClass(cls):
+        cls.app_source = (Path(__file__).resolve().parents[1] / ".." / "web" / "app.js").resolve().read_text(encoding="utf-8")
 
-    def test_explicit_deep_reasoning_remains_available(self):
-        request = ChatIn(message="Докажи теорему", reasoning_effort="xhigh")
-        self.assertEqual(request.reasoning_effort, "xhigh")
+    def test_new_browser_profiles_use_standard_reasoning(self):
+        self.assertIn("reasoningSelect.value=storageGet(reasoningKey)||'medium';", self.app_source)
+
+    def test_legacy_implicit_xhigh_default_is_migrated(self):
+        self.assertIn("savedReasoning==='xhigh'?'medium'", self.app_source)
+
+    def test_deep_reasoning_remains_available(self):
+        self.assertIn("option.value==='xhigh'", self.app_source)
 
 
 if __name__ == "__main__":
