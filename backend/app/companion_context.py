@@ -133,7 +133,7 @@ def build_companion_context(
                         "FROM agent_tasks WHERE session_id = ? AND ("
                         "COALESCE(updated_at, '') < ? OR (COALESCE(updated_at, '') = ? AND COALESCE(created_at, '') < ?) OR "
                         "(COALESCE(updated_at, '') = ? AND COALESCE(created_at, '') = ? AND id > ?)) "
-                        "ORDER BY updated_at DESC, created_at DESC, id ASC LIMIT ?",
+                        "ORDER BY COALESCE(updated_at, '') DESC, COALESCE(created_at, '') DESC, id ASC LIMIT ?",
                         (
                             session_id, cursor_updated_at,
                             cursor_updated_at, cursor_created_at,
@@ -234,7 +234,7 @@ def build_companion_context(
                         "SELECT id, name, entity_type, properties_json, updated_at "
                         "FROM world_entities WHERE session_id = ? AND "
                         "(COALESCE(updated_at, '') < ? OR (COALESCE(updated_at, '') = ? AND id > ?)) "
-                        "ORDER BY updated_at DESC, id ASC LIMIT ?",
+                        "ORDER BY COALESCE(updated_at, '') DESC, id ASC LIMIT ?",
                         (session_id, cursor_updated_at, cursor_updated_at, cursor_id, page_limit),
                     ).fetchall()
                 if not entity_rows:
