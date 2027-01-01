@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from backend.app import db as db_module
 from backend.app import project_workspaces as workspaces
+from backend.app import living_brain
 
 
 class ProjectWorkspaceTests(unittest.TestCase):
@@ -19,6 +20,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
         self.db_path_patch = patch.object(db_module, "DB_PATH", self.db_path)
         self.db_path_patch.start()
         workspaces.init_workspace_db()
+        living_brain.init_brain_db()
 
     def tearDown(self):
         self.db_path_patch.stop()
@@ -104,6 +106,16 @@ class ProjectWorkspaceTests(unittest.TestCase):
         self.assertEqual(workspaces.list_projects("session-a")["count"], 0)
         self.assertEqual(workspaces.list_projects("session-a", include_archived=True)["count"], 1)
 
+    def test_public_workspace_upload_route_keeps_claim_fields_internal(self):
+        import inspect
+
+        route = next(
+            item for item in workspaces.router.routes
+            if item.path.endswith("/{project_id}/files") and "POST" in item.methods
+        )
+        self.assertEqual(route.endpoint.__name__, "write_project_file")
+        self.assertEqual(set(inspect.signature(route.endpoint).parameters), {"project_id", "body"})
+
     def test_project_code_workspace_crud_and_session_isolation(self):
         project = workspaces.create_project(workspaces.ProjectCreate(
             session_id="session-a", title="Code workspace",
@@ -142,6 +154,94 @@ class ProjectWorkspaceTests(unittest.TestCase):
         self.assertFalse(syntax["valid"])
         self.assertEqual(syntax["check"], "python_ast_parse")
         self.assertTrue(workspaces.delete_project_file(project["id"], created["id"], "session-a")["deleted"])
+
+    def test_agent_workspace_write_accepts_current_claim(self):
+        project = workspaces.create_project(workspaces.ProjectCreate(
+            session_id="session-a", title="Valid claimed write",
+        ))
+        task_id = living_brain.save_planned_task("session-a", "Generate a workspace file", {"steps": []})
+        token = living_brain.claim_step_execution(
+            task_id, "session-a", 3, now=100, lease_seconds=60,
+        )
+        body = workspaces.ProjectFileCreate(
+            session_id="session-a", path="src/valid.py", content="answer = 42\n",
+        )
+        with patch("backend.app.project_workspaces.time.time", return_value=120):
+            saved = workspaces._write_project_file(
+                project["id"], body,
+                claim_task_id=task_id, claim_step_number=3, claim_token=token,
+            )
+        self.assertTrue(saved["saved"])
+        self.assertEqual(workspaces.list_project_files(project["id"], "session-a")["count"], 1)
+
+    def test_agent_workspace_write_rejects_replaced_claim_token(self):
+        project = workspaces.create_project(workspaces.ProjectCreate(
+            session_id="session-a", title="Replaced claim",
+        ))
+        task_id = living_brain.save_planned_task("session-a", "Generate a workspace file", {"steps": []})
+        stale_token = living_brain.claim_step_execution(
+            task_id, "session-a", 4, now=100, lease_seconds=60,
+        )
+        current_token = living_brain.claim_step_execution(
+            task_id, "session-a", 4, now=160, lease_seconds=60,
+        )
+        self.assertNotEqual(stale_token, current_token)
+        body = workspaces.ProjectFileCreate(
+            session_id="session-a", path="src/stale.py", content="answer = -1\n",
+        )
+        with patch("backend.app.project_workspaces.time.time", return_value=170):
+            with self.assertRaises(HTTPException) as raised:
+                workspaces._write_project_file(
+                    project["id"], body,
+                    claim_task_id=task_id, claim_step_number=4, claim_token=stale_token,
+                )
+        self.assertEqual(raised.exception.status_code, 409)
+        self.assertEqual(workspaces.list_project_files(project["id"], "session-a")["count"], 0)
+
+    def test_agent_workspace_write_requires_live_claim_and_rolls_back_if_lease_expires(self):
+        project = workspaces.create_project(workspaces.ProjectCreate(
+            session_id="session-a", title="Fenced workspace",
+        ))
+        task_id = living_brain.save_planned_task("session-a", "Generate a workspace file", {"steps": []})
+        token = living_brain.claim_step_execution(
+            task_id, "session-a", 1, now=100, lease_seconds=60,
+        )
+        self.assertTrue(token)
+        body = workspaces.ProjectFileCreate(
+            session_id="session-a", path="src/generated.py", content="answer = 42\n",
+        )
+
+        with patch("backend.app.project_workspaces.time.time", return_value=160):
+            with self.assertRaises(HTTPException) as raised:
+                workspaces._write_project_file(
+                    project["id"], body,
+                    claim_task_id=task_id, claim_step_number=1, claim_token=token,
+                )
+        self.assertEqual(raised.exception.status_code, 409)
+        self.assertEqual(workspaces.list_project_files(project["id"], "session-a")["count"], 0)
+
+    def test_agent_workspace_write_rolls_back_when_lease_expires_during_write(self):
+        project = workspaces.create_project(workspaces.ProjectCreate(
+            session_id="session-a", title="Lease expiry during write",
+        ))
+        task_id = living_brain.save_planned_task("session-a", "Generate a workspace file", {"steps": []})
+        token = living_brain.claim_step_execution(
+            task_id, "session-a", 2, now=100, lease_seconds=60,
+        )
+        self.assertTrue(token)
+        body = workspaces.ProjectFileCreate(
+            session_id="session-a", path="src/generated.py", content="answer = 42\n",
+        )
+
+        # The first check is before expiry; the second is after expiry.
+        with patch("backend.app.project_workspaces.time.time", side_effect=[120, 160]):
+            with self.assertRaises(HTTPException) as raised:
+                workspaces._write_project_file(
+                    project["id"], body,
+                    claim_task_id=task_id, claim_step_number=2, claim_token=token,
+                )
+        self.assertEqual(raised.exception.status_code, 409)
+        self.assertEqual(workspaces.list_project_files(project["id"], "session-a")["count"], 0)
 
     def test_concurrent_project_file_writes_cannot_exceed_session_quota(self):
         project = workspaces.create_project(workspaces.ProjectCreate(

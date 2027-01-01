@@ -5,6 +5,7 @@ from unittest.mock import patch
 from backend.app.agent_orchestrator import (
     validate_plan, execution_block_reason, runtime_snapshot, EXECUTABLE_CAPABILITIES,
     ExecuteStepIn, execute_step, DETERMINISTIC_EXECUTABLE_CAPABILITIES,
+    build_recovery_context,
 )
 
 
@@ -86,6 +87,33 @@ class IntelligencePlanTests(unittest.TestCase):
         plan = validate_plan({"steps": [{"description": "Run command", "capability": "admin_shell"}]})
         self.assertEqual(plan["steps"][0]["capability"], "conversation")
         self.assertFalse(plan["steps"][0]["requires_confirmation"])
+
+
+    def test_recovery_context_preserves_bounded_original_plan(self):
+        plan = {
+            "title": "Исходная задача",
+            "summary": "Проверить интеграцию памяти и планировщика",
+            "selected_approach": "Сначала проверить границы транзакций",
+            "alternatives": [{"name": "Изолированные проверки", "pros": ["Безопасно"], "cons": []}],
+            "fallback_plan": "Откатить только проблемный шаг",
+            "steps": [
+                {"number": 1, "description": "Проверить память", "deliverable": "Отчёт",
+                 "capability": "research", "depends_on": []},
+                {"number": 2, "description": "Проверить планировщик", "deliverable": "Тесты",
+                 "capability": "coding", "depends_on": [1]},
+            ],
+        }
+        context = build_recovery_context(
+            "Проверить интеграцию",
+            plan,
+            [{"step_number": 2, "status": "failed", "capability": "coding",
+              "result": "Тест не прошёл"}],
+        )
+        self.assertEqual(context["original_plan"]["title"], plan["title"])
+        self.assertEqual(context["original_plan"]["selected_approach"], plan["selected_approach"])
+        self.assertEqual(context["original_plan"]["steps"], plan["steps"])
+        self.assertEqual(context["original_plan"]["fallback_plan"], plan["fallback_plan"])
+        self.assertEqual(context["failed_or_blocked_steps"][0]["step_number"], 2)
 
 
 class DeterministicMathExecutionTests(unittest.TestCase):

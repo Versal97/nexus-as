@@ -23,7 +23,7 @@ from .living_brain import (
     claim_step_execution, release_step_execution_claim,
 )
 from .db import connect
-from .project_workspaces import ProjectFileCreate, write_project_file, validate_project_python
+from .project_workspaces import ProjectFileCreate, write_project_file as _write_project_file, validate_project_python
 from .plan_dependencies import normalize_plan_steps
 from .reasoning_lab import evaluate_expression
 
@@ -51,9 +51,10 @@ class RecoveryIn(BaseModel):
 
 
 def build_recovery_context(original_task: str, original_plan: dict, run_rows: list[dict]) -> dict:
-    """Build a bounded recovery brief while preserving completed work."""
+    """Build a bounded recovery brief while preserving completed and active work."""
     completed = set()
-    failed = []
+    active_running = set()
+    failed_by_step = {}
     recorded = set()
     for row in run_rows:
         if not isinstance(row, dict):
@@ -68,14 +69,35 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
         status = row.get("status")
         if status == "completed":
             completed.add(number)
+            active_running.discard(number)
+            failed_by_step.pop(number, None)
+        elif status == "running" and row.get("claim_active"):
+            # A live attempt supersedes older failures for this same step.
+            active_running.add(number)
+            failed_by_step.pop(number, None)
+        elif status == "running":
+            # A run without a live lease is an interrupted attempt, not proof
+            # that the step completed or failed normally.
+            active_running.discard(number)
+            result = str(row.get("result", ""))[:1200]
+            if not result:
+                result = "Шаг остался в статусе running без действующей блокировки; вероятно, выполнение прервалось."
+            failed_by_step[number] = {
+                "step_number": number,
+                "capability": str(row.get("capability", ""))[:80],
+                "status": "interrupted",
+                "result": result,
+            }
         elif status in {"failed", "blocked"}:
-            failed.append({
+            active_running.discard(number)
+            failed_by_step[number] = {
                 "step_number": number,
                 "capability": str(row.get("capability", ""))[:80],
                 "status": status,
                 "result": str(row.get("result", ""))[:1200],
-            })
+            }
 
+    failed = list(failed_by_step.values())
     # Some steps are blocked before an executor run is created (for example,
     # an unavailable adapter or a confirmation gate). Recover from the saved
     # plan itself instead of losing those blockers from the recovery context.
@@ -84,7 +106,7 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
         known_blockers = {
             item["step_number"] for item in failed
             if item["step_number"] not in completed
-        }
+        } | active_running
         for step in plan_steps[:12]:
             if not isinstance(step, dict):
                 continue
@@ -104,20 +126,30 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
                 ):
                     reason = "Предварительный шаг не выполнен; зависимый шаг заблокирован."
             if reason:
-                failed.append({
+                blocker = {
                     "step_number": number,
                     "capability": str(step.get("capability", ""))[:80],
                     "status": "blocked",
                     "result": str(reason)[:1200],
-                })
+                }
+                failed.append(blocker)
                 known_blockers.add(number)
 
-    failed = [item for item in failed if item["step_number"] not in completed]
+    failed = [
+        item for item in failed
+        if item["step_number"] not in completed
+        and item["step_number"] not in active_running
+    ]
     return {
         "original_task": str(original_task)[:12000],
         "completed_step_numbers_do_not_repeat": sorted(completed),
-        "failed_or_blocked_steps": failed[:12],
+        "failed_or_blocked_steps": failed,
+        "recorded_step_numbers": sorted(recorded),
+        # Keep the original plan available to the recovery model. Without it,
+        # replanning loses the initial approach, dependencies and deliverables.
         "original_plan": {
+            "title": str(original_plan.get("title", ""))[:160],
+            "summary": str(original_plan.get("summary", ""))[:1200],
             "selected_approach": str(original_plan.get("selected_approach", ""))[:600],
             "alternatives": original_plan.get("alternatives", [])[:5]
                 if isinstance(original_plan.get("alternatives", []), list) else [],
@@ -126,7 +158,6 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
                 if isinstance(original_plan.get("steps", []), list) else [],
         },
     }
-
 
 class PlanIn(BaseModel):
     task: str = Field(min_length=3, max_length=12000)
@@ -280,8 +311,14 @@ def recover_failed_task(body: RecoveryIn):
             (body.task_id, body.session_id),
         ).fetchone()
         run_rows = db.execute(
-            "SELECT step_number, capability, status, result FROM agent_step_runs "
-            "WHERE task_id = ? AND session_id = ? ORDER BY created_at",
+            "SELECT r.step_number, r.capability, r.status, r.result, "
+            "CASE WHEN c.claim_token IS NOT NULL AND "
+            "c.lease_expires_at > CAST(strftime('%s', 'now') AS INTEGER) "
+            "THEN 1 ELSE 0 END AS claim_active "
+            "FROM agent_step_runs r LEFT JOIN agent_step_execution_claims c "
+            "ON c.task_id = r.task_id AND c.session_id = r.session_id "
+            "AND c.step_number = r.step_number "
+            "WHERE r.task_id = ? AND r.session_id = ? ORDER BY r.created_at, r.rowid",
             (body.task_id, body.session_id),
         ).fetchall()
     if not task_row:
@@ -356,6 +393,13 @@ EXECUTABLE_CAPABILITIES = {"conversation", "research", "runtime_inspection", "co
 DETERMINISTIC_EXECUTABLE_CAPABILITIES = {"mathematical_reasoning"}
 
 
+def coding_execution_status(validation: object) -> str:
+    """Persist syntax-invalid generated Python as failed before releasing its claim."""
+    if isinstance(validation, dict) and validation.get("check") == "python_ast_parse":
+        return "completed" if validation.get("valid") is True else "failed"
+    return "completed"
+
+
 def execution_block_reason(step: dict) -> str | None:
     if step.get("requires_confirmation"):
         return "Для этого шага требуется отдельное подтверждение."
@@ -380,7 +424,7 @@ def execute_step(body: ExecuteStepIn):
     if claim_token is None:
         raise HTTPException(409, "Этот шаг уже выполняется в другом запросе.")
     try:
-        return _execute_step_claimed(body)
+        return _execute_step_claimed(body, claim_token)
     finally:
         release_step_execution_claim(
             body.task_id, body.session_id, body.step_number, claim_token,
@@ -388,7 +432,7 @@ def execute_step(body: ExecuteStepIn):
         )
 
 
-def _execute_step_claimed(body: ExecuteStepIn):
+def _execute_step_claimed(body: ExecuteStepIn, claim_token: str):
     """Run one explicitly selected, read-only AI or runtime-inspection step."""
     with connect() as db:
         task_row = db.execute(
@@ -450,12 +494,21 @@ def _execute_step_claimed(body: ExecuteStepIn):
         )
 
     run_id = save_step_run(
-        body.task_id, body.session_id, body.step_number, capability, "running"
+        body.task_id, body.session_id, body.step_number, capability, "running",
+        claim_token=claim_token,
     )
+    def _update_claimed_step_run(status: str, result: str = ""):
+        update_step_run(
+            run_id, status, result,
+            task_id=body.task_id,
+            session_id=body.session_id,
+            step_number=body.step_number,
+            claim_token=claim_token,
+        )
     if capability == "mathematical_reasoning":
         calculation = step.get("calculation")
         if not isinstance(calculation, dict):
-            update_step_run(run_id, "failed", "Не заданы проверенные параметры вычисления.")
+            _update_claimed_step_run( "failed", "Не заданы проверенные параметры вычисления.")
             raise HTTPException(422, "Для математического шага нужны параметры calculation.")
         try:
             value = evaluate_expression(
@@ -481,7 +534,7 @@ def _execute_step_claimed(body: ExecuteStepIn):
                 "code_execution": False,
             }
             status = "completed" if expected_match is not False else "failed"
-            update_step_run(run_id, status, json.dumps(result, ensure_ascii=False))
+            _update_claimed_step_run( status, json.dumps(result, ensure_ascii=False))
             return {
                 "task_id": body.task_id, "run_id": run_id,
                 "step_number": body.step_number, "capability": capability,
@@ -490,7 +543,7 @@ def _execute_step_claimed(body: ExecuteStepIn):
         except HTTPException:
             raise
         except Exception as exc:
-            update_step_run(run_id, "failed", "Ошибка вычисления: " + type(exc).__name__)
+            _update_claimed_step_run( "failed", "Ошибка вычисления: " + type(exc).__name__)
             return {
                 "task_id": body.task_id, "run_id": run_id,
                 "step_number": body.step_number, "capability": capability,
@@ -501,18 +554,20 @@ def _execute_step_claimed(body: ExecuteStepIn):
     if capability == "runtime_inspection":
         try:
             result = runtime_snapshot()
-            update_step_run(run_id, "completed", json.dumps(result, ensure_ascii=False))
+            _update_claimed_step_run( "completed", json.dumps(result, ensure_ascii=False))
             return {
                 "task_id": body.task_id, "run_id": run_id,
                 "step_number": body.step_number, "capability": capability,
                 "status": "completed", "result": result,
             }
+        except HTTPException:
+            raise
         except Exception as exc:
-            update_step_run(run_id, "failed", "Ошибка диагностики: " + type(exc).__name__)
+            _update_claimed_step_run( "failed", "Ошибка диагностики: " + type(exc).__name__)
             raise HTTPException(500, "Не удалось получить снимок среды исполнения.") from exc
 
     if not client:
-        update_step_run(run_id, "failed", "Облачная модель не настроена.")
+        _update_claimed_step_run( "failed", "Облачная модель не настроена.")
         raise HTTPException(503, "На сервере не настроена облачная модель.")
 
     if capability == "coding":
@@ -540,9 +595,12 @@ def _execute_step_claimed(body: ExecuteStepIn):
             file_content = generated.get("content") if isinstance(generated, dict) else None
             if not isinstance(file_content, str) or not file_content.strip():
                 raise ValueError("Модель не вернула содержимое файла.")
-            saved = write_project_file(
+            saved = _write_project_file(
                 body.project_id,
                 ProjectFileCreate(session_id=body.session_id, path=body.file_path, content=file_content),
+                claim_task_id=body.task_id,
+                claim_step_number=body.step_number,
+                claim_token=claim_token,
             )
             validation = None
             if body.file_path.endswith(".py"):
@@ -550,15 +608,18 @@ def _execute_step_claimed(body: ExecuteStepIn):
             result = {"file": saved, "validation": validation,
                       "execution_performed": False,
                       "note": "Файл сохранён в проектном workspace. Код не запускался."}
-            update_step_run(run_id, "completed", json.dumps(result, ensure_ascii=False))
+            status = coding_execution_status(validation)
+            _update_claimed_step_run(status, json.dumps(result, ensure_ascii=False))
             return {"task_id": body.task_id, "run_id": run_id,
                     "step_number": body.step_number, "capability": capability,
-                    "status": "completed", "result": result}
-        except HTTPException:
-            update_step_run(run_id, "failed", "Ошибка сохранения файла workspace.")
+                    "status": status, "result": result}
+        except HTTPException as exc:
+            if exc.status_code == 409:
+                raise
+            _update_claimed_step_run("failed", "Ошибка сохранения файла workspace.")
             raise
         except Exception as exc:
-            update_step_run(run_id, "failed", "Ошибка генерации файла: " + type(exc).__name__)
+            _update_claimed_step_run( "failed", "Ошибка генерации файла: " + type(exc).__name__)
             raise HTTPException(502, "Не удалось создать файл проекта: " + type(exc).__name__) from exc
 
     request_payload = {
@@ -586,7 +647,7 @@ def _execute_step_claimed(body: ExecuteStepIn):
         result = (response.output_text or "").strip()
         if not result:
             raise ValueError("Модель не вернула результат шага.")
-        update_step_run(run_id, "completed", result)
+        _update_claimed_step_run( "completed", result)
         return {
             "task_id": body.task_id,
             "run_id": run_id,
@@ -595,8 +656,10 @@ def _execute_step_claimed(body: ExecuteStepIn):
             "status": "completed",
             "result": result,
         }
+    except HTTPException:
+        raise
     except Exception as exc:
-        update_step_run(run_id, "failed", "Ошибка выполнения: " + type(exc).__name__)
+        _update_claimed_step_run("failed", "Ошибка выполнения: " + type(exc).__name__)
         raise HTTPException(502, "Не удалось выполнить шаг: " + type(exc).__name__) from exc
 
 @router.get("/diagnostics", dependencies=[Depends(account_session_auth)])
