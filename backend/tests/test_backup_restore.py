@@ -83,7 +83,7 @@ class EncryptedBackupRestoreTests(unittest.TestCase):
         )
         ciphertext = self.encrypted.read_bytes()
         self.sidecar.write_text(
-            expected_hmac(ciphertext, self.key) + "\\n", encoding="ascii"
+            expected_hmac(ciphertext, self.key) + "\n", encoding="ascii"
         )
 
         restored = restore_backup(
