@@ -97,6 +97,21 @@ def augment_history_with_semantic_context(items, query, max_messages=6, max_char
     return [normalized[index] for index in sorted(selected)]
 
 
+def latest_user_message_from_newest_first(history):
+    """Return the newest user message from descending dict or sqlite3.Row history."""
+    for item in history or ():
+        if isinstance(item, dict):
+            role, content = item.get("role"), item.get("content")
+        else:
+            try:
+                role, content = item["role"], item["content"]
+            except (TypeError, KeyError, IndexError):
+                continue
+        if role == "user" and isinstance(content, str):
+            return content
+    return ""
+
+
 def build_dialogue_guidance(message, history=()):
     """Return concise, deterministic guidance for language, empathy and answer QA."""
     text = (message or "").strip()
@@ -113,11 +128,8 @@ def build_dialogue_guidance(message, history=()):
         text, re.IGNORECASE,
     ))
     empathy = bool(_FRUSTRATION.search(text))
-    recent_user = next(
-        (item.get("content", "") for item in reversed(list(history or []))
-         if isinstance(item, dict) and item.get("role") == "user"),
-        "",
-    )
+    # The chat route supplies rows from ORDER BY id DESC.
+    recent_user = latest_user_message_from_newest_first(history)
     lines = [
         "ДОПОЛНИТЕЛЬНЫЙ ПРОТОКОЛ ИНТЕЛЛЕКТУАЛЬНОГО ДИАЛОГА",
         f"- Отвечай на {language}; не переключай язык без причины. Если пользователь явно просит перевод или другой язык — выполни просьбу.",
