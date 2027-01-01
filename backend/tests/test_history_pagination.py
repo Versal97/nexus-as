@@ -44,7 +44,7 @@ class HistoryPaginationTests(unittest.TestCase):
 
     def test_history_pages_are_chronological_without_gaps_or_duplicates(self):
         with patch("backend.app.main.connect", return_value=self.db):
-            first = list_history(session_id="session-a", limit=3)
+            first = list_history(session_id="session-a", limit=3, before_id=None)
             second = list_history(
                 session_id="session-a", limit=3, before_id=first["next_before_id"],
             )
@@ -83,7 +83,7 @@ class HistoryPaginationTests(unittest.TestCase):
             ("session-b", "user", "private other session", "other-1", "2027-01-01"),
         )
         with patch("backend.app.main.connect", return_value=self.db):
-            result = list_history(session_id="session-a", limit=200)
+            result = list_history(session_id="session-a", limit=200, before_id=None)
         self.assertEqual(len(result["items"]), 7)
         self.assertNotIn("other-1", [item["message_id"] for item in result["items"]])
 
