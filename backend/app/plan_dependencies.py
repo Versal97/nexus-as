@@ -81,11 +81,14 @@ def normalize_plan_steps(raw_steps: object, capabilities: set[str], limit: int =
         compact_number = len(nodes) + 1
         raw_to_compact[raw_index] = compact_number
         requested_capability = item.get("capability")
-        capability = (
-            requested_capability
-            if isinstance(requested_capability, str) and requested_capability in capabilities
-            else "conversation"
-        )
+        if (
+            not isinstance(requested_capability, str)
+            or requested_capability not in capabilities
+        ):
+            raise ValueError(
+                f"Возможность шага {raw_index} отсутствует в реестре разрешённых возможностей."
+            )
+        capability = requested_capability
         calculation = item.get("calculation")
         if capability == "mathematical_reasoning":
             calculation = _normalize_calculation(calculation)
