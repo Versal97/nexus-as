@@ -143,23 +143,61 @@ def save_planned_task(session_id: str, task: str, plan: dict) -> str:
 
 
 
-def save_step_run(task_id: str, session_id: str, step_number: int, capability: str, status: str, result: str = "") -> str:
+def save_step_run(
+    task_id: str, session_id: str, step_number: int, capability: str,
+    status: str, result: str = "", *, claim: tuple[str, str, int, str] | None = None,
+) -> str:
+    """Persist a run; claimed executors must still own an unexpired fencing token."""
     run_id = str(uuid.uuid4())
     with connect() as db:
-        db.execute(
-            "INSERT INTO agent_step_runs(id, task_id, session_id, step_number, capability, status, result) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (run_id, task_id, session_id, step_number, capability, status, result[:20000]),
-        )
+        if claim is None:
+            db.execute(
+                "INSERT INTO agent_step_runs(id, task_id, session_id, step_number, capability, status, result) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (run_id, task_id, session_id, step_number, capability, status, result[:20000]),
+            )
+        else:
+            claim_task_id, claim_session_id, claim_step, claim_token = claim
+            inserted = db.execute(
+                "INSERT INTO agent_step_runs(id, task_id, session_id, step_number, capability, status, result) "
+                "SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS ("
+                "SELECT 1 FROM agent_step_execution_claims WHERE task_id = ? AND session_id = ? "
+                "AND step_number = ? AND claim_token = ? AND lease_expires_at > ?)",
+                (
+                    run_id, task_id, session_id, step_number, capability, status, result[:20000],
+                    claim_task_id, claim_session_id, claim_step, claim_token, int(__import__("time").time()),
+                ),
+            )
+            if inserted.rowcount != 1:
+                raise HTTPException(409, "Срок блокировки шага истёк; результат не сохранён.")
     return run_id
 
 
-def update_step_run(run_id: str, status: str, result: str = ""):
+def update_step_run(
+    run_id: str, status: str, result: str = "", *,
+    claim: tuple[str, str, int, str] | None = None,
+):
+    """Update a run only while its optional fencing token remains current."""
     with connect() as db:
-        db.execute(
-            "UPDATE agent_step_runs SET status = ?, result = ? WHERE id = ?",
-            (status, result[:20000], run_id),
-        )
+        if claim is None:
+            updated = db.execute(
+                "UPDATE agent_step_runs SET status = ?, result = ? WHERE id = ?",
+                (status, result[:20000], run_id),
+            )
+        else:
+            claim_task_id, claim_session_id, claim_step, claim_token = claim
+            updated = db.execute(
+                "UPDATE agent_step_runs SET status = ?, result = ? WHERE id = ? AND EXISTS ("
+                "SELECT 1 FROM agent_step_execution_claims WHERE task_id = ? AND session_id = ? "
+                "AND step_number = ? AND claim_token = ? AND lease_expires_at > ?)",
+                (
+                    status, result[:20000], run_id, claim_task_id, claim_session_id,
+                    claim_step, claim_token, int(__import__("time").time()),
+                ),
+            )
+            if updated.rowcount != 1:
+                raise HTTPException(409, "Исполнитель потерял блокировку шага; запись результата отклонена.")
+        return updated.rowcount == 1
 
 
 @router.get("/status", dependencies=[Depends(account_session_auth)])
