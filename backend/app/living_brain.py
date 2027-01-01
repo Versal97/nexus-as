@@ -4,6 +4,7 @@ This module adds a durable task ledger around the existing planner. It does not
 execute tools or claim autonomous work has happened.
 """
 import json
+import time
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -165,7 +166,7 @@ def save_step_run(
                 "AND step_number = ? AND claim_token = ? AND lease_expires_at > ?)",
                 (
                     run_id, task_id, session_id, step_number, capability, status, result[:20000],
-                    claim_task_id, claim_session_id, claim_step, claim_token, int(__import__("time").time()),
+                    claim_task_id, claim_session_id, claim_step, claim_token, int(time.time()),
                 ),
             )
             if inserted.rowcount != 1:
@@ -192,7 +193,7 @@ def update_step_run(
                 "AND step_number = ? AND claim_token = ? AND lease_expires_at > ?)",
                 (
                     status, result[:20000], run_id, claim_task_id, claim_session_id,
-                    claim_step, claim_token, int(__import__("time").time()),
+                    claim_step, claim_token, int(time.time()),
                 ),
             )
             if updated.rowcount != 1:
