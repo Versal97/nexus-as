@@ -151,23 +151,26 @@ def resolve_task_status_from_ledger(
     """Close a task only when every executable step has a durable terminal record."""
     if active_claim_count > 0:
         return "planned"
-    completed_steps: set[int] = set()
-    failed_steps: set[int] = set()
-    running_steps: set[int] = set()
+    latest_status: dict[int, str] = {}
     for row in run_rows:
         try:
             number = int(row.get("step_number"))
         except (TypeError, ValueError, OverflowError):
             continue
         status = row.get("status")
-        if status == "completed":
-            completed_steps.add(number)
-        elif status == "failed":
-            failed_steps.add(number)
-        elif status == "running":
-            running_steps.add(number)
-    # A successful retry supersedes an older interrupted attempt for that step.
-    if running_steps - completed_steps:
+        if status in {"completed", "failed", "running"}:
+            # Rows are ordered by creation time; the newest attempt is authoritative.
+            latest_status[number] = status
+    completed_steps = {
+        number for number, status in latest_status.items() if status == "completed"
+    }
+    failed_steps = {
+        number for number, status in latest_status.items() if status == "failed"
+    }
+    running_steps = {
+        number for number, status in latest_status.items() if status == "running"
+    }
+    if running_steps:
         return "planned"
     terminal_steps = completed_steps | failed_steps | (blocked_step_numbers or set())
     # Keep the task open during the gap between sequential steps in a batch.
