@@ -1,9 +1,47 @@
 import unittest
 
-from backend.app.agent_orchestrator import build_recovery_context
+from backend.app.agent_orchestrator import build_recovery_context, coding_execution_status
+from backend.app.agent_execution import resolve_task_status_from_ledger
 
 
 class FailureRecoveryContextTests(unittest.TestCase):
+    def test_coding_step_is_failed_when_python_ast_validation_fails(self):
+        self.assertEqual(
+            coding_execution_status({"check": "python_ast_parse", "valid": False}),
+            "failed",
+        )
+        self.assertEqual(
+            coding_execution_status({"check": "python_ast_parse", "valid": True}),
+            "completed",
+        )
+        self.assertEqual(coding_execution_status(None), "completed")
+
+    def test_task_finalization_waits_for_active_and_missing_steps(self):
+        self.assertEqual(
+            resolve_task_status_from_ledger(
+                {1, 2}, [{"step_number": 1, "status": "completed"}], 1
+            ), "planned",
+        )
+        self.assertEqual(
+            resolve_task_status_from_ledger(
+                {1, 2}, [{"step_number": 1, "status": "failed"}], 0
+            ), "planned",
+        )
+        self.assertEqual(
+            resolve_task_status_from_ledger(
+                {1}, [
+                    {"step_number": 1, "status": "running"},
+                    {"step_number": 1, "status": "completed"},
+                ], 0
+            ), "completed",
+        )
+        self.assertEqual(
+            resolve_task_status_from_ledger(
+                {1, 2}, [{"step_number": 1, "status": "completed"}], 0,
+                blocked_count=1, blocked_step_numbers={2},
+            ), "failed",
+        )
+
     def test_completed_steps_are_preserved_and_never_replanned(self):
         context = build_recovery_context(
             "Сделать проект",
@@ -34,14 +72,54 @@ class FailureRecoveryContextTests(unittest.TestCase):
         self.assertEqual(context["completed_step_numbers_do_not_repeat"], [3])
         self.assertEqual(context["failed_or_blocked_steps"], [])
 
-    def test_invalid_step_numbers_and_statuses_are_ignored(self):
+    def test_interrupted_running_step_is_recoverable_without_live_claim(self):
+        context = build_recovery_context(
+            "Задача",
+            {},
+            [{"step_number": 1, "capability": "research", "status": "running",
+              "result": "", "claim_active": 0}],
+        )
+        self.assertEqual(context["completed_step_numbers_do_not_repeat"], [])
+        self.assertEqual(
+            context["failed_or_blocked_steps"],
+            [{
+                "step_number": 1,
+                "capability": "research",
+                "status": "interrupted",
+                "result": "Шаг остался в статусе running без действующей блокировки; вероятно, выполнение прервалось.",
+            }],
+        )
+
+    def test_active_running_step_is_not_recovered_concurrently(self):
+        context = build_recovery_context(
+            "Задача",
+            {},
+            [{"step_number": 1, "capability": "research", "status": "running",
+              "result": "", "claim_active": 1}],
+        )
+        self.assertEqual(context["completed_step_numbers_do_not_repeat"], [])
+        self.assertEqual(context["failed_or_blocked_steps"], [])
+
+    def test_latest_completion_clears_an_interrupted_run(self):
+        context = build_recovery_context(
+            "Задача",
+            {},
+            [
+                {"step_number": 1, "capability": "research", "status": "running", "result": ""},
+                {"step_number": 1, "capability": "research", "status": "completed", "result": "done"},
+            ],
+        )
+        self.assertEqual(context["completed_step_numbers_do_not_repeat"], [1])
+        self.assertEqual(context["failed_or_blocked_steps"], [])
+
+    def test_invalid_step_numbers_and_unknown_statuses_are_ignored(self):
         context = build_recovery_context(
             "Задача",
             {},
             [
                 {"step_number": 0, "status": "failed"},
                 {"step_number": "bad", "status": "failed"},
-                {"step_number": 1, "status": "running"},
+                {"step_number": 1, "status": "running", "claim_active": 1},
             ],
         )
         self.assertEqual(context["completed_step_numbers_do_not_repeat"], [])
@@ -101,6 +179,36 @@ class FailureRecoveryContextTests(unittest.TestCase):
             [{"step_number": 1, "status": "failed", "result": "x" * 3000}],
         )
         self.assertEqual(len(context["failed_or_blocked_steps"][0]["result"]), 1200)
+
+    def test_active_running_retry_suppresses_older_failure_for_same_step(self):
+        context = build_recovery_context(
+            "Задача",
+            {},
+            [
+                {"step_number": 2, "capability": "research", "status": "failed",
+                 "result": "Предыдущая попытка не удалась."},
+                {"step_number": 2, "capability": "research", "status": "running",
+                 "result": "", "claim_active": 1},
+            ],
+        )
+        self.assertEqual(context["completed_step_numbers_do_not_repeat"], [])
+        self.assertEqual(context["failed_or_blocked_steps"], [])
+
+    def test_recovery_keeps_only_latest_failed_attempt_per_step(self):
+        context = build_recovery_context(
+            "Задача",
+            {},
+            [
+                {"step_number": 3, "capability": "research", "status": "failed",
+                 "result": "Старая ошибка."},
+                {"step_number": 3, "capability": "research", "status": "running",
+                 "result": "", "claim_active": 0},
+            ],
+        )
+        self.assertEqual(len(context["failed_or_blocked_steps"]), 1)
+        self.assertEqual(context["failed_or_blocked_steps"][0]["status"], "interrupted")
+        self.assertIn("без действующей блокировки", context["failed_or_blocked_steps"][0]["result"])
+
 
 
 if __name__ == "__main__":

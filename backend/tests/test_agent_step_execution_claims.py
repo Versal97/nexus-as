@@ -57,6 +57,50 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(count, 1)
 
+
+    def test_claim_retries_transient_database_writer_contention(self):
+        calls = {"count": 0}
+        def original_connect():
+            connection = sqlite3.connect(self.path, timeout=10)
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA busy_timeout = 10000")
+            return connection
+
+        class BusyOnceConnection:
+            def __init__(self, connection, fail_first):
+                self.connection = connection
+                self.fail_first = fail_first
+
+            def __enter__(self):
+                self.connection.__enter__()
+                return self
+
+            def __exit__(self, *args):
+                return self.connection.__exit__(*args)
+
+            def execute(self, sql, *args):
+                if self.fail_first and sql == "BEGIN IMMEDIATE":
+                    self.fail_first = False
+                    raise sqlite3.OperationalError("database is locked")
+                return self.connection.execute(sql, *args)
+
+        def connect_factory():
+            calls["count"] += 1
+            return BusyOnceConnection(original_connect(), calls["count"] == 1)
+
+        token = living_brain.claim_step_execution(
+            "task-1", "session-1", 3, now=100, connect_factory=connect_factory,
+        )
+        self.assertTrue(token)
+        self.assertEqual(calls["count"], 1)
+        with original_connect() as db:
+            row = db.execute(
+                "SELECT claim_token FROM agent_step_execution_claims "
+                "WHERE task_id = ? AND session_id = ? AND step_number = ?",
+                ("task-1", "session-1", 3),
+            ).fetchone()
+        self.assertEqual(row["claim_token"], token)
+
     def test_expired_claim_can_be_reclaimed_and_stale_release_is_fenced(self):
         first = living_brain.claim_step_execution(
             "task-1", "session-1", 2, now=100, lease_seconds=60
@@ -92,6 +136,96 @@ class AgentStepExecutionClaimTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as raised:
             living_brain.claim_step_execution("task-1", "session-1", 3, now=100)
         self.assertEqual(raised.exception.status_code, 409)
+
+    def test_step_result_write_requires_current_claim_generation(self):
+        token = living_brain.claim_step_execution(
+            "task-1", "session-1", 4, now=100, lease_seconds=60
+        )
+        run_id = living_brain.save_step_run(
+            "task-1", "session-1", 4, "research", "running",
+            claim_token=token, now=120,
+        )
+        living_brain.update_step_run(
+            run_id, "completed", "verified",
+            task_id="task-1", session_id="session-1", step_number=4,
+            claim_token=token, now=120,
+        )
+        with sqlite3.connect(self.path) as db:
+            row = db.execute(
+                "SELECT status, result FROM agent_step_runs WHERE id = ?",
+                (run_id,),
+            ).fetchone()
+        self.assertEqual(row, ("completed", "verified"))
+
+    def test_expired_worker_cannot_create_step_run_record(self):
+        token = living_brain.claim_step_execution(
+            "task-1", "session-1", 7, now=100, lease_seconds=60
+        )
+        with self.assertRaises(HTTPException) as raised:
+            living_brain.save_step_run(
+                "task-1", "session-1", 7, "research", "running",
+                claim_token=token, now=160,
+            )
+        self.assertEqual(raised.exception.status_code, 409)
+        with sqlite3.connect(self.path) as db:
+            count = db.execute(
+                "SELECT COUNT(*) FROM agent_step_runs WHERE task_id = ? AND step_number = ?",
+                ("task-1", 7),
+            ).fetchone()[0]
+        self.assertEqual(count, 0)
+
+    def test_worker_cannot_write_after_lease_expires_without_reclaim(self):
+        token = living_brain.claim_step_execution(
+            "task-1", "session-1", 6, now=100, lease_seconds=60
+        )
+        run_id = living_brain.save_step_run(
+            "task-1", "session-1", 6, "research", "running",
+            claim_token=token, now=120,
+        )
+        with self.assertRaises(HTTPException) as raised:
+            living_brain.update_step_run(
+                run_id, "completed", "late result",
+                task_id="task-1", session_id="session-1", step_number=6,
+                claim_token=token, now=160,
+            )
+        self.assertEqual(raised.exception.status_code, 409)
+        with sqlite3.connect(self.path) as db:
+            row = db.execute(
+                "SELECT status, result FROM agent_step_runs WHERE id = ?",
+                (run_id,),
+            ).fetchone()
+        self.assertEqual(row, ("running", ""))
+
+    def test_expired_worker_cannot_write_after_claim_is_replaced(self):
+        stale_token = living_brain.claim_step_execution(
+            "task-1", "session-1", 5, now=100, lease_seconds=60
+        )
+        run_id = living_brain.save_step_run(
+            "task-1", "session-1", 5, "research", "running",
+            claim_token=stale_token, now=120,
+        )
+        current_token = living_brain.claim_step_execution(
+            "task-1", "session-1", 5, now=200, lease_seconds=60
+        )
+        self.assertNotEqual(stale_token, current_token)
+        with self.assertRaises(HTTPException) as raised:
+            living_brain.update_step_run(
+                run_id, "completed", "stale result",
+                task_id="task-1", session_id="session-1", step_number=5,
+                claim_token=stale_token, now=250,
+            )
+        self.assertEqual(raised.exception.status_code, 409)
+        living_brain.update_step_run(
+            run_id, "completed", "current result",
+            task_id="task-1", session_id="session-1", step_number=5,
+            claim_token=current_token, now=250,
+        )
+        with sqlite3.connect(self.path) as db:
+            row = db.execute(
+                "SELECT status, result FROM agent_step_runs WHERE id = ?",
+                (run_id,),
+            ).fetchone()
+        self.assertEqual(row, ("completed", "current result"))
 
     def test_closed_or_foreign_task_cannot_be_claimed(self):
         with self.assertRaises(HTTPException) as missing:

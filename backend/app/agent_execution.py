@@ -5,6 +5,7 @@ are reported as blocked instead of being simulated. Code artifacts are saved to
 the session-owned project workspace and are never executed on the API host.
 """
 from fastapi import APIRouter, Depends, HTTPException
+import time
 from pydantic import BaseModel, Field
 
 from .universal_task_executor import (
@@ -13,7 +14,6 @@ from .universal_task_executor import (
 from .project_workspaces import ProjectCreate, create_project
 from .security import auth
 from .session_authorization import account_session_auth
-from .living_brain import update_step_run
 
 router = APIRouter(prefix="/v1/agent", tags=["intelligence"])
 
@@ -138,10 +138,52 @@ def coding_steps_requiring_execution(coding_steps: list[dict], completed_records
 
 
 def final_task_status(completed: int, attempted: int, blocked: int) -> str:
-    """Close the task ledger only after the execution batch has a terminal outcome."""
+    """Legacy batch-local status helper retained for compatibility."""
     if attempted == 0:
         return "planned"
     return "completed" if completed == attempted and blocked == 0 else "failed"
+
+
+def resolve_task_status_from_ledger(
+    ready_step_numbers: set[int], run_rows: list[dict], active_claim_count: int,
+    blocked_count: int = 0, blocked_step_numbers: set[int] | None = None,
+) -> str:
+    """Close a task only when every executable step has a durable terminal record."""
+    if active_claim_count > 0:
+        return "planned"
+    # Rows are ordered by creation time and rowid by the caller. The latest
+    # attempt for each step supersedes every older running/failed attempt.
+    latest_status: dict[int, str] = {}
+    for row in run_rows:
+        try:
+            number = int(row.get("step_number"))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        status = row.get("status")
+        if status in {"running", "completed", "failed"}:
+            latest_status[number] = status
+    completed_steps = {
+        number for number, status in latest_status.items() if status == "completed"
+    }
+    failed_steps = {
+        number for number, status in latest_status.items() if status == "failed"
+    }
+    running_steps = {
+        number for number, status in latest_status.items() if status == "running"
+    }
+    if running_steps:
+        return "planned"
+    terminal_steps = completed_steps | failed_steps | (blocked_step_numbers or set())
+    # Keep the task open during the gap between sequential steps in a batch.
+    if not ready_step_numbers.issubset(terminal_steps):
+        return "planned"
+    if blocked_count > 0:
+        return "failed"
+    if ready_step_numbers.issubset(completed_steps):
+        return "completed"
+    return "failed"
+
+
 
 
 
@@ -253,6 +295,7 @@ def workspace_path_for_step(step: dict) -> str:
 def execute_plan(body: ExecutePlanIn):
     """Execute every currently supported, non-confirmation-gated step in order."""
     from .db import connect
+    from .living_brain import begin_immediate_with_retry
     import json
 
     with connect() as db:
@@ -344,16 +387,7 @@ def execute_plan(body: ExecutePlanIn):
                 file_path=file_path,
             )
             verification = assess_execution_evidence(capability, result)
-            run_id = result.get("run_id")
             step_status = effective_step_status(result.get("status", "completed"), verification)
-            if isinstance(run_id, str) and result.get("status") == "completed":
-                update_step_run(
-                    run_id, step_status,
-                    json.dumps({
-                        "result": result.get("result"),
-                        "verification": verification,
-                    }, ensure_ascii=False),
-                )
             results.append({
                 "step_number": step["number"],
                 "status": step_status,
@@ -377,9 +411,32 @@ def execute_plan(body: ExecutePlanIn):
 
     blocked_count = sum(item.get("status") == "blocked" for item in results)
     failed_count = sum(item.get("status") == "failed" for item in results)
-    task_status = final_task_status(completed, len(ready), blocked_count)
-    if task_status != "planned":
-        with connect() as db:
+    # Serialize finalization with claim acquisition so a task cannot close
+    # while another request is about to take a step.
+    with connect() as db:
+        begin_immediate_with_retry(db)
+        active_claims = db.execute(
+            "SELECT COUNT(*) AS count FROM agent_step_execution_claims "
+            "WHERE task_id = ? AND session_id = ? AND lease_expires_at > ?",
+            (body.task_id, body.session_id, int(time.time())),
+        ).fetchone()["count"]
+        persisted_runs = db.execute(
+            "SELECT step_number, status FROM agent_step_runs "
+            "WHERE task_id = ? AND session_id = ? ORDER BY created_at, rowid",
+            (body.task_id, body.session_id),
+        ).fetchall()
+        task_status = resolve_task_status_from_ledger(
+            {int(step["number"]) for step in ready},
+            [dict(item) for item in persisted_runs],
+            int(active_claims), blocked_count,
+            {
+                int(item["step_number"]) for item in results
+                if item.get("status") == "blocked"
+                and isinstance(item.get("step_number"), int)
+                and not isinstance(item.get("step_number"), bool)
+            },
+        )
+        if task_status != "planned":
             db.execute(
                 "UPDATE agent_tasks SET status = ?, updated_at = CURRENT_TIMESTAMP "
                 "WHERE id = ? AND session_id = ? AND status = 'planned'",
