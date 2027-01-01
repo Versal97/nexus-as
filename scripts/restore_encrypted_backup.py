@@ -50,7 +50,7 @@ def verify_backup(ciphertext: bytes, sidecar: bytes, encryption_key: str) -> Non
 
 def _check_sqlite_integrity(path: Path) -> None:
     try:
-        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
         try:
             result = db.execute("PRAGMA integrity_check").fetchone()
         finally:
