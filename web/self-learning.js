@@ -136,7 +136,7 @@
       const data=await request('/v1/learning/schedule?session_id='+encodeURIComponent(session()));
       autoEnabled.checked=!!data.enabled;
       interval.value=String(data.interval_hours||24);
-      const stateLabels={never:'ещё не запускался',running:'выполняется',ok:'успешно',error:'ошибка'};
+      const stateLabels={never:'ещё не запускался',running:'выполняется',ok:'успешно',error:'ошибка',disabled:'отключён во время выполнения'};
       const parts=['Автоанализ: '+(data.enabled?'включён':'выключен')];
       if(data.last_attempt_at)parts.push('Последняя попытка: '+new Date(data.last_attempt_at+'Z').toLocaleString('ru-RU'));
       parts.push('Статус цикла: '+(stateLabels[data.last_status]||'неизвестен'));
