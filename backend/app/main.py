@@ -718,6 +718,26 @@ def export_database_backup():
         },
     )
 
+def load_chat_context_history(db, session_id: str):
+    """Load a bounded recent window so relevance selection can recover older turns."""
+    return db.execute(
+        "SELECT role, content FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 200",
+        (session_id,),
+    ).fetchall()
+
+
+def persist_chat_exchange(session_id: str, user_message: str, assistant_message: str, message_id: str):
+    """Persist a complete exchange without deleting older conversation history."""
+    with connect() as db:
+        db.executemany(
+            "INSERT INTO chat_messages(session_id, role, content, message_id) VALUES (?, ?, ?, ?)",
+            [
+                (session_id, "user", user_message, None),
+                (session_id, "assistant", assistant_message, message_id),
+            ],
+        )
+
+
 @app.post("/v1/chat")
 async def chat(request: Request, principal: dict = Depends(auth)):
     # Accept legacy JSON requests and multipart requests carrying the actual originals.
@@ -825,10 +845,7 @@ async def chat(request: Request, principal: dict = Depends(auth)):
                 "ORDER BY id DESC LIMIT 30",
                 (body.session_id,),
             ).fetchall()
-        history = db.execute(
-            "SELECT role, content FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 40",
-            (body.session_id,),
-        ).fetchall()
+        history = load_chat_context_history(db, body.session_id)
         session_owner = (
             body.session_id.split(".", 2)[1]
             if principal.get("type") == "user" else None
@@ -860,7 +877,7 @@ async def chat(request: Request, principal: dict = Depends(auth)):
         body.message, has_files=bool(attachment_content), has_image=bool(body.image_data),
         web_search=body.web_search
     )
-    instructions += "\n\n" + build_dialogue_guidance(body.message, history)
+    instructions += "\n\n" + build_dialogue_guidance(body.message, list(reversed(history)))
     instructions += "\n\n" + build_companion_persona_guidance(profile_preferences)
     instructions += "\n\n" + build_meta_architecture_guidance(
         body.message, has_image=bool(body.image_data), web_search=body.web_search
@@ -1057,19 +1074,7 @@ async def chat(request: Request, principal: dict = Depends(auth)):
                 answer += "\n\n" + observer_note
                 yield "data: " + json.dumps({"meta_observer_note": observer_note}, ensure_ascii=False) + "\n\n"
         if answer:
-            with connect() as db:
-                db.executemany(
-                    "INSERT INTO chat_messages(session_id, role, content, message_id) VALUES (?, ?, ?, ?)",
-                    [
-                        (body.session_id, "user", body.message, None),
-                        (body.session_id, "assistant", answer, message_id),
-                    ],
-                )
-                db.execute(
-                    "DELETE FROM chat_messages WHERE session_id = ? AND id NOT IN "
-                    "(SELECT id FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 40)",
-                    (body.session_id, body.session_id),
-                )
+            persist_chat_exchange(body.session_id, body.message, answer, message_id)
         yield "data: " + json.dumps({"done": True, "message_id": message_id, "session_id": body.session_id}, ensure_ascii=False) + "\n\n"
 
     return StreamingResponse(
@@ -2017,16 +2022,44 @@ def search_history(
 
 
 @app.get("/v1/history", dependencies=[Depends(auth)])
-def list_history(session_id: str = Query(min_length=1, max_length=128)):
+def list_history(
+    session_id: str = Query(min_length=1, max_length=128),
+    limit: int = Query(default=40, ge=1, le=200),
+    before_id: Optional[int] = Query(default=None, gt=0),
+):
+    """Return one stable, backwards-compatible page of a single signed session's history."""
     with connect() as db:
-        rows = db.execute(
-            "SELECT m.role, m.content, m.message_id, m.created_at, "
-            "EXISTS(SELECT 1 FROM feedback f WHERE f.session_id = m.session_id "
-            "AND f.message_id = m.message_id) AS feedback_submitted "
-            "FROM chat_messages m WHERE m.session_id = ? ORDER BY m.id DESC LIMIT 40",
-            (session_id,),
-        ).fetchall()
-    return {"items": [dict(row) for row in reversed(rows)]}
+        if before_id is None:
+            rows = db.execute(
+                "SELECT m.id AS _cursor_id, m.role, m.content, m.message_id, m.created_at, "
+                "EXISTS(SELECT 1 FROM feedback f WHERE f.session_id = m.session_id "
+                "AND f.message_id = m.message_id) AS feedback_submitted "
+                "FROM chat_messages m WHERE m.session_id = ? "
+                "ORDER BY m.id DESC LIMIT ?",
+                (session_id, limit + 1),
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT m.id AS _cursor_id, m.role, m.content, m.message_id, m.created_at, "
+                "EXISTS(SELECT 1 FROM feedback f WHERE f.session_id = m.session_id "
+                "AND f.message_id = m.message_id) AS feedback_submitted "
+                "FROM chat_messages m WHERE m.session_id = ? AND m.id < ? "
+                "ORDER BY m.id DESC LIMIT ?",
+                (session_id, before_id, limit + 1),
+            ).fetchall()
+    has_more = len(rows) > limit
+    page_rows = rows[:limit]
+    next_before_id = int(page_rows[-1]["_cursor_id"]) if has_more and page_rows else None
+    items = []
+    for row in reversed(page_rows):
+        item = dict(row)
+        item.pop("_cursor_id", None)
+        items.append(item)
+    return {
+        "items": items,
+        "has_more": has_more,
+        "next_before_id": next_before_id,
+    }
 
 @app.post("/v1/memory", dependencies=[Depends(auth)])
 def add_memory(body: MemoryIn):
@@ -2038,13 +2071,32 @@ def add_memory(body: MemoryIn):
     return {"saved": True}
 
 @app.get("/v1/memory", dependencies=[Depends(auth)])
-def list_memory(session_id: str = "default"):
+def list_memory(
+    session_id: str = Query(default="default", min_length=1, max_length=128),
+    limit: int = Query(default=100, ge=1, le=200),
+    before_id: int | None = Query(default=None, ge=1),
+):
+    """Return one stable page of legacy memory without hiding older records."""
     with connect() as db:
-        rows = db.execute(
-            "SELECT id, content, created_at FROM memories WHERE session_id = ? ORDER BY id DESC LIMIT 100",
-            (session_id,),
-        ).fetchall()
-    return {"items": [dict(row) for row in rows]}
+        if before_id is None:
+            rows = db.execute(
+                "SELECT id, content, created_at FROM memories "
+                "WHERE session_id = ? ORDER BY id DESC LIMIT ?",
+                (session_id, limit + 1),
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT id, content, created_at FROM memories "
+                "WHERE session_id = ? AND id < ? ORDER BY id DESC LIMIT ?",
+                (session_id, before_id, limit + 1),
+            ).fetchall()
+    has_more = len(rows) > limit
+    page = rows[:limit]
+    return {
+        "items": [dict(row) for row in page],
+        "has_more": has_more,
+        "next_before_id": page[-1]["id"] if has_more and page else None,
+    }
 
 @app.delete("/v1/memory/{memory_id}", dependencies=[Depends(auth)])
 def delete_memory(
