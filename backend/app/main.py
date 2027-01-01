@@ -251,7 +251,7 @@ class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=30000)
     session_id: str = Field(default="default", max_length=128)
     model: Literal["gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"] = "gpt-6-luna"
-    reasoning_effort: Literal["medium", "high", "xhigh"] = "medium"
+    reasoning_effort: Literal["medium", "high", "xhigh"] = "xhigh"
     dual_model_review: bool = False
     memory: list[str] = Field(default_factory=list, max_length=50)
     feedback_preferences: list[Literal["concise", "detailed", "examples", "steps", "verify"]] = Field(default_factory=list, max_length=10)
