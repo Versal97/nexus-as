@@ -396,11 +396,23 @@ def build_companion_context(
                 db, session_id, message, limit=6, max_chars=2400,
                 record_access=record_memory_access,
             )
+            payload["long_term_memory_retrieval_coverage"]["returned"] = len(payload["long_term_memories"])
     except Exception:
         # A context subsystem outage must never break ordinary chat.
         return ""
 
-    if not any(payload[key] for key in ("tasks", "recent_step_results", "world_entities", "world_observations", "world_relations", "causal_evaluations", "learning_evaluations", "temporal_facts", "long_term_memories")) and payload["long_term_memory_retrieval_coverage"].get("complete", True):
+    has_relevant_context = any(
+        payload[key] for key in (
+            "tasks", "recent_step_results", "world_entities", "world_observations",
+            "world_relations", "causal_evaluations", "learning_evaluations",
+            "temporal_facts", "long_term_memories",
+        )
+    )
+    memory_scan_incomplete = (
+        payload["long_term_memory_retrieval_coverage"].get("query_succeeded") is True
+        and payload["long_term_memory_retrieval_coverage"].get("complete") is False
+    )
+    if not has_relevant_context and not memory_scan_incomplete:
         return ""
     header = (
         "PERSISTENT COMPANION CONTEXT — VERIFIED SESSION DATA\n"
@@ -423,11 +435,17 @@ def build_companion_context(
     )
     payload_budget = max(256, max_chars - len(header))
     encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    memory_coverage = payload["long_term_memory_retrieval_coverage"]
+    memory_coverage["included_in_context"] = len(payload["long_term_memories"])
+    memory_coverage["trimmed_by_context_budget"] = False
     if len(encoded) > payload_budget:
         # Keep a valid JSON document while progressively trimming the least useful data.
         for key in ("world_relations", "causal_evaluations", "learning_evaluations", "long_term_memories", "world_observations", "world_entities", "recent_step_results", "tasks", "fact_conflicts", "temporal_facts"):
             while payload[key] and len(json.dumps(payload, ensure_ascii=False, separators=(",", ":"))) > payload_budget:
                 payload[key].pop()
+                if key == "long_term_memories":
+                    memory_coverage["included_in_context"] = len(payload[key])
+                    memory_coverage["trimmed_by_context_budget"] = True
     encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     if len(encoded) > payload_budget:
         # Preserve the audit's top-level warning but omit detailed diagnostics when the budget is tight.
