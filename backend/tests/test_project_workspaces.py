@@ -149,6 +149,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
         project = workspaces.create_project(workspaces.ProjectCreate(
             session_id="session-a", title="Fenced workspace",
         ))
+        living_brain.save_planned_task("session-a", "Generate a workspace file", {"steps": []})
         token = living_brain.claim_step_execution(
             "task-a", "session-a", 1, now=100, lease_seconds=60,
         )
@@ -170,6 +171,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
         project = workspaces.create_project(workspaces.ProjectCreate(
             session_id="session-a", title="Lease expiry during write",
         ))
+        living_brain.save_planned_task("session-a", "Generate a workspace file", {"steps": []})
         token = living_brain.claim_step_execution(
             "task-b", "session-a", 2, now=100, lease_seconds=60,
         )
