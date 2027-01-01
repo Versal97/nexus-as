@@ -1355,7 +1355,7 @@ function renderMemoryItems(items,page=null){
     remove.addEventListener('click',async()=>{
       const {server,token}=config();
       try{
-        if(server&&token&&/^\\d+$/.test(String(item.id))){
+        if(server&&token&&/^\d+$/.test(String(item.id))){
           const response=await fetch(server+'/v1/memory/'+encodeURIComponent(item.id)+'?session_id='+encodeURIComponent(memorySessionId()),{method:'DELETE',headers:{'Authorization':'Bearer '+token}});
           await responseJson(response);
         }
