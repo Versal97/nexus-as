@@ -291,6 +291,7 @@ def workspace_path_for_step(step: dict) -> str:
 def execute_plan(body: ExecutePlanIn):
     """Execute every currently supported, non-confirmation-gated step in order."""
     from .db import connect
+    from .living_brain import begin_immediate_with_retry
     import json
 
     with connect() as db:
@@ -409,7 +410,7 @@ def execute_plan(body: ExecutePlanIn):
     # Serialize finalization with claim acquisition so a task cannot close
     # while another request is about to take a step.
     with connect() as db:
-        db.execute("BEGIN IMMEDIATE")
+        begin_immediate_with_retry(db)
         active_claims = db.execute(
             "SELECT COUNT(*) AS count FROM agent_step_execution_claims "
             "WHERE task_id = ? AND session_id = ? AND lease_expires_at > ?",
