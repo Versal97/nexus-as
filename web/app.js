@@ -1343,11 +1343,11 @@ function saveMemoryItem(content){
   items.unshift({id:'local-'+createSessionId(),content:content.slice(0,2000),created:Date.now()});
   storageSet(memoryStorageKey(),JSON.stringify(items.slice(0,100)));
 }
-function renderMemoryItems(items){
+function renderMemoryItems(items,page=null){
   const list=$('#memoryList');
   if(!list)return;
   list.replaceChildren();
-  if(!items.length){const empty=document.createElement('p');empty.className='memory-empty';empty.textContent='Пока нет сохранённых фактов.';list.append(empty);return;}
+  if(!items.length){const empty=document.createElement('p');empty.className='memory-empty';empty.textContent='Пока нет сохранённых фактов.';list.append(empty);}
   for(const item of items){
     const row=document.createElement('div');row.className='memory-item';
     const content=document.createElement('span');content.textContent=item.content;
@@ -1355,17 +1355,38 @@ function renderMemoryItems(items){
     remove.addEventListener('click',async()=>{
       const {server,token}=config();
       try{
-        if(server&&token&&/^\d+$/.test(String(item.id))){
+        if(server&&token&&/^\\d+$/.test(String(item.id))){
           const response=await fetch(server+'/v1/memory/'+encodeURIComponent(item.id)+'?session_id='+encodeURIComponent(memorySessionId()),{method:'DELETE',headers:{'Authorization':'Bearer '+token}});
           await responseJson(response);
         }
-        const remaining=readMemoryItems().filter(entry=>String(entry.id)!==String(item.id));
-        storageSet(memoryStorageKey(),JSON.stringify(remaining));
-        renderMemoryItems(remaining);
+        const remaining=items.filter(entry=>String(entry.id)!==String(item.id));
+        storageSet(memoryStorageKey(),JSON.stringify(remaining.slice(0,100)));
+        renderMemoryItems(remaining,page);
         $('#memoryStatus').textContent='Запись удалена из облачной памяти.';
       }catch(error){$('#memoryStatus').textContent='Не удалось удалить запись из облака: '+(error.message||'ошибка сервера');}
     });
     row.append(content,remove);list.append(row);
+  }
+  if(page&&page.hasMore&&page.nextBeforeId){
+    const more=document.createElement('button');more.type='button';more.className='memory-load-more';more.textContent='Загрузить ещё записи';
+    more.addEventListener('click',async()=>{
+      if(more.disabled)return;
+      more.disabled=true;more.textContent='Загружаю…';
+      try{
+        const {server,token}=config();
+        const query=new URLSearchParams({session_id:memorySessionId(),limit:'100',before_id:String(page.nextBeforeId)});
+        const response=await fetch(server+'/v1/memory?'+query.toString(),{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
+        const data=await responseJson(response);
+        const appended=(Array.isArray(data.items)?data.items:[]).map(item=>({id:String(item.id),content:String(item.content||''),created:item.created_at?Date.parse(item.created_at)||Date.now():Date.now()})).filter(item=>item.content);
+        const combined=items.concat(appended);
+        renderMemoryItems(combined,{hasMore:data.has_more===true,nextBeforeId:data.next_before_id??null});
+        $('#memoryStatus').textContent=data.has_more?'Загружена следующая страница облачной памяти.':'Все записи облачной памяти загружены.';
+      }catch(error){
+        more.disabled=false;more.textContent='Повторить загрузку';
+        $('#memoryStatus').textContent='Не удалось загрузить старые записи: '+(error.message||'ошибка сервера');
+      }
+    });
+    list.append(more);
   }
 }
 async function loadMemory(){
@@ -1375,10 +1396,16 @@ async function loadMemory(){
   const {server,token}=config();
   if(!server||!token)return;
   try{
-    let response=await fetch(server+'/v1/memory?session_id='+encodeURIComponent(memorySessionId()),{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
+    let response=await fetch(server+'/v1/memory?session_id='+encodeURIComponent(memorySessionId())+'&limit=100',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
     let data=await responseJson(response);
     let remote=Array.isArray(data.items)?data.items:[];
     const local=readMemoryItems();
+    if(data.has_more===true){
+      const normalized=remote.map(item=>({id:String(item.id),content:String(item.content||''),created:item.created_at?Date.parse(item.created_at)||Date.now():Date.now()})).filter(item=>item.content);
+      renderMemoryItems(normalized.concat(local),{hasMore:true,nextBeforeId:data.next_before_id??null});
+      $('#memoryStatus').textContent='Показаны последние 100 облачных записей. Старые можно загрузить отдельно; перенос локальных записей отложен, чтобы не создавать дубликаты.';
+      return;
+    }
     const known=new Set(remote.map(item=>String(item.content||'').trim().toLocaleLowerCase('ru-RU')));
     let migrated=false;
     for(const item of local){
@@ -1393,14 +1420,14 @@ async function loadMemory(){
       }
     }
     if(migrated){
-      response=await fetch(server+'/v1/memory?session_id='+encodeURIComponent(memorySessionId()),{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
+      response=await fetch(server+'/v1/memory?session_id='+encodeURIComponent(memorySessionId())+'&limit=100',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
       data=await responseJson(response);
       remote=Array.isArray(data.items)?data.items:[];
     }
     const normalized=remote.map(item=>({id:String(item.id),content:String(item.content||''),created:item.created_at?Date.parse(item.created_at)||Date.now():Date.now()})).filter(item=>item.content);
-    storageSet(memoryStorageKey(),JSON.stringify(normalized));
-    renderMemoryItems(normalized);
-    $('#memoryStatus').textContent='Облачная память синхронизирована.';
+    storageSet(memoryStorageKey(),JSON.stringify(normalized.slice(0,100)));
+    renderMemoryItems(normalized,{hasMore:data.has_more===true,nextBeforeId:data.next_before_id??null});
+    $('#memoryStatus').textContent=data.has_more?'Облачная память синхронизирована. Старые записи доступны ниже.':'Облачная память синхронизирована.';
   }catch(error){
     $('#memoryStatus').textContent='Облако памяти временно недоступно. Показаны сохранённые на устройстве записи.';
     console.warn('Не удалось синхронизировать память VERSAL:',error);
