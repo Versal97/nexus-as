@@ -51,9 +51,10 @@ class RecoveryIn(BaseModel):
 
 
 def build_recovery_context(original_task: str, original_plan: dict, run_rows: list[dict]) -> dict:
-    """Build a bounded recovery brief while preserving completed work."""
+    """Build a bounded recovery brief while preserving completed and active work."""
     completed = set()
-    failed = []
+    active_running = set()
+    failed_by_step = {}
     recorded = set()
     for row in run_rows:
         if not isinstance(row, dict):
@@ -68,14 +69,35 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
         status = row.get("status")
         if status == "completed":
             completed.add(number)
+            active_running.discard(number)
+            failed_by_step.pop(number, None)
+        elif status == "running" and row.get("claim_active"):
+            # A live attempt supersedes older failures for this same step.
+            active_running.add(number)
+            failed_by_step.pop(number, None)
+        elif status == "running":
+            # A run without a live lease is an interrupted attempt, not proof
+            # that the step completed or failed normally.
+            active_running.discard(number)
+            result = str(row.get("result", ""))[:1200]
+            if not result:
+                result = "Шаг остался в статусе running без действующей блокировки; вероятно, выполнение прервалось."
+            failed_by_step[number] = {
+                "step_number": number,
+                "capability": str(row.get("capability", ""))[:80],
+                "status": "interrupted",
+                "result": result,
+            }
         elif status in {"failed", "blocked"}:
-            failed.append({
+            active_running.discard(number)
+            failed_by_step[number] = {
                 "step_number": number,
                 "capability": str(row.get("capability", ""))[:80],
                 "status": status,
                 "result": str(row.get("result", ""))[:1200],
-            })
+            }
 
+    failed = list(failed_by_step.values())
     # Some steps are blocked before an executor run is created (for example,
     # an unavailable adapter or a confirmation gate). Recover from the saved
     # plan itself instead of losing those blockers from the recovery context.
@@ -84,7 +106,7 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
         known_blockers = {
             item["step_number"] for item in failed
             if item["step_number"] not in completed
-        }
+        } | active_running
         for step in plan_steps[:12]:
             if not isinstance(step, dict):
                 continue
@@ -104,29 +126,26 @@ def build_recovery_context(original_task: str, original_plan: dict, run_rows: li
                 ):
                     reason = "Предварительный шаг не выполнен; зависимый шаг заблокирован."
             if reason:
-                failed.append({
+                blocker = {
                     "step_number": number,
                     "capability": str(step.get("capability", ""))[:80],
                     "status": "blocked",
                     "result": str(reason)[:1200],
-                })
+                }
+                failed.append(blocker)
                 known_blockers.add(number)
 
-    failed = [item for item in failed if item["step_number"] not in completed]
+    failed = [
+        item for item in failed
+        if item["step_number"] not in completed
+        and item["step_number"] not in active_running
+    ]
     return {
         "original_task": str(original_task)[:12000],
         "completed_step_numbers_do_not_repeat": sorted(completed),
-        "failed_or_blocked_steps": failed[:12],
-        "original_plan": {
-            "selected_approach": str(original_plan.get("selected_approach", ""))[:600],
-            "alternatives": original_plan.get("alternatives", [])[:5]
-                if isinstance(original_plan.get("alternatives", []), list) else [],
-            "fallback_plan": str(original_plan.get("fallback_plan", ""))[:600],
-            "steps": original_plan.get("steps", [])[:12]
-                if isinstance(original_plan.get("steps", []), list) else [],
-        },
+        "failed_or_blocked_steps": failed,
+        "recorded_step_numbers": sorted(recorded),
     }
-
 
 class PlanIn(BaseModel):
     task: str = Field(min_length=3, max_length=12000)
@@ -280,8 +299,14 @@ def recover_failed_task(body: RecoveryIn):
             (body.task_id, body.session_id),
         ).fetchone()
         run_rows = db.execute(
-            "SELECT step_number, capability, status, result FROM agent_step_runs "
-            "WHERE task_id = ? AND session_id = ? ORDER BY created_at",
+            "SELECT r.step_number, r.capability, r.status, r.result, "
+            "CASE WHEN c.claim_token IS NOT NULL AND "
+            "c.lease_expires_at > CAST(strftime('%s', 'now') AS INTEGER) "
+            "THEN 1 ELSE 0 END AS claim_active "
+            "FROM agent_step_runs r LEFT JOIN agent_step_execution_claims c "
+            "ON c.task_id = r.task_id AND c.session_id = r.session_id "
+            "AND c.step_number = r.step_number "
+            "WHERE r.task_id = ? AND r.session_id = ? ORDER BY r.created_at, r.rowid",
             (body.task_id, body.session_id),
         ).fetchall()
     if not task_row:
