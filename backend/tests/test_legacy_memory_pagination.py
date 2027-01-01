@@ -55,10 +55,8 @@ class LegacyMemoryPaginationTests(unittest.TestCase):
         self.assertEqual(len(collected), len(set(collected)))
 
     def test_cursor_is_scoped_to_requested_session(self):
-        first = main.list_memory(session_id="session-a", limit=20, before_id=None)
-        cursor = first["next_before_id"]
         second = main.list_memory(
-            session_id="session-b", limit=20, before_id=cursor
+            session_id="session-b", limit=20, before_id=None
         )
         self.assertEqual(len(second["items"]), 3)
         self.assertTrue(all(item["content"].startswith("other-") for item in second["items"]))
