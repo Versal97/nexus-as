@@ -1,4 +1,6 @@
+import os
 import shutil
+import subprocess
 import sqlite3
 import tempfile
 import unittest
@@ -6,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts.restore_encrypted_backup import (
+    HMAC_ITERATIONS,
     expected_hmac,
     restore_backup,
 )
@@ -43,6 +46,55 @@ class EncryptedBackupRestoreTests(unittest.TestCase):
 
         self.assertEqual(result, self.destination)
         with sqlite3.connect(self.destination) as db:
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertEqual(
+                db.execute("SELECT content FROM memories").fetchone()[0],
+                "restore-check",
+            )
+
+    def test_real_openssl_encryption_and_restore_round_trip(self):
+        openssl = shutil.which("openssl")
+        if not openssl:
+            self.skipTest("OpenSSL command is not installed")
+        environment = os.environ.copy()
+        environment["VERSAL_BACKUP_ENCRYPTION_KEY"] = self.key
+        subprocess.run(
+            [
+                openssl,
+                "enc",
+                "-aes-256-cbc",
+                "-salt",
+                "-pbkdf2",
+                "-iter",
+                str(HMAC_ITERATIONS),
+                "-md",
+                "sha256",
+                "-in",
+                str(self.source),
+                "-out",
+                str(self.encrypted),
+                "-pass",
+                "env:VERSAL_BACKUP_ENCRYPTION_KEY",
+            ],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=environment,
+        )
+        ciphertext = self.encrypted.read_bytes()
+        self.sidecar.write_text(
+            expected_hmac(ciphertext, self.key) + "\\n", encoding="ascii"
+        )
+
+        restored = restore_backup(
+            self.encrypted,
+            self.sidecar,
+            self.destination,
+            self.key,
+            openssl=openssl,
+        )
+        self.assertEqual(restored, self.destination)
+        with sqlite3.connect(restored) as db:
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertEqual(
                 db.execute("SELECT content FROM memories").fetchone()[0],
