@@ -294,7 +294,10 @@ class CompanionContextTests(unittest.TestCase):
         with patch.object(
             companion_context,
             "retrieve_session_memories",
-            return_value=[],
+            return_value={"items": [], "coverage": {
+                "available_records": 0, "scanned_records": 0,
+                "scan_limit": 5000, "complete": True, "query_succeeded": True,
+            }},
         ) as retrieve:
             companion_context.build_companion_context(
                 "session-a",
@@ -306,6 +309,7 @@ class CompanionContextTests(unittest.TestCase):
             "limit": 6,
             "max_chars": 2400,
             "record_access": False,
+            "return_metadata": True,
         })
 
     def test_unrelated_records_are_not_injected(self):
