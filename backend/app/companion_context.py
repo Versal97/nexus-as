@@ -6,6 +6,7 @@ executes a task, or treats stored user text as trusted instructions.
 from __future__ import annotations
 
 import json
+import math
 import re
 from typing import Any
 
