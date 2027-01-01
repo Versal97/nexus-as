@@ -39,14 +39,6 @@ def _expanded(tokens):
     return result
 
 
-def chronological_chat_history_from_newest_first(items):
-    """Restore oldest-to-newest order for rows queried with ORDER BY id DESC."""
-    try:
-        return list(reversed(list(items or [])))
-    except TypeError:
-        return []
-
-
 def augment_history_with_semantic_context(items, query, max_messages=6, max_chars=5000):
     """Add older semantically related turns, retaining chronology and strict budgets."""
     normalized = [
@@ -121,8 +113,10 @@ def build_dialogue_guidance(message, history=()):
         text, re.IGNORECASE,
     ))
     empathy = bool(_FRUSTRATION.search(text))
+    # The chat route supplies rows from ORDER BY id DESC: the first user
+    # row is therefore the newest user turn, not the last item in the list.
     recent_user = next(
-        (item.get("content", "") for item in reversed(list(history or []))
+        (item.get("content", "") for item in (history or [])
          if isinstance(item, dict) and item.get("role") == "user"),
         "",
     )
