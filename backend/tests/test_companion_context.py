@@ -293,8 +293,11 @@ class CompanionContextTests(unittest.TestCase):
     def test_context_can_retrieve_long_term_memory_without_access_metadata_writes(self):
         with patch.object(
             companion_context,
-            "retrieve_session_memories",
-            return_value=[],
+            "retrieve_session_memories_with_coverage",
+            return_value=([], {
+                "scanned": 0, "available": 0, "complete": True,
+                "max_scan": 5000, "query_succeeded": True,
+            }),
         ) as retrieve:
             companion_context.build_companion_context(
                 "session-a",
