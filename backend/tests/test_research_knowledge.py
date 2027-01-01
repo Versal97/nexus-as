@@ -318,5 +318,31 @@ class KnowledgeResearchTests(unittest.TestCase):
 
 
 
+    def test_stored_citation_domain_must_match_url_host(self):
+        item_id = None
+        sources = [
+            {"title": "Source A", "domain": "same.example", "url": "https://same.example/a"},
+            {"title": "Source B", "domain": "other.example", "url": "https://same.example/b"},
+        ]
+        with self.connect() as db:
+            item_id = db.execute(
+                "INSERT INTO knowledge_research(session_id, question, summary, sources_json, status) "
+                "VALUES (?, ?, ?, ?, 'pending')",
+                ("session-a", "Проверка соответствия доменов", "Сводка", json.dumps(sources),),
+            ).lastrowid
+        listed = knowledge.list_knowledge_items(
+            session_id="session-a", status="all", limit=30, domain_id=None
+        )
+        item = next(value for value in listed["items"] if value["id"] == item_id)
+        self.assertTrue(item["data_integrity_warning"])
+        with self.assertRaises(HTTPException) as raised:
+            knowledge.decide_knowledge_item(
+                item_id,
+                knowledge.KnowledgeDecisionIn(session_id="session-a", decision="approve"),
+            )
+        self.assertEqual(raised.exception.status_code, 409)
+
+
+
 if __name__ == "__main__":
     unittest.main()
