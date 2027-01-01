@@ -1035,7 +1035,9 @@ async function createVoiceFromChat(command){
 const modelKey='nexus_model', reasoningKey='nexus_reasoning';
 modelSelect.value=storageGet(modelKey)||'gpt-6.3-astra';
 if(!modelSelect.value)modelSelect.value='gpt-6-luna';
-reasoningSelect.value=storageGet(reasoningKey)||'medium';
+const savedReasoning=storageGet(reasoningKey);
+// Earlier releases persisted xhigh as the implicit default; migrate that legacy default once.
+reasoningSelect.value=savedReasoning==='xhigh'?'medium':(savedReasoning||'medium');
 if(!reasoningSelect.value)reasoningSelect.value='medium';
 function syncReasoningOptions(){
  const maxOption=[...reasoningSelect.options].find(option=>option.value==='max');
