@@ -393,6 +393,26 @@ class CompanionContextTests(unittest.TestCase):
 
 
 
+    def test_incomplete_world_scan_is_disclosed_even_without_matches(self):
+        with sqlite3.connect(self.path) as db:
+            for index in range(3):
+                db.execute(
+                    "INSERT INTO world_observations(session_id,content,source,evidence) VALUES(?,?,?,?)",
+                    ("session-a", f"Unrelated observation {index}", "test", "observed"),
+                )
+        with patch.object(companion_context, "_WORLD_CONTEXT_MAX_SCAN", 2):
+            result = companion_context.build_companion_context(
+                "session-a", "No matching context term", max_chars=12000,
+            )
+        self.assertTrue(result)
+        payload = json.loads(result.rsplit("\\n", 1)[-1])
+        coverage = payload["retrieval_coverage"]["world_observations"]
+        self.assertEqual(coverage["scanned"], 2)
+        self.assertEqual(coverage["available"], 3)
+        self.assertFalse(coverage["complete"])
+        self.assertEqual(payload["world_observations"], [])
+
+
     def test_context_recovers_relevant_old_task_and_its_saved_result(self):
         with sqlite3.connect(self.path) as db:
             db.execute(
