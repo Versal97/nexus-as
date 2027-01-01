@@ -146,7 +146,7 @@ def final_task_status(completed: int, attempted: int, blocked: int) -> str:
 
 def resolve_task_status_from_ledger(
     ready_step_numbers: set[int], run_rows: list[dict], active_claim_count: int,
-    blocked_count: int = 0,
+    blocked_count: int = 0, blocked_step_numbers: set[int] | None = None,
 ) -> str:
     """Close a task only when every executable step has a durable terminal record."""
     if active_claim_count > 0:
@@ -169,7 +169,7 @@ def resolve_task_status_from_ledger(
     # A successful retry supersedes an older interrupted attempt for that step.
     if running_steps - completed_steps:
         return "planned"
-    terminal_steps = completed_steps | failed_steps
+    terminal_steps = completed_steps | failed_steps | (blocked_step_numbers or set())
     # Keep the task open during the gap between sequential steps in a batch.
     if not ready_step_numbers.issubset(terminal_steps):
         return "planned"
@@ -424,6 +424,12 @@ def execute_plan(body: ExecutePlanIn):
             {int(step["number"]) for step in ready},
             [dict(item) for item in persisted_runs],
             int(active_claims), blocked_count,
+            {
+                int(item["step_number"]) for item in results
+                if item.get("status") == "blocked"
+                and isinstance(item.get("step_number"), int)
+                and not isinstance(item.get("step_number"), bool)
+            },
         )
         if task_status != "planned":
             db.execute(
